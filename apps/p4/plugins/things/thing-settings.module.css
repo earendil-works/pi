@@ -87,9 +87,14 @@
 	display: none;
 }
 
-/* "Edit where it lives ›" under a thing from above's lines: quiet, at the rows' start. */
-.whereItLives {
-	align-self: flex-start;
+/* The rows under a thing from above's lines: drawn over the face's gap, so their last line is the next list's first. */
+.fromRows {
+	display: flex;
+	flex-direction: column;
+	margin-block-end: calc(
+		-1 *
+		(var(--semantic-dimension-space-gap-x-small) + var(--semantic-dimension-border-width-small))
+	);
 }
 
 /* The way up ("‹ Webshop Settings", settings-up.tsx): at the face's top, at the start. */

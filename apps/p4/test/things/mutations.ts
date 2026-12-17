@@ -163,8 +163,8 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 	{
 		rule: "appliesOnlyBelow: a thing's Settings face offers Override here only where makes offers the kind",
 		file: "plugins/things/thing-settings.tsx",
-		find: "&& !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });",
-		replace: "&& !row.hidden;",
+		find: "const offered = !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });",
+		replace: "const offered = !row.hidden;",
 		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
 		fails: "no Override here on its Settings face",
 	},
@@ -7636,8 +7636,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a thing from above's Edit where it lives keeps its element while the face's lines settle",
 		file: "plugins/things/thing-settings.tsx",
-		find: "<EditWhereItLives from={row.from} thing={row.thing} />",
-		replace: "<EditWhereItLives from={row.from} key={String(hide === undefined)} thing={row.thing} />",
+		find: "\t\t\t<EditWhereItLives\n\t\t\t\tfrom={row.from}\n",
+		replace: "\t\t\t<EditWhereItLives\n\t\t\t\tkey={String(hide === undefined)}\n\t\t\t\tfrom={row.from}\n",
 		tests: ["plugins/coding/test/back-stack.stand-ins.test.tsx"],
 		fails: "the link's click landed",
 	},
