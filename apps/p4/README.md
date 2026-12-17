@@ -178,6 +178,10 @@ first apply; a release records none, its code changes by an upgrade).
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);
+  `vcs` (version control as a review: a session's repository stack from its base branch to the working copy, a range's
+  files and diffs in the Changes pane, colored with the page's Shiki, word changes marked, unified or split; the
+  session's review comments, a person's drafts sent to the agent as one message, the agents' `review__*` tools; the
+  backends' registry, `VcsBackends`); `git` (the git backend: hardened `git` runs on the session's machine);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi; skills: the
   skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;

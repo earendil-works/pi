@@ -29,6 +29,7 @@ import { messages as control } from "@earendil-works/p4/v1/control";
 import { messages as debug } from "@earendil-works/p4/v1/debug";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
 import { messages as files } from "@earendil-works/p4/v1/files";
+import { messages as git } from "@earendil-works/p4/v1/git";
 import { messages as harness } from "@earendil-works/p4/v1/harness";
 import { messages as home } from "@earendil-works/p4/v1/home";
 import { messages as htmlWidgets } from "@earendil-works/p4/v1/html-widgets";
@@ -51,6 +52,7 @@ import { messages as terminals } from "@earendil-works/p4/v1/terminals";
 import { messages as thingsPage } from "@earendil-works/p4/v1/things";
 import { messages as tools } from "@earendil-works/p4/v1/tools";
 import { messages as transcript } from "@earendil-works/p4/v1/transcript";
+import { messages as vcs } from "@earendil-works/p4/v1/vcs";
 import { PluginTexts, type PluginTextsEntry } from "@earendil-works/p4/v1/web";
 import { messages as chrome } from "@earendil-works/p4/v1/web/chrome";
 import { messages as layout } from "@earendil-works/p4/v1/web/layout";
@@ -71,6 +73,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"markdown-documents/messages.ts": documents,
 	"environments/messages.ts": environments,
 	"files/messages.ts": files,
+	"git/messages.ts": git,
 	"harness/messages.ts": harness,
 	"home/messages.ts": home,
 	"layout/messages.ts": layout,
@@ -92,6 +95,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"terminals/messages.ts": terminals,
 	"tools/messages.ts": tools,
 	"transcript/messages.ts": transcript,
+	"vcs/messages.ts": vcs,
 	"things/page-messages.ts": thingsPage,
 };
 

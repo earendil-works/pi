@@ -157,6 +157,11 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Subagenten, die der Agent einer Sitzung startet, ihre Karten im Verlauf und der Wechsel zu einem.",
 		},
+		"pi.git": {
+			title: "Git",
+			description:
+				"Git-Repositorys für Reviews der Versionsverwaltung: die Commits eines Branches, seit er den Standard-Branch verlassen hat, die nicht committeten Änderungen und ihre Diffs.",
+		},
 		"pi.terminals": {
 			title: "Terminals",
 			description:
@@ -175,6 +180,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Verlauf",
 			description:
 				"Der Verlauf eines Gesprächs und das Eingabefeld, mit seinen Knöpfen, Vervollständigungen und Anhängen.",
+		},
+		"pi.vcs": {
+			title: "Versionsverwaltung",
+			description:
+				"Die Änderungen einer Sitzung als Review: der Stapel vom Basis-Branch bis zur Arbeitskopie, Diffs und Kommentare zwischen Menschen und dem Agenten. Backends (Git) kommen aus anderen Plugins.",
 		},
 		"pi.translations-de": { title: "Deutsch", description: "Deutsche Texte für die eingebauten Plugins." },
 	},

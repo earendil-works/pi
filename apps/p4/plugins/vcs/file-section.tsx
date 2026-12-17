@@ -1,0 +1,333 @@
+// One changed file in the Changes pane (`FileSection`): its head (how it changed, its path, its added and removed
+// lines, its comments, Whole file, Viewed, collapse) over its diff. The patch is asked only once the section comes near
+// the screen, so a range of many files asks for the ones read. A line number selects lines for a comment (Shift
+// extends); the form shows under the selection's last line, the file's threads under theirs, and the threads whose
+// lines are gone above the diff, marked outdated. The path opens the file in the File pane.
+
+import { Button, IconButton, Text } from "@earendil-works/elanor-react";
+import { appendedPath, type FolderPath } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { LocationInput } from "@earendil-works/p4/v1/harness";
+import {
+	ChevronRightIcon,
+	codeLanguage,
+	ErrorLine,
+	ExpandMoreIcon,
+	useAction,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import { FilePane } from "@earendil-works/p4/v1/web/files";
+import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { placeThreads, type Thread } from "./anchors.ts";
+import { CommentForm, type Review, ThreadCard, useLinesText } from "./comments.tsx";
+import type { ChangedFile, FileStatus, VcsRange } from "./contract.ts";
+import { DiffLines, type Layout, type Selection } from "./diff-lines.tsx";
+import { useLoad } from "./load.ts";
+import { messages } from "./messages.ts";
+import { type DiffRow, parsePatch } from "./patch.ts";
+import styles from "./vcs.module.css";
+
+/** Where a section's file is: the location asked from, the repository's root and machine, the range shown. */
+export type SectionPlace = {
+	readonly at: LocationInput;
+	readonly machine: MachineId;
+	readonly root: FolderPath;
+	readonly range: VcsRange;
+	/** Counts the pane's reads: a new one asks the patch again. */
+	readonly generation: number;
+};
+
+/** One changed file (see the file's head). */
+export const FileSection = memo(function FileSection({
+	file,
+	place,
+	review,
+	threads,
+	layout,
+	viewed,
+	onViewed,
+}: {
+	readonly file: ChangedFile;
+	readonly place: SectionPlace;
+	readonly review: Review;
+	readonly threads: readonly Thread[];
+	readonly layout: Layout;
+	readonly viewed: boolean;
+	readonly onViewed: (path: string, viewed: boolean) => void;
+}) {
+	const { t } = useMessages(messages);
+	const [collapsed, setCollapsed] = useState(false);
+	const [whole, setWhole] = useState(false);
+	const near = useNear();
+	const open = !collapsed && !viewed;
+	const side = useSessionSide();
+	const commentCount = threads.reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
+	const { path, previous } = file;
+	const { at, range, generation } = place;
+	const key =
+		near.seen && open && !file.binary
+			? `${generation}\n${range.from}\n${range.to}\n${path}\n${previous ?? ""}\n${whole}`
+			: undefined;
+	const patch = useLoad(key, (ctx) =>
+		review.patch({ at, range, path, ...(previous === undefined ? {} : { previous }), full: whole }, ctx),
+	);
+	const openFile = () =>
+		// The root is placed, so it has a system to join by; a deleted file opens to say it is gone.
+		side?.open(FilePane, { machine: place.machine, path: appendedPath(place.root, path)! });
+	return (
+		<section className={styles.file} data-vcs-file={path} id={sectionId(path)} ref={near.ref}>
+			<header className={styles.fileHead}>
+				<IconButton
+					aria-expanded={open}
+					aria-label={open ? t("collapse") : t("expand")}
+					className={styles.chevron}
+					hierarchy="tertiary"
+					onClick={() => (viewed ? onViewed(path, false) : setCollapsed(!collapsed))}
+				>
+					{open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+				</IconButton>
+				<StatusLetter status={file.status} />
+				<button
+					className={styles.filePath}
+					data-vcs-open-file=""
+					onClick={openFile}
+					title={t("openFile")}
+					type="button"
+				>
+					<PathText path={path} />
+				</button>
+				<span className={styles.counts}>
+					{file.additions > 0 ? <span className={styles.added}>{`+${file.additions}`}</span> : null}
+					{file.deletions > 0 ? <span className={styles.removed}>{`−${file.deletions}`}</span> : null}
+				</span>
+				{commentCount > 0 ? <span className={styles.commentCount}>{commentCount}</span> : null}
+				<span className={styles.fileTools}>
+					<Button
+						data-vcs-whole={whole ? "on" : "off"}
+						density="compact"
+						hierarchy={whole ? "secondary" : "tertiary"}
+						onClick={() => setWhole(!whole)}
+					>
+						{t("wholeFile")}
+					</Button>
+					<label className={styles.viewed}>
+						<input
+							checked={viewed}
+							data-vcs-viewed=""
+							onChange={(event) => onViewed(path, event.target.checked)}
+							type="checkbox"
+						/>
+						{t("viewed")}
+					</label>
+				</span>
+			</header>
+			{previous === undefined || !open ? null : <Text className={styles.note}>{t("renamedFrom", previous)}</Text>}
+			{open ? (
+				<FileBody file={file} patch={patch} place={place} review={review} threads={threads} layout={layout} />
+			) : null}
+		</section>
+	);
+});
+
+/** The element id of a file's section: what the file list scrolls to. */
+export function sectionId(path: string): string {
+	return `vcs-file-${encodeURIComponent(path)}`;
+}
+
+/** A file's diff, its threads and the comment being written, once its patch came. */
+function FileBody({
+	file,
+	patch,
+	place,
+	review,
+	threads,
+	layout,
+}: {
+	readonly file: ChangedFile;
+	readonly patch: ReturnType<typeof useLoad<{ readonly text: string; readonly cut: boolean }>>;
+	readonly place: SectionPlace;
+	readonly review: Review;
+	readonly threads: readonly Thread[];
+	readonly layout: Layout;
+}) {
+	const { t } = useMessages(messages);
+	const linesText = useLinesText();
+	const action = useAction(review);
+	const [selection, setSelection] = useState<Selection>();
+	const text = patch.kind === "ready" ? patch.value.text : undefined;
+	const parsed = useMemo(() => (text === undefined ? undefined : parsePatch(text)), [text]);
+	const placed = useMemo(
+		() => (parsed === undefined ? undefined : placeThreads(parsed.rows, threads)),
+		[parsed, threads],
+	);
+	const rows = parsed?.rows;
+	const selectionRow = useMemo(
+		() => (rows === undefined || selection === undefined ? undefined : endRow(rows, selection)),
+		[rows, selection],
+	);
+	const onSelect = useCallback((next: Selection, extend: boolean) => {
+		setSelection((now) =>
+			extend && now !== undefined && now.side === next.side
+				? { side: now.side, from: Math.min(now.from, next.from), to: Math.max(now.to, next.to) }
+				: next,
+		);
+	}, []);
+	const save = useCallback(
+		async (body: string) => {
+			if (rows === undefined || selection === undefined) return;
+			const anchor = {
+				path: file.path,
+				side: selection.side,
+				line: selection.from,
+				endLine: selection.to,
+				quote: quoteOf(rows, selection),
+				range: place.range,
+			};
+			const done = await action.run((ctx) => review.comment({ at: place.at, anchor, body }, ctx));
+			if (done.kind === "done") setSelection(undefined);
+		},
+		[rows, selection, file.path, place, review, action],
+	);
+	const under = useCallback(
+		(row: number): ReactNode => (
+			<>
+				{(placed?.at.get(row) ?? []).map((thread) => (
+					<ThreadCard key={thread.start.comment} review={review} thread={thread} />
+				))}
+				{row === selectionRow && selection !== undefined ? (
+					<CommentForm
+						heading={t("commentOn", linesText(selection.from, selection.to))}
+						label={t("commentLabel")}
+						onCancel={() => setSelection(undefined)}
+						onSave={save}
+						pending={action.pending}
+						refused={action.error}
+					/>
+				) : null}
+			</>
+		),
+		[placed, review, selectionRow, selection, save, action.pending, action.error, t, linesText],
+	);
+	const underRows = useMemo(() => {
+		const found = new Set<number>(placed?.at.keys() ?? []);
+		if (selectionRow !== undefined) found.add(selectionRow);
+		return found;
+	}, [placed, selectionRow]);
+	if (file.binary) return <Text className={styles.note}>{t("binary")}</Text>;
+	switch (patch.kind) {
+		case "loading":
+			return <Text className={styles.note}>{t("loading")}</Text>;
+		case "failed":
+			return <ErrorLine text={patch.error} />;
+		case "ready":
+			break;
+	}
+	if (parsed === undefined || placed === undefined) return null;
+	return (
+		<div className={styles.fileBody} data-stale={patch.stale || undefined}>
+			{placed.outdated.length === 0 ? null : (
+				<div className={styles.apart}>
+					{placed.outdated.map((thread) => (
+						<ThreadCard apart="outdated" key={thread.start.comment} review={review} thread={thread} />
+					))}
+				</div>
+			)}
+			{parsed.notes.some((note) => note.kind === "binary") ? (
+				<Text className={styles.note}>{t("binary")}</Text>
+			) : parsed.rows.length === 0 ? (
+				<Text className={styles.note}>{t("noTextChange")}</Text>
+			) : (
+				<DiffLines
+					language={codeLanguage(file.path)}
+					layout={layout}
+					onSelect={onSelect}
+					parsed={parsed}
+					selection={selection}
+					under={under}
+					underRows={underRows}
+				/>
+			)}
+			{patch.value.cut ? <Text className={styles.note}>{t("patchCut")}</Text> : null}
+		</div>
+	);
+}
+
+/** The row the selection's last line is on, on its side. */
+function endRow(rows: readonly DiffRow[], selection: Selection): number | undefined {
+	for (let index = 0; index < rows.length; index++) {
+		const row = rows[index]!;
+		if (row.kind === "line" && row[selection.side] === selection.to) return index;
+	}
+	return undefined;
+}
+
+/** The text of the selected lines, in order. */
+function quoteOf(rows: readonly DiffRow[], selection: Selection): string[] {
+	const found: string[] = [];
+	for (const row of rows) {
+		if (row.kind !== "line") continue;
+		const number = row[selection.side];
+		if (number !== undefined && number >= selection.from && number <= selection.to) found.push(row.text);
+	}
+	return found.slice(0, 50);
+}
+
+/** A file's status as a letter, its word as its title. */
+export function StatusLetter({ status }: { readonly status: FileStatus }) {
+	const { t } = useMessages(messages);
+	return (
+		<span className={styles.status} data-status={status} title={t(STATUS_WORDS[status])}>
+			{STATUS_LETTERS[status]}
+		</span>
+	);
+}
+
+const STATUS_LETTERS: Readonly<Record<FileStatus, string>> = {
+	added: "A",
+	modified: "M",
+	deleted: "D",
+	renamed: "R",
+	copied: "C",
+	typechange: "T",
+};
+
+const STATUS_WORDS = {
+	added: "statusAdded",
+	modified: "statusModified",
+	deleted: "statusDeleted",
+	renamed: "statusRenamed",
+	copied: "statusCopied",
+	typechange: "statusTypechange",
+} as const;
+
+/** A path with its folder quiet and its name plain. */
+export function PathText({ path }: { readonly path: string }) {
+	// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
+	const cut = path.lastIndexOf("/");
+	return (
+		<>
+			{cut === -1 ? null : <span className={styles.folder}>{path.slice(0, cut + 1)}</span>}
+			<span className={styles.name}>{path.slice(cut + 1)}</span>
+		</>
+	);
+}
+
+/** Whether a section came near the screen once (a screen's height above or below): then its patch is asked. */
+function useNear(): { readonly ref: (element: HTMLElement | null) => void; readonly seen: boolean } {
+	const [seen, setSeen] = useState(false);
+	const [mounted, setMounted] = useState<HTMLElement | null>(null);
+	const ref = useCallback((node: HTMLElement | null) => setMounted(node), []);
+	useEffect(() => {
+		if (mounted === null || seen) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+			},
+			{ rootMargin: "100% 0px" },
+		);
+		observer.observe(mounted);
+		return () => observer.disconnect();
+	}, [mounted, seen]);
+	return useMemo(() => ({ ref, seen }), [ref, seen]);
+}

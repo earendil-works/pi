@@ -10,6 +10,7 @@ import { catalog as control } from "./catalogs/control.ts";
 import { catalog as debug } from "./catalogs/debug.ts";
 import { catalog as environments } from "./catalogs/environments.ts";
 import { catalog as files } from "./catalogs/files.ts";
+import { catalog as git } from "./catalogs/git.ts";
 import { catalog as harness } from "./catalogs/harness.ts";
 import { catalog as home } from "./catalogs/home.ts";
 import { catalog as htmlWidgets } from "./catalogs/html-widgets.ts";
@@ -34,6 +35,7 @@ import { catalog as things } from "./catalogs/things.ts";
 import { catalog as thingsPage } from "./catalogs/things-page.ts";
 import { catalog as tools } from "./catalogs/tools.ts";
 import { catalog as transcript } from "./catalogs/transcript.ts";
+import { catalog as vcs } from "./catalogs/vcs.ts";
 
 export const catalogs = [
 	auth,
@@ -47,6 +49,7 @@ export const catalogs = [
 	documents,
 	environments,
 	files,
+	git,
 	harness,
 	home,
 	layout,
@@ -70,4 +73,5 @@ export const catalogs = [
 	thingsPage,
 	tools,
 	transcript,
+	vcs,
 ];

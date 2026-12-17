@@ -1,0 +1,24 @@
+// The version control plugin's web facet: the Changes pane as a side entry of a session view (`SessionParts`), a
+// person's sent review comments in the transcript, and the plugin's texts.
+
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { CallSplitIcon } from "@earendil-works/p4/v1/web";
+import { entryRenderer, SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
+import { ChangesPane } from "./changes-pane.tsx";
+import { ReviewComments } from "./contract.ts";
+import { ChangesPaneToken } from "./contract.web.ts";
+import { messages } from "./messages.ts";
+import { ReviewCommentsBody } from "./sent-row.tsx";
+
+export default defineFacet((_host, self) => {
+	self.contribute(SessionParts, [
+		sidePart({
+			token: ChangesPaneToken,
+			title: messages.message("title"),
+			icon: CallSplitIcon,
+			component: ChangesPane,
+		}),
+	]);
+	entryRenderer(self, ReviewComments, ReviewCommentsBody);
+	self.contribute(Translations, messages.translations);
+});
