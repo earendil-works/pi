@@ -35,7 +35,6 @@ import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rank
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus } from "./return-focus.ts";
-import { searchWords } from "./search.ts";
 import { providersWeb } from "./web-plugin.ts";
 
 /** A thinking level (the harness's). */
@@ -503,7 +502,7 @@ export const RecentProviders = providersWeb.pageSlot("recent-providers", {
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
  * selected already) and record when its provider was chosen (`RecentProviders`); `shown`, what the list shows;
  * `opened`, called as the list opens: it starts with an empty search, the providers ordered by the person's latest
- * picks on this device. The rows' words are folded once per change of `models`, an unchanged model keeping its listed
+ * picks on this device. The rows' labels are folded once per change of `models`, an unchanged model keeping its listed
  * object (so its memoized row doesn't render); a keystroke folds only the query.
  */
 function useModelList(
@@ -524,9 +523,8 @@ function useModelList(
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
-	const typed = useMemo(() => searchWords(query), [query]);
-	const searching = typed.length > 0;
-	const found = useMemo(() => (searching ? rankedModels(groups, typed) : all), [searching, groups, typed, all]);
+	const searching = query.trim() !== "";
+	const found = useMemo(() => (searching ? rankedModels(groups, query) : all), [searching, groups, query, all]);
 	const selected = useMemo(
 		() =>
 			value === null

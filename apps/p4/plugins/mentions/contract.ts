@@ -26,7 +26,7 @@ import { mentionsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
-export { rankLabel } from "./rank.ts";
+export { type FoldedLabel, foldedLabel, rankLabel } from "./rank.ts";
 
 /**
  * A mention type's name: `<plugin>.<short>`, made by its owner's `<plugin>Plugin.id(short)` (a thing kind's mention

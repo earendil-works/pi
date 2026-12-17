@@ -3,7 +3,7 @@
 // with Configure, the start screen), whose handlers sit in the holder's command scope, so of several composers on a
 // page the one around the focus wins. Each answers a page in the menu: the models as the picker lists them
 // (`ModelChoices`: grouped by provider, the one in use first, then the providers the person chose from last on this
-// device; ranked as its search while the query has words), or the thinking levels, only while the model reasons; the
+// device; ranked as its search while a query is typed), or the thinking levels, only while the model reasons; the
 // current one checked, a pick going to the holder's `onChange` (the composer's shows at once and says a refusal above
 // its field, as the picker's pick). A page draws inside the menu, outside the holder's tree, from the node its handler
 // answered: it reads the holder's choice through a store of the holder's own (`Live`), so it follows the models loading
@@ -30,7 +30,6 @@ import { groupedModels, type ListedModel, listedProviders, rankedModels } from "
 import { modelOffer, offeredModel } from "./model-offer.ts";
 import { DEFAULT_LEVEL, levelsShown, RecentProviders, recentOf } from "./model-picker.tsx";
 import { providersPlugin } from "./plugin.ts";
-import { searchWords } from "./search.ts";
 
 /** Change model…: a page of the models. */
 export const ChangeModel: Command = {
@@ -132,8 +131,7 @@ export function ModelChoicesView({ models, value, onPick }: ModelChoicesProps) {
 	const listed = useMemo(() => listedProviders(models), [models]);
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, order, current), [listed, order, current]);
-	const typed = useMemo(() => searchWords(query), [query]);
-	const found = useMemo(() => (typed.length === 0 ? undefined : rankedModels(groups, typed)), [groups, typed]);
+	const found = useMemo(() => (query.trim() === "" ? undefined : rankedModels(groups, query)), [groups, query]);
 	if (modelOffer(models, null) === "none")
 		return <CommandGroup title={messages.message("noModelsHere")}>{null}</CommandGroup>;
 	const item = (each: ListedModel, hint?: string) => {

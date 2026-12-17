@@ -78,7 +78,7 @@ function modelsTool(source: ModelCallSource) {
 		description:
 			"The image or classifier models this session's agents may use (`type`), grouped by model provider: each " +
 			"provider's id (`provider`) and names, and its models (`model`, `name`, `input`, an image model's `output`). " +
-			"`query` filters by provider and model name, each word a prefix.",
+			"`query` searches model names and ids, forgiving (`gpt5` matches); a word may name the provider; best first.",
 		parameters: obj({ type: TypedModelType, query: opt(str({ max: 200 })) }),
 		structuredOutputSchema: arr(TypedProviderRows),
 		replay: "safe",

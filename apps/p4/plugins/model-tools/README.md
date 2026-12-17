@@ -22,7 +22,7 @@ the images go.
 
 - `models({ type, query? })`: the image or classifier models (`type`: `image` or `classifier`) this session's agents may
   use, grouped by model provider: each provider's id (`provider`) and names, and its models (`model`, `name`, `input`,
-  an image model's `output`). `query` filters by provider and model name, each word a prefix.
+  an image model's `output`). `query` searches model names and ids as the model picker does (`gpt5` finds GPT-5), a word may name the provider, best first.
 - `classify({ provider, model, state, images?, questions })`: asks a classifier (decision) model questions about
   `state` (any JSON object) and `images` (image blocks; only for a model whose `input` has `image`). Each question by
   its id: `{ type: "choice", instructions, criteria: { <label>: <meaning> } }`, `{ type: "score", instructions,

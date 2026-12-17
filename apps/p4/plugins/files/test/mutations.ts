@@ -699,7 +699,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a path-shaped query matches only labels that are paths",
 		file: "plugins/mentions/rank.ts",
-		find: 'if (wanted.includes("/") && !own.includes("/")) return 0;',
+		find: 'if (query.path && !labels.some((label) => label.text.includes("/"))) return 0;',
 		replace: "",
 		tests: ["plugins/mentions/test/rank.test.ts"],
 		fails: "a name is no step of a path",

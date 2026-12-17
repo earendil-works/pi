@@ -29,7 +29,7 @@ configuration, and how `models.json` keeps providers from a file.
 
 - `models({ query? })`: the models this session's agents may use, grouped by model provider: each provider's id
   (`provider`), its name there (`name`) and `providerName`, and its models (`model`, `name`, `reasoning`,
-  `contextWindow`, `cost` per million tokens). `query` filters by provider and model name, each word a prefix. Image
+  `contextWindow`, `cost` per million tokens). `query` searches model names and ids as the model picker does (`opus47`, `gpt5`, `sonet` match), a word may name the provider, best first. Image
   and classifier models are never here (the model tools plugin's `models` lists them).
 - `config({ provider, model? })`: a provider's configuration, pi's `models.json` entry less its key: its connection
   (`baseUrl`, `api`, `compat`, `authHeader`), headers (a plain one's value; an owner's variable or command, never its

@@ -14,8 +14,9 @@ import { useEffect } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { useSessionModels } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { byName } from "./model-list.ts";
+import { byName, newestFirst } from "./model-list.ts";
 import { ModelMention, type ModelSubject, ThinkingMention, type ThinkingSubject } from "./model-mention.ts";
+import { modelLabels, modelScore, providerLabels } from "./search.ts";
 
 /** Registers the model choice's mention types on the page: models, then thinking levels. */
 export function modelMentionPage(self: FacetSelf): void {
@@ -89,8 +90,9 @@ function ModelSource({ query, where, scope, purpose, report }: SourceProps<Model
 
 /**
  * The models of `rows` (nearest last, as the hooks answer them) for `query`: for a bare query every one, in the
- * picker's order before anything is typed (the nearest provider first, its models by name); else the best by its best
- * match among its name, its id and its provider's name, the newest first among equal matches. At most 20.
+ * picker's order before anything is typed (the nearest provider first, its models by name); else the best by how well
+ * the query matches its name or id, its provider's names narrowing by a word (`search.ts`), the newest first among equal
+ * matches. At most 20.
  */
 export function matchingModels(rows: readonly ProviderRows[], query: string): readonly SourceItem<ModelSubject>[] {
 	return query.trim() === "" ? everyModel(rows) : rankedModels(rows, query);
@@ -113,21 +115,17 @@ function everyModel(rows: readonly ProviderRows[]): readonly SourceItem<ModelSub
 /** The models of `rows` matching `query` (not blank), best first (see `matchingModels`). */
 function rankedModels(rows: readonly ProviderRows[], query: string): readonly SourceItem<ModelSubject>[] {
 	const items: SourceItem<ModelSubject>[] = [];
-	for (const { provider, name, providerName, models } of rows) {
-		for (const info of models) {
-			const score = Math.max(
-				rankLabel(query, info.name),
-				rankLabel(query, info.model),
-				rankLabel(query, `${name} ${info.name}`),
-				rankLabel(query, `${providerName} ${info.name}`),
-			);
-			if (score >= MATCH_MIN) items.push(modelItem(provider, name, info, score));
+	for (const row of rows) {
+		const provider = providerLabels(row);
+		for (const info of row.models) {
+			const score = modelScore(query, modelLabels(info), provider);
+			if (score >= MATCH_MIN) items.push(modelItem(row.provider, row.name, info, score));
 		}
 	}
 	// Among equal matches the newest first ("Claude Opus 5.5" before "Claude Opus 4.5": the higher version, as numbers),
 	// as a group shows only its first few and orders equal scores by label; then each item's score is nudged below the
 	// one before it (by less than any two of `rankLabel`'s whole scores differ), so the group keeps this order.
-	items.sort((a, b) => b.score - a.score || NEWEST_FIRST.compare(b.label, a.label));
+	items.sort((a, b) => b.score - a.score || newestFirst(a.label, b.label));
 	return items.slice(0, ITEMS_MAX).map((item, at) => ({ ...item, score: item.score - at / 1_000 }));
 }
 
@@ -143,9 +141,6 @@ function modelItem(
 	const subject = { provider, model: info.model };
 	return { key: modelKey(subject), subject, label: info.name, hint: providerLabel, score };
 }
-
-/** Labels compared with their numbers as numbers ("4.10" after "4.9"): the newer model's name the greater. */
-const NEWEST_FIRST = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /**
  * How a thinking level is labelled: `thinking <level>`, the same in every language, as the level is Durable's name and
