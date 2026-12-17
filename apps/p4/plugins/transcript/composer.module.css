@@ -42,19 +42,21 @@
 }
 
 /*
- * Keyboard up: a device worked by touch alone with the field focused, its on-screen keyboard up (the same condition as
- * the keyboard-up rule of `dock.module.css`: CSS names no media query, so each file writes it out). The footer goes,
+ * Keyboard up: a device worked by touch alone with the field focused and its on-screen keyboard up, the viewport
+ * shorter by it (`data-keyboard-up`, `keyboard.ts`: Android's Back puts the keyboard down and leaves the focus in the
+ * field). The same condition as the keyboard-up rule of `dock.module.css`: CSS names no media query, so each file
+ * writes it out. The footer goes,
  * so the field stands on the keyboard, 6px above it (the panel's padding; the transcript's dock leaves out its room
  * below the composer then). An Elanor gap: Elanor's Composer keeps its footer with the keyboard up, Max's spec hides
  * it ("Phone, keyboard up"). The composer's parts' buttons in it stay (`.entry`, pressed while writing); the rest of it
  * goes, and a footer with nothing left goes whole, the gap above it with it. A press of a control inside the composer
  * (a part's button, a notice's ×, Retry or action) keeps the focus in the text, so nothing moves under a tap; the
- * footer comes back at once when the person leaves the field. A tablet with a trackpad or a mouse has a fine pointer:
+ * footer comes back at once when the person leaves the field or the keyboard goes down. A tablet with a trackpad or a mouse has a fine pointer:
  * nothing changes; one with a keyboard alone still reads as touch, and its footer hides too.
  */
 @media (pointer: coarse) and (not (any-pointer: fine)) {
-	.panel:has([data-composer-field]:focus-within) [data-composer-footer]:not(:has(> .entry)),
-	.panel:has([data-composer-field]:focus-within) [data-composer-footer] > :not(.entry) {
+	.panel[data-keyboard-up]:has([data-composer-field]:focus-within) [data-composer-footer]:not(:has(> .entry)),
+	.panel[data-keyboard-up]:has([data-composer-field]:focus-within) [data-composer-footer] > :not(.entry) {
 		display: none;
 	}
 }

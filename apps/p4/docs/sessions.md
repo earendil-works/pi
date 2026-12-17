@@ -445,10 +445,11 @@ carried page by page to the conversation's start.
   `Notice`s; the placing view memoizes it); `notice` an event with a × after it. It fills its place;
   `--transcript-composer-hang: 1` there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text
   and the footer's line up with the content around it (`composer.module.css`). With the field focused on a device worked
-  by touch alone (the on-screen keyboard up) the footer hides, but for the parts' buttons in it, which are pressed while
+  by touch alone and the on-screen keyboard up (the viewport shorter by it, `keyboard.ts`: Android's Back puts the
+  keyboard down and leaves the focus in the field) the footer hides, but for the parts' buttons in it, which are pressed while
   writing. A press of a control inside the composer (a part's button, a notice's ×, Retry or action, a control in
   `header`) keeps the focus in the text, so the keyboard stays up and nothing moves under the tap (a notice's text still
-  selects with the mouse); the footer comes back at once when the field loses the focus. Files from the browser (pasted,
+  selects with the mouse); the footer comes back at once when the field loses the focus or the keyboard goes down. Files from the browser (pasted,
   dropped, picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into
   the session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at
   once (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the

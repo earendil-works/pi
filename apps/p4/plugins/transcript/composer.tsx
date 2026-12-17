@@ -56,6 +56,7 @@ import { Queue, Send, Stop } from "./composer-keys.ts";
 import { type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { useFilesAtSend } from "./files-at-send.tsx";
+import { useKeyboardUp } from "./keyboard.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
@@ -89,6 +90,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// overlap, never busy); their refusals in the reader's words go to the draft.
 	const { overlap } = useAction();
 	const touch = useTouch();
+	// The footer hides only while the keyboard is up, not whenever the field has the focus (`keyboard.ts`).
+	const keyboardUp = useKeyboardUp(touch);
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
 	// While the composer shows: an upload whose chip left the draft is cancelled, a landed one becomes its mention.
@@ -331,7 +334,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const content = useMemo(
 		() => (
 			<>
-				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
+				<StoppingPanel keyboardUp={keyboardUp} stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
 					{/* A press on a notice's ×, Retry or action keeps the focus in the text: a phone's keyboard stays up, and
 					    nothing moves under the tap. */}
 					<Composer.Header className={styles.notices} onMouseDown={keepFocusOnControls}>
@@ -364,6 +367,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			store,
 			stoppable,
 			stop,
+			keyboardUp,
 			onClose,
 			focusText,
 			where,
@@ -478,10 +482,13 @@ const DraftRoot = memo(function DraftRoot(props: {
  */
 function StoppingPanel({
 	stop,
+	keyboardUp,
 	onFocus,
 	children,
 }: {
 	readonly stop: (() => void) | undefined;
+	/** Whether an on-screen keyboard takes room from the page: `data-keyboard-up`, read with the field's focus by CSS. */
+	readonly keyboardUp: boolean;
 	readonly onFocus: () => void;
 	readonly children: ReactNode;
 }) {
@@ -491,6 +498,7 @@ function StoppingPanel({
 		<Composer.Panel
 			className={styles.panel}
 			data-composer=""
+			data-keyboard-up={keyboardUp ? "" : undefined}
 			onFocus={(event) => {
 				// Focus moving inside the panel (a button, the field) is no new visit: only one from outside asks again.
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();

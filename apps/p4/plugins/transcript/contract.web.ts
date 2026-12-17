@@ -104,12 +104,13 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * conversation's column (`TranscriptColumn`) sets it in a wide view, and a conversation's view places the composer in
  * `TranscriptDock`, in that column. Attributes for the placing view's own rules: `data-composer` on the panel,
  * `data-composer-field` on the field (the frame around the text and its buttons) and `data-composer-footer` on the row
- * below it. On a device worked by touch alone, the field focused means
- * the on-screen keyboard is up: the footer hides (but for the composer's parts' buttons in it, pressed while writing),
+ * below it. On a device worked by touch alone, with the field focused and the on-screen keyboard up (the viewport
+ * shorter by it; the panel then carries `data-keyboard-up`): the footer hides (but for the composer's parts' buttons in it, pressed while writing),
  * and `TranscriptDock` leaves out its room below it, so the field stands 6px above the keyboard (the 6px the composer
  * keeps above and below itself). A press of a control inside the composer (a part's button, a notice's ×, Retry or
  * action) keeps the focus in the text, so the keyboard stays up and nothing moves under the tap (a notice's text still
- * selects); both come back at once when the field loses the focus.
+ * selects); both come back at once when the field loses the focus or the keyboard goes down (Android's Back keeps the
+ * focus in the field).
  */
 export type ComposerProps = {
 	/**
