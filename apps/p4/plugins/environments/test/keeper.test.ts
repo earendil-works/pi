@@ -1,22 +1,22 @@
 // The keeper (`keeper.ts`, target §7): one connection per machine on the server, made through its kind's connector (the
 // box kind's counted, steered stand-in, `BoxConnects`), shared by every caller and kept across calls, each machine
-// through its own kind's connector by the server's answer; a caller's cancel ends only its own wait and keeps nothing of
-// it while the connect goes on; a failed connect, also a connector that throws at once, is not kept, so the next reach
-// tries again, and the machine's status is `unavailable` until a connect succeeds. A connection is dropped and closed by
-// `reconnectMachine` (the next reach connects anew), by `machineGone` (the box's `deleted`: its status forgotten too),
-// when its kind's connector is replaced (its plugin reloaded; also replaced and put back before anyone looked) or goes
-// (uninstalled), and at the keeper's end (the environments plugin reloaded, the server closing); a connect in flight
-// when its connection is dropped is closed when it resolves, never kept, and its callers are refused at the drop.
-// Another kind's connector changing keeps it. Nothing happens for a machine with none, and a dropped connection is let
-// go (GC), and so is a replaced connector while the keeper lives. A machine's home (`machineHome`, the keeper's
-// `home`) is its kept host's. A second contribution to `MachineConnections` is reported, the keeper's kept. A machine
-// its judgement holds back (`ThingBlocks`: here its place archived, gone to server code) is never reached: its
-// connection closes, a connect under way is abandoned, a reach is refused, and once it is let in the next reach
-// connects; the keeper holds the judgement only while it keeps the machine's connection. Under device policy's real
-// block (`make: "none"` on the machines' interface) the same, refused with the policy's reason, and once relaxed the
-// next reach connects. A reach waiting for the
-// judgement joins the connection kept then: a drop meanwhile refuses it and starts nothing; it connects through the
-// connector of now; finding the connector withdrawn, or cancelled as the only one, its hold goes.
+// through its own kind's connector by the server's answer; a caller's cancel ends only its own wait and keeps nothing
+// of it while the connect goes on; a failed connect, also a connector that throws at once, is not kept, so the next
+// reach tries again, and the machine's status is `unavailable` until a connect succeeds. A connection is dropped and
+// closed by `reconnectMachine` (the next reach connects anew), by `machineGone` (the box's `deleted`: its status
+// forgotten too), when its kind's connector is replaced (its plugin reloaded; also replaced and put back before anyone
+// looked) or goes (uninstalled), and at the keeper's end (the environments plugin reloaded, the server closing); a
+// connect in flight when its connection is dropped is closed when it resolves, never kept, and its callers are refused
+// at the drop. Another kind's connector changing keeps it. Nothing happens for a machine with none, and a dropped
+// connection is let go (GC), and so is a replaced connector while the keeper lives. A machine's home (`machineHome`,
+// the keeper's `home`) is its kept host's. A second contribution to `MachineConnections` is reported, the keeper's
+// kept. A machine its judgement holds back (`ThingBlocks`: here its place archived, gone to server code) is never
+// reached: its connection closes, a connect under way is abandoned, a reach is refused, and once it is let in the next
+// reach connects; the keeper holds the judgement only while it keeps the machine's connection. Under device policy's
+// real block (`make: "none"` on the machines' interface) the same, refused with the policy's reason, and once relaxed
+// the next reach connects. A reach waiting for the judgement joins the connection kept then: a drop meanwhile refuses
+// it and starts nothing; it connects through the connector of now; finding the connector withdrawn (with another reach
+// too: both answer none), or cancelled as the only one, its hold goes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -558,6 +558,31 @@ describe("a reach waiting for the machine's judgement", () => {
 		await eventually(() => {
 			const holds = w.host.references(ThingBlocks).value.length - before;
 			if (holds !== 1) throw new Error(`the withdrawn reach's hold let go: ${holds} holds, not 1`);
+		});
+		assert.equal(boxes.connects, 1, "only the other machine connected");
+	});
+
+	it("finding its connector withdrawn with another reach, both answer none and the judgement goes", async () => {
+		const keeper = await keep();
+		const before = w.host.references(ThingBlocks).value.length;
+		const both = Promise.allSettled([
+			keeper.reach(box, TestBox.name, context),
+			keeper.reach(box, TestBox.name, context),
+		]);
+		boxes.contributed!.set({ ...boxes.connector(), kind: ids.kind("test.other") });
+		assert.deepEqual(
+			await both,
+			[
+				{ status: "fulfilled", value: undefined },
+				{ status: "fulfilled", value: undefined },
+			],
+			"both reaches find no connector",
+		);
+		boxes.contributed!.set(boxes.connector());
+		await keeper.reach(await makeBox("Other"), TestBox.name, context);
+		await eventually(() => {
+			const holds = w.host.references(ThingBlocks).value.length - before;
+			if (holds !== 1) throw new Error(`the withdrawn reaches' hold let go: ${holds} holds, not 1`);
 		});
 		assert.equal(boxes.connects, 1, "only the other machine connected");
 	});

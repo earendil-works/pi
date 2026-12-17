@@ -243,6 +243,9 @@ class Keeper {
 		// for the judgement refuses it as it refuses the connection's waiters, never starting a connect nobody holds.
 		const gate = this.#gateOf(machine, kind);
 		await this.#judgedFirst(machine, gate, context);
+		// Counted as waiting until here, resumed: with no await before it claims or lets go of the gate, so reaches
+		// resuming together each see the others still counted.
+		gate.waiting--;
 		// A judgement that refuses (a block, its hold ended) let go of the gate as it stood: refused with its reason.
 		if (this.#gates.get(machine) !== gate) throw gate.refusal ?? dropped(machine);
 		let entry = this.#entries.get(machine);
@@ -266,8 +269,9 @@ class Keeper {
 	}
 
 	/**
-	 * Waits under `context` for `gate`'s first standing; a reach that leaves first is let go of it, and the last one to
-	 * leave a gate no connection claims lets go of the gate too (nobody would release its hold).
+	 * Waits under `context` for `gate`'s first standing, counted among its waiters (the caller uncounts itself once it
+	 * resumes); a reach that leaves first is let go of it, and the last one to leave a gate no connection claims lets go
+	 * of the gate too (nobody would release its hold).
 	 */
 	async #judgedFirst(machine: MachineId, gate: Gate, context: Context): Promise<void> {
 		gate.waiting++;
@@ -278,7 +282,6 @@ class Keeper {
 			this.#releaseUnclaimed(machine, gate);
 			throw error;
 		}
-		gate.waiting--;
 	}
 
 	/** Lets go of machine `machine`'s gate `gate` when it is still kept, no connection claims it and no reach waits on it. */

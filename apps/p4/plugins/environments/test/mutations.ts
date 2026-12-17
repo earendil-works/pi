@@ -197,6 +197,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the withdrawn reach's hold let go",
 	},
 	{
+		rule: "a reach resumed from the judgement stops counting as its waiter",
+		file: `${E}/keeper.ts`,
+		find: "\t\tgate.waiting--;\n\t\t// A judgement that refuses",
+		replace: "\t\t// A judgement that refuses",
+		tests: KEEPER,
+		fails: "the withdrawn reaches' hold let go",
+	},
+	{
 		rule: "the last reach leaving a gate no connection claims lets go of its judgement",
 		file: `${E}/keeper.ts`,
 		find: "this.#release(machine, gate, dropped(machine));",
