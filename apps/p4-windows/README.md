@@ -241,7 +241,7 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
 - `Package/sdk.ps1`: makeappx, makepri and signtool come from the `Microsoft.Windows.SDK.BuildTools` package
   `Pi.csproj` pins, found where Pi's last restore put it (`project.assets.json`), so every machine packs with the same
   tools, Windows SDK installed or not; a tool's output, stderr included, is shown when it fails.
-- `Package/logos.sh` makes `Package/Assets` from p4-mac's logo: each logo at scale 100, 200 and 400, the app list's at
+- `Package/logos.sh` makes `Package/Assets` from the macOS app's logo: each logo at scale 100, 200 and 400, the app list's at
   every target size, plated, unplated and light unplated, as Microsoft's app icon guide asks (without the unplated
   ones the taskbar puts the icon on an accent-coloured plate).
 - The version is `YYYY.MMDD.HHMM.0`, the commit's UTC minute, its parts written as numbers (09:05 on 8 January 2027
@@ -399,7 +399,7 @@ development build (unpackaged) and a package made without a feed never update.
   `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log`
   in the app's data folder. A message of the page's that does not fit the bridge is reported to the debug output
   (`Trace`: a debugger or DebugView reads it), a fixed line naming its kind, never the page's text.
-- The icon is p4-mac's logo:
+- The icon is the macOS app's logo:
   `magick -background none -density 300 ../p4-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`), the stand-in page
