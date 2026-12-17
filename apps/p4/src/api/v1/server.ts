@@ -93,6 +93,9 @@ export { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/
 // OpenRouter's per-key model list over a catalog, without loading the provider or its model data: a login's own catalog
 // (the providers plugin's account catalogs).
 export { personalizeOpenRouterCatalog } from "@earendil-works/pi-ai/providers/openrouter-user-models";
+// The page a browser lands on after an OAuth redirect, as pi-ai's own sign-ins show it: Auth's callback and every other
+// return a plugin serves look the same.
+export { OAUTH_PAGE_STYLE, type OAuthPageOptions, oauthPageHtml } from "@earendil-works/pi-ai/utils/oauth-page";
 export * from "@earendil-works/pi-durable";
 // Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
 // target and its data directory).

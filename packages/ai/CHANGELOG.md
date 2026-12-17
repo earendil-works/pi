@@ -14,10 +14,12 @@
 - Added Cloudflare's Clef 2 decision model (`@cf/cloudflare/clef-2`) to `cloudflare-workers-ai`. System One classifiers now read their image count limit from `inputLimits.images.maxPerRequest`: 32 for Clef 2, four for the other Clef models on Workers AI ([#13210](https://github.com/earendil-works/pi/issues/13210))
 - Added optional `chatApis`, `classifierApis` and `imageApis` to `Provider`: the APIs it implements per model type, also before it lists a model on them. `createProvider()` fills them from its `api`, `classifiers` and `images` maps; a single `api` implementation lists the APIs of the models the provider was created with. The Radius provider sets them. Unset changes nothing: callers also count an API on which the provider lists a model
 - Added a classifier API registry to `@earendil-works/pi-ai/compat` (`registerClassifierApiProvider()`, `getClassifierApiProvider()`), next to the chat and image ones, with every built-in classifier API registered. The image registry now also holds `pi-image`
+- Added `oauthPageHtml()` (with `OAuthPageOptions`) and `OAUTH_PAGE_STYLE` to `@earendil-works/pi-ai/utils/oauth-page`: the OAuth landing page with Pi's logo and custom texts, and its one inline stylesheet, so a server can allow it in a Content-Security-Policy by hash.
 - Added `ClientIdentity.client`: a product token appended to `"detailed"` and `"short"` `User-Agent` values (default `pi-ai`; an empty string appends none); `getClientName()` returns it. `mergeClientIdentity` merges it field by field, and custom `User-Agent` values are sent unchanged
 
 ### Changed
 
+- The OAuth landing page follows the system's light or dark appearance (was dark only), and the ChatGPT sign-in's page says "Signed in to ChatGPT" like the other sign-ins
 - The `User-Agent` sent to providers ends in the client token: `pi/<version> (<platform>; <runtime>; <arch>) pi-ai` (detailed) and `pi pi-ai` (short, was `pi`). On Bedrock the token is appended to the AWS SDK user agent
 
 ### Fixed

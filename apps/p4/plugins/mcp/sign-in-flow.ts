@@ -37,6 +37,7 @@ import {
 	type CredentialInteraction,
 	OAUTH_CALLBACK_PATH,
 	type OAuthReturnHandler,
+	returnPageHtml,
 } from "@earendil-works/p4/v1/server/auth";
 import { type MachineKeep, machineFetch } from "@earendil-works/p4/v1/server/environments";
 import { type Challenge, McpConnection } from "./connection.ts";
@@ -220,7 +221,13 @@ async function signIn(
 ) {
 	const store = memoryStore();
 	const client = { serverUrl: url, store, settings: {}, ...PI_CLIENT };
-	const target = https ?? (await listenForLoopbackSignIn(client));
+	const target =
+		https ??
+		(await listenForLoopbackSignIn({
+			...client,
+			// The server's own words in a failed return stay out, as on Auth's callback.
+			renderPage: (page) => returnPageHtml(page.ok ? "received" : "failed"),
+		}));
 	try {
 		const options = { ...client, challenge, redirectUrl: target.redirectUrl, signal: interaction.signal, fetch };
 		const start = await startMcpSignIn(options);

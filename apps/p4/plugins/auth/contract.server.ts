@@ -51,6 +51,9 @@ export type OAuthReturnHandler = {
  */
 export const OAUTH_CALLBACK_PATH = authPlugin.route("callback");
 
+/** The page of a return a flow serves itself (its own loopback listener), the same as Auth's callback answers. */
+export { type ReturnOutcome, returnPageHtml } from "./return-page.ts";
+
 /** Auth's pending browser returns: its callback delivers them, flows expect them (and deliver a pasted one). */
 export const OAuthReturnReceiver = authPlugin.registry<OAuthReturnHandler, OAuthReturnHandler | undefined>(
 	"oauth-returns",
