@@ -371,7 +371,7 @@ function rowState(row: SourceRow): string {
 		case "refused":
 			return `refused: ${state.why}`;
 		case "needs_p4":
-			return `needs p4 ${state.range}`;
+			return `needs Pi Roam ${state.range}`;
 		case "deps_changed":
 			return "dependencies changed: run npm install in its folder, then restart this Pi";
 		case "ready":
@@ -382,7 +382,7 @@ function rowState(row: SourceRow): string {
 		case "available":
 			return `update available: ${shownVersion(result.to)}`;
 		case "blocked":
-			return `${shownVersion(result.to)} needs p4 ${result.needs}`;
+			return `${shownVersion(result.to)} needs Pi Roam ${result.needs}`;
 		case "failed":
 			return `couldn't check: ${result.why}`;
 		default:

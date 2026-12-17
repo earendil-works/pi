@@ -18,7 +18,7 @@ export async function sourceUpdate(
 	context: Context,
 ): Promise<UpdateCheck> {
 	if (spec.kind === "npm" && running.kind === "npm") {
-		if (pi.npm === undefined) return { kind: "failed", why: "npm isn't available in this p4" };
+		if (pi.npm === undefined) return { kind: "failed", why: "npm isn't available to this Pi" };
 		const offers = await npmView(pi.npm, spec.name, spec.want, pi.copies, context);
 		if (offers.kind === "failed") return offers;
 		return npmUpdate(offers.offers, running, spec.want, pi.version);

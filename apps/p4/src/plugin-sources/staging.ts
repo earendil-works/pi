@@ -237,7 +237,7 @@ async function stageNpm(
 ): Promise<Staged> {
 	const { pi, context } = at;
 	const npm = pi.npm;
-	if (npm === undefined) throw new Refusal("npm isn't available in this p4");
+	if (npm === undefined) throw new Refusal("npm isn't available to this Pi");
 	await requireTool("tar", pi, context);
 	const version = recorded ?? (spec.want.kind === "version" ? spec.want.version : await resolveNpm(at, spec, npm));
 	const dir = await newCopy(at);
@@ -270,7 +270,7 @@ async function resolveNpm(
 	if (fitting !== undefined) return fitting.version;
 	const [newest] = candidates;
 	if (newest === undefined) throw new Refusal(`no version matches ${npmViewWant(spec.want)}`);
-	throw new Refusal(`${newest.version} needs p4 ${offerNeeds(newest, at.pi.version)}; this is ${at.pi.version}`);
+	throw new Refusal(`${newest.version} needs Pi Roam ${offerNeeds(newest, at.pi.version)}; this is ${at.pi.version}`);
 }
 
 /** A git source: its ref resolved exactly (or the recorded commit), fetched at it and checked out, walked, read. */
@@ -621,7 +621,7 @@ async function readPackages(
 		if (typeof range === "object") throw new Refusal(`${name}: ${range.why}`);
 		if (range === undefined) warnings.push(`${name} declares no ${P4_PACKAGE} peer range`);
 		else if (!peerRangeFits(range, at.pi.version)) {
-			throw new Refusal(`${name} needs p4 ${range}; this is ${at.pi.version}`);
+			throw new Refusal(`${name} needs Pi Roam ${range}; this is ${at.pi.version}`);
 		}
 		peers.push({ package: name, range });
 	}

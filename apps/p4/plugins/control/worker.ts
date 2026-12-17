@@ -433,7 +433,7 @@ type NewToolAnswer = Static<typeof NewToolAnswer>;
 const NEXT_STEPS =
 	"Next, in a shell in that folder: npm install --ignore-scripts, npm run format, npm run check, npm test, npm run " +
 	'test:page. Read the guide: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
-	`p4's folder). Edit, then ${APPLY_TOOL}.`;
+	`Pi Roam's folder). Edit, then ${APPLY_TOOL}.`;
 
 /**
  * `new`: a plugin repository in a new folder on the server's machine (`ServerRuntime.newPlugin`), added as a folder
@@ -447,7 +447,7 @@ function newTool(session: SessionId) {
 			"Creates a new Pi plugin in a new folder on the server's machine and installs it as a plugin source: " +
 			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
 			'Read the guide first: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
-			"p4's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +
+			"Pi Roam's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +
 			"`folder` is a full path or ~/…, new and outside every plugin root; `name` dot-separated kebab-case parts " +
 			'(acme.reading-list). Answers `{ kind: "made", folder, files, install, lines, failed }`: the folder always, ' +
 			"the install as the plugin sources answered it (an error result when it failed or isn't known). Needs Work " +

@@ -229,7 +229,7 @@ describe("stage: npm", () => {
 		assert.equal(staged(await stage("npm:@acme/polls@^1.2", undefined, pi, BACKGROUND_CONTEXT)).artifact.kind, "npm");
 		assert.match(
 			refusal(await stage("npm:@acme/polls@2.x", undefined, pi, BACKGROUND_CONTEXT)),
-			/needs p4 \^2\.0\.0/,
+			/needs Pi Roam \^2\.0\.0/,
 		);
 	});
 
@@ -269,7 +269,7 @@ describe("stage: npm", () => {
 					version: "1.2.0",
 					peerDependencies: { "@earendil-works/p4": "^2" },
 				}),
-				/needs p4 \^2/,
+				/needs Pi Roam \^2/,
 			],
 			[
 				"a peer range that can't be read",

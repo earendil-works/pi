@@ -389,7 +389,7 @@ async function adminSources(
 			continue;
 		}
 		if (parsed.kind === "dir" && origin.kind === "registry") {
-			refuse("folder sources need an admin file, which p4 doesn't read on Windows yet (ERNDL-1059)");
+			refuse("folder sources need an admin file, which Pi Roam doesn't read on Windows yet (ERNDL-1059)");
 			continue;
 		}
 		const placed =

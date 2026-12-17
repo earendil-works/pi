@@ -18,7 +18,7 @@
       "minLength": 1,
       "maxLength": 256,
       "pattern": "\\S",
-      "description": "Required outside Pi's shipped plugins; a shipped plugin's version is p4's."
+      "description": "Required outside Pi's shipped plugins; a shipped plugin's version is Pi Roam's."
     },
     "title": {
       "type": "string",
@@ -117,7 +117,7 @@
         "visibility_off",
         "warning"
       ],
-      "description": "A Material name of p4's icon set."
+      "description": "A Material name of Pi Roam's icon set."
     },
     "requires": {
       "type": "array",

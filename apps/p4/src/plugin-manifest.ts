@@ -111,7 +111,7 @@ type Field<T> = { readonly kind: "value"; readonly value: T } | { readonly kind:
 /** The version: required outside the shipped plugins (at most 256 characters), p4's in them (a written one warns). */
 function versionOf(value: unknown, origin: PluginOrigin, p4Version: string, warnings: string[]): Field<string> {
 	if (origin === "earendil") {
-		if (value !== undefined) warnings.push("version: a shipped plugin's version is p4's; leave it out");
+		if (value !== undefined) warnings.push("version: a shipped plugin's version is Pi Roam's; leave it out");
 		return { kind: "value", value: p4Version };
 	}
 	if (value === undefined)
@@ -143,7 +143,7 @@ function iconOf(value: unknown, warnings: string[]): Field<string | null> {
 	if (value === undefined) return { kind: "value", value: null };
 	if (typeof value !== "string") return { kind: "refused", error: "icon: not a string" };
 	if (PLUGIN_ICONS.has(value)) return { kind: "value", value };
-	warnings.push(`icon: ${quoted(value)} is no icon of p4's set; the default icon shows`);
+	warnings.push(`icon: ${quoted(value)} is no icon of Pi Roam's set; the default icon shows`);
 	return { kind: "value", value: null };
 }
 
@@ -403,11 +403,14 @@ export const PluginManifestFile = obj({
 		description: "The plugin's name: its identity, which every name it makes starts with (acme.polls).",
 	}),
 	version: opt(
-		textField(MANIFEST_BOUNDS.version, "Required outside Pi's shipped plugins; a shipped plugin's version is p4's."),
+		textField(
+			MANIFEST_BOUNDS.version,
+			"Required outside Pi's shipped plugins; a shipped plugin's version is Pi Roam's.",
+		),
 	),
 	title: textField(MANIFEST_BOUNDS.title, "The plugin's title, as the Plugins page shows it."),
 	description: textField(MANIFEST_BOUNDS.description, "One or two sentences: the plugin's summary."),
-	icon: opt(oneOf([...PLUGIN_ICONS].sort(), { description: "A Material name of p4's icon set." })),
+	icon: opt(oneOf([...PLUGIN_ICONS].sort(), { description: "A Material name of Pi Roam's icon set." })),
 	requires: opt(
 		arr(str({ maxLength: MANIFEST_BOUNDS.name, pattern: NAME_PATTERN }), {
 			uniqueItems: true,

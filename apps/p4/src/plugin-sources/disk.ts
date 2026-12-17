@@ -161,7 +161,7 @@ export async function linkTarget(root: string, name: string): Promise<string | u
 /** What publishing a link over something that is no link is refused with: p4 replaces only its own links. */
 export class LinkOccupied extends Error {
 	constructor(path: string) {
-		super(`${path} is no link of p4's: move it away`);
+		super(`${path} is no link of Pi Roam's: move it away`);
 		this.name = "LinkOccupied";
 	}
 }
