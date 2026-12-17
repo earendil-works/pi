@@ -120,13 +120,13 @@ describe("a sign-in's links", () => {
 			const page = await fetch(`http://127.0.0.1:${server.port}/`);
 			assert.equal(page.status, 200);
 			assert.match(await page.text(), /<script/);
-			const cookieOnly = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+			const cookieOnly = await fetch(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`, {
 				headers: {
 					cookie: `p3.sign-in=${server.token({ kind: "person", person: ids.person("ada"), name: "Ada" })}`,
 				},
 			});
 			assert.equal(cookieOnly.status, 401);
-			const bearer = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+			const bearer = await fetch(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`, {
 				headers: {
 					authorization: `Bearer ${server.token({ kind: "person", person: ids.person("ada"), name: "Ada" })}`,
 				},

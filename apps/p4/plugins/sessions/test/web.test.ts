@@ -173,7 +173,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 					`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`,
 				);
 				await other.size(viewport);
-				await other.open(`${w.page.origin}/_p4/signed-in`);
+				await other.open(`${w.page.origin}/_pi-roam/signed-in`);
 				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 				await other.open(`${w.page.origin}${address}`);
 				await Promise.all([formDrawn(w.page.browser), formDrawn(other)]);

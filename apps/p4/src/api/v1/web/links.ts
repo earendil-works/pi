@@ -46,10 +46,10 @@ export function useModalRouteHref(): (modalRoute: ModalRouteId, piece?: readonly
  * The address `url` names, when the page can show it: an http(s) URL on the page's own `origin`, its path and query; or
  * one under `base` (a link base, `null`: none), what follows the base at a segment boundary (nothing is `/`) and its
  * query; the fragment dropped, nothing decoded. `undefined` for any other URL, one that does not parse, and an address
- * that is not one local path (`//host/…`) or that the router does not read (`/x/<plugin>/…`, `/_p4/…`, `/fonts/…`):
- * those are the browser's to follow. A modal route over the page shown at `here` (the address the page is at, its path
- * and query) is the page's to open whatever that page is, one at an address the router does not read too: no service's
- * URL is ever the page shown.
+ * that is not one local path (`//host/…`) or that the router does not read (`/x/<plugin>/…`, `/_pi-roam/…`,
+ * `/fonts/…`): those are the browser's to follow. A modal route over the page shown at `here` (the address the page is
+ * at, its path and query) is the page's to open whatever that page is, one at an address the router does not read too:
+ * no service's URL is ever the page shown.
  */
 export function ownAddress(url: string, origin: string, base: string | null, here: string): string | undefined {
 	let parsed: URL;

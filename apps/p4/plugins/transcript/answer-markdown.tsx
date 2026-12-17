@@ -86,7 +86,7 @@ function addressOf(url: string, kind: "link" | "image", address: string | null, 
 
 // Elanor accepts same-site paths but not file: links. Carry the encoded file path here until AnswerLink
 // consumes it as a chip or literal text; never render the reserved path as an href.
-const FILE_LINK = "/_p4/answer-file/";
+const FILE_LINK = "/_pi-roam/answer-file/";
 
 // A framing host takes the path and query, not the fragment. Without a link base, keep the original address.
 function linked(address: string, href: LinkHref): string {

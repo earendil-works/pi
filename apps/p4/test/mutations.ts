@@ -1363,7 +1363,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "/^\\/(?:-(?:\\/.*)?|w\\/+[^/].*|at\\/+w\\/+[^/].*)?$/",
 		replace: "/^\\/.*$/",
 		tests: ["test/service-worker.test.ts"],
-		fails: "/_p4/sign-in/owner/ is the network's",
+		fails: "/_pi-roam/sign-in/owner/ is the network's",
 	},
 	{
 		rule: "ERNDL-1599: a bare /w names no workspace",

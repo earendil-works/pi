@@ -298,7 +298,7 @@ describe("the server", () => {
 		assert.equal(applied.value.stopped, null);
 		// Nothing changed: the server's own host reloaded, no worker runs, the page's first set was published.
 		assert.deepEqual(applied.value.lines, ["server  server  reloaded", "web  web  reloaded"]);
-		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link"]) {
+		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link", "/_pi-roam/stop", "/_pi-roam/apply"]) {
 			const answer = await fetch(`http://127.0.0.1:${running.port}${path}`, { method: "POST" });
 			assert.equal(answer.status, 404, path);
 		}

@@ -98,7 +98,7 @@ async function signedIn(server: TestServer, context: Context): Promise<TestPi> {
 		browser = await Browser.start();
 		const origin = `http://127.0.0.1:${server.port}`;
 		// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.
-		await browser.open(`${origin}/_p4/signed-in`);
+		await browser.open(`${origin}/_pi-roam/signed-in`);
 		await browser.evaluate(
 			`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(issued.token)})`,
 		);

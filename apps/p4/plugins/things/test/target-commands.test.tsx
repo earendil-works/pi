@@ -242,7 +242,8 @@ describe("the commands on a hosted view's target", () => {
 	describe("Copy invite link…", () => {
 		it("makes an invite link giving the role picked, and copies it, absolute", async () => {
 			page = await opened({
-				answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite#secret", invite: "i1" } : undefined),
+				answers: ({ method }) =>
+					method === "invite" ? { url: "/_pi-roam/invite#secret", invite: "i1" } : undefined,
 			});
 			await openMenu(page, "Copy invite link…");
 			await pickRow(page, "Copy invite link…");
@@ -251,7 +252,7 @@ describe("the commands on a hosted view's target", () => {
 			await waitFor(menuClosed);
 			await waitFor(() => assert.deepEqual(invites(page!), [{ at: C, args: { role: "editor" } }]));
 			await waitFor(async () =>
-				assert.equal(await navigator.clipboard.readText(), `${location.origin}/_p4/invite#secret`),
+				assert.equal(await navigator.clipboard.readText(), `${location.origin}/_pi-roam/invite#secret`),
 			);
 		});
 
@@ -292,7 +293,7 @@ describe("the commands on a hosted view's target", () => {
 			await openMenu(page, "Copy link");
 			await pickRow(page, "Copy link");
 			await waitFor(async () => assert.ok((await navigator.clipboard.readText()).includes(C)));
-			answer({ url: "/_p4/invite#late", invite: "i2" });
+			answer({ url: "/_pi-roam/invite#late", invite: "i2" });
 		});
 	});
 });

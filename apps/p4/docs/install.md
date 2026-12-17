@@ -258,3 +258,16 @@ or `openssl`, and the enrollment code on standard input, never on a command line
 - **pi-env per system for the server:** "both" downloads all eight daemons; fetching a remote system's daemon from
   dl when an SSH host first needs it would leave seven out.
 - **Analytics** (ERNDL-1795): pi.dev counts the script's downloads; dl's downloads do not reach pi.dev.
+- **The rename's steps 2 and 3: the base's routes only under `/_pi-roam/`.** Step 1 (now): the server serves every
+  base route under `/_pi-roam/` and under the old `/_p4/` (`baseRoutes`: the base's in `src/base-routes.ts`, the
+  sign-in plugin's in its `base-routes.ts`) and names `/_pi-roam/` in the links it makes (invite links, Radius's
+  `join_prefix`), but the owner link stays `/_p4/sign-in/owner/#<token>`: the macOS and Windows apps released before the
+  rename take no other. The apps ask under `/_p4/` (`/_p4/signed-in`, a Radius Pi's `/_p4/sign-in/radius/`), post an
+  owner link's token to the link's own address, and accept owner links and routes under both prefixes; Radius's shell
+  opens `/_p4/sign-in/radius/`; invite links made and pages loaded before the upgrade ask under `/_p4/`. Step 2, once
+  every Pi runs step 1 (an app may meet an older Pi) and every app in use takes an owner link under `/_pi-roam/`: the
+  owner link moves to `/_pi-roam/sign-in/owner/`, the apps ask under `/_pi-roam/`, and Radius's shell opens
+  `/_pi-roam/sign-in/radius/`. Step 3, once no app that asks under `/_p4/` is still in use (step 1's apps ask
+  `/_p4/signed-in` and `/_p4/sign-in/radius/`), Radius's shell has moved, and the `/_p4/invite/` links made before the
+  upgrade expired (7 days unless made longer, `src/things/invites.ts`): the server drops `/_p4/` (`OLD_BASE_PREFIX`,
+  both `baseRoutes`, `asRequested`, `underOldPrefix`), and the host bridge's rule and conformance case for `/_p4/` go.

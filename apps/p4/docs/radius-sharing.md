@@ -18,7 +18,7 @@ the report). Names of new contracts and registries below are proposals for Mario
 
 ## The problem today
 
-- **Invite links name the wrong address.** `Workspace.invite` answers a relative `/_p4/invite/#<id>.<secret>`, and
+- **Invite links name the wrong address.** `Workspace.invite` answers a relative `/_pi-roam/invite/#<id>.<secret>`, and
   the page adds `location.origin` (`plugins/things/invite-dialog.tsx`, `target-commands.tsx`). An owner on
   `http://localhost:…` copies a link nobody else can open.
 - **Only the owner gets in through Radius.** `HostLink` refuses every channel whose principal is not the registered
@@ -116,8 +116,10 @@ token, only carries it.
    channel's principal as a tagged value instead of always the owner's: `{ kind: "owner" } | { kind: "user", user } |
    { kind: "admission", admission } | { kind: "joining", admission } | { kind: "joiningUser", user }` (the last two
    below).
-3. The relay's sign-in route (`/_p4/sign-in/radius/`, served by the sign-in plugin from `RelayedIdentities`,
-   `plugins/sign-in/relayed.ts`) resolves the principal: the owner as the machine's owner; a user through
+3. The relay's sign-in route (`/_pi-roam/sign-in/radius/`, served by the sign-in plugin from `RelayedIdentities`,
+   `plugins/sign-in/relayed.ts`; also at its old address `/_p4/sign-in/radius/`, which Radius's shell opens until step
+   2 of the rename, as every base route is served under `/_p4/` too) resolves the principal: the owner as the machine's
+   owner; a user through
    `SignInFlow.complete({ provider: "radius" | "radius:<gateway>", subject: user, makes: "none", … })`, the identity
    roster sync wrote, kept only when the person is in `RolePersons`. No identity, or no role: a page saying the person
    has no access here and whom to ask (the post answers 403 `{ refused: "no-access", owner }`).
@@ -141,7 +143,7 @@ keeps no invite records and checks no token: the Pi redeems.
    - "Continue as <name>" (signed in to Radius) or "Sign in with Radius" (not signed in; sign-in returns here with the
      path, token included, however it goes);
    - "Continue without an account".
-2. **Without an account.** Radius sends the browser to `https://<label>.rdtun.com/_p4/invite/<id>.<secret>`: the
+2. **Without an account.** Radius sends the browser to `https://<label>.rdtun.com/_pi-roam/invite/<id>.<secret>`: the
    Pi's join prefix (`INVITE_PATH`), which the Pi names when it connects, so Radius knows no Pi Roam path and Pi Roam
    rewrites none. The browser gets there through cortex's `/__join-link`, which trades a short-lived token from the link
    page for a join cookie naming the Pi and its prefix; a direct visit without it goes to Radius sign-in. Cortex lets
@@ -160,7 +162,7 @@ keeps no invite records and checks no token: the Pi redeems.
      browser that lost its token (cleared storage) but keeps the cookie is signed in again by the Radius sign-in route
      to that same sign-in.
 3. **With a Radius account.** Radius mints a join grant for the user, valid only under the join prefix, and sends
-   the browser through `/__grant` to `/_p4/invite/<id>.<secret>`. The channel's principal is the user with
+   the browser through `/__grant` to `/_pi-roam/invite/<id>.<secret>`. The channel's principal is the user with
    `joining: true`, which the radius plugin marks as `{ kind: "joiningUser", user }`.
    - The invite page posts the token; a person who has the identity is asked no name (Radius named them). A user no
      person has the identity of yet (another organization's: roster sync covers the Pi's own) is asked a name as a
@@ -229,7 +231,7 @@ host link is kept (`ReportedAccess`, `reported-access.ts`, with the identities a
 sign-in plugin only for one relayed sign-in.
 
 **`RelayedIdentities`** (sign-in plugin registry, `/v1/server/sign-in`): per relay (by its name), its sign-in route's
-name (`/_p4/sign-in/<route>/`), where a page signed out leaves to, `joined` (told once an invite was redeemed for a
+name (`/_pi-roam/sign-in/<route>/`), where a page signed out leaves to, `joined` (told once an invite was redeemed for a
 joining identity it named, before the answer goes: it may hold the answer), and, given a request it verified, who
 stands behind it: `{ kind: "owner", provider, subject } | { kind: "identity", provider, subject } | { kind: "admission", provider,
 subject } | { kind: "joining", provider, subject }` (`owner`: signed in as
@@ -244,11 +246,11 @@ identity counts only while one of its sign-ins lives: its row stays after, count
 left, the route makes none, the report leaves it out).
 
 **Without the radius plugin.** Never installed: no relay, no relayed identities, no public addresses; invites are
-`/_p4/invite/#<token>` on the Pi's own address. Disabled or unloaded: its data stays (persons with Radius identities,
-their roles, admission identities) and nothing vouches for it; roster groups are suspended (`target-api.md` §10);
-Radius shows the Pi offline until the plugin reports again. Remote access turned off on purpose: the plugin stops its reports
-(one under way is answered first) and then sends an empty access report, so Radius stops listing the Pi and drops its
-admissions at once, and no earlier report overtakes it. Uninstalled: the cleanup
+`/_pi-roam/invite/#<token>` on the Pi's own address. Disabled or unloaded: its data stays (persons with Radius
+identities, their roles, admission identities) and nothing vouches for it; roster groups are suspended (`target-api.md`
+§10); Radius shows the Pi offline until the plugin reports again. Remote access turned off on purpose: the plugin stops
+its reports (one under way is answered first) and then sends an empty access report, so Radius stops listing the Pi and
+drops its admissions at once, and no earlier report overtakes it. Uninstalled: the cleanup
 of automated sources (`deleteEverythingFrom`) takes the persons roster sync made. The persons who came by link stay,
 as any invitee does, with their roles, their admission identities and their sign-ins: with no relay to name an
 admission, no relayed request is ever signed in as one, and their tokens live only in the browser storage of the
@@ -266,7 +268,7 @@ invite and sign-in tests pass with the radius plugin absent.
 
 Both sides build against this; a change here changes both.
 
-- **Host link:** subprotocol `pi-server.host.v6` (Pi Roam offers only v6), query `join_prefix=/_p4/invite/` beside
+- **Host link:** subprotocol `pi-server.host.v6` (Pi Roam offers only v6), query `join_prefix=/_pi-roam/invite/` beside
   `name`, `bridge`, `channel_tickets`, `replace`. The upgrade answer carries `x-radius-origin`,
   `x-radius-join-url` and the forward templates.
 - **Channel principals** (`connection_open`): `{ kind: "user", id, organization_id, email?, joining?: true }`,

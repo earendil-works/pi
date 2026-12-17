@@ -4,7 +4,8 @@
 // admission as the person with its identity (`pi.radius.admission`), which lasts as long as its sign-ins; a joiner may
 // only redeem an invite, for the admission identity the relay made for that request; a Radius user joining (a join
 // grant) only for their roster identity, answered once Radius took the access report naming them. The sign-in
-// plugin serves the route Radius's shell opens (`/_p4/sign-in/radius/`) and holds sign-ins to these identities.
+// plugin serves the route Radius's shell opens (`/_pi-roam/sign-in/radius/`, the shell still asks at the old prefix,
+// `/_p4/sign-in/radius/`, until step 2 of the rename) and holds sign-ins to these identities.
 
 import type { Ctx } from "@earendil-works/p4/v1";
 import type { RelayedIdentity, RelayedIdentitySource, SignInProvider } from "@earendil-works/p4/v1/server/sign-in";

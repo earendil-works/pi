@@ -1031,7 +1031,7 @@ async function restoredEndToEnd(t: TestContext, typed: "right" | "none"): Promis
 				await eventually(
 					async () =>
 						(
-							await fetch(`http://127.0.0.1:${restored.port}/_p4/signed-in`, {
+							await fetch(`http://127.0.0.1:${restored.port}/_pi-roam/signed-in`, {
 								headers: { authorization: `Bearer ${browser.token}` },
 							})
 						).status,

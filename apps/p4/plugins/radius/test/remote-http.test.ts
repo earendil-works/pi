@@ -103,7 +103,7 @@ describe("the HTTP channels", () => {
 	it("passes no admit header of the page's own, to the owner or a joiner", async () => {
 		await w.online();
 		for (const options of [{}, { joining: true } as const]) {
-			const answer = await w.relay.http({ method: "GET", path: "/_p4/invite/test-admit" }, options);
+			const answer = await w.relay.http({ method: "GET", path: "/_pi-roam/invite/test-admit" }, options);
 			assert.equal(answer.kind === "response" && answer.status, 200);
 			assert.equal(answer.kind === "response" && answer.headers.get("x-radius-admit"), null, "admits no one");
 		}

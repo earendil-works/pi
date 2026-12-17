@@ -99,6 +99,7 @@ import {
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
+import { baseRoutes } from "./base-routes.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { PiConfigFile } from "./config/pi-config.ts";
@@ -1044,12 +1045,13 @@ async function answer(request: unknown, answering: Answering, context: Context):
 export const SERVER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/server": v1server };
 
 /**
- * Whether a page's token still signs it in (asked before it reconnects): a route that needs a principal, so a refused
- * token gets Chord's 401, and the page forgets it and loads again. A core facet of the listening server.
+ * Whether a page's token still signs it in (asked before it reconnects; the desktop apps and pages loaded before the
+ * upgrade ask under the old prefix, `baseRoutes`): a route that needs a principal, so a refused token gets Chord's 401,
+ * and the page forgets it and loads again. A core facet of the listening server.
  */
 export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, self) =>
 	self.contribute(Http, {
-		routes: { [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } },
+		routes: baseRoutes({ [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } }),
 	}),
 );
 
@@ -1287,12 +1289,12 @@ export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 }
 
 /**
- * The base's page facet: the page's stable files (`pageAssets`) as public routes, and the CSP sources the installable
- * app needs on the page (`INSTALLABLE_CSP`).
+ * The base's page facet: the page's stable files (`pageAssets`) as public routes (those under the invite address under
+ * the old prefix too, `baseRoutes`), and the CSP sources the installable app needs on the page (`INSTALLABLE_CSP`).
  */
 function pageFacet(assets: ReadonlyMap<string, PageAsset>): Facet<P4Principal> {
 	return defineFacet<P4Principal>((_host, self) =>
-		self.contribute(Http, { routes: assetRoutes(assets), csp: INSTALLABLE_CSP }),
+		self.contribute(Http, { routes: baseRoutes(assetRoutes(assets)), csp: INSTALLABLE_CSP }),
 	);
 }
 

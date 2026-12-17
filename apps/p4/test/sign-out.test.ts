@@ -84,7 +84,7 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 			await page.browser.evaluate(`(() => {
 				const real = window.fetch;
 				window.fetch = (input, init) => {
-					if (String(input).endsWith("/_p4/sign-out")) localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(other.token)});
+					if (String(input).endsWith("/_pi-roam/sign-out")) localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(other.token)});
 					return real(input, init);
 				};
 			})()`);

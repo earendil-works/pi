@@ -9,7 +9,7 @@
 // stylesheets under the invite address (the base serves them there too), where a relay may let a request through that
 // it lets nowhere else before a sign-in.
 
-import { type Ctx, INVITE_PATH, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { type Ctx, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
 import { People, type RefusalReason } from "@earendil-works/p4/v1/server";
 import { messages } from "./messages.ts";
@@ -35,7 +35,8 @@ export function linkPage(path: string, nonce: string): string {
 }
 
 /**
- * An invite link's page at `path`: as `linkPage` (an invite link puts a person signed in already in as themself).
+ * An invite link's page at `path` (the invite address, `INVITE_PATH` under the prefix it was asked at), its stylesheets
+ * under it: as `linkPage` (an invite link puts a person signed in already in as themself).
  * When the answer asks for a name (a newcomer), it shows "Your name", offering the inviter's note, and posts the token
  * again with the name typed, trimmed. A refusal (403 with its reason) is worded by its reason; any other failure says to
  * try again.
@@ -49,7 +50,8 @@ export function inviteLinkPage(path: string, nonce: string): string {
 		`<button type=submit>${messages("join")}</button>`,
 		"</form>",
 	].join("\n");
-	return page(nonce, INVITE_STYLESHEETS, body, [
+	const stylesheets = PAGE_STYLESHEETS.map((href) => `${path}${href.slice(1)}`);
+	return page(nonce, stylesheets, body, [
 		...prelude(path),
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
@@ -124,13 +126,7 @@ export function linkRefused(signedIn: SignedInPerson | undefined, reason?: Refus
 /** The stylesheets of p4's pages a sign-in page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
 export const PAGE_STYLESHEETS: readonly string[] = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
 
-/**
- * The same as the base serves them under the invite address (`INVITE_PATH`), for the invite page: a relay may let
- * requests under it through before anyone signed in, and nothing else.
- */
-const INVITE_STYLESHEETS = PAGE_STYLESHEETS.map((href) => `${INVITE_PATH}${href.slice(1)}`);
-
-/** Where a provider serves the stylesheet, relative to its page (`/_p4/sign-in/<name>/`). */
+/** Where a provider serves the stylesheet, relative to its page (`/_pi-roam/sign-in/<name>/`). */
 const LINK_STYLESHEET = "link.css";
 
 /**

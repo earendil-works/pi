@@ -8,16 +8,21 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
 - **Sign-ins** (`SignIns`, on the server): one per browser or device a person signed in on, each with its provider,
   a label (the browser and system, "Chrome · Android") and when it was made and last used. A token is shown once and
   kept only as its hash; no cookie is ever set.
-- **The owner link** (provider `owner`, at `/_p4/sign-in/owner/`): a one-time link that signs in the machine's owner.
-  `pi-roam` (or `pi-roam start`) prints a fresh one with the server's port, through the server command `owner-link`.
-- **The invite page** (provider `invite`, at `/_p4/invite/`): where an invite link made in a place's Share leads. It
-  makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
+- **The owner link** (provider `owner`, at `/_pi-roam/sign-in/owner/`): a one-time link that signs in the machine's
+  owner. `pi-roam` (or `pi-roam start`) prints a fresh one with the server's port, through the server command
+  `owner-link`.
+- **The invite page** (provider `invite`, at `/_pi-roam/invite/`): where an invite link made in a place's Share leads.
+  It makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
 - **Your sign-ins** (`MySignIns`): a person's own list, behind **Your settings** → **Sign-ins and security** →
   **Sign-ins**.
 - **People's sign-ins** (`PeopleSignIns`, owners only): each person's sign-ins counted, and End sign-ins.
-- **Signing out** (`POST /_p4/sign-out`): ends the sign-in the page started with.
-- **Sign-in providers** (registry `SignInProviders`, routes under `/_p4/sign-in/<name>/`) and **relays' identities**
-  (`RelayedIdentities`): how another plugin signs people in (the Radius plugin's sharing through Radius).
+- **Signing out** (`POST /_pi-roam/sign-out`): ends the sign-in the page started with.
+- **Sign-in providers** (registry `SignInProviders`, routes under `/_pi-roam/sign-in/<name>/`) and **relays'
+  identities** (`RelayedIdentities`): how another plugin signs people in (the Radius plugin's sharing through Radius).
+- **The old prefix**: every route above is served under `/_p4/` too (`/_p4/sign-in/owner/`, `/_p4/sign-out`,
+  `/_p4/invite/`), until step 3 of the rename (`apps/p4/docs/install.md`, "Open"). Until step 2 the owner link points
+  there (the desktop apps released before the rename take no other) and Radius's shell opens its sign-in there; the
+  desktop apps of step 1 ask there, and invite links made and pages loaded before the upgrade ask there.
 
 ## For people
 - **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or

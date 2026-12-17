@@ -209,7 +209,7 @@ describe("the sign-in press", () => {
 	});
 
 	for (const [where, back, steps] of [
-		["comes back to by itself", "https://pi.example.com/_p4/sign-in/callback", false],
+		["comes back to by itself", "https://pi.example.com/_pi-roam/sign-in/callback", false],
 		["can't reach", "http://localhost:53692/callback", true],
 	] as const)
 		it(`asks to paste the return address under the card only where the browser ${where}`, async () => {
@@ -258,7 +258,7 @@ describe(`the press's "Doesn't work?"`, () => {
 	}
 
 	it("unfolds under the card and takes the address the browser ended on, folding once taken", async () => {
-		const back = "https://pi.example.com/_p4/sign-in/callback";
+		const back = "https://pi.example.com/_pi-roam/sign-in/callback";
 		const opened = await started(pasteBack(back));
 		await opened.user.click(await opened.screen.findByRole("button", { name: "Doesn't work?" }));
 		const field = await opened.screen.findByRole("textbox", { name: "Paste the address you ended up on" });

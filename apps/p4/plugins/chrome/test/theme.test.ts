@@ -38,7 +38,7 @@ async function signIn(browser: Browser, page: OpenedPage, person: PersonId, name
 			),
 		context,
 	);
-	await browser.open(`${origin}/_p4/signed-in`);
+	await browser.open(`${origin}/_pi-roam/signed-in`);
 	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(signIn.token)})`);
 	await browser.open(`${origin}${meOver("/", "sign-ins")}`);
 	await browser.wait('document.querySelector("[data-this-browser]") !== null');

@@ -397,11 +397,13 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
   path, `PluginPath`), which moves with a folder and is the host's alone.
 - **In addresses** (section 21): a view or app id goes as it is, in a query value (`?view=pi.transcript.session`) and
   inside a path segment (an app's piece, a tab key: `~v.pi.transcript.session`), since no name holds `/` or `~`. A
-  plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_p4/`
-  (`route(path)` builds the path; sign-in serves `/_p4/sign-in/`, `/_p4/sign-out` and the invite page at
-  `INVITE_PATH`, `/_p4/invite/`, base paths). No short aliases:
-  they would bring the clashes back. `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each
-  starting with a letter, at most 256 characters.
+  plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_pi-roam/`
+  (`route(path)` builds the path; sign-in serves `/_pi-roam/sign-in/`, `/_pi-roam/sign-out` and the invite page at
+  `INVITE_PATH`, `/_pi-roam/invite/`, base paths), each also under the old prefix `/_p4/` until step 3 of the rename
+  (`install.md`, "Open"), where the desktop apps ask, the owner link points, Radius's shell opens its sign-in, and
+  invite links made and pages loaded before the upgrade ask. No short aliases: they would bring the clashes back.
+  `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each starting with a letter, at most 256
+  characters.
 - **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and Pi Roam's plugin names
   are narrower still. No name, view or app id holds `~` or `/`, so a host's `~` delimiter is safe by construction (an
   app's piece segments, `~settings`, `~side`).
@@ -4442,7 +4444,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 - **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`: at the Pi's join
   address when a plugin names this Pi's public addresses (`PublicAddresses`, `/v1/server`: at most one contribution,
   `{ origin, joinUrl }`; the Radius plugin's while remote access is on, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)), `<joinUrl>/<id>.<secret>`
-  with the token in the path; else the base's invite address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's
+  with the token in the path; else the base's invite address (`INVITE_PATH`, `/_pi-roam/invite/`, `/v1`) with the link's
   secret after `#` (the page adds its origin); the secret kept only hashed. The page reads the public origin through
   `PublicOrigin` (`/v1`) for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
   `PublicOrigin` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
@@ -4644,30 +4646,30 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 - **Signing in:** the owner link signs in the machine's owner (the person made at the first start, who stays an owner:
   `setOwner`); an invite link makes a person (or adds a signed-in one)
   and signs them in. The invite page (at `INVITE_PATH`, which the sign-in plugin serves; its `invite` provider keeps
-  only its title and routes nothing under `/_p4/sign-in/`) posts the fragment's token, with the browser's own sign-in as
-  a bearer token when it keeps one: a browser signed in as a person who exists gets the role as that person and keeps
-  its sign-in (so a signed-in person lured to a link gets its role as themself: a link always comes from someone with
-  Share here); an anonymous one is asked its name first: posted without one, the link is checked as a redemption would
-  be and the answer asks, offering the inviter's note, nothing written; the page shows "Your name" and posts again with
-  what was typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made and given the
-  link's role in one commit, then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`), then a one-use
-  link is spent. Until then the link stays marked with its new person, so a failed sign-in spends nothing and the next
-  post signs the same person in; of two completions racing, only the one that spends the link keeps its sign-in (the
-  other's is revoked, as is one whose spend fails). A several-use link marks no one: a redemption whose sign-in failed
-  leaves its person without a sign-in, and a retry is a new redemption, a new person (several uses make distinct people
-  by design). Any link is revoked from Share (`revokeInvite`). Both link pages (the owner link's too) post with the
-  browser's own sign-in as a bearer token when it keeps one: a refused link in a browser still signed in as a person who
-  exists answers that person's name (as they are named now) beside its reason, and the page says "You're already signed
-  in as <name>.", "Next time, open Pi at <its address>: this browser stays signed in." and offers Continue to Pi (`/`),
-  so nobody asks for a fresh link they don't need. It names only whom the request proved to be and grants nothing; a
-  valid link is still used first, whoever is signed in. A person sees and ends their own sign-ins in their own modal
-  route's sign-ins (section 21, "Modal routes") through `MySignIns` (`/v1/sign-in`, the page's object beside the
-  server's `SignIns`: `list`, all their sign-ins, the latest used first (`rows.ofPersonByLastUse`, paged by `more`),
-  each with its label, its provider and that provider's title as people read it (`via`, from the providers there now);
-  and `revoke({ signIn })`, which ends one of theirs and closes its links). It is one object per person, held by all
-  their devices, so it says nothing of one device's: a page knows its own sign-in by the token it started with
-  (`pageSignIn()`, `/v1/web/sign-in`, beside `signOut`: the id of the token `<id>.<secret>` this tab keeps, read with
-  the server's own parse). A browser's sign-in is labelled at the sign-in by its browser and system, read from the
+  only its title and routes nothing under `/_pi-roam/sign-in/`) posts the fragment's token, with the browser's own
+  sign-in as a bearer token when it keeps one: a browser signed in as a person who exists gets the role as that person
+  and keeps its sign-in (so a signed-in person lured to a link gets its role as themself: a link always comes from
+  someone with Share here); an anonymous one is asked its name first: posted without one, the link is checked as a
+  redemption would be and the answer asks, offering the inviter's note, nothing written; the page shows "Your name" and
+  posts again with what was typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made
+  and given the link's role in one commit, then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`),
+  then a one-use link is spent. Until then the link stays marked with its new person, so a failed sign-in spends nothing
+  and the next post signs the same person in; of two completions racing, only the one that spends the link keeps its
+  sign-in (the other's is revoked, as is one whose spend fails). A several-use link marks no one: a redemption whose
+  sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new person (several uses make
+  distinct people by design). Any link is revoked from Share (`revokeInvite`). Both link pages (the owner link's too)
+  post with the browser's own sign-in as a bearer token when it keeps one: a refused link in a browser still signed in
+  as a person who exists answers that person's name (as they are named now) beside its reason, and the page says "You're
+  already signed in as <name>.", "Next time, open Pi at <its address>: this browser stays signed in." and offers
+  Continue to Pi (`/`), so nobody asks for a fresh link they don't need. It names only whom the request proved to be and
+  grants nothing; a valid link is still used first, whoever is signed in. A person sees and ends their own sign-ins in
+  their own modal route's sign-ins (section 21, "Modal routes") through `MySignIns` (`/v1/sign-in`, the page's object
+  beside the server's `SignIns`: `list`, all their sign-ins, the latest used first (`rows.ofPersonByLastUse`, paged by
+  `more`), each with its label, its provider and that provider's title as people read it (`via`, from the providers
+  there now); and `revoke({ signIn })`, which ends one of theirs and closes its links). It is one object per person,
+  held by all their devices, so it says nothing of one device's: a page knows its own sign-in by the token it started
+  with (`pageSignIn()`, `/v1/web/sign-in`, beside `signOut`: the id of the token `<id>.<secret>` this tab keeps, read
+  with the server's own parse). A browser's sign-in is labelled at the sign-in by its browser and system, read from the
   request's `User-Agent` as product names ("Chrome · Android"; empty when it names neither, and the modal route says "A
   browser" in the reader's language). The modal route lists them one row each: the page's own first under "This
   browser", wherever the server's order puts it (nearly always first: the device in use is the one used last), then
@@ -4680,19 +4682,20 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   host keeps its sign-in (`HostKeepsSignIn`, `/v1/web/chrome`: the macOS and Windows apps and the Radius shell, which
   sign the page in again whenever it shows signed out) the page offers no Sign out of its own sign-in: not in this
   browser's row, not in the modal route, not as a command; the other rows keep theirs. **Signing out** is `signOut(ctx)` (`/v1/web/sign-in`): a `POST` to
-  `SIGN_OUT_PATH` (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one),
-  ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it; on a request a
-  relay with identities verified, `RelayedIdentities` below, 200 `{ leave }`, the relay's path the page goes to instead
-  of loading again, since the relay's own sign-in would sign it in again); then the page forgets its token, only while it is still the one stored, and loads again: signed out, or, when another tab stored
-  another sign-in meanwhile, signed in with that one (whoever it signs in, another person included). The sign-in it ends
-  is the one the page started with (its link's; the page keeps that token in this tab's `sessionStorage`), never
-  whatever the origin's storage holds at the click: another tab may have stored another token, or none. It goes over
-  HTTP, not the page's link: ending the sign-in closes that link, so an answer sent over it would be lost. The route
-  ends only sign-ins the sign-in plugin's own authenticator made, whatever a token looks like: it marks the principals
-  it signs requests in as, a mark a reload of the plugin keeps and an object spread, `Object.assign`, JSON and a
-  structured clone drop. A request another authenticator signed in is refused (403), and `signOut` rejects with Chord's
-  `forbidden`; a server that can't be reached or fails rejects with an error; either way the page stays signed in. A 401
-  (a sign-in the server doesn't know) counts as ended: the page forgets its token and loads signed out.
+  `SIGN_OUT_PATH` (`/_pi-roam/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without
+  one), ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it; on a request
+  a relay with identities verified, `RelayedIdentities` below, 200 `{ leave }`, the relay's path the page goes to
+  instead of loading again, since the relay's own sign-in would sign it in again); then the page forgets its token, only
+  while it is still the one stored, and loads again: signed out, or, when another tab stored another sign-in meanwhile,
+  signed in with that one (whoever it signs in, another person included). The sign-in it ends is the one the page
+  started with (its link's; the page keeps that token in this tab's `sessionStorage`), never whatever the origin's
+  storage holds at the click: another tab may have stored another token, or none. It goes over HTTP, not the page's
+  link: ending the sign-in closes that link, so an answer sent over it would be lost. The route ends only sign-ins the
+  sign-in plugin's own authenticator made, whatever a token looks like: it marks the principals it signs requests in as,
+  a mark a reload of the plugin keeps and an object spread, `Object.assign`, JSON and a structured clone drop. A request
+  another authenticator signed in is refused (403), and `signOut` rejects with Chord's `forbidden`; a server that can't
+  be reached or fails rejects with an error; either way the page stays signed in. A 401 (a sign-in the server doesn't
+  know) counts as ended: the page forgets its token and loads signed out.
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
@@ -4703,7 +4706,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   ranged reads need; `Files.download` passes its own `lasts` on, `Files.page` asks for an hour, as a frame loads its
   page again when the layout moves it); no cookie is ever set. `issue({ person, name,
   provider, subject, label, kind })` makes one. The page keeps its token in `localStorage`
-  (origin-scoped); once `/_p4/signed-in` refuses it, the page forgets the token only while it is still the one kept
+  (origin-scoped); once `/_pi-roam/signed-in` refuses it, the page forgets the token only while it is still the one kept
   (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without
   a token, where no plugin runs and the plugins' `PageHeadScripts` run with `when: "signedOut"` (section 2) speak for it (the host bridge's
   tells its host). The page's head reads the token once and runs those scripts by that read; the page's
@@ -4724,23 +4727,26 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   owner's), `personOf` reads whom an identity is (`null`: unknown, or its person gone; version 3), `revokeIdentity` ends
   its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities, each with its person, live
   (version 3, with `personOf`). `SignIns.rows.ofProvider({ provider })` lists one provider's sign-ins by subject (version 3). `SignInProviders` holds one value per provider (its name, title and
-  routes), served under `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. `RelayedIdentities`
-  (`/v1/server/sign-in`, one value per relay by its name, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)) says who stands behind a request a relay
-  (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission (an identity that lasts
-  as long as its sign-ins) or one that may only join (`RelayedIdentity`), with the name of the relay's sign-in route,
-  the path a page signed out leaves to and `joined`, told of a redemption for a joining identity before its answer
-  (`RelayedIdentitySource`). On such a request a token is honoured only when its sign-in is of that identity (Rule 2;
-  a relay with no identities, and a request not relayed, keep every token); the route (`/_p4/sign-in/<route>/`, its
-  page and the page's post, refused to anything else) signs in the owner as the machine's owner, an identity as the
-  person who has it when they have a role (`RolePersons { workspace }`, `/v1/server`: the persons with a role at a
-  live place at or below the workspace, or the owner flag, live; computed only while held), an admission likewise only
-  while one of its sign-ins lives, and answers anyone else known or not 403 `{ refused: "no-access", owner }`. On a
-  relayed request the invite page (also at `INVITE_PATH<token>`, the token in the path, its stylesheets under
-  `INVITE_PATH`) redeems for the identity the relay names when the browser is signed in as no one: as the person who
-  has it, else as a newcomer with it (a joiner's); the owner and a request naming no one are refused. The `owner` provider is
-  built in: `pi-roam` asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the
-  data directory's socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user);
-  the link's page posts the fragment's token, which never reaches a server log.
+  routes), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under `/_p4/` until
+  step 3 of the rename: a page asked there posts there), public. A URL token rides in `?pi-roam-token=`.
+  `RelayedIdentities` (`/v1/server/sign-in`, one value per relay by its name,
+  [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)) says who stands
+  behind a request a relay (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission
+  (an identity that lasts as long as its sign-ins) or one that may only join (`RelayedIdentity`), with the name of the
+  relay's sign-in route, the path a page signed out leaves to and `joined`, told of a redemption for a joining identity
+  before its answer (`RelayedIdentitySource`). On such a request a token is honoured only when its sign-in is of that
+  identity (Rule 2; a relay with no identities, and a request not relayed, keep every token); the route
+  (`/_pi-roam/sign-in/<route>/`, its page and the page's post, refused to anything else) signs in the owner as the
+  machine's owner, an identity as the person who has it when they have a role (`RolePersons { workspace }`,
+  `/v1/server`: the persons with a role at a live place at or below the workspace, or the owner flag, live; computed
+  only while held), an admission likewise only while one of its sign-ins lives, and answers anyone else known or not 403
+  `{ refused: "no-access", owner }`. On a relayed request the invite page (also at `INVITE_PATH<token>`, the token in
+  the path, its stylesheets and its post under `INVITE_PATH`, or under `/_p4/invite/` for a page asked there) redeems
+  for the identity the relay names when the browser is signed in as no one: as the person who has it, else as a newcomer
+  with it (a joiner's); the owner and a request naming no one are refused. The `owner` provider is built in: `pi-roam`
+  asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data directory's
+  socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the link's page
+  posts the fragment's token, which never reaches a server log.
 
 ---
 
@@ -5878,36 +5884,40 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   `pi-server.host.v6`, the sign-in's bearer fresh at each connect, `name` the Pi's name at Radius: the one an owner gave it
   in the same Settings (`remoteName`, `setRemoteName`: one line of at most 63 characters, emptied back to none), else
   the machine's host name; a rename while the link is up goes at once as `PUT /v1/servers/<server id>/name`, without
-  a reconnect, one that fails or comes while the link is down with the next connect), `bridge=pi-host`, `join_prefix=/_p4/invite/`, `replace=1` unless another host replaced
-  it; the upgrade's answer names the Pi's origin and join URL at Radius, kept with the registration and contributed as
-  `PublicAddresses` while the switch is on, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)); the thing shows how it
-  stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline and
-  trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or gateway
-  signs in (the sign-in's verified
-  principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to the Pi on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
-  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
-  for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
-  owner's channels (principal id and organization), Radius users' (of any organization), guests' (an admission) and
-  anonymous joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service accounts,
-  streams and Pi clients' channels are refused, 1008) to the Pi's own page are opened, each marked with its principal. The Pi's answer to a
-  joiner's channel carries `x-radius-admit: <its channel id>` once the Pi signed that admission's identity in
-  (`("pi.radius.admission", <id>)`, recorded in memory by `RelayedIdentitySource.joined` before the answer and taken
-  out by it; a page's or a forward's own header of that name never passes). A channel naming one of This device's forwards (the ports plugin's, below)
-  goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never the Pi's own
-  port): the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008).
-  The relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
-  `x-radius-public-forward-origin`, a literal `{forward}`), which Pi Roam fills with a forward's id. The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
-  sends a signed-out frame) is the sign-in plugin's route of the plugin's `RelayedIdentities` (`remote-identities.ts`):
-  the owner as the machine's owner (identity `("pi.radius.remote-owner", <principal id>)`, not mapped to a person in
-  the roster; when a verified roster includes the subject again, it can repair an old owner mapping without replacing
-  the enrolled person), a Radius user as the person with their roster identity (`("radius", <user id>)`,
-  `radius:<gateway>` for another gateway) when they have a role, an admission as the person who joined with it while
-  one of its sign-ins lives; a link redeemed with a join grant is answered once Radius took a report naming the user
-  (at most 15 s). While the link is kept the plugin reports who may reach the Pi (`PUT /v1/servers/<server
-  id>/access`, `access-report.ts`: the roster identities with a role, the owner's left out; the admissions with a live
-  sign-in; `ReportedAccess`, followed only while the link is kept) at every connect and change; a failure is logged and
-  repaired by the next. Turning the switch off stops the reports (one under way answered first), then reports no one; it, signing out or another account's sign-in closes the link; Radius has no way for a Pi to
-  remove its registration (it drops a Pi offline for 30 days). Signing out through Radius leaves through `/__leave`.
+  a reconnect, one that fails or comes while the link is down with the next connect), `bridge=pi-host`,
+  `join_prefix=/_pi-roam/invite/`, `replace=1` unless another host replaced it; the upgrade's answer names the Pi's
+  origin and join URL at Radius, kept with the registration and contributed as `PublicAddresses` while the switch is on,
+  [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)); the thing shows
+  how it stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline
+  and trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or
+  gateway signs in (the sign-in's verified principal and organization, `RadiusAccess`; Radius derives the Pi's origin
+  from them). Channels go to the Pi on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
+  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL` for
+  another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the owner's
+  channels (principal id and organization), Radius users' (of any organization), guests' (an admission) and anonymous
+  joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service accounts, streams and Pi
+  clients' channels are refused, 1008) to the Pi's own page are opened, each marked with its principal. The Pi's answer
+  to a joiner's channel carries `x-radius-admit: <its channel id>` once the Pi signed that admission's identity in
+  (`("pi.radius.admission", <id>)`, recorded in memory by `RelayedIdentitySource.joined` before the answer and taken out
+  by it; a page's or a forward's own header of that name never passes). A channel naming one of This device's forwards
+  (the ports plugin's, below) goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius
+  machine's (never the Pi's own port): the owner's to any forward, no principal's only to a public one, anything else
+  answered as unknown (404, 1008). The relay's upgrade answer names the forward origins' templates
+  (`x-radius-forward-origin`, `x-radius-public-forward-origin`, a literal `{forward}`), which Pi Roam fills with a
+  forward's id. The `radius` sign-in provider (`/_pi-roam/sign-in/radius/`; the shell sends a signed-out frame to
+  `/_p4/sign-in/radius/` until step 2 of the rename, served too) is the sign-in plugin's route of the plugin's
+  `RelayedIdentities` (`remote-identities.ts`): the owner as the machine's owner
+  (identity `("pi.radius.remote-owner", <principal id>)`, not mapped to a person in the roster; when a verified roster
+  includes the subject again, it can repair an old owner mapping without replacing the enrolled person), a Radius user
+  as the person with their roster identity (`("radius", <user id>)`, `radius:<gateway>` for another gateway) when they
+  have a role, an admission as the person who joined with it while one of its sign-ins lives; a link redeemed with a
+  join grant is answered once Radius took a report naming the user (at most 15 s). While the link is kept the plugin
+  reports who may reach the Pi (`PUT /v1/servers/<server id>/access`, `access-report.ts`: the roster identities with a
+  role, the owner's left out; the admissions with a live sign-in; `ReportedAccess`, followed only while the link is
+  kept) at every connect and change; a failure is logged and repaired by the next. Turning the switch off stops the
+  reports (one under way answered first), then reports no one; it, signing out or another account's sign-in closes the
+  link; Radius has no way for a Pi to remove its registration (it drops a Pi offline for 30 days). Signing out through
+  Radius leaves through `/__leave`.
 - **Backup separation:** ordinary Chord backup carries records, recovery metadata, authenticated ciphertext and key
   fingerprints, but no keys. Restoring saved secrets requires the original keys. Keep a file vault's recovery key or
   keep the original Keychain items readable by the macOS account that runs the restored Pi. A backup during migration
@@ -7071,7 +7081,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
 | server | `PublicAddresses` (`pi.things.public-addresses`, `/v1/server`) | where others reach this Pi and where its invite links start (`PublicAddress`: `{ origin, joinUrl }`), at most one contribution (a second is reported): the Radius plugin's while remote access is on (new) | |
 | server | `RelayedIdentities` (`pi.sign-in.relayed-identities`, the sign-in plugin's, `/v1/server/sign-in`) | a relay's identities: who stands behind a request it verified, its sign-in route, where a page signed out leaves to, and `joined` (section 10) (new) | |
-| server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
+| server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_pi-roam/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `pi-roam apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `PageHeadScripts` (`pi.page-head-scripts`) | plain script the page's head runs before the first paint (`PageHeadScript`: `when: "always"` on every page, the chrome's theme as this browser last saw it; `"signedOut"` only on a page with no sign-in, run as section 10 says: the host bridge's tells the page's host) (new) | |
@@ -8601,14 +8611,14 @@ address, desktop and phone alike:
   `click` listener on the document (`followLinks`), which moves the page in place (`navigate`, a step) at a plain click
   on a link to an address the page can show: on its own origin (the path and query), or under the link base (what
   follows the base at a segment boundary, the base itself `/`), either way an http(s) URL and one local path the router
-  reads (`//host/…`, `/x/<plugin>/…`, `/_p4/…`, `/fonts/…` never are), or a modal route over the page shown, whatever
-  that page is (an unknown address too: no service's address is ever the page shown). Every other click stays the
-  browser's: one it can't cancel, one a handler before it prevented, another button, a modifier key (Ctrl, Cmd, Shift,
-  Alt), a link with `download` or a `target` other than its own (`_self` in any case; `_blank`: Markdown's links to the
-  Pi, which open a new tab), an edited one, a fragment of this page, a link elsewhere. It never asks whether the click
-  is trusted (Base UI clicks a menu item for a key) or whether the link is still in the document (a menu closing on the
-  click removes it first), and reads the link base at each click. Whether a click is a step is `navigate`'s, from the
-  address: a link naming the modal route open over the same page (another section) moves in place ("Modal routes").
+  reads (`//host/…`, `/x/<plugin>/…`, `/_pi-roam/…`, `/fonts/…` never are), or a modal route over the page shown,
+  whatever that page is (an unknown address too: no service's address is ever the page shown). Every other click stays
+  the browser's: one it can't cancel, one a handler before it prevented, another button, a modifier key (Ctrl, Cmd,
+  Shift, Alt), a link with `download` or a `target` other than its own (`_self` in any case; `_blank`: Markdown's links
+  to the Pi, which open a new tab), an edited one, a fragment of this page, a link elsewhere. It never asks whether the
+  click is trusted (Base UI clicks a menu item for a key) or whether the link is still in the document (a menu closing
+  on the click removes it first), and reads the link base at each click. Whether a click is a step is `navigate`'s, from
+  the address: a link naming the modal route open over the same page (another section) moves in place ("Modal routes").
   A link marked `data-p4-reactivate=""` can start a fresh visit to the screen shown, without another Back step. With
   no modal route on either address, the link must name the same address or an arrival with the same target, explicit
   app or view, and piece. The page renews the screen on its entry, after any sheet stack closes. A control that goes
@@ -9988,7 +9998,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | the sign-in plugin's sign-out hook in the things layer, End sign-ins on the things store | `PersonsRemoved` (every plugin's step for removed persons); End sign-ins is `PeopleSignIns.endSignIns` (the sign-in plugin's) |
 | a make's model requirement in the things layer | a generic `check` requirement; the sessions plugin's `modelOfferedCheck` |
 | an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `chrome: "app"` (the chrome's items the same for every app); `useChrome` in `/v1/web/chrome` (its `ChromeChoice` the chrome plugin's own) |
-| the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_p4/invite/`) in `/v1`, served by the sign-in plugin |
+| the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_pi-roam/invite/`) in `/v1`, served by the sign-in plugin |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`; nothing stored keyed by ticks (roles are rows of rungs) |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (after it), `makeThing`, the page part `Make` (`MakeProps`) |
@@ -9996,7 +10006,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Move, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `pi.things.retire`, `pi.things.remove`, `pi.things.gone`, `pi.things.sign-out`, and a make's `pi.things.making` and `pi.things.made` (sections 4, 23) |
 | no requests, vault, preferences | sections 13, 15, 16 |
-| names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_p4/<plugin>/` | `<plugin>.<name>` through `plugin("<name>")` only (built-ins `pi.<plugin>`); full ids in addresses, also in a path segment (section 2, "Names"); routes under `/x/<plugin>/`; no registration check |
+| names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_pi-roam/<plugin>/` | `<plugin>.<name>` through `plugin("<name>")` only (built-ins `pi.<plugin>`); full ids in addresses, also in a path segment (section 2, "Names"); routes under `/x/<plugin>/`; no registration check |
 | a `package.json` per built-in plugin, its npm name the plugin's name | the built-ins one repository (`plugins/package.json` with `"chord": { "plugins": ["*"] }`), no `package.json` per plugin; Chord names a plugin by its folder's path, `plugin("<name>")` names what it declares (section 2) |
 | per-thing tick rows: kinds' default ticks (Everyone here, Agents, guests), maker rows, the owner route, Who may's ✓/✕ cells, Make ticks (`@make:*`), `makers`, `madeIn`, a workspace's Guests group, people switches | roles (section 11): rows of a rung per party at a place or on a thing, holding below; Private; `atLeast` on ticks; `make: { atLeast, for? }` on kinds; `seed`, `override`, `appliesOnlyBelow`; `ShareList` and `Share`; guests are persons with a role |
 

@@ -4,9 +4,9 @@
 // segment boundary (the base itself is `/`) and the query; the fragment is dropped. Anything else is no address of the
 // page's: a URL elsewhere, one only starting like the base, one that does not parse, one that is not http(s) (`blob:`,
 // `javascript:`), one whose address is not one local path (`//`, `//host/x`, `//host/w/pi`), and an address the router
-// does not read (`/x/<plugin>/…`, `/_p4/…`, `/fonts/…`, on the origin or under the base), but for a modal route over
-// the page shown (`here`), whatever that page is (one at an address the router does not read too). A base that is a
-// bare origin takes every path on it.
+// does not read (`/x/<plugin>/…`, `/_pi-roam/…`, `/fonts/…`, on the origin or under the base), but for a modal route
+// over the page shown (`here`), whatever that page is (one at an address the router does not read too). A base that is
+// a bare origin takes every path on it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -110,8 +110,8 @@ const CASES: readonly Case[] = [
 		base: BASE,
 		expected: undefined,
 	},
-	{ name: "the base's route on the origin", url: `${ORIGIN}/_p4/signed-in`, base: BASE, expected: undefined },
-	{ name: "the base's route under the base", url: `${BASE}/_p4/signed-in`, base: BASE, expected: undefined },
+	{ name: "the base's route on the origin", url: `${ORIGIN}/_pi-roam/signed-in`, base: BASE, expected: undefined },
+	{ name: "the base's route under the base", url: `${BASE}/_pi-roam/signed-in`, base: BASE, expected: undefined },
 	{ name: "a font on the origin", url: `${ORIGIN}/fonts/elanor/niphra-sans.css`, base: BASE, expected: undefined },
 	{ name: "an address the router does not read on the origin", url: `${ORIGIN}/me`, base: BASE, expected: undefined },
 	{

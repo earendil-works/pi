@@ -91,11 +91,11 @@ describe("radius-open", () => {
 	it("gives the grant Radius mints for an address of the owner's Pi", async () => {
 		const server = uuidv7();
 		w.radius.pis.push({ serverId: server, status: "online", bridge: "pi-host" });
-		assert.deepEqual(await run("radius-open", { server, path: "/_p4/signed-in" }), {
+		assert.deepEqual(await run("radius-open", { server, path: "/_pi-roam/signed-in" }), {
 			kind: "grant",
-			url: `${w.radius.gateway}/__grant?token=grant-1&path=/_p4/signed-in`,
+			url: `${w.radius.gateway}/__grant?token=grant-1&path=/_pi-roam/signed-in`,
 		});
-		assert.deepEqual(w.radius.opens, [{ organization: ORGANIZATION, server, path: "/_p4/signed-in" }]);
+		assert.deepEqual(w.radius.opens, [{ organization: ORGANIZATION, server, path: "/_pi-roam/signed-in" }]);
 	});
 
 	it("answers notFound for a Pi that isn't the owner's", async () => {

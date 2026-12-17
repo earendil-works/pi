@@ -34,11 +34,14 @@ import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/probe", import.meta.url));
 
 /** The sign-in provider's route. */
-export const SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
+export const SIGN_IN_ROUTE = "/_pi-roam/sign-in/radius/";
+
+/** Its old address, which Radius's shell still opens. */
+export const OLD_SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
 
 /**
  * A test plugin: `POST /_test/echo` answers what the request carried, `GET /_test/big?bytes=n` n bytes, `GET
- * /_test/headers` a head of 300 headers, `GET /_p4/invite/test-admit` an admit header of its own (under the join
+ * /_test/headers` a head of 300 headers, `GET /_pi-roam/invite/test-admit` an admit header of its own (under the join
  * prefix, which a joiner reaches); the socket `/_test/echo` echoes, `bye` closes. All public: they show what the
  * link passes on.
  */
@@ -67,7 +70,7 @@ export default defineFacet((host) => {
 							read: async (offset, length) => new Uint8Array(Math.max(0, Math.min(length, size - offset))).fill(120) };
 					},
 				},
-				"GET /_p4/invite/test-admit": {
+				"GET /_pi-roam/invite/test-admit": {
 					public: true,
 					handler: async () => ({ kind: "json", value: {}, headers: { "x-radius-admit": "forged" } }),
 				},

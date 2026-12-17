@@ -71,7 +71,7 @@ describe("a case that timed out, its teardown failing", () => {
 			assert.equal(passed, false, output);
 			assert.match(
 				output,
-				/stops in a wait: stopped waiting in the browser for:\n {2}document\.querySelector\("\[data-never\]"\) !== null \(at \/_p4\/signed-in, screenshot /,
+				/stops in a wait: stopped waiting in the browser for:\n {2}document\.querySelector\("\[data-never\]"\) !== null \(at \/_pi-roam\/signed-in, screenshot /,
 			);
 		},
 	);

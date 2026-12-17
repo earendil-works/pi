@@ -242,11 +242,12 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 	it("completes a relative link with the page's origin, with no note on a page that is no loopback address", async () => {
 		await inviteSheet(tree([]), {
 			facets: [{ name: "test-offer", facet: offer }],
-			answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite/#i1.secret", invite: "i1" } : undefined),
+			answers: ({ method }) =>
+				method === "invite" ? { url: "/_pi-roam/invite/#i1.secret", invite: "i1" } : undefined,
 		});
 		await page!.user.click(await present("[data-things-invite-go]:not([disabled])"));
 		const url = ((await present("[data-things-invite-url]")) as HTMLInputElement).value;
-		assert.equal(url, new URL("/_p4/invite/#i1.secret", location.origin).href);
+		assert.equal(url, new URL("/_pi-roam/invite/#i1.secret", location.origin).href);
 		assert.ok(document.querySelector("[data-things-invite-local]") === null, "no note");
 		assert.ok(document.querySelector("[data-test-offer]") === null, "no offer");
 	});
@@ -312,7 +313,8 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 			table: {
 				[key("admin", plan)]: [{ thing: plan, ticks: ["read", "write"] }],
 			},
-			answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite/#i1.secret", invite: "i1" } : undefined),
+			answers: ({ method }) =>
+				method === "invite" ? { url: "/_pi-roam/invite/#i1.secret", invite: "i1" } : undefined,
 		});
 		await page!.user.type(await present("[data-things-invite-note]"), "for Kim");
 		await pick("[data-things-invite-role]", "admin");
@@ -330,7 +332,7 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 		await page!.user.click(await present("[data-things-invite-go]:not([disabled])"));
 		const url = await present("[data-things-invite-url]");
 		assert.equal(document.querySelector("[data-things-invite-for]")?.textContent, "The invite link (for Kim)");
-		assert.equal((url as HTMLInputElement).value, new URL("/_p4/invite/#i1.secret", location.origin).href);
+		assert.equal((url as HTMLInputElement).value, new URL("/_pi-roam/invite/#i1.secret", location.origin).href);
 		assert.deepEqual(
 			page!.log.calls.map(({ method, params, args }) => ({ method, params, args })),
 			[

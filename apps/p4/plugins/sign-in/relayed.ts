@@ -24,7 +24,6 @@ import {
 	RelayedIdentities,
 	type RelayedIdentity,
 	type RelayedIdentitySource,
-	SIGN_IN_PREFIX,
 	SignInFlow,
 	type SignInRoute,
 	SignIns,
@@ -64,17 +63,19 @@ export function relayedOf(relays: ReadonlyMap<string, RelayedIdentitySource>, re
 const UNRELAYED: Relayed = { kind: "unrelayed" };
 
 /**
- * Route `key` (`"<METHOD> <path>"`) of the relay in `relays` whose route is named `name`: its page (`GET /`) or the
- * page's post (`POST /`), which signs in (see the file's head); `undefined` for any other.
+ * Route `key` (`"<METHOD> <path>"`) of the relay in `relays` whose route is named `name`, served at `at`: its page
+ * (`GET /`), which posts back to `at`, or the page's post (`POST /`), which signs in (see the file's head);
+ * `undefined` for any other.
  */
 export function relayedRoute(
 	relays: ReadonlyMap<string, RelayedIdentitySource>,
 	name: string,
 	key: string,
+	at: string,
 ): SignInRoute | undefined {
 	for (const source of relays.values()) {
 		if (source.route !== name) continue;
-		if (key === "GET /") return async (request) => pageOf(source, request);
+		if (key === "GET /") return async (request) => pageOf(source, request, at);
 		if (key === "POST /") return (request, ctx) => signIn(source, request, ctx);
 	}
 	return undefined;
@@ -90,11 +91,13 @@ function identityOf(source: RelayedIdentitySource, request: HttpRequest): Relaye
 	return identity?.kind === "joining" ? undefined : identity;
 }
 
-/** The route's page for `request`: refused (403) unless `source` names someone who may sign in here. */
-function pageOf(source: RelayedIdentitySource, request: HttpRequest): HttpResponse {
+/**
+ * The route's page for `request`, posting to `at`: refused (403) unless `source` names someone who may sign in here.
+ */
+function pageOf(source: RelayedIdentitySource, request: HttpRequest, at: string): HttpResponse {
 	return identityOf(source, request) === undefined
 		? { kind: "error", status: 403 }
-		: { kind: "html", body: page(`${SIGN_IN_PREFIX}${source.route}/`, request.nonce), headers: NO_STORE };
+		: { kind: "html", body: page(at, request.nonce), headers: NO_STORE };
 }
 
 /**

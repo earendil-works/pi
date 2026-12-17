@@ -1,7 +1,7 @@
 // A page test's start (`/v1/testing`): a test server with the plugins under test and a browser signed in as one person.
 // Each page test stands alone: its own server and browser context, closed together however the test ends. The page
 // signs in as p4's page does, by a sign-in token in its `localStorage` (no cookie), so the token is a real sign-in of
-// the sign-in plugin: the page's own check (`/_p4/signed-in`) and its link accept it.
+// the sign-in plugin: the page's own check (`/_pi-roam/signed-in`) and its link accept it.
 
 import type { Context } from "@earendil-works/chord/context";
 import { type P4Principal, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
@@ -78,7 +78,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 		if (options.allowWarnings !== undefined) browser.allowWarnings(options.allowWarnings);
 		const origin = `http://127.0.0.1:${server.port}`;
 		// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.
-		await browser.open(`${origin}/_p4/signed-in`);
+		await browser.open(`${origin}/_pi-roam/signed-in`);
 		await browser.evaluate(
 			`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(issued.token)})`,
 		);

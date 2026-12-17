@@ -47,7 +47,7 @@ before(async () => {
 after(() => t?.close(context));
 
 /** The route's path. */
-const ROUTE_PATH = `/_p4/sign-in/${ROUTE}/`;
+const ROUTE_PATH = `/_pi-roam/sign-in/${ROUTE}/`;
 
 /** Who stands behind a request: as the relay names someone, through the other relay, or not relayed. */
 type Via =

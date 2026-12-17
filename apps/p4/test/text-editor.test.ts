@@ -190,7 +190,7 @@ async function bothOpen(w: HooksWorld, other: Browser, pad: ThingId): Promise<vo
 		context,
 	);
 	await other.size(DESKTOP);
-	await other.open(`${w.page.origin}/_p4/signed-in`);
+	await other.open(`${w.page.origin}/_pi-roam/signed-in`);
 	await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 	const address = `/w/${w.team}?${new URLSearchParams({ probe: "view", w: w.team, t: pad, part: PadView })}`;
 	await w.page.open(address);
