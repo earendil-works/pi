@@ -393,6 +393,51 @@ describe("the admin's installed sources", () => {
 			assert.deepEqual([last?.running, last?.pending?.kind], [view?.running, "install"]);
 		});
 
+	// Final review, round 3 (Astra): a Retry linking the pending update kept its failedRequest, so a lost copy of it
+	// refused every start.
+	it("recovers a pending update that failed to load once and went through on Retry, once its copy is lost", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("retried-pending", sourcePlugin("acme.retried"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		const [view] = (await readyListing(first)).sources;
+		// The next commit's server facet fails while the flag is set (a transient failure).
+		await repository.commit({
+			"server.ts":
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { if (process.env.P4_TEST_TRANSIENT === "1") throw new Error("transient"); });\n',
+		});
+		const sources = (await runtimeOf(first)).plugins.sources;
+		const next = staged(await sources.stage(view!.request, undefined, context));
+		// Something else holds the link's name: the flip fails, the update stays pending with its copy.
+		const link = join(sourceDirs(at.dataDir).sources, view!.repository);
+		await unlink(link);
+		await writeFile(link, "occupied");
+		assert.equal(
+			(await sources.submit([{ kind: "update", staged: next }], context)).changes[0]?.outcome.kind,
+			"pending",
+		);
+		await first.stop(context);
+		await unlink(link);
+		process.env.P4_TEST_TRANSIENT = "1";
+		t.after(() => delete process.env.P4_TEST_TRANSIENT);
+		await assert.rejects(started(t, at));
+		delete process.env.P4_TEST_TRANSIENT;
+		const second = await started(t, at);
+		const [listed] = (await readyListing(second)).sources;
+		assert.deepEqual([listed?.state.kind, listed?.pending?.kind], ["failed", "install"]);
+		const retried = await (await runtimeOf(second)).plugins.sources.submit(
+			[{ kind: "follow", source: listed!.source, revision: listed!.revision, staged: undefined }],
+			context,
+		);
+		assert.deepEqual([retried.changes[0]?.outcome.kind, retried.rollout.kind], ["retried", "applied"]);
+		await second.stop(context);
+		await rm(sourceDirs(at.dataDir).copies, { recursive: true, force: true });
+		const third = await started(t, at);
+		assert.deepEqual((await readyListing(third)).sources[0]?.running, next.artifact, "recovered exactly");
+	});
+
 	// Final review (Astra 3): the startup commit wrote the plan's change of a pending update and skipped the install
 	// the start made, so the record said 1 while the link served what was installed.
 	for (const after of ["kept", "superseded", "lost"] as const)

@@ -312,7 +312,7 @@ async function followWithout(
 			restartNeeded: true,
 		});
 	}
-	const row = pending
+	const linkedRow = pending
 		? {
 				...withoutRevision(before),
 				...runningColumns(artifact),
@@ -332,6 +332,12 @@ async function followWithout(
 				pending: "none",
 				pendingWhy: undefined,
 			};
+	// A failed request that runs now (a Retry of a pending update whose copy failed to load once) is no longer failed: a
+	// lost copy of it is recovered, as `installedRecord` says for a staged one.
+	const row =
+		linkedRow.runningRequest !== undefined && linkedRow.runningRequest === before.failedRequest
+			? { ...linkedRow, failedRequest: undefined, failedWhy: undefined }
+			: linkedRow;
 	return planned(each, before, {
 		app: { kind: "keep" },
 		record: { kind: "put", row },

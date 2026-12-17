@@ -1412,6 +1412,18 @@ export class SourcesBase implements PluginSources {
 		return row.switch !== null && row.switch.kind !== "required" && !row.switch.on ? "off" : "on";
 	};
 
+	/**
+	 * The copy `planned` links now no longer counts as failed to load (a Retry of a pending update whose copy failed once):
+	 * its stale mark would suppress its request again at a later start.
+	 */
+	async #loadedAgain(planned: Planned): Promise<void> {
+		const copy = planned.record.kind === "put" ? planned.record.row.copy : undefined;
+		if (copy === undefined) return;
+		const state = await copyState(this.#options.copies, copy);
+		if (state.kind === "complete" && state.record.loadFailed)
+			await writeCopyRecord(this.#options.copies, copy, { ...state.record, loadFailed: false });
+	}
+
 	/** Whether folder source `staged` reads now as its preview showed it: its plugins, their manifests, its peers. */
 	async #asPreviewed(staged: Staged, own: Context): Promise<boolean> {
 		const pi = this.#stagingContext(staged.link, staged.against);
@@ -1453,6 +1465,7 @@ export class SourcesBase implements PluginSources {
 				try {
 					const there = (await linkTarget(root, link)) === action.target;
 					if (!there) await publishLink(root, link, action.target);
+					await this.#loadedAgain(planned);
 					this.#complete.add(source);
 					await this.#readPeer(source, action.target);
 					return { kind: "flipped", changed: !there };
