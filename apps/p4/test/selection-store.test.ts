@@ -289,7 +289,7 @@ describe("readSelectionStore checks each table's record in Chord's catalog", () 
 				recordEdit(file, table, (record) => ({ ...record, version: 2 }));
 				assert.throws(
 					() => readSelectionStore(file),
-					{ message: `p4: the server store's table ${table}: the store has version 2, newer than this p4's 1` },
+					{ message: `p4: the server store's table ${table}: the store has version 2, newer than this Pi's 1` },
 					"refused as newer",
 				);
 			});
