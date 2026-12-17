@@ -6802,10 +6802,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   after: a script's call has no place of its own in the list; a `standalone` tool's calls are rows of their own
   already). A card names what such a call acted on from its `subject` (Durable's `subject()`, from the call's recorded
   final arguments: `write` and `edit` keep `{ path }`), never from its listed arguments, which are the script's
-  request, perhaps cut; a script stored without subjects lists none (`null`), and its writes show no file. The
-  write tool's result is its file's chip (`PathChip`, below), the file not shown in place (the chip opens any file in
-  its tab), only for a write that is done (one that failed, never ran or has no result, as a stopped answer's,
-  stays a step), whatever its script did; its words name a script's write by its subject's path ("Wrote from-script.txt").
+  request, perhaps cut; a script stored without subjects lists none (`null`). The write tool has no result: a written
+  file is a step (most writes are scratch work, not what the turn was for), and an answer names the files it means;
+  its words name a script's write by its subject's path ("Wrote from-script.txt").
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
   scripts", its description why it failed (the first line of code mode's error) for a failed script, else its first line
   when it is a comment; its input the script (JavaScript); its detail the calls under their count and failures ("4
@@ -6827,8 +6826,7 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   done Durable's `details.diff`, else the replacements it asked for, read as Durable's edit reads its arguments),
   write's its Content in the file's language, never the tool's sentence of success; a read's output in its file's
   language (`outputLanguage`); a diff's added and removed lines marked, their code colored in the file's language, each
-  side of the file (the old, the new) tokenized apart; a closed block draws only the lines it shows; a written file's
-  link and preview as the result after the answer. Each step's file is its card's `file` (read, write, edit). Inside
+  side of the file (the old, the new) tokenized apart; a closed block draws only the lines it shows. Each step's file is its card's `file` (read, write, edit). Inside
   the session's file links (`FileLinks`, the files plugin's): a Durable diff's line numbers open the edited file at that
   line as it is now (an old number moved by the lines added and removed before it), and plain code (a command's output,
   an error) links the paths it names at a line as compilers, test runners, stack traces and `grep -n` write them
@@ -7026,7 +7024,7 @@ which path an answer wrote names one of its subjects.
   written until it settles (a mention still being typed at the text's very end shows with the next character: Elanor's
   Markdown holds it back); a part follows the known labels only when its text holds an `@`, and a code span always, so
   the people list arriving draws no other part again. `PathChip { path, label? }` (a token of the transcript's) draws
-  a path the same way for what other plugins draw in a transcript (the write tool's result): the chip of what the
+  a path the same way for what other plugins draw in a transcript (a card's result naming a file): the chip of what the
   path reader finds it names, a press opening it as an answer's does; its words (`label`, else the path) as plain text
   while it is read, where it names nothing and outside a transcript.
 - **Testing a source or a type:** on page stand-ins (`/v1/testing/page`, testing.md "The page, stand-ins") the composer

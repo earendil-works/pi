@@ -285,15 +285,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a context line reads as the new side has it",
 	},
 	{
-		rule: "a written file's chip is named as the tools write it, a leading `@` kept",
-		file: `${T}/coding-cards.tsx`,
-		find: '<PathChip path={targetOf(call) ?? ""} />',
-		replace: '<PathChip label={(targetOf(call) ?? "").replace(/^@/, "")} path={targetOf(call) ?? ""} />',
-		// The result after the answer, with the files plugin's chip and File pane, in a browser.
-		tests: ["plugins/files/test/pane.test.ts"],
-		fails: "@@会議",
-	},
-	{
 		rule: "a settled script's write is named by its subject, over its arguments",
 		file: `${T}/coding-words.ts`,
 		find: 'const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;',
@@ -316,14 +307,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'describe: (call) => fileLabel(targetOf(call), "read", "cardRead"),',
 		tests: [`${T}/test/coding-words.test.ts`],
 		fails: "a read by its arguments",
-	},
-	{
-		rule: "the write card's result only for a write that is done",
-		file: `${T}/coding-cards.tsx`,
-		find: 'hasResult: (call) => (call.status === "done" && targetOf(call) !== undefined ? "after" : false),',
-		replace: 'hasResult: (call) => (targetOf(call) !== undefined ? "after" : false),',
-		tests: [`${T}/test/file-result.test.tsx`],
-		fails: "a result only when done",
 	},
 ];
 

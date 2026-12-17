@@ -13,8 +13,8 @@ import { useCallSlots, useCallStatus, useTranscript } from "../transcript-contex
 import styles from "./rows.module.css";
 
 /**
- * From this many results on they start folded: a few stay open, as a written file's chip or a chart is what the turn
- * was for; a long list (a plugin's 39 files) would push the conversation away.
+ * From this many results on they start folded: a few stay open, as a shown thing is what the turn was for; a long list (39
+ * of them) would push the conversation away.
  */
 const FOLDED_FROM = 4;
 
@@ -60,7 +60,7 @@ export function ResultsRow({ results, inline }: { readonly results: readonly Res
 	);
 }
 
-/** What the results are, in their cards' summary words: "Wrote 2 files"; "Wrote 2 files, made 1 chart". */
+/** What the results are, in their cards' summary words: "Showed 2 things"; "Showed 2 things, forwarded a port". */
 function HeadingWords({ results }: { readonly results: readonly ResultRef[] }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
