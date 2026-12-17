@@ -1,7 +1,7 @@
 // The rail's top "+ New" (target §20, "The rail"): a press starts a session at the rail's root (the start screen; the
 // add sheet where the root makes no session). The ⋯ lists "New <kind>" for each kind the `Recommended` registry puts
 // first at the root in the coding app (a session: the start screen; another: the add sheet on its make form), then
-// "New thing…", the add sheet at the root. A menu on a desktop (Back closes it), the row sheet on a phone.
+// "New Thing…", the add sheet at the root. A menu on a desktop (Back closes it), the row sheet on a phone.
 // The start opener is read here alone: it changes with each move in the app, and the rail around would render with it.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
@@ -93,7 +93,7 @@ export function RailNew({ model, searchAction }: { readonly model: RailModel; re
 
 /**
  * The ⋯'s entries at the root (`root`, its facts): the kinds `Recommended` puts first there in the coding app that the
- * reader may make, in its order, then "New thing…"; one array while they stay.
+ * reader may make, in its order, then "New Thing…"; one array while they stay.
  */
 function useEntries(root: LevelFacts | undefined): readonly NewEntry[] {
 	const { t } = useMessages(messages);

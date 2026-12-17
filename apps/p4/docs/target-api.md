@@ -7044,7 +7044,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   press opens the start screen at the root (the add sheet there where the root makes no session); its ⋯ (a menu on a
   desktop, shown as a row's is, the row sheet on a phone) lists "New <kind>" for each kind `Recommended` puts first at
   the root in the coding app that the reader may make there (Pi: Session and Project, section 19), a session opening the
-  start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New thing…", the add sheet
+  start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New Thing…", the add sheet
   at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
   the sections `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the
   registry; a section drawing nothing takes no room). The coding plugin's Pinned (no title in the registry: it draws its
@@ -7578,7 +7578,7 @@ if (focus.kind === "workspace" && sessionFocus)     // the frame reads its area'
   return <RoutedSessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
-// coding/rail-new.tsx: "+ New"'s ⋯ New thing…, the add sheet at the root (a kind's entry: on its make step, `start`); a
+// coding/rail-new.tsx: "+ New"'s ⋯ New Thing…, the add sheet at the root (a kind's entry: on its make step, `start`); a
 // session's pick opens the start screen at the place (`instead`); what it made opens in the app while its sheet is open
 {adding ? <AddThing instead={newSession} opens start={start} workspace={root} onAdded={done} onClose={done} /> : null}
 

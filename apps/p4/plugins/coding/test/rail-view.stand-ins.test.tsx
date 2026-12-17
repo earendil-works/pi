@@ -191,13 +191,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.deepEqual(page.errors, []);
 		});
 
-		it(`lists the recommended kinds and New thing… in + New's ⋯; New thing… opens the add sheet, Back closes it (${form})`, async () => {
+		it(`lists the recommended kinds and New Thing… in + New's ⋯; New Thing… opens the add sheet, Back closes it (${form})`, async () => {
 			const start = at([PI]);
 			page = await codingStandIns({ address: start, viewport }, context);
 			await openRail(page, viewport);
 			await page.user.click(await present(`[data-coding-rail='${PI}'] > div [data-coding-new-more]`));
 			await present("[data-coding-new-menu] [data-coding-new-entry='any']");
-			// Recommended at Pi in the coding app, as the reader may make them, then New thing… last.
+			// Recommended at Pi in the coding app, as the reader may make them, then New Thing… last.
 			assert.deepEqual(
 				[...document.querySelectorAll<HTMLElement>("[data-coding-new-menu] [data-coding-new-entry]")].map(
 					(e) => e.dataset.codingNewEntry,

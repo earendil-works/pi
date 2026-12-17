@@ -106,7 +106,7 @@ export const messages = codingPlugin.messages({
 		// The rail's top "+ New" and its ⋯ (rail-new.tsx).
 		newMore: "More to make",
 		newKind: (kind: string) => `New ${kind}`,
-		newAny: "New thing…",
+		newAny: "New Thing…",
 		// The row menu.
 		pin: "Pin",
 		unpin: "Unpin",
