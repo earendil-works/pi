@@ -116,4 +116,5 @@ The code: `contract.ts` the kind, its items, the motion events and the send; `st
 `stroke-font.ts`, `png.ts` where items are, the picture's font, its encoding; `board-view.tsx`, `live.ts`,
 `gestures.ts`, `toolbar.tsx`, `send.tsx` the view, live presence, the pointer, the bar, Send to agent; `camera.ts`,
 `undo.ts`, `commands.ts`, `items-svg.tsx`, `text-editor.tsx` the view's camera, undo, keys, how items draw, writing a
-text; `tool-cards.tsx`, `tool-calls.ts` the agents' tools' cards in the transcript.
+text; `tool-cards.tsx`, `tool-calls.ts` the agents' tools' cards in the transcript; `board-texts.ts`, `shared-text.tsx`
+text items' words as shared texts keyed by the item's id, and their editor.

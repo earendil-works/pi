@@ -266,3 +266,13 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
+
+/* A text item's shared editor, over the item: the base's editor in the item's colour and size. */
+.shared {
+	position: absolute;
+	pointer-events: auto;
+	outline: 1px dashed var(--semantic-color-focus-ring);
+	background: var(--semantic-color-background-canvas);
+	font-family: var(--semantic-font-family-ui);
+	line-height: 1.25;
+}

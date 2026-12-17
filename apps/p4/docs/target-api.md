@@ -193,7 +193,7 @@ The contracts' names (each described in its section):
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
-| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardView`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `ERASED_MAX`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
+| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardText`, `BoardTextView`, `BoardView`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `ERASED_MAX`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
 | chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsApp`, `Theme`, `TitleBarItem`, `TitleBarTitle`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
@@ -894,6 +894,12 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   later attempt declined proves only that one didn't land), never sending them again; its other edits are kept by
   position: its editor says so (`textUnconfirmed`), and a `flush` waiting for them is refused. The server's own clients
   (agents' and outside edits) get a number, never a membership: they don't retry.
+- **Many texts of one thing, by key:** a thing's own text is key `""`; a kind with many (a board's text items) names
+  each by a key of its own: `Text.at(self, thing, caller, key)` in a factory (a per-key object, its members a page
+  holds), `Text.writing(thing, key, caller, ctx, fn)` from any call (an agent's edit of one of them), `Text.start(thing,
+  text, ctx, key)`, and `Text.retire(thing, key, ctx)` when what the key named goes (only key `""` retires with the
+  thing: a kind retires its keyed texts itself). Each key is a text of its own: its owner (`{ thing, key }`), ids,
+  members, cursors and stored log (under `<thing>/<key>`; key `""` under the thing's id, as before).
 - **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
   edits, each answering what it committed, `{ counter, text }` (the text as that commit left it):
   - `read(ctx)`, the text now;
@@ -6413,6 +6419,12 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
   Undo and redo take back the person's own strokes, texts and erases (a stored page slot per board, 100 entries and
   512 KB at most). A reader sees who is here and pans. Selecting, moving, shapes and connectors are not the people's:
   a board is a sketch, and the agent draws boxes and arrows.
+- **Text items' words, shared** (`BoardText`, `BoardTextView`, `board-texts.ts`): each text item's words are a shared
+  text of the board keyed by the item's id (a text per key, above), so people and agents type in one at once, merged,
+  each with their cursor. A page's text tool opens an existing text's editor over it (`BoardTextView { workspace, board,
+  item }`, admitted with Read, edits with Draw); its first open takes the row's words; each edit copies the words into
+  the row, which the picture, `read` and the other pages draw. An agent's `change` of a text's words goes through the
+  text too. An erase, a clear and the board's deletion retire it; a restored item opens from its row again.
 - **Follow:** another's chip follows their view (the camera shows what their `look` says, fitted), until this person presses or scrolls the board, presses the chip again or the other leaves. An agent's draw shows each shape first (`sketch` `shape`), faded, until its row arrives.
 
 ### Built-in kinds an app makes

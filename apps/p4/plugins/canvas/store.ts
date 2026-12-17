@@ -20,6 +20,7 @@ import {
 	invalid,
 	json,
 	method,
+	nullable,
 	num,
 	obj,
 	oneOf,
@@ -58,8 +59,8 @@ import { canvasPlugin } from "./plugin.ts";
 
 /** Every board's items, keyed by the board's thing id; its named query and every write. */
 export const CanvasStore = canvasPlugin.local("store", {
-	// 2: `restore`.
-	version: 2,
+	// 2: `restore`; 3: `textOf`.
+	version: 3,
 	params: {},
 	members: {
 		/** Board `board`'s items, by `z` (the lowest first); those above stacking position `after` (`above`). */
@@ -94,6 +95,8 @@ export const CanvasStore = canvasPlugin.local("store", {
 		 * again, or not kept (cleared, past the bound), is skipped. Refused past the board's bounds, restoring nothing.
 		 */
 		restore: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
+		/** Text item `item`'s words on board `board` as its row keeps them; `null` for no text item there. */
+		textOf: method(obj({ board: BoardId, item: ItemId }), nullable(str())),
 		/** Which of `items` are on board `board`, in the order given. */
 		present: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
 		/** Keeps board `board`'s items as they are now as snapshot `name`, by `by`; answers its id. Bounded. */
@@ -435,6 +438,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						erased: Math.max(0, row.erased - back.length),
 					});
 					return back.map(({ item }) => item);
+				}, ctx),
+			textOf: ({ board, item }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(items, { board, item });
+					return row?.body.kind === "text" ? row.body.text : null;
 				}, ctx),
 			present: ({ board, items: ids }, ctx) =>
 				self.tx(async (tx) => (await rowsIn(tx, board, ids)).map(({ item }) => item), ctx),

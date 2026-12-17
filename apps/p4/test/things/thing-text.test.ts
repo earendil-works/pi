@@ -6,7 +6,7 @@
 // person's server edit and an outside change show none; a reader sees cursors and edits
 // nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
 // converges; a fold makes the ids anew while people type; the text survives its owner and the plugin's reload; deleting a thing
-// retires its text; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
+// retires its text; a thing's texts by key each their own, one retired alone; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
 // is collected once nobody holds it.
 
 import assert from "node:assert/strict";
@@ -60,11 +60,19 @@ const Pad = pad.thing("pad", {
 		...PadText.methods,
 		replace: method(obj({ edits: arr(TextReplacement) }), int({ min: 0 })),
 		quote: method(obj({ anchors: arr(TextAnchor) }), arr(TextQuote)),
+		/** The pad's text of `key` now (a text of its own under the pad); `setKeyed` writes it whole. */
+		readKeyed: method(obj({ key: str() }), str()),
+		setKeyed: method(obj({ key: str(), text: str() }), int({ min: 0 })),
+		retireKeyed: method(obj({ key: str() })),
 	},
 	events: { ...PadText.events },
 	ticks: {
 		read: { label: label("read"), gives: ["quote", ...PadText.reads], atLeast: viewer },
-		write: { label: label("write"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
+		write: {
+			label: label("write"),
+			gives: ["read", "replace", "readKeyed", "setKeyed", "retireKeyed", ...PadText.writes],
+			atLeast: participant,
+		},
 	},
 });
 
@@ -133,6 +141,14 @@ const server = defineFacet((host) => {
 				...text.members,
 				replace: async ({ edits }, ctx) => (await text.replace(edits, ctx)).counter,
 				quote: ({ anchors }, ctx) => text.quote(anchors, ctx),
+				readKeyed: ({ key }, ctx) =>
+					PadServer.writing(thing, key, caller, ctx, async (keyed) => (await keyed.read(ctx)).text),
+				setKeyed: ({ key, text: whole }, ctx) =>
+					PadServer.writing(thing, key, caller, ctx, async (keyed) => (await keyed.setText(whole, ctx)).counter),
+				retireKeyed: async ({ key }, ctx) => {
+					await PadServer.retire(thing, key, ctx);
+					return null;
+				},
 			};
 		},
 	});
@@ -426,6 +442,27 @@ describe("the log and the store", () => {
 		await k.things.remove({ workspace: k.pi, thing }, context);
 		await eventually(async () => (await store.logs.get(thing, context)) === undefined, Boolean);
 		store.release();
+	});
+});
+
+describe("many texts of one thing, by key", () => {
+	it("keeps each key's text its own, the thing's own text (key \"\") untouched, and retires one key alone", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			await ref.replace!({ edits: [{ old: "seeded", new: "the pad" }] }, ctx);
+			await ref.setKeyed!({ key: "a", text: "first box" }, ctx);
+			await ref.setKeyed!({ key: "b", text: "second box" }, ctx);
+			assert.deepEqual(
+				[await textNow(ref, ctx), await ref.readKeyed!({ key: "a" }, ctx), await ref.readKeyed!({ key: "b" }, ctx)],
+				["the pad", "first box", "second box"],
+			);
+			const store = await k.host.get(PadServer["~owner"].store.Store, {}, context);
+			await ref.retireKeyed!({ key: "a" }, ctx);
+			await eventually(async () => (await store.logs.get(`${thing}/a`, context)) === undefined, Boolean);
+			assert.notEqual(await store.logs.get(`${thing}/b`, context), undefined, "the other key stays");
+			assert.equal(await textNow(ref, ctx), "the pad", "the thing's own text stays");
+			store.release();
+		});
 	});
 });
 
