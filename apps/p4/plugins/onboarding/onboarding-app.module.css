@@ -1,0 +1,14 @@
+/* The onboarding app's own part (onboarding-app.tsx): the screen where it can't go, centred in the app's area.
+ * Elanor's tokens. */
+
+.away {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: safe center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-xx-large);
+	text-align: center;
+}

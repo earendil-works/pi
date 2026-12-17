@@ -7,6 +7,7 @@
 // sign-ins lives (a browser that lost its token). An identity unknown here or without a role is told whom to ask; a
 // request naming no one, or only a joining identity (the invite page's alone), is refused.
 
+import { createHash } from "node:crypto";
 import {
 	type Ctx,
 	type FacetHost,
@@ -178,10 +179,30 @@ async function livesBesides(identity: RelayedIdentity, signIn: SignInId | undefi
 const SLOT = "\u0000";
 
 /**
- * The route's page at `path`: "Signing in…" while its script (the response's `nonce`) posts to the route, keeps the
- * token the answer brings and opens the held route directly, saving a page load and a second connection; no access
- * says whom to ask, another failure says to reload. In English (the first catalog): no server-made page picks a
- * language yet.
+ * The page's one inline stylesheet, applied before anything else draws (the fonts and tokens arrive after the script,
+ * which starts the post without waiting for them): its words centred both ways in p4's canvas and text colours,
+ * light or dark as the system is, the tokens' own values once they load and their values as fallbacks until then (so
+ * no white flash in the dark); no motion.
+ */
+const STYLE =
+	":root{color-scheme:light dark;background:var(--semantic-color-background-canvas,oklch(99.14% 0 0));" +
+	"color:var(--semantic-color-text-primary,oklch(17.76% 0 0));" +
+	"font:var(--semantic-typography-ui-primary,400 1rem/1.5rem system-ui,sans-serif)}" +
+	"@media (prefers-color-scheme:dark){:root{background:var(--semantic-color-background-canvas,oklch(22.27% 0 0));" +
+	"color:var(--semantic-color-text-primary,oklch(97.31% 0 0))}}" +
+	"body{box-sizing:border-box;display:grid;place-items:center;min-height:100vh;min-height:100dvh;margin:0;padding:1.5rem}" +
+	"#status{max-width:28rem;margin:0;text-align:center}";
+
+/** What the page's CSP needs for `STYLE`: its hash (no other inline style), added to every page's `style-src`. */
+export const RELAYED_PAGE_CSP: Readonly<Record<string, readonly string[]>> = {
+	"style-src": [`'sha256-${createHash("sha256").update(STYLE).digest("base64")}'`],
+};
+
+/**
+ * The route's page at `path` (centred in the page's colours, `STYLE`): "Signing in…" while its script (the response's
+ * `nonce`) posts to the route, keeps the token the answer brings and opens the held route directly, saving a page load
+ * and a second connection; no access says whom to ask, another failure says to reload. In English (the first
+ * catalog): no server-made page picks a language yet.
  */
 function page(path: string, nonce: string): string {
 	return [
@@ -189,7 +210,9 @@ function page(path: string, nonce: string): string {
 		'<html lang="en">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		'<meta name="color-scheme" content="light dark">',
 		"<title>Pi Roam</title>",
+		`<style>${STYLE}</style>`,
 		`<p id=status>${messages("signingIn")}</p>`,
 		`<script nonce="${nonce}">`,
 		"const status = document.getElementById('status');",

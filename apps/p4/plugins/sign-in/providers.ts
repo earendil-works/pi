@@ -7,7 +7,7 @@ import { contribute, type FacetHost, keyedEntries, type P4Principal } from "@ear
 import { Http, type HttpRoute } from "@earendil-works/p4/v1/server";
 import { RelayedIdentities, SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
-import { relayedRoute } from "./relayed.ts";
+import { RELAYED_PAGE_CSP, relayedRoute } from "./relayed.ts";
 
 /** The methods a provider's routes may answer. */
 const METHODS = ["GET", "POST"] as const;
@@ -36,6 +36,8 @@ export function serveProviders(host: FacetHost<P4Principal>): void {
 				return route === undefined ? Promise.resolve({ kind: "error", status: 404 }) : route(request, ctx);
 			};
 		self.contribute(Http, {
+			// The relays' sign-in page's inline stylesheet, by its hash.
+			csp: RELAYED_PAGE_CSP,
 			routes: Object.fromEntries(
 				METHODS.map((method) => [
 					`${method} ${SIGN_IN_PREFIX}*`,

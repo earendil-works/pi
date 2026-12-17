@@ -1,4 +1,5 @@
-// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form and which attempts it can resume.
+// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form and sign-in press component tokens, and
+// which attempts a sign-in form can resume.
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { namedContext, plugin } from "@earendil-works/p4/v1/web";
@@ -61,3 +62,37 @@ export type SignInForThing = {
  * finished attempt's id to `onDone`, for a make or a sign-in again (the credential stays on the server).
  */
 export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");
+
+/**
+ * How a sign-in press stands, for the drawer of its card: loading (the person's sign-ins not in yet), none (no sign-in
+ * here, `why` said), at rest (`start` begins it, in the press itself, so a browser method's tab opens; `pending` while
+ * a call is out), waiting for the person (`cancel` ends it) or done (the finished attempt handed to `onDone`).
+ */
+export type SignInPressState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "none"; readonly why: string }
+	| { readonly kind: "rest"; readonly start: () => void; readonly pending: boolean }
+	| { readonly kind: "waiting"; readonly cancel: () => void }
+	| { readonly kind: "done" };
+
+/**
+ * What the sign-in press takes: the flow, the name its steps say (a provider's), the methods it offers (omitted: every
+ * method of the flow; it starts the first), where a finished attempt goes, and the card it draws for each state.
+ */
+export type SignInPressProps = {
+	readonly flow: FlowName;
+	readonly name: string;
+	readonly methods?: readonly string[];
+	readonly onDone: (attempt: AttemptId) => void;
+	readonly children: (press: SignInPressState) => ReactNode;
+};
+
+/**
+ * The sign-in press (`sign-in-press.tsx`): one flow's sign-in whose press the caller draws (a card that is the button
+ * at rest, its waiting state with Cancel, its done state), as the sign-in form's attempt (`useSignInAttempt`): nothing
+ * starts until `start`; leaving it while the attempt runs cancels it. Under the card Auth draws the attempt's steps
+ * when it needs the person there (a question such as a key, a device code, a failure with Try again); a sign-in waiting
+ * on the provider's page in the tab it opened shows none, only the sign-in form's "Doesn't work?" where the flow leaves
+ * a way out (the address the browser ended on, pasted; another way).
+ */
+export const SignInPress = authWeb.component<SignInPressProps>("sign-in-press");

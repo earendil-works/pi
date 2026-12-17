@@ -101,6 +101,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Modellwerkzeuge",
 			description: "Die Bild- und Klassifikationswerkzeuge der Agenten, über die Modelle ihrer Modellanbieter.",
 		},
+		"pi.onboarding": {
+			title: "Bau dein Pi",
+			description:
+				"Ein Gang durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, ein Projekt, Plugins. „Zeig mir alles“ öffnet ihn aus Programmieren oder aus „App bauen“.",
+		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
 			description:

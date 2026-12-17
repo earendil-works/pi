@@ -248,6 +248,9 @@ const FlowChoice = obj({
 	methods: arr(obj({ method: str(), label: MessageSchema, browser: opt(lit(true)) })),
 });
 
+/** A flow the person may sign in with and its methods (see `CredentialSignIn`'s `flows`). */
+export type FlowChoice = Static<typeof FlowChoice>;
+
 /**
  * Signing in, on the person's own page, for any person: the flows there are, the caller's current sign-in and its
  * steps. A finished sign-in's attempt id is what a make or a sign-in again hands over (Make is checked there); the

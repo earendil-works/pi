@@ -67,7 +67,12 @@ export function ConfigRows({
 	const action = useAction(configure);
 	const { baseUrl, api, authHeader } = config.connection;
 	return (
-		<Stack data-providers-config={configure === undefined ? "read" : "configure"} gap="xxSmall">
+		<Stack
+			align="stretch"
+			className={styles.config}
+			data-providers-config={configure === undefined ? "read" : "configure"}
+			gap="xxSmall"
+		>
 			<RowList>
 				<ValueRow
 					data={{ "data-providers-address": baseUrl ?? "" }}

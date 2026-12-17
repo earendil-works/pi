@@ -1,7 +1,7 @@
 // The shipped German plugin is discovered without a fixture, and its texts appear in the real page at a phone's width:
 // on a German device the person's own modal route is German (the page's `lang` too: its sign-ins, its theme's row, its
 // language's row), German is picked from the language's row (its sheet of choices) and kept over a new document on an
-// English device, and home is German. The modal route's German texts at a desktop's width: `web.stand-ins.test.tsx`
+// English device, and home's first run is German. The modal route's German texts at a desktop's width: `web.stand-ins.test.tsx`
 // (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -9,6 +9,11 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
 import { meOver } from "../../../test/page-tools.ts";
+
+/** Whether `selector` matches, as a page script. */
+function present(selector: string): string {
+	return `document.querySelector(${JSON.stringify(selector)}) !== null`;
+}
 
 describe("the German catalogs", { skip: BROWSER_SKIP }, () => {
 	it("translate the person's own modal route and home (phone)", async () => {
@@ -39,11 +44,15 @@ describe("the German catalogs", { skip: BROWSER_SKIP }, () => {
 				source: 'Object.defineProperty(Navigator.prototype, "languages", { get: () => ["en-US"] })',
 			});
 			await page.open("/");
+			// Past the intro when it plays (a key skips it): the first run's tiles and its restore offer.
+			await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
+			if (await browser.evaluate<boolean>(present("[data-home-intro]")))
+				await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 			await browser.wait(
-				`document.querySelector('[data-app-tile="pi.coding.app"]')?.textContent.includes("Programmieren")`,
+				`document.querySelector('[data-app-tile="coding"]')?.textContent.includes("Programmieren")`,
 			);
 			await browser.wait(
-				'document.querySelector(\'[data-radius-setup="sign-in"]\')?.textContent.includes("Bei Radius anmelden")',
+				`document.querySelector("[data-restore-offer]")?.textContent.includes("Aus einer Sicherung wiederherstellen")`,
 			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);

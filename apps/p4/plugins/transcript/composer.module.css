@@ -252,6 +252,16 @@
 	color: var(--semantic-color-icon-on-secondary-fill-information);
 }
 
+/* The row of chips under the composer's frame (the `below` slot): centred, wrapping, 1rem under the frame (the B18
+ * design's start screen): its margin and the composer's own gap between its rows. */
+.below {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
 /* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
 .entry {
 	display: contents;

@@ -19,6 +19,7 @@ import { catalog as documents } from "./catalogs/markdown-documents.ts";
 import { catalog as mcp } from "./catalogs/mcp.ts";
 import { catalog as mentions } from "./catalogs/mentions.ts";
 import { catalog as modelTools } from "./catalogs/model-tools.ts";
+import { catalog as onboarding } from "./catalogs/onboarding.ts";
 import { catalog as ports } from "./catalogs/ports.ts";
 import { catalog as preferences } from "./catalogs/preferences.ts";
 import { catalog as prompt } from "./catalogs/prompt.ts";
@@ -56,6 +57,7 @@ export const catalogs = [
 	mcp,
 	mentions,
 	modelTools,
+	onboarding,
 	htmlWidgets,
 	ports,
 	preferences,

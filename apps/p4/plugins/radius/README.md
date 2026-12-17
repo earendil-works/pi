@@ -22,8 +22,7 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
   and invite links work from anywhere.
 - **The organization's people and groups**, synced into Pi while signed in: each member a person with their Radius
   identity, so giving one a role shares the Pi with them through Radius.
-- **Home's Radius card** for the owner (sign in, then turn on remote access, then "Open in Radius"), and the invite
-  sheet's offer to turn on remote access when a link would work only on this device.
+- **The invite sheet's offer** to turn on remote access when a link would work only on this device.
 - **Server commands** for `p4` and the desktop apps, the owner's, over the data directory's socket: `radius-status`,
   `radius-login` (by device code; `{ "way": "browser" }` by the system browser), `radius-logout`, and `radius-pis` and
   `radius-open`, which list and open the owner's other Pis through this Pi's sign-in (the bearer never leaves the Pi).
@@ -55,8 +54,6 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     seen and whether it is in Pi (Add to Pi, Add it back for one deleted in Pi), and **Add a machine**: a one-time
     code with the commands that install Radius's agent on it (macOS and Linux, Windows PowerShell).
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
-- **Home** shows the owner's Radius card, one step at a time: sign in, then turn on remote access, then the Pi's page
-  at Radius ("Open in Radius"). Not now puts a step off on this device.
 - **Radius models' Settings:** its models, "Models last refreshed" with Refresh (Manage), its prompt cache settings,
   and "Open Global → Radius" instead of a sign-in.
 

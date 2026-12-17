@@ -1,50 +1,56 @@
 # Home
 
-The home app is a fresh Pi's home page: a launcher that welcomes the reader, lists every app, and walks the owner
-through setting up a new Pi (models, Radius, restoring a backup, machines). It is the Pi's default app until an owner
-picks another, and it plays the Pi Roam intro on a new Pi's first start.
+The home app is a Pi's home page. On a new Pi it plays the Pi Roam intro, then a first run whose one required step is
+a model provider, chosen beside Global's things; once a provider is there it is the returning Home: a welcome, every
+app, Global's things and the Pi's models. It is the Pi's default app until an owner picks another.
 
 ## What it adds
 
-- **The home app** (`pi.home.app`, titled "Home"): a global app drawing the same launcher wherever it is opened. Its
-  server offers it as the Pi's default app at each start, which takes only while no default is set.
-- **The Machines card**: for the owner while the Pi is new, where their agents work (This device, SSH hosts, Radius
-  machines), each Ready or Unavailable, with Add a machine.
-- **The About Radius card**: what signing in to Radius brings, shown only where the Radius plugin isn't installed.
-- **The Pi Roam intro**: an animation of about three seconds before the first-use flow.
+- **The home app** (`pi.home.app`, titled "Home"): a global app drawing the same page wherever it is opened. Its server
+  offers it as the Pi's default app at each start, which takes only while no default is set.
+- **The Pi Roam intro**: pi.dev's block logo assembling, then settling into the page's own lockup ("Pi ROAM" with
+  "Craft anything, with anyone, anywhere"), before the first run.
+- **The first run**: the app tiles (Coding, Craft an app); pressing one draws Global's things around an empty slot
+  and opens the model provider choice beside them (Radius and OpenRouter first, then the common providers and All
+  model providers); a signed-in provider's mark flies into the slot, Global's things come in, and Session defaults
+  takes the model new sessions start with. Restore a Pi from its backup while the Pi is new.
+- **The returning Home**: the welcome with other plugins' chips (the onboarding's Show me around), every listed app (Show all past
+  six), Global's things as a strip (each opening its own act), and Models: the providers with Disconnect, Session
+  defaults, Sign in, and Radius's rows (open this Pi from anywhere, backups, machines).
+- **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
+  the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
+  (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides
+  them only their props' types and Craft an app's address (`CRAFT_PATH`), no code to copy. The onboarding draws Home's
+  look through it.
+- **Its parts for other plugins** (`HomeParts`, `homePart` in the same contract): a chip under the returning Home's
+  welcome (`welcome`), and where Craft an app's next tap goes (`craft`: drawing nothing, it tells Home a path; a first
+  run's tap it sends elsewhere goes there without asking for a provider). Home names no plugin that contributes one;
+  the onboarding adds Show me around and its craft track through them.
 
 ## For people
 
-Home is what `/` shows while it is the Pi's default app, and an app among the others (Switch app, the app tiles). From
-top to bottom:
+Home is what `/` shows while it is the Pi's default app, and an app among the others (Switch app, the app tiles).
 
-- "Welcome, <name>" with your initial.
-- **Set up this Pi**, each card in a box, a box hidden while its card has nothing to show:
-  - **Models** (from `pi.sessions`): sign in to a model provider (ChatGPT, Claude, Copilot or an API key); once one
-    works, the providers with Disconnect, and Sign in to add more. Someone present in Pi who can't add one reads that
-    the owner signs in.
-  - **Radius** (from `pi.radius`, the owner's): sign this Pi in to Radius one step at a time, turn on remote access,
-    open the Pi at Radius; Not now puts a step off on this device.
-  - **Restore** (from `pi.backup`, the owner's, on a new Pi): restore a Pi from its backup, in a folder or at Radius.
-  - **Machines** (the owner's, on a new Pi): the machines, Add a machine, and a link to sign in to Radius for Radius
-    machines while the Pi isn't signed in.
-- **Apps**: every listed app, each opening the place shown in that app, with a search above more than six. For an
-  owner while no model provider reaches a new session in Pi, Apps comes after the setup (nothing in them would answer
-  yet); otherwise first.
-- **About Radius** at the end, without the Radius plugin.
-
-The intro plays when a person present in Pi opens home while no model provider reaches a new session there: once per
-person and device. A click or a key skips it; with reduced motion it shows its last frame alone.
+- **On a new Pi:** the intro plays once (a click or a key skips it; with reduced motion it shows its last frame). Then
+  the lockup and the two tiles. Coding asks for a model provider in place; with the onboarding plugin, the first press
+  on Craft an app opens its guided track instead (later presses ask for a provider, then open Craft an app). Not every provider
+  needs a card: All model providers lists every kind. Once a provider is there, pick the model new sessions start with
+  and Continue to the app you started from.
+- **Coming back:** "Welcome, <name>", Show me around (the owner's), the apps, Things in Global (a press opens a thing's
+  act; things not in effect are muted and can be set up from there), and Models.
 
 ## Rules
 
 - The home app becomes the default only while none is set: an owner's choice (Start app, under This Pi in your
   settings' Preferences) is never replaced. If the default app's plugin is removed, home draws the first listed app.
-- The setup cards follow their own plugins' rules: only the owner sees Radius, Restore and Machines; Restore and
-  Machines only while the Pi is new (the backup plugin's answer).
-- That the intro was seen is kept on the device (`pi.home.intro-seen`), so a reload or coming back home skips it.
+- The first run shows for the owner while no model provider reaches a new session in Pi; anyone else sees the
+  returning Home. The intro plays only for the owner, once per device (`pi.home.intro-seen`).
+- Restore is offered only to the owner while the Pi is new (the backup plugin's `RestoreBackup` draws Home's entry
+  only then). The welcome's chips and Craft an app's way come from other plugins' `HomeParts` (the onboarding's for
+  the owner only); without any, the welcome has none and Craft an app always opens itself.
 
 ## More
 
 `pi:target-api` ("Home"), `pi:apps` ("Which app draws"); related plugins: `pi.chrome` (the app tiles, Start app),
-`pi.sessions` (Models), `pi.radius`, `pi.backup`, `pi.environments` (machines), `pi.providers`.
+`pi.providers` (provider marks, the model picker), `pi.auth` (sign-in presses), `pi.radius`, `pi.backup` (restore),
+`pi.onboarding` (Build your Pi).

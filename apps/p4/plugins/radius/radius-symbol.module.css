@@ -1,0 +1,25 @@
+/* Radius's symbol (radius-symbol.tsx): square, at the place's `--provider-mark-size` (a provider mark's box), else the
+ * icon size; its four parts in the page's logo tokens. Elanor's tokens. */
+
+.symbol {
+	display: block;
+	flex: none;
+	inline-size: var(--provider-mark-size, var(--semantic-dimension-size-icon));
+	block-size: var(--provider-mark-size, var(--semantic-dimension-size-icon));
+}
+
+.yellow {
+	fill: var(--semantic-color-logo-symbol-3);
+}
+
+.blue {
+	fill: var(--semantic-color-logo-symbol-1);
+}
+
+.coral {
+	fill: var(--semantic-color-logo-symbol-2);
+}
+
+.cyan {
+	fill: var(--semantic-color-logo-symbol-4);
+}

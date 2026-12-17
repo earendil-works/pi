@@ -1,0 +1,71 @@
+/* Show me around under a new session's composer (show-around.tsx), the B18 design's tour chip: a pill 2rem tall (2.75rem
+ * on a phone, a touch target), the Pi symbol at 1rem before its words in the UI font's 600, a 1.5px outline in the logo's
+ * colours (a conic gradient behind the canvas-filled pill), the ghost fill under a pointer, the information blue's ring
+ * for the keyboard only. The design's sizes where Elanor has none (in rem); Elanor's tokens, light and dark. */
+
+.chip {
+	--chip-fill: var(--semantic-color-background-canvas);
+	--chip-edge: conic-gradient(
+		from 200deg,
+		var(--semantic-color-logo-symbol-2),
+		var(--semantic-color-logo-symbol-3),
+		var(--semantic-color-logo-symbol-4),
+		var(--semantic-color-logo-symbol-1),
+		var(--semantic-color-logo-symbol-2)
+	);
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	/* Its height whatever its content's: the words' line fits inside the outline. */
+	block-size: 2rem;
+	padding: 0 0.75rem;
+	border: 1.5px solid transparent;
+	border-radius: var(--semantic-dimension-radius-full);
+	background:
+		linear-gradient(var(--chip-fill), var(--chip-fill)) padding-box,
+		var(--chip-edge) border-box;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.5rem;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color var(--semantic-transition-feedback);
+}
+
+.chip:hover {
+	background:
+		linear-gradient(
+			var(--semantic-color-background-fill-ghost-hover),
+			var(--semantic-color-background-fill-ghost-hover)
+		)
+		padding-box,
+		linear-gradient(var(--chip-fill), var(--chip-fill)) padding-box,
+		var(--chip-edge) border-box;
+}
+
+.chip:focus-visible {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: 2px;
+}
+
+.chip svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+@media (max-width: 47.99rem) {
+	.chip {
+		block-size: 2.75rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chip {
+		transition: none;
+	}
+}

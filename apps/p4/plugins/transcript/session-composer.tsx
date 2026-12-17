@@ -152,11 +152,24 @@ function Wired(
 		return <StateNotice action={action} key={noModel} live={answering} text={noModel} />;
 	}, [restores, unoffered, noModel, answering, choosable, t]);
 	const field = useRef<ComposerHandle>(null);
+	// A fill asked before the field shows (it waits for the holds above): kept, then made once the field's handle comes.
+	const pendingFill = useRef<string | undefined>(undefined);
+	const onField = useCallback((handle: ComposerHandle | null) => {
+		field.current = handle;
+		const text = pendingFill.current;
+		if (handle === null || text === undefined) return;
+		pendingFill.current = undefined;
+		handle.fill(text);
+	}, []);
 	useImperativeHandle(
 		props.ref,
 		(): SessionComposerHandle => ({
 			quote: (quote) => field.current?.quote(quote),
 			insert: (value) => field.current?.insert(value),
+			fill: (text) => {
+				if (field.current === null) pendingFill.current = text;
+				else field.current.fill(text);
+			},
 			// Read when asked: the field's handle answers it only while files can attach there.
 			get attach() {
 				return field.current?.attach;
@@ -255,7 +268,7 @@ function Wired(
 				notice={notice}
 				placeholder={name === undefined ? undefined : t("placeholderTo", name)}
 				header={header}
-				ref={field}
+				ref={onField}
 			/>
 		</>
 	);
