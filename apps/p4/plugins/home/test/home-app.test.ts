@@ -7,8 +7,9 @@
 // sheet's × lowers it and the asking app raises it), the restore offer under it opening the restore's act, whose Back
 // returns to the choice (no provider's models read meanwhile; no Radius card without the Radius plugin; All model
 // providers opens the add dialog over the model provider kinds at Pi; a provider with several ways to sign in grows its
-// card to hold them, Escape or its press folding them, one with a single way starts it); a provider coming in
-// lands in the slot, the act becomes Session defaults and the app lights; Continue opens it, and Back is the returning
+// card to hold them, Escape, its press or another's opening folding them, a running sign-in left alone; one with a
+// single way starts it); a provider coming in lands in the slot, the act becomes Session defaults and the app lights;
+// Continue opens it, and Back is the returning
 // Home (`returning-home.tsx`): the provider listed with Disconnect, which asks first. No intro and the returning Home at
 // once once a provider is in Pi, or without the providers plugin; a member gets the returning Home without Sign in.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -406,6 +407,20 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present(open));
 				await browser.evaluate(pressCard);
 				await browser.wait(`!${present(open)}`);
+				// One open at most: opening Anthropic's ways folds OpenRouter's, the focus on Anthropic's first way.
+				const anthropic = `li[data-state="choosing"]`;
+				const pressAnthropic = `[...document.querySelectorAll("[data-home-providers] li > button[aria-expanded]")].find((button) => button.textContent.includes("Anthropic") && button.checkVisibility()).click()`;
+				await browser.evaluate(pressCard);
+				await browser.wait(present(open));
+				await browser.evaluate(pressAnthropic);
+				await browser.wait(`${present(anthropic)} && !${present(open)}`);
+				await browser.wait(
+					`document.activeElement?.dataset.providersMethodStart === "oauth" && document.activeElement.closest(${JSON.stringify(anthropic)}) !== null`,
+				);
+				await browser.evaluate(pressCard);
+				await browser.wait(`${present(open)} && !${present(anthropic)}`);
+				await browser.evaluate(pressCard);
+				await browser.wait(`!${present(open)}`);
 				// The key's way asks for the key under the card, which says no "Waiting for you to sign in…" meanwhile.
 				await browser.evaluate(pressCard);
 				await browser.wait(present(ways));
@@ -416,6 +431,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					`${present(`[data-provider="openrouter"][data-state="waiting"]`)} && ${present(`[data-providers-prompt="secret"]`)}`,
 				);
 				assert.equal(await browser.evaluate(present(`[data-provider="openrouter"] output`)), false);
+				// Opening another's ways leaves a running sign-in alone.
+				await browser.evaluate(pressAnthropic);
+				await browser.wait(present(anthropic));
+				assert.equal(await browser.evaluate(present(`[data-provider="openrouter"][data-state="waiting"]`)), true);
 				// Google signs in with a key alone: its press starts it, nothing to fold.
 				await browser.evaluate(
 					`[...document.querySelectorAll("[data-home-providers] li button")].find((button) => button.textContent.includes("Google")).click()`,
