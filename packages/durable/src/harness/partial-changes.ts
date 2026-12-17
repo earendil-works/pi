@@ -125,15 +125,14 @@ export class PartialChanges {
 		const apply: [number, readonly JsonChange[]][] = [];
 		for (const [index, { changes, snapshot }] of commit.toolCalls) {
 			const call = this.#toolCalls.get(index);
-			if (call === undefined) continue;
 			const block = message.content[index];
-			if (index >= committedBlocks && call.committed && block?.type === "toolCall") {
-				// The earlier changes are not in the committed message: commit the snapshot and stop tracking the call.
+			// toolcall_end can retire the tracker after take(). The captured changes still belong to this commit.
+			if (index >= committedBlocks && (call === undefined || call.committed) && block?.type === "toolCall") {
 				this.#toolCalls.delete(index);
 				block.arguments = snapshot;
 				continue;
 			}
-			call.committed = true;
+			if (call !== undefined) call.committed = true;
 			apply.push([index, changes]);
 		}
 		assignJson(generation, "message", message, commit.plan);

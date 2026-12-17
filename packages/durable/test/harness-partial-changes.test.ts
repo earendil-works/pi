@@ -63,10 +63,11 @@ function setup() {
 			emit({ type: "toolcall_end", contentIndex: 1, toolCall: partial.content[1] as ToolCall, partial });
 		},
 		/** One partial commit, as the generation's throttle makes it; `fail` aborts it like a rejected commit. */
-		commit(fail = false) {
+		commit(fail = false, afterTake?: () => void) {
 			// As the generation copies it: `copyJson()` returns untyped JSON, here a message's JSON representation.
 			const message = copyJson(partial) as PartialMessage;
 			const taken = changes.take(message);
+			afterTake?.();
 			const change = tracker.beginChange();
 			changes.commit(change.state.generation, message, taken);
 			if (fail) {
@@ -160,6 +161,17 @@ describe("PartialChanges", () => {
 			text: `Hello${" more".repeat(20)}`,
 			arguments: { path: "a.ts", content: `x${"yz".repeat(20)}` },
 		});
+	});
+
+	it("commits captured arguments when the call ends while the partial awaits its turn", () => {
+		for (const earlier of [false, true]) {
+			const stream = setup();
+			stream.argument('{"path":"src/');
+			if (earlier) stream.commit();
+			stream.argument('a.ts"}');
+			stream.commit(false, stream.endBlocks);
+			expect(stream.committed().arguments).toEqual({ path: "src/a.ts" });
+		}
 	});
 
 	it("applies the changes of a failed commit in the next one", () => {
