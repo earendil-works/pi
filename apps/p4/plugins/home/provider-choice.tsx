@@ -1,8 +1,9 @@
 // The provider choice (`ProviderChoice`), the act while an app asks for a model provider: Radius's card (two rows tall,
 // its rainbow ring, what else it gives), OpenRouter's (one row, its purple), the common providers as rows, then all
 // model providers. Each card is the sign-in's press (Auth's `SignInPress`): at rest the whole card is one button; for a
-// provider with several ways to sign in, pressed it holds a ghost Cancel while Auth shows the ways under it (Cancel or
-// Escape folds them); while signing in the same skeleton holds "Waiting for you to sign in…" and a ghost Cancel, focus
+// provider with several ways to sign in, pressed it grows to hold Auth's ways inside it, its chevron turned down
+// (pressed again, or Escape, folds them); while signing in the same skeleton holds "Waiting for you to sign in…" (none
+// while a step under it asks for a key or shows a code) and a ghost Cancel, focus
 // on it (Cancel puts the button back and focuses it; the ring shows there only when the press was the keyboard's);
 // signed in, how many models came. A signed-in built-in provider is made in Pi here; Radius
 // makes its own models provider once the Pi is signed in (no Radius card without the Radius plugin's thing). `onSignedIn`
@@ -260,9 +261,10 @@ type FeaturedCardProps = {
 
 /**
  * A featured provider's card, one skeleton in every state so nothing moves between them: mark | text | end. At rest
- * one button (its name the action), its end a chevron; waiting, a group whose second line (or, with one line, whose
- * name's place) is the status and whose end is Cancel; choosing a way (Auth's rows under it), a group as at rest whose
- * end is Cancel; signed in, the status says how many models came.
+ * its head is one button (its name the action), its end a chevron; with several ways to sign in, pressed it grows to
+ * hold Auth's ways inside it, the chevron turned down, and pressed again (or Escape) folds them; waiting, a group whose
+ * second line (or, with one line, whose name's place) is the status, none while a step under the card asks the person,
+ * and whose end is Cancel; signed in, the status says how many models came.
  */
 function FeaturedCard({ provider, name, action, description, mark, markRef, line, models, press }: FeaturedCardProps) {
 	const { t } = useMessages(messages);
@@ -276,82 +278,107 @@ function FeaturedCard({ provider, name, action, description, mark, markRef, line
 		</span>
 	);
 	const title = <span className={styles.title}>{name}</span>;
-	if (press.kind === "choosing")
-		return (
-			// biome-ignore lint/a11y/useSemanticElements: as the waiting card's group below.
-			<div
-				aria-label={name}
-				className={styles.card}
-				data-provider={provider}
-				data-state={press.kind}
-				onKeyDown={(event) => foldOnEscape(event, press.cancel)}
-				role="group"
-			>
-				{markBox}
-				<span className={styles.text}>
-					{title}
-					{line}
-				</span>
-				<span className={styles.end}>
-					<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
-				</span>
-			</div>
-		);
 	if (press.kind === "waiting" || press.kind === "done") {
 		const status =
-			press.kind === "waiting" ? (
-				<output className={styles.status}>
-					<span aria-hidden="true" className={styles.spinner} />
-					{t("waitingSignIn")}
-				</output>
-			) : (
+			press.kind === "done" ? (
 				<output className={styles.status} data-done="">
 					<CheckIcon />
 					{models === undefined ? t("signedIn") : t("signedInModels", models)}
+				</output>
+			) : press.asksHere ? null : (
+				<output className={styles.status}>
+					<span aria-hidden="true" className={styles.spinner} />
+					{t("waitingSignIn")}
 				</output>
 			);
 		return (
 			// Not a fieldset: its content box, not the card, would be the grid, drawn at the card's top instead of centred.
 			// biome-ignore lint/a11y/useSemanticElements: as above; the group names the card for assistive tech.
 			<div aria-label={name} className={styles.card} data-provider={provider} data-state={press.kind} role="group">
-				{markBox}
-				<span className={styles.text}>
-					{line === undefined ? null : title}
-					{line === undefined ? <span className={styles.only}>{status}</span> : status}
-				</span>
-				<span className={styles.end}>
-					{press.kind === "waiting" ? <CancelButton onCancel={press.cancel} ref={cancel} via={via} /> : null}
-				</span>
+				<div className={styles.head}>
+					{markBox}
+					<span className={styles.text}>
+						{line === undefined && status !== null ? null : title}
+						{status === null ? null : line === undefined ? <span className={styles.only}>{status}</span> : status}
+					</span>
+					<span className={styles.end}>
+						{press.kind === "waiting" ? <CancelButton onCancel={press.cancel} ref={cancel} via={via} /> : null}
+					</span>
+				</div>
 			</div>
 		);
 	}
+	const fold = foldOf(press);
 	return (
-		<button
-			aria-description={description}
-			aria-label={action}
-			className={styles.card}
-			data-provider={provider}
-			disabled={press.kind !== "rest" || press.pending}
-			onClick={
-				press.kind === "rest"
-					? (event) => {
-							via.current = viaOf(event);
-							press.start();
-						}
-					: undefined
-			}
-			ref={button}
-			type="button"
-		>
-			{markBox}
-			<span className={styles.text}>
-				{title}
-				{line}
-			</span>
-			<span aria-hidden="true" className={styles.end} data-chevron="">
-				<ChevronRightIcon />
-			</span>
-		</button>
+		<div className={styles.card} data-provider={provider} data-state={fold.open ? "choosing" : undefined}>
+			<button
+				aria-description={description}
+				aria-expanded={fold.options === null ? undefined : fold.open}
+				aria-label={action}
+				className={styles.head}
+				disabled={fold.press === undefined}
+				onClick={(event) => {
+					via.current = viaOf(event);
+					fold.press?.();
+				}}
+				onKeyDown={(event) => foldOnEscape(event, fold, via)}
+				ref={button}
+				type="button"
+			>
+				{markBox}
+				<span className={styles.text}>
+					{title}
+					{line}
+				</span>
+				<span aria-hidden="true" className={styles.end} data-chevron="">
+					<ChevronRightIcon />
+				</span>
+			</button>
+			<Fold fold={fold} />
+		</div>
+	);
+}
+
+/**
+ * A card's or row's press and fold at rest and while choosing: what its press does (none while it can't: loading, no
+ * sign-in, a call out), Auth's ways to sign in (none with one way), whether they are open, and their fold.
+ */
+type FoldState = {
+	readonly press: (() => void) | undefined;
+	readonly options: ReactNode;
+	readonly open: boolean;
+	readonly close: (() => void) | undefined;
+};
+
+/** The fold of `press` (see `FoldState`). */
+function foldOf(press: SignInPressState): FoldState {
+	switch (press.kind) {
+		case "rest":
+			return {
+				press: press.pending ? undefined : press.start,
+				options: press.options,
+				open: false,
+				close: undefined,
+			};
+		case "choosing":
+			return { press: press.cancel, options: press.options, open: true, close: press.cancel };
+		default:
+			return NO_FOLD;
+	}
+}
+
+const NO_FOLD: FoldState = { press: undefined, options: null, open: false, close: undefined };
+
+/**
+ * Auth's ways to sign in inside a card or row, growing open and folding shut (at once with reduced motion); folded,
+ * inert, so neither focus nor a screen reader reaches them.
+ */
+function Fold({ fold }: { readonly fold: FoldState }) {
+	if (fold.options === null) return null;
+	return (
+		<div className={styles.fold} data-open={fold.open ? "" : undefined} inert={!fold.open}>
+			<div className={styles.folded}>{fold.options}</div>
+		</div>
 	);
 }
 
@@ -381,11 +408,12 @@ function CancelButton({
 	);
 }
 
-/** Escape in a card or row choosing a way folds the ways (`cancel`), not the act around it. */
-function foldOnEscape(event: KeyboardEvent, cancel: () => void): void {
-	if (event.key !== "Escape") return;
+/** Escape on a card's or row's press while its ways are open folds them (a keyboard press), not the act around it. */
+function foldOnEscape(event: KeyboardEvent, fold: FoldState, via: RefObject<Via>): void {
+	if (event.key !== "Escape" || fold.close === undefined) return;
 	event.preventDefault();
-	cancel();
+	via.current = "keyboard";
+	fold.close();
 }
 
 /** How the person last pressed in a card or row: with the keyboard (or a screen reader) or a pointer. */
@@ -398,8 +426,9 @@ function viaOf(event: MouseEvent): Via {
 
 /**
  * Focus follows the sign-in: to Cancel as it starts waiting unless a step under the card took it (a key's field), back
- * to the press when it is at rest again (cancelled, the ways folded); while choosing a way, Auth's first way has it.
- * Only on a change of state: a card drawn at rest takes no focus. The element pressed is gone, so the browser can't
+ * to the press when it is at rest again (cancelled, or the ways folded); while
+ * choosing a way, Auth's first way has it. Only on a change of state: a card drawn at rest takes no focus. The element
+ * pressed may be gone, so the browser can't
  * tell on its own whether a ring belongs on the new one: it shows only after a keyboard press (`via`, the last press
  * in the card), as `:focus-visible` would; after a pointer's, focus moves without one.
  */
@@ -416,8 +445,11 @@ function useFocusFollows(
 		if (before === kind) return;
 		const focusVisible = via.current === "keyboard";
 		if (kind === "waiting" && document.activeElement === document.body) cancel.current?.focus({ focusVisible });
-		else if (kind === "rest" && (before === "waiting" || before === "choosing"))
-			button.current?.focus({ focusVisible });
+		else if (kind === "rest" && before === "waiting") button.current?.focus({ focusVisible });
+		// Folded: the press kept its place; a way focused inside the fold is inert now, and the browser knows whether the
+		// fold was the keyboard's (Escape among the ways).
+		else if (kind === "rest" && before === "choosing" && document.activeElement !== button.current)
+			button.current?.focus();
 	}, [kind, button, cancel, via]);
 }
 
@@ -446,7 +478,10 @@ function CommonRow({
 	);
 }
 
-/** A common provider's row in each state of its sign-in (see `CommonRow`). */
+/**
+ * A common provider's row in each state of its sign-in (see `CommonRow`): pressed, a provider with several ways to sign
+ * in grows to hold them, as a featured card does.
+ */
 function CommonRowFace({
 	kind,
 	name,
@@ -471,52 +506,40 @@ function CommonRowFace({
 			</span>
 		</span>
 	);
-	if (press.kind === "choosing")
-		return (
-			<li
-				aria-label={name}
-				className={styles.row}
-				data-state={press.kind}
-				onKeyDown={(event) => foldOnEscape(event, press.cancel)}
-			>
-				{letter}
-				<span className={styles.name}>{name}</span>
-				<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
-			</li>
-		);
 	if (press.kind === "waiting" || press.kind === "done")
 		return (
-			<li aria-label={name} className={styles.row} data-state={press.kind}>
-				{letter}
-				<span className={styles.name}>{name}</span>
-				{press.kind === "waiting" ? (
-					<>
-						<output className={styles.how}>{t("waitingSignIn")}</output>
-						<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
-					</>
-				) : (
-					<>
-						<output className={styles.how} data-done="">
-							{t("signedIn")}
-						</output>
-						<ChevronRightIcon />
-					</>
-				)}
+			<li aria-label={name} data-state={press.kind}>
+				<div className={styles.row}>
+					{letter}
+					<span className={styles.name}>{name}</span>
+					{press.kind === "waiting" ? (
+						<>
+							{press.asksHere ? null : <output className={styles.how}>{t("waitingSignIn")}</output>}
+							<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
+						</>
+					) : (
+						<>
+							<output className={styles.how} data-done="">
+								{t("signedIn")}
+							</output>
+							<ChevronRightIcon />
+						</>
+					)}
+				</div>
 			</li>
 		);
+	const fold = foldOf(press);
 	return (
-		<li>
+		<li data-state={fold.open ? "choosing" : undefined}>
 			<button
+				aria-expanded={fold.options === null ? undefined : fold.open}
 				className={styles.row}
-				disabled={press.kind !== "rest" || press.pending}
-				onClick={
-					press.kind === "rest"
-						? (event) => {
-								via.current = viaOf(event);
-								press.start();
-							}
-						: undefined
-				}
+				disabled={fold.press === undefined}
+				onClick={(event) => {
+					via.current = viaOf(event);
+					fold.press?.();
+				}}
+				onKeyDown={(event) => foldOnEscape(event, fold, via)}
 				ref={button}
 				type="button"
 			>
@@ -524,6 +547,7 @@ function CommonRowFace({
 				<span className={styles.name}>{name}</span>
 				<ChevronRightIcon />
 			</button>
+			<Fold fold={fold} />
 		</li>
 	);
 }

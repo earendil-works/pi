@@ -4,9 +4,9 @@
 // `onDone`; no steps under the card while the wait is on the provider's page, the flow's paste-back fallback where the
 // browser comes back by itself under the form's "Doesn't work?" instead; the paste asked under the card where it can't.
 // "Doesn't work?" under the card unfolds in place, takes the address the browser ended on (folding once taken) and
-// starts the attempt again by the choice's other way. With several methods the card's press shows them under the card
-// instead (the first focused; Escape or the card's Cancel folds them), and the pick starts one: a key's method asks
-// for the key under the card.
+// starts the attempt again by the choice's other way. With several methods the card's press opens them instead, the
+// state's options the card places inside itself (the first focused; Escape among them or the card's fold folds them),
+// and the pick starts one: a key's method asks for the key under the card, the card told a step asks there.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -142,7 +142,10 @@ function signIns(
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** A caller's card for each state of the press, each state a button or a line marked with its kind. */
+/**
+ * A caller's card for each state of the press, each state a button or a line marked with its kind; choosing, the
+ * methods Auth gives it inside (at rest this card leaves them out).
+ */
 function card(press: SignInPressState) {
 	switch (press.kind) {
 		case "rest":
@@ -152,9 +155,17 @@ function card(press: SignInPressState) {
 				</button>
 			);
 		case "choosing":
+			return (
+				<>
+					<button data-press="choosing" onClick={press.cancel} type="button">
+						Cancel
+					</button>
+					{press.options}
+				</>
+			);
 		case "waiting":
 			return (
-				<button data-press="waiting" onClick={press.cancel} type="button">
+				<button data-asks-here={String(press.asksHere)} data-press="waiting" onClick={press.cancel} type="button">
 					Cancel
 				</button>
 			);
@@ -188,6 +199,7 @@ describe("the sign-in press", () => {
 		);
 		await page.user.click(await page.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
 		await page.screen.findByRole("button", { name: "Cancel" });
+		assert.ok(document.querySelector(`[data-asks-here="false"]`) !== null, "the card says it waits");
 		// Waiting on the provider's page: nothing under the card.
 		assert.ok(document.querySelector("[data-providers-prompt]") === null, "no prompt");
 		attempt.set(attemptOf("done"));
@@ -324,7 +336,7 @@ describe("the press with several methods", () => {
 		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
 		await opened.user.click(await opened.screen.findByRole("button", { name: "Paste a code instead" }));
 		await waitFor(() => assert.ok(document.querySelector(`[data-providers-prompt="secret"]`) !== null));
-		assert.ok(document.querySelector(`[data-press="waiting"]`) !== null, "the card waits");
+		assert.ok(document.querySelector(`[data-press="waiting"][data-asks-here="true"]`) !== null, "the card waits");
 		assert.deepEqual(methodRows(), []);
 		const field = opened.screen.getByLabelText("Enter your key");
 		await opened.user.type(field, "sk-test");

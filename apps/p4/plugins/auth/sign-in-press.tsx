@@ -1,7 +1,8 @@
 // The sign-in press (`SignInPress` from `/v1/web/auth`): a sign-in whose card the caller draws for each state, the
-// attempt the sign-in form's (`useSignInAttempt`). With one method the card's press starts it; with several it shows
-// them under the card, as the sign-in form's row press does (`MethodRows`, the first focused), and the pick starts one;
-// Escape or the card's Cancel folds them. Under the card, the attempt's steps while it needs the person there:
+// attempt the sign-in form's (`useSignInAttempt`). With one method the card's press starts it; with several it opens
+// the methods, rows Auth draws (`MethodRows`, as the sign-in form's row press shows them) and the caller places inside
+// its card (the state's `options`, kept at rest so the card can fold them smoothly), the first focused; the pick starts
+// one, Escape among them folds them. Under the card, the attempt's steps while it needs the person there:
 // a question asked in place (a key), a device code, an end with Try again, the return address to paste where this
 // browser can't reach it. A wait on the provider's page in the tab the press opened shows no steps: the card's waiting
 // state says it, its Cancel ends it; under it the form's "Doesn't work?" where the flow leaves a way out (the address
@@ -25,16 +26,42 @@ export function SignInPressView({ flow, name, methods: only, onDone, children }:
 	const { hold, methods, chosen, shown, action, cancelling, signIn, retry, cancel, answer } = attempt;
 	const { asking, unreachable, paste, others, offersHelp } = attemptNeeds(shown, location.origin);
 	const help = useDoesntWork(attempt, offersHelp);
-	// The methods shown under the card to pick one; still shown after the pick until its attempt shows (or its start
-	// failed: the person picks again).
+	// The methods open to pick one; still open after the pick until its attempt shows (or its start failed: the person
+	// picks again).
 	const [picking, setPicking] = useState(false);
 	if (picking && shown !== undefined && shown.status !== "ended") setPicking(false);
 	const choosing = picking && (shown === undefined || shown.status === "ended");
 	const choice = useRef<HTMLDivElement>(null);
-	// The first method takes the focus as the choice opens: the card's press it came from is gone.
+	// The first method takes the focus as the choice opens.
 	useLayoutEffect(() => {
 		if (choosing) choice.current?.querySelector("button")?.focus();
 	}, [choosing]);
+	// Under the card only what needs the person there: an end (Try again), a question asked in place, a device code.
+	const asksHere =
+		shown?.status === "working" && (asking !== null || shown.notices.some((notice) => notice.type === "device_code"));
+	const steps = (shown?.status === "ended" && !choosing) || asksHere;
+	const foldOnEscape = (event: KeyboardEvent) => {
+		if (event.key !== "Escape") return;
+		event.preventDefault();
+		setPicking(false);
+	};
+	const options =
+		methods !== undefined && methods.length > 1 ? (
+			// Escape folds the choice here, not the page part around it.
+			// biome-ignore lint/a11y/useSemanticElements: a fieldset's legend would show; the group names the choice.
+			<div
+				aria-label={t("method")}
+				className={`${styles.form} ${styles.options}`}
+				data-providers-methods=""
+				onKeyDown={foldOnEscape}
+				ref={choice}
+				role="group"
+			>
+				<RowList>
+					<MethodRows methods={methods} onPick={signIn} pending={action.pending} plain />
+				</RowList>
+			</div>
+		) : null;
 	const state: SignInPressState =
 		hold.kind === "loading"
 			? LOADING
@@ -45,45 +72,20 @@ export function SignInPressView({ flow, name, methods: only, onDone, children }:
 					: methods === undefined || chosen === undefined
 						? { kind: "none", why: t("noSignIn") }
 						: choosing
-							? { kind: "choosing", cancel: () => setPicking(false) }
+							? { kind: "choosing", options, cancel: () => setPicking(false) }
 							: shown?.status === "working"
-								? { kind: "waiting", cancel: () => cancel(shown.attempt) }
+								? { kind: "waiting", cancel: () => cancel(shown.attempt), asksHere }
 								: shown?.status === "done"
 									? DONE
 									: {
 											kind: "rest",
 											start: () => (methods.length > 1 ? setPicking(true) : signIn(chosen)),
 											pending: action.pending,
+											options,
 										};
-	const foldOnEscape = (event: KeyboardEvent) => {
-		if (event.key !== "Escape") return;
-		event.preventDefault();
-		setPicking(false);
-	};
-	// Under the card only what needs the person there: an end (Try again), a question asked in place, a device code.
-	const steps =
-		(shown?.status === "ended" && !choosing) ||
-		(shown?.status === "working" &&
-			(asking !== null || shown.notices.some((notice) => notice.type === "device_code")));
 	return (
 		<>
 			{children(state)}
-			{choosing && methods !== undefined ? (
-				// Escape folds the choice here, not the page part around it.
-				// biome-ignore lint/a11y/useSemanticElements: a fieldset's legend would show; the group names the choice.
-				<div
-					aria-label={t("method")}
-					className={styles.form}
-					data-providers-methods=""
-					onKeyDown={foldOnEscape}
-					ref={choice}
-					role="group"
-				>
-					<RowList>
-						<MethodRows methods={methods} onPick={signIn} pending={action.pending} />
-					</RowList>
-				</div>
-			) : null}
 			{shown !== undefined && steps ? (
 				<AttemptSteps
 					asking={asking}
