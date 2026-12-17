@@ -6,7 +6,8 @@
 // source, nor changes its address; the switch is an owner's. Device policy is told which switch keeps the server and
 // the models while locked on (`LockedKeeps`). Under device policy (a folder of the test's own): set off from pi.json
 // the server goes; locked on, the owner's switch is refused, the server's removal and its workspace's archive and
-// removal are refused, and told it was deleted the plugin clears its place and makes it again, the switch kept on.
+// removal are refused, and told it was deleted the plugin clears its place and makes it again, the switch kept on;
+// held closed, no server is made and the plugin's sign-in source gives no address and no token, until it is in force.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,7 +24,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { type McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { LockedKeeps, thingIdFor } from "@earendil-works/p4/v1/server";
+import { McpSignInSources } from "@earendil-works/p4/v1/server/mcp";
 import { ids, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { RadiusAccount, RadiusModels } from "../contract.ts";
@@ -261,6 +264,21 @@ describe("the tools switch under device policy", () => {
 			"policyKeptInside",
 			"its workspace's removal refused",
 		);
+	});
+
+	it("held closed, keeps no server and its source gives no address; in force, the server is made", async () => {
+		await policy({ value: { tools: "yes" }, lock: true });
+		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
+		await w.signIn();
+		await settle();
+		assert.deepEqual(await servers(), [], "none made while the lock can't be applied");
+		const source = (await w.t.host.registry(McpSignInSources, context)).value.get("pi.radius")!;
+		assert.equal(source.url(), undefined, "no address while closed");
+		assert.equal(await source.token(context), undefined, "no token while closed");
+		await policy({ value: { tools: true }, lock: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "in force");
+		await serversUntil((now) => now.length === 1);
+		assert.notEqual(source.url(), undefined, "its address once in force");
 	});
 
 	it("locked on, makes its server again when told it was deleted: the place cleared, the switch kept on", async () => {

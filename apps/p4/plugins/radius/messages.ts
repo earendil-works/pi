@@ -66,6 +66,8 @@ export const messages = radiusPlugin.messages({
 		modelsSignedIn: "Signed in through Global → Radius",
 		modelsSignedOut: "Global → Radius needs a sign-in",
 		modelsSignIn: "Radius models use this Pi's sign-in: sign in under Global → Radius.",
+		modelsOff: "Radius's models are turned off for this Pi.",
+		accountPolicyApplying: "Device policy for this Pi's Radius account is being applied. Try again in a moment.",
 		/** Radius's models in Pi while pi-ai's Radius provider can't be read. */
 		modelsUnlisted: "Radius's models can't be listed right now.",
 		toolsSwitch: "Add Radius tools to Pi",

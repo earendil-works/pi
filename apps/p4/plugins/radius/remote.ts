@@ -1,6 +1,6 @@
 // This Pi's remote access through Radius (`RadiusRemote`, server code of this plugin only).
 // The switch is off until an owner turns it on: it opens the Pi to its owner through Radius. Turning it off, signing
-// out or signing in to another account closes the link; Radius has no way for a Pi to remove its registration: it
+// out, signing in to another account, or a lock on the account being applied or held closed closes the link; Radius has no way for a Pi to remove its registration: it
 // drops one offline for 30 days.
 //
 // The server id is a random UUID made once and kept, a new one only when another account or gateway signs in: Radius
@@ -41,7 +41,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
-import { Http, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { effectsOpen, Http, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RelayedIdentities, SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import {
@@ -54,7 +54,7 @@ import {
 } from "./access-report.ts";
 import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { RadiusServerId, RemoteStatus } from "./contract.ts";
+import { RadiusAccount, RadiusServerId, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
 import { DeviceForwardsStore, MAX_FORWARDS, type StoredForward } from "./device-forwards.ts";
 import { shellOf } from "./gateway.ts";
@@ -185,9 +185,13 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const set = self.writable<AccessSet>(NO_ACCESS);
 		const connects = self.writable<Connects>({ count: 0, server: "" });
 		const reported = self.derive([connects, set], ([told, now]): ReportState => ({ connects: told, set: now }));
-		const want = () => wanted.set(on.value ? access.value : undefined);
+		// No link while a lock on the account is being applied or held closed (`effectsOpen`): a restored switch on isn't
+		// acted on before the lock's push lands, and a link kept is let go when one closes it.
+		const open = effectsOpen(self, RadiusAccount.name);
+		const want = () => wanted.set(on.value && open.value ? access.value : undefined);
 		self.on(on, want);
 		self.on(access, want);
+		self.on(open, want);
 		self.contribute(
 			PublicAddresses,
 			self.derive([remote, wanted], ([{ registration }, current]) =>

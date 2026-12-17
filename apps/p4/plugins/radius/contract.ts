@@ -400,6 +400,9 @@ export type Enrollment = Static<typeof Enrollment>;
  * one to Pi (`enroll`: a new code with the install commands, the name a hint the agent may override; the sync then
  * looks at once), so Settings holds the one thing. Version 6's holders are refused (a page from before reloads).
  */
+/** A switch of the Radius account device policy may lock (its `policy.value` fields). */
+export type AccountSwitch = "sync" | "models" | "tools" | "remote";
+
 export const RadiusAccount = RadiusAccountV6.evolve((e) =>
 	e.addMethod("enroll", obj({ name: opt(str({ min: 1, max: 100 })) }), Enrollment).changeTick("manage", {
 		gives: [

@@ -1,7 +1,8 @@
 // This Pi's remote access through Radius (`remote.ts`) on p4's real server, connected through the real plugin to a fake
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
 // Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows it
-// online with the Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across
+// online with the Pi's page in the shell; turned off or signed out, the link closes, and while a lock on the account is
+// held closed, until it is in force. One server id is kept across
 // reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
 // are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
@@ -11,7 +12,9 @@
 // access is off.
 
 import assert from "node:assert/strict";
-import { hostname } from "node:os";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { hostname, tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -27,7 +30,9 @@ import { ids, owner, person, thingsStore, within } from "@earendil-works/p4/v1/t
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
+import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { RadiusAccount } from "../contract.ts";
 import { rosterProvider } from "../remote-identities.ts";
 import { type FakeRelay, JOIN_URL, OWNER, SHELL, startRelay } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
@@ -87,6 +92,35 @@ describe("the registration's switch", () => {
 		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")?.run(context);
 		await again;
 		await w.statusUntil((now) => now.status === "off", "off once signed out");
+	});
+});
+
+describe("the registration's switch under device policy", () => {
+	let admin: string;
+	beforeEach(async () => {
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		w = await remoteWorld({ leaveOut, admin: { folder: admin } });
+	});
+	afterEach(async () => {
+		await w?.close();
+		await rm(admin, { recursive: true, force: true });
+	});
+
+	it("closes the link while a lock on the account is held closed, and connects again once it is in force", async () => {
+		await w.online();
+		const lock = (value: object) =>
+			writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [RadiusAccount.name]: { value, lock: true } } }), {
+				mode: 0o600,
+			});
+		const closed = w.relay.hostClosed();
+		await lock({ remote: "yes" });
+		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
+		// The account itself is closed to its owner meanwhile (held closed): the relay sees the link go.
+		await closed;
+		await lock({ remote: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "in force");
+		await w.relay.connected();
+		await w.statusUntil((now) => now.status === "online", "online once in force");
 	});
 });
 

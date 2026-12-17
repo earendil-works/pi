@@ -1,10 +1,13 @@
 // Radius's models in Pi (`RadiusModels`) and the switch that keeps them: made at sign-in by default, a stable id even
 // after deletion by hand, a sign-in that belongs to Global Radius (never the provider's own, nor a Radius login's), a
 // deletion refused in an archived place leaving the switch on (the switch's store-only write, `writeSwitch`, answering
-// before that pass and its refusal, `setOn` with it), no models and no load with a gateway this Pi can't use,
+// before that pass and its refusal, `setOn` with it), authorizing refused while a lock on the account is held closed,
+// no models and no load with a gateway this Pi can't use,
 // and a store whose version 1 kept a `pi.providers.radius` provider over the sign-in (made, or its make interrupted).
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
@@ -43,8 +46,9 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { signInRadius, vaultSeeded } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
+import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { RadiusModels } from "../contract.ts";
+import { RadiusAccount, RadiusModels } from "../contract.ts";
 import { RadiusCredential } from "../credential.ts";
 import { FIRST_KEPT, Kept } from "../kept-thing.ts";
 import { RADIUS_PROVIDER } from "../own.ts";
@@ -258,6 +262,41 @@ describe("Radius's models in Pi", () => {
 			(await store.placesIn(workspace, context)).some((row) => row.thing === thing),
 			"still there",
 		);
+	});
+});
+
+describe("Radius's models under device policy", () => {
+	let admin: string;
+	beforeEach(async () => {
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		w = await radiusWorld({ leaveOut, admin: { folder: admin } });
+		thing = thingIdFor(w.pi, RadiusModels, MODELS_KEY);
+	});
+	afterEach(async () => {
+		await w?.close();
+		await rm(admin, { recursive: true, force: true });
+	});
+
+	it("refuse to authorize while a lock on the account is held closed, and authorize once it is in force", async () => {
+		await w.signIn();
+		await waitForModels();
+		const lock = (value: object) =>
+			writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [RadiusAccount.name]: { value, lock: true } } }), {
+				mode: 0o600,
+			});
+		await lock({ models: "yes" });
+		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
+		await w.t.host.root(async (ctx) => {
+			const ref = await ctx.get(RadiusModels.contract, { workspace: w.pi, thing });
+			const why = await ref.authorize!({}, ctx).then(
+				() => "authorized",
+				(error: unknown) => (error as { details?: { message?: { key?: string } } }).details?.message?.key,
+			);
+			assert.equal(why, "accountPolicyApplying");
+			await lock({ models: true });
+			await lockedOn(w.t.host, RadiusAccount.name, "in force");
+			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, BEARER);
+		}, context);
 	});
 });
 

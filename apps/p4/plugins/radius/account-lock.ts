@@ -5,10 +5,9 @@
 
 import { isChordError, type P4Principal, type Self } from "@earendil-works/p4/v1";
 import { checkLocks, OneThing, policySnapshot } from "@earendil-works/p4/v1/server";
-import { RadiusAccount } from "./contract.ts";
+import { type AccountSwitch, RadiusAccount } from "./contract.ts";
 
-/** A switch of the Radius account device policy may lock (its `policy.value` fields). */
-export type AccountSwitch = "sync" | "models" | "tools" | "remote";
+export type { AccountSwitch } from "./contract.ts";
 
 /**
  * The lock check of the Radius account's switch writes, declared in `self`'s factory: `check(field, from, to)` throws

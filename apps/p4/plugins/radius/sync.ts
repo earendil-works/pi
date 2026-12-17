@@ -4,8 +4,9 @@
 // made, going or deleted by hand (made again only when an owner adds it back).
 //
 // A machine's thing is keyed by its Radius server id, so one made again has the same id and sessions working on it
-// keep their location. The sync is on until an owner turns it off; not connected, or with it off, nothing in Pi
-// changes. Passes and adds run one after another.
+// keep their location. The sync is on until an owner turns it off; not connected, with it off, or while a lock on the
+// account is being applied or held closed (`effectsOpen`), nothing in Pi changes (a pass runs once it opens). Passes and
+// adds run one after another.
 
 import {
 	bool,
@@ -27,16 +28,18 @@ import {
 	sortedSplices,
 	str,
 	union,
+	type Watchable,
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, makeThing, Things } from "@earendil-works/p4/v1/server";
 import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import {
 	type InPi,
 	type ListedMachine,
 	Listing,
+	RadiusAccount,
 	RadiusMachine,
 	RadiusMachineId,
 	RadiusMachineInput,
@@ -128,6 +131,7 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			access,
 			api: self.get(RadiusApi, {}),
 			things: self.get(Things, {}),
+			open: effectsOpen(self, RadiusAccount.name),
 			passMs: PASS_MS,
 		});
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
@@ -151,6 +155,10 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 				void sync.wake().catch(() => {});
 			}
 			seen = { access: value };
+		});
+		// A lock's push landed (or the lock went): Pi follows the listing now.
+		self.on(sync.open, ({ value }) => {
+			if (value) void sync.wake().catch(() => {});
 		});
 		return {
 			on: self.derive([synced], ([{ on }]) => on),
@@ -211,6 +219,8 @@ export type SyncParts = {
 	readonly access: NativeWatchable<RadiusAccessValue | undefined>;
 	readonly api: Reference<typeof RadiusApi>;
 	readonly things: Reference<typeof Things>;
+	/** Whether Pi may follow the listing: no lock on the account being applied or held closed (`effectsOpen`). */
+	readonly open: Watchable<boolean>;
 };
 
 /** What a failed listing that is no problem of the plugin's says. */
@@ -231,6 +241,11 @@ export class MachineSync {
 
 	constructor(parts: SyncParts) {
 		this.#parts = parts;
+	}
+
+	/** Whether Pi may follow the listing now (see `SyncParts.open`). */
+	get open(): Watchable<boolean> {
+		return this.#parts.open;
 	}
 
 	/** Passes until the object ends: one now, then one a minute or when woken. */
@@ -319,7 +334,7 @@ export class MachineSync {
 			const now = this.#parts.access.value;
 			if (now === undefined) return this.#parts.listing.set(NOT_LISTED);
 			const machines = await this.#list(now, context);
-			if (machines !== undefined && this.#parts.synced.value.on)
+			if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)
 				await this.#follow(machines, now.organization, context);
 		});
 	}

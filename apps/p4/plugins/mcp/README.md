@@ -26,3 +26,9 @@ with what its document holds (`store.ts`). A server the policy holds back gives 
 attempt and no sign-in is selected for it; once the policy relaxes it connects again. Servers signed in through a
 sign-in source follow it outside their connections (`sign-ins.ts`), also when the policy changes, so one kept at its
 old address moves once the new one is let in.
+
+The switches of Pi's MCP files (`pi.mcp.files`: the machine's and the project's `mcp.json`) may come from `pi.json`, and
+a layer may lock them (every write checked at its commit, `files-store.ts`). A switch turned off, or the hold on the
+switches lost (a lock being applied closes the seed to the agents), withdraws a place's servers at once, before any
+await (`file-servers.ts`): none listed, a waiting call or attempt refused, and a place that read under switches that
+changed while it found its environment starts nothing; the reconcile scheduled with the change starts what may run.

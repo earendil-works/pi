@@ -40,6 +40,8 @@ const MACHINE = [`${R}/test/machine.test.ts`];
 const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
 const REMOTE = [`${R}/test/remote.test.ts`];
+const MCP = [`${R}/test/mcp-sync.test.ts`];
+const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
 const SIGN_IN = [`${R}/test/remote-identities.test.ts`];
@@ -255,10 +257,42 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "nothing in Pi changes with the sync off",
 		file: `${R}/sync.ts`,
-		find: "if (machines !== undefined && this.#parts.synced.value.on)",
-		replace: "if (machines !== undefined)",
+		find: "if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)",
+		replace: "if (machines !== undefined && this.#parts.open.value)",
 		tests: SYNC,
 		fails: "nothing synced with the sync off",
+	},
+	{
+		rule: "nothing in Pi changes while a lock on the account is held closed",
+		file: `${R}/sync.ts`,
+		find: "if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)",
+		replace: "if (machines !== undefined && this.#parts.synced.value.on)",
+		tests: SYNC,
+		fails: "nothing synced while the lock is held closed",
+	},
+	{
+		rule: "a kept thing is neither made nor deleted while a lock on the account is held closed",
+		file: `${R}/kept-thing.ts`,
+		find: "if (!open.value) return;",
+		replace: "",
+		tests: MCP,
+		fails: "none made while the lock can't be applied",
+	},
+	{
+		rule: "the MCP sign-in source gives no address while a lock on the account is held closed",
+		file: `${R}/mcp-sync.ts`,
+		find: "sync.on.value && open.value ? access.value : undefined",
+		replace: "sync.on.value ? access.value : undefined",
+		tests: MCP,
+		fails: "no address while closed",
+	},
+	{
+		rule: "Radius's models don't authorize while a lock on the account is held closed",
+		file: `${R}/radius-models.ts`,
+		find: 'if (!open.value) throw radiusError(messages.message("accountPolicyApplying"), "");',
+		replace: "",
+		tests: PROVIDER,
+		fails: "accountPolicyApplying",
 	},
 	{
 		rule: "turning the sync on syncs at once",
@@ -470,8 +504,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "turning remote access off closes the link",
 		file: `${R}/remote.ts`,
-		find: "wanted.set(on.value ? access.value : undefined)",
-		replace: "wanted.set(access.value)",
+		find: "wanted.set(on.value && open.value ? access.value : undefined)",
+		replace: "wanted.set(open.value ? access.value : undefined)",
+		tests: REMOTE,
+		fails: "the host socket's close",
+	},
+	{
+		rule: "remote access holds no link while a lock on the account is held closed",
+		file: `${R}/remote.ts`,
+		find: "wanted.set(on.value && open.value ? access.value : undefined)",
+		replace: "wanted.set(on.value ? access.value : undefined)",
 		tests: REMOTE,
 		fails: "the host socket's close",
 	},

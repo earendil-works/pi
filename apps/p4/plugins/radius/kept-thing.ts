@@ -11,7 +11,9 @@
 // commit, and while it is locked on the thing is kept (`LockedKeeps`: its removal refused, wire and server alike). So a
 // thing deleted while locked on (by server code, or found missing at a start) clears only the place, and a pass makes
 // it again; a removal refused because a lock came in after the switch turned off puts the place back as made, the
-// switch as it stands.
+// switch as it stands. While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
+// switch: nothing is made or deleted (a restored switch on isn't acted on before the lock's push lands); a pass runs
+// once it opens.
 
 import {
 	bool,
@@ -27,9 +29,10 @@ import {
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, Things } from "@earendil-works/p4/v1/server";
 import { type AccountSwitch, accountLock, lockedOut } from "./account-lock.ts";
 import { RadiusAccess } from "./contract.server.ts";
+import { RadiusAccount } from "./contract.ts";
 
 /**
  * Where the plugin's thing is: none, being made (claimed once its make answers; a crash meanwhile makes it again, and a
@@ -87,6 +90,8 @@ export function keepOne(
 	const access = self.registry(RadiusAccess);
 	const things = self.get(Things, {});
 	const lock = accountLock(self);
+	// Pi follows the switch only while no lock on the account is being applied or held closed.
+	const open = effectsOpen(self, RadiusAccount.name);
 	let line: Promise<unknown> = Promise.resolve();
 
 	/** Changes the document by `change`, refused at its commit while a lock keeps the switch (`field`) as it is. */
@@ -187,8 +192,9 @@ export function keepOne(
 		await reconcile(ctx);
 	};
 
-	/** Makes Pi follow the switch: on and connected, one thing; off, none of the plugin's. */
+	/** Makes Pi follow the switch: on and connected, one thing; off, none of the plugin's; nothing while closed. */
 	const follow = async (ctx: Ctx<P4Principal>) => {
+		if (!open.value) return;
 		await reconcile(ctx);
 		const { on, place } = kept.value;
 		if (!on) {
@@ -211,12 +217,14 @@ export function keepOne(
 		return run;
 	};
 
-	// The access's first value (the start) and each change (a connect): a pass.
-	self.on(access, async (_call, ctx) => {
+	// The access's first value (the start), each change (a connect) and the effects opening: a pass.
+	const passFor = async (ctx: Ctx<P4Principal>) => {
 		await pass(ctx).catch((error: unknown) => {
 			if (ctx.abortSignal?.aborted !== true) reportError(`radius: the ${what} was not made`, error, ctx);
 		});
-	});
+	};
+	self.on(access, (_call, ctx) => passFor(ctx));
+	self.on(open, ({ value }, ctx) => (value ? passFor(ctx) : undefined));
 	return {
 		on: self.derive([kept], ([{ on }]) => on),
 		setOn: async (on, ctx) => {

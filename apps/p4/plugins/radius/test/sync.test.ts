@@ -7,10 +7,14 @@
 // the first one's; the switch and adding back are an owner's, the machines Manage's only; and what the sync knows
 // survives a reload of the plugin. Unwoken, the next pass comes once the interval the sync was built with passed, not
 // sooner, making a machine added at Radius meanwhile (the server's is `PASS_MS`; the case hands in a short one).
-// The switch's store-only write
-// (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits for it.
+// The switch's store-only write (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits
+// for it. While a lock on the account can't be applied (held closed) Pi follows no listing; once it is in force the sync
+// makes what is listed.
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
@@ -28,9 +32,10 @@ import { ids, owner as machineOwner, person, thingsStore, within } from "@earend
 import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
+import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
-import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
+import { type Listing, RadiusAccount, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
 import { MachineSync, RadiusSync, type SyncParts } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, RADIUS_BUILT_INS, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
@@ -310,6 +315,36 @@ describe("the sync of the owner's machines into Pi", () => {
 	});
 });
 
+describe("a lock on the Radius account", () => {
+	let admin: string;
+	beforeEach(async () => {
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		w = await radiusWorld({ leaveOut, admin: { folder: admin } });
+	});
+	afterEach(async () => {
+		await w?.close();
+		await rm(admin, { recursive: true, force: true });
+	});
+
+	it("keeps Pi from following the listing while it can't be applied; once in force, the sync makes what is listed", async () => {
+		await w.signIn();
+		await w.sync();
+		const lock = (value: object) =>
+			writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [RadiusAccount.name]: { value, lock: true } } }), {
+				mode: 0o600,
+			});
+		await lock({ sync: "yes" });
+		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
+		const box = w.radius.add("New box");
+		await w.sync();
+		assert.deepEqual(await names(), [], "nothing synced while the lock is held closed");
+		await lock({ sync: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "in force");
+		await eventually(names, (now) => now.length === 1);
+		assert.deepEqual(await names(), [["New box", box]]);
+	});
+});
+
 describe("the wait between passes", () => {
 	const SHORT_PASS_MS = 50;
 
@@ -334,6 +369,7 @@ describe("the wait between passes", () => {
 		const parts = {
 			passMs: SHORT_PASS_MS,
 			access: { value: account },
+			open: { value: true },
 			api: {
 				list: async () => {
 					lists.push(performance.now());

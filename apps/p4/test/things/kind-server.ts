@@ -49,3 +49,9 @@ export async function lockedOn(host: Host<P4Principal>, kind: KindName, what: st
 	const snapshot = await host.registry(PolicySnapshots, context);
 	await until(snapshot, (now) => now?.locked.has(kind) === true, within(what, context));
 }
+
+/** Waits until a lock from the config files on kind `kind` is held closed on `host` (`what` names the wait). */
+export async function heldClosedOn(host: Host<P4Principal>, kind: KindName, what: string): Promise<void> {
+	const snapshot = await host.registry(PolicySnapshots, context);
+	await until(snapshot, (now) => now?.gates.get(kind)?.kind === "heldClosed", within(what, context));
+}

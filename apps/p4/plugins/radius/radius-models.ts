@@ -3,6 +3,8 @@
 // `signInAgain` is refused (the Pi signs in under Global → Radius). The models are the gateway's list for the current
 // sign-in's organization (`GatewayModels`), pi-ai's shipped Radius list until the sign-in has one; none while signed out,
 // when `modelsRefreshedAt` is `none` and `refreshModels` refused: a gateway this Pi can't use loads nothing.
+// `authorize` is refused while the account's `models` switch is off or a lock on the account is being applied or held
+// closed (`effectsOpen`).
 
 import {
 	arr,
@@ -26,7 +28,7 @@ import {
 	messages as providersMessages,
 	TypedModelInfo,
 } from "@earendil-works/p4/v1/providers";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import { effectsOpen, thingServer } from "@earendil-works/p4/v1/server";
 import {
 	type ModelDefinitionSource,
 	ModelRows,
@@ -34,7 +36,7 @@ import {
 	setPromptCache,
 } from "@earendil-works/p4/v1/server/providers";
 import { type AccountAccess, RadiusAccountSignIn } from "./account-sign-in.ts";
-import { type AccountState, RadiusModels } from "./contract.ts";
+import { type AccountState, RadiusAccount, RadiusModels } from "./contract.ts";
 import { GatewayModels, type Listing, NO_LISTING, NOT_REFRESHED } from "./gateway-models.ts";
 import { messages } from "./messages.ts";
 import { modelsLists } from "./models-lists.ts";
@@ -174,6 +176,8 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 		implement: ({ thing, self }) => {
 			const login = self.get(RadiusAccountSignIn, {});
 			const offered = self.get(RadiusModelsOffered, {});
+			const sync = self.get(ProviderSync, {});
+			const open = effectsOpen(self, RadiusAccount.name);
 			const promptCache = PromptCacheValue.at(self, thing);
 			return {
 				info: self.derive(
@@ -189,6 +193,10 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 				// Read whole: a model list shows every model of its provider.
 				models: self.list("models", offered.rows).value,
 				authorize: async (_args, ctx) => {
+					// A kept row restored while its removal waits isn't usable: the switch off, or a lock on the account
+					// being applied or held closed.
+					if (!sync.on.value) throw radiusError(messages.message("modelsOff"), "");
+					if (!open.value) throw radiusError(messages.message("accountPolicyApplying"), "");
 					const access = login.access.value;
 					if (access === null) throw radiusError(messages.message("notSignedIn"), "");
 					return { auth: { apiKey: await login.token({ signIn: access.signIn }, ctx) }, source: "OAuth" };

@@ -71,6 +71,9 @@ export const catalog = {
 		modelsSignedIn: "Über Global → Radius angemeldet",
 		modelsSignedOut: "Global → Radius braucht eine Anmeldung",
 		modelsSignIn: "Radius-Modelle nutzen die Anmeldung dieses Pi: Melde es unter Global → Radius an.",
+		modelsOff: "Die Radius-Modelle sind für diesen Pi ausgeschaltet.",
+		accountPolicyApplying:
+			"Die Geräterichtlinie für das Radius-Konto dieses Pi wird angewendet. Versuch es gleich noch einmal.",
 		modelsUnlisted: "Die Radius-Modelle lassen sich gerade nicht auflisten.",
 		toolsSwitch: "Radius-Werkzeuge zu Pi hinzufügen",
 		toolsHint:

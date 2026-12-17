@@ -115,7 +115,7 @@ export type RemoteWorld = {
 };
 
 /** Starts the relay and a server connected to it, the registration off. */
-export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut"> = {}): Promise<RemoteWorld> {
+export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut" | "admin"> = {}): Promise<RemoteWorld> {
 	const relay = await startRelay();
 	process.env.P4_RADIUS_GATEWAY = relay.gateway;
 	process.env.P4_RADIUS_SHELL = SHELL;

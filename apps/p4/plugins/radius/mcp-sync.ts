@@ -1,11 +1,13 @@
 // Radius's MCP server the plugin keeps in Pi (`McpSync`): an MCP server named "radius", signed in through the Pi's
 // sign-in to Radius (the sign-in source "pi.radius"). The source's address is the gateway's `/mcp`, so the sign-in's
 // token goes nowhere else. Made under the qualified key `pi.radius.mcp` (the kind is the mcp plugin's), it comes back
-// under the same id when made again.
+// under the same id when made again. The source gives no address and no token while the account's `tools` switch is
+// off or a lock on the account is being applied or held closed (`effectsOpen`): a kept server restored while its
+// removal waits isn't usable meanwhile.
 
 import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
-import { LockedKeeps, makeThing, Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, LockedKeeps, makeThing, Things } from "@earendil-works/p4/v1/server";
 import { McpSignInSources } from "@earendil-works/p4/v1/server/mcp";
 import { RadiusAccess } from "./contract.server.ts";
 import { RadiusAccount } from "./contract.ts";
@@ -79,15 +81,27 @@ export function serveMcpSync(host: FacetHost<P4Principal>): void {
 	contribute(host, radiusPlugin.id("mcp-source"), (object) => {
 		const access = object.registry(RadiusAccess);
 		const sync = object.get(McpSync, {});
+		// The access while the server may be used: the `tools` switch on and no lock on the account being applied or
+		// held closed; a change of any of the three is a change of the source.
+		const open = effectsOpen(object, RadiusAccount.name);
+		const usable = () => (sync.on.value && open.value ? access.value : undefined);
+		const changes = object.writable(0);
+		const changed = () => changes.set(changes.value + 1);
+		object.on(access, changed);
+		object.on(sync.on, changed);
+		object.on(open, changed);
 		object.contribute(McpSignInSources, [
 			{
 				source: SOURCE,
 				maker: radiusPlugin.name,
 				label: messages.message("mcpSource"),
 				signedOut: messages.message("mcpSignedOut"),
-				url: () => (access.value === undefined ? undefined : mcpUrl(access.value.gateway)),
-				token: async (context) => access.value?.token(context),
-				changes: access,
+				url: () => {
+					const now = usable();
+					return now === undefined ? undefined : mcpUrl(now.gateway);
+				},
+				token: async (context) => usable()?.token(context),
+				changes,
 				gone: async (server, ctx) => {
 					await sync.gone({ thing: server }, ctx);
 				},
