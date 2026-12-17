@@ -93,8 +93,10 @@ export function InboxEmpty({
 		<EmptyState.Root className={styles.feedback}>
 			<EmptyState.Illustration>{icon}</EmptyState.Illustration>
 			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={level}>{children}</EmptyState.Title>
+				<EmptyState.Copy className={styles.emptyCopy}>
+					<EmptyState.Title className={styles.emptyTitle} level={level}>
+						{children}
+					</EmptyState.Title>
 				</EmptyState.Copy>
 			</EmptyState.Body>
 		</EmptyState.Root>

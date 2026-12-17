@@ -75,8 +75,13 @@ export function InboxList({
 	return (
 		<div className={styles.list} data-coding-inbox-list="">
 			<div className={styles.listHeader}>
-				{count === undefined || count === 0 ? null : (
-					<Chip.Root density="compact" semantic="warning" variant="soft">
+				{count === undefined ? null : (
+					<Chip.Root
+						data-coding-inbox-count=""
+						density="compact"
+						semantic={count === 0 ? "neutral" : "warning"}
+						variant="soft"
+					>
 						<Chip.Label>{new Intl.NumberFormat(locale).format(count)}</Chip.Label>
 					</Chip.Root>
 				)}

@@ -9,6 +9,7 @@ import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts
 
 const ENTRY = "[data-coding-inbox-entry]";
 const BADGE = "[data-coding-inbox-badge]";
+const COUNT = "[data-coding-inbox-count]";
 const EMPTY = "[data-coding-inbox-empty]";
 const RAIL = "[data-coding-rail-open]";
 const DRAWER = "[data-coding-drawer]";
@@ -55,6 +56,20 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
 				await browser.click(ENTRY);
 				await browser.wait(visible(EMPTY));
+				await browser.wait(`document.querySelector('${COUNT}[data-semantic=neutral]')?.textContent === "0"`);
+				const icon = await browser.box(`${EMPTY} svg`);
+				const message = await browser.box(`${EMPTY} h3`);
+				assert.ok(icon.y + icon.height < message.y, "The empty message sits below the icon");
+				assert.ok(Math.abs(icon.x + (icon.width - message.width) / 2 - message.x) < 1, "The message is centered");
+				const title = phone ? "[data-coding-inbox] h1" : "[data-sheet-frame] h2";
+				assert.equal(
+					await browser.evaluate(
+						`(() => { const size = (selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize);` +
+							` return size(${JSON.stringify(`${EMPTY} h3`)}) < size(${JSON.stringify(title)}); })()`,
+					),
+					true,
+					"The empty message is smaller than the Inbox title",
+				);
 				await moved(phone ? "replaceState" : "pushState");
 				await browser.wait(at(phone ? list : start));
 				if (phone) await browser.back();
@@ -86,6 +101,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.click(ENTRY);
 				const row = `[data-coding-inbox-row="${request}"]`;
 				await browser.wait(visible(row));
+				await browser.wait(`document.querySelector('${COUNT}[data-semantic=warning]')?.textContent === "1"`);
 				await moved(phone ? "replaceState" : "pushState");
 				// The question lasts one server hour. The phone's clock is two hours ahead.
 				if (phone) await browser.evaluate("void (Date.now = ((now) => () => now() + 7_200_000)(Date.now))");
