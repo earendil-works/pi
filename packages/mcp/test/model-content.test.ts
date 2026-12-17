@@ -47,6 +47,7 @@ describe("toMcpModelContent", () => {
 		expect(await toMcpModelContent("docs", { content }, { saveOutput })).toEqual([
 			{ type: "text", text: "[Binary resource file:///r/report.pdf (application/pdf, 4B) saved to /tmp/saved.pdf]" },
 			{ type: "text", text: '{"a":1}' },
+			{ type: "text", text: "[Image resource docs://logo (image/png)]" },
 			{ type: "image", data: "AAAA", mimeType: "image/png" },
 			{ type: "text", text: "[Binary resource docs://raw (unknown type, 3B) saved to /tmp/saved.bin]" },
 		]);

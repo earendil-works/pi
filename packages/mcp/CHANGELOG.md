@@ -7,6 +7,10 @@
 - `startMcpSignIn()` and `completeMcpSignIn()` take a `fetch` option: discovery, client registration, the code exchange and a refresh before the browser step go through it, for applications whose requests must leave from another machine
 - `createMcpAuthProvider()` takes a `fetch` option for the refresh before an access token expires, which used `globalThis.fetch` even when the transport had another fetch
 
+### Changed
+
+- `toLlmContent()` and `toMcpModelContent()` put a text block naming an embedded image resource's URI before its image (`[Image resource docs://logo (image/png)]`), so the model can tell which image came from which resource
+
 ## [1.10.0] - 2026-12-11
 
 ## [1.9.1] - 2026-12-10
