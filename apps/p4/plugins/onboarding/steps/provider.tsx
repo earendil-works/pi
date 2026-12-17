@@ -30,7 +30,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Bolded } from "../bolded.tsx";
 import { type Flight, type Landing, NO_LANDING, type Stage, useGlobalStage } from "../global-stage.tsx";
 import { messages } from "../messages.ts";
-import { FADE_MS, reducedMotion, SIGNED_HOLD_MS } from "../motion.ts";
+import { fadeMs, reducedMotion } from "../motion.ts";
 import type { StepProps } from "../step-props.ts";
 import type { Track } from "../steps.ts";
 import { BOX_SQUARE } from "../strip.tsx";
@@ -101,22 +101,27 @@ function countOf(rows: readonly ProviderRows[]): number {
 
 /**
  * Once a sign-in finished and its provider is listed (`first`: the step's choice shows only while none is), it lands:
- * after a beat for the card's "Signed in" to be read, its mark flies into the slot (the slot turning to take it about
- * half way), or appears in place on a phone, with reduced motion and for a sign-in with no card. Each change is made
- * only while the landing is still this one's: leaving the step ends it.
+ * its mark flies into the slot (`MarkLanding`: Home's flight, after the beat for the card's "Signed in" to be read,
+ * the slot turning to take it about half way), or after a fade appears in place on a phone, with reduced motion and
+ * for a sign-in with no card. Each change is made only while the landing is still this one's: leaving the step ends it.
  */
 function useLanding(stage: Stage, first: GlobalThing | undefined): void {
 	const narrow = useNarrowViewport();
 	const { landing, setLanding, slot } = stage;
 	useEffect(() => {
 		if (landing.kind !== "signed" || first === undefined) return;
-		const { source } = landing;
-		setLanding(FLYING);
-		void land(first, source !== null && !narrow && !reducedMotion() ? source : null, slot.current, setLanding);
+		const source = landing.source !== null && !narrow && !reducedMotion() ? landing.source : null;
+		const target = slot.current;
+		if (source !== null && target !== null) {
+			setLanding({ kind: "flying", receiving: false, flight: { source, slot: target } });
+			return;
+		}
+		setLanding(APPEARING);
+		void appear(first, setLanding);
 	}, [landing, first, narrow, slot, setLanding]);
 }
 
-const FLYING: Landing = { kind: "flying", receiving: false, flight: null };
+const APPEARING: Landing = { kind: "flying", receiving: false, flight: null };
 
 /**
  * Places the provider step's thing (`stage.place`): at once when a provider was there on arrival, else once the one
@@ -139,30 +144,18 @@ function usePlacing(stage: Stage, first: GlobalThing | undefined, placed: boolea
 /** How long a provider listed without the choice's sign-in waits for one (Home's first run's grace). */
 const GRACE = 1500;
 
-/** When the slot turns to take the mark, from the flight's start. */
-const RECEIVING_AT = 300;
-
-/**
- * The landing of `provider` (see `useLanding`): after the beat, its flight from `source` into `target` (`MarkLanding`
- * flies it), else it appears in place.
- */
-async function land(
-	provider: GlobalThing,
-	source: HTMLElement | null,
-	target: HTMLLIElement | null,
-	setLanding: Stage["setLanding"],
-): Promise<void> {
-	await new Promise((resolve) => setTimeout(resolve, source === null ? FADE_MS : SIGNED_HOLD_MS));
-	setLanding((was) => {
-		if (was.kind !== "flying") return was;
-		if (source === null || target === null) return { kind: "landed", thing: provider.thing, arrival: "appear" };
-		return { kind: "flying", receiving: false, flight: { source, slot: target } };
-	});
+/** `provider` appearing in place (see `useLanding`): after Elanor's fade. */
+async function appear(provider: GlobalThing, setLanding: Stage["setLanding"]): Promise<void> {
+	await new Promise((resolve) => setTimeout(resolve, fadeMs()));
+	setLanding((was) =>
+		was.kind === "flying" && was.flight === null ? { kind: "landed", thing: provider.thing, arrival: "appear" } : was,
+	);
 }
 
 /**
- * A flight under way (Home's `MarkFlight`): the slot turns to take the mark at `RECEIVING_AT`, the provider lands once
- * it is in; without Home's flight it appears in place. Each change is made only while the landing is still this one's.
+ * A flight under way (Home's `MarkFlight`): the slot turns to take the mark when the flight says, the provider lands
+ * once it is in; without Home's flight it appears in place. Each change is made only while the landing is still this
+ * one's.
  */
 function MarkLanding({
 	provider,
@@ -180,18 +173,14 @@ function MarkLanding({
 		[setLanding, flight],
 	);
 	useEffect(() => {
-		if (Fly === undefined) {
-			still(() => ({ kind: "landed", thing: provider.thing, arrival: "appear" }));
-			return;
-		}
-		const receiving = setTimeout(() => still((was) => ({ ...was, receiving: true })), RECEIVING_AT);
-		return () => clearTimeout(receiving);
+		if (Fly === undefined) still(() => ({ kind: "landed", thing: provider.thing, arrival: "appear" }));
 	}, [Fly, still, provider.thing]);
 	if (Fly === undefined) return null;
 	return (
 		<Fly
 			kind={provider.kind}
 			onLanded={() => still(() => ({ kind: "landed", thing: provider.thing, arrival: "flight" }))}
+			onReceiving={() => still((was) => ({ ...was, receiving: true }))}
 			size={BOX_SQUARE}
 			slot={flight.slot}
 			source={flight.source}

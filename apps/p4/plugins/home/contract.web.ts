@@ -81,8 +81,9 @@ export const ProviderChoice = homeWeb.component<ProviderChoiceProps>("provider-c
 export const GlobalThingsOf = homeWeb.component<GlobalThingsOfProps>("global-things-of");
 
 /**
- * A provider's mark flying from its card (`source`) into a slot, as on Home's first run: once mounted; `onLanded` once
- * landed, the copy staying in place until it unmounts (then gone two frames later, under the square drawn for it).
+ * A provider's mark flying from its card (`source`) into a slot, as on Home's first run: once mounted, after the beat
+ * that lets the card's "Signed in" be read; `onReceiving` when the slot is to turn to take it, `onLanded` once landed,
+ * the copy staying in place until it unmounts (then gone two frames later, under the square drawn for it).
  */
 export const MarkFlight = homeWeb.component<MarkFlightProps>("mark-flight");
 

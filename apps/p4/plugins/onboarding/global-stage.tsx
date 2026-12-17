@@ -28,8 +28,8 @@ export type Flight = { readonly source: HTMLElement; readonly slot: HTMLLIElemen
 /**
  * Where a provider connected in the tour stands: nothing under way (`none`); signed in, its card's mark the flight's
  * source (`signed`, none for a sign-in with no card: All model providers); on its way to the slot, which turns to take
- * it half way (`flying`; `flight` null for the beat before it leaves); landed in the strip, flown in or appearing in
- * place (`landed`).
+ * it half way (`flying`, Home's flight holding it for a beat first; `flight` null: about to appear in place); landed
+ * in the strip, flown in or appearing in place (`landed`).
  */
 export type Landing =
 	| { readonly kind: "none" }

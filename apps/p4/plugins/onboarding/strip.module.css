@@ -31,7 +31,7 @@
 	animation: draw-in 1600ms cubic-bezier(0.16, 1, 0.3, 1) 900ms backwards;
 
 	@media (prefers-reduced-motion: reduce) {
-		animation: fade-in 160ms linear backwards;
+		animation: fade-in var(--semantic-transition-fade-duration) linear backwards;
 	}
 }
 

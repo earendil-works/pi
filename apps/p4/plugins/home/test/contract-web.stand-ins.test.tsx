@@ -4,7 +4,8 @@
 // (one inherited, one disabled there, their names saying so), a morph naming a square's face for a view transition; the act draws its head with the mini square and closes
 // on Escape; the hero draws its lockup on the unit it is given; the building logo shows built at once given `built` or
 // with reduced motion, else plays (`pace` times as slow), calling `onBuilt` once either way; a provider's mark lands at
-// its sized square's mark size, and its flight flies once, lands once and takes its copy away once unmounted.
+// its sized square's mark size, and its flight flies once after the beat, turns the slot, lands once and takes its copy
+// away once unmounted.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -58,11 +59,20 @@ function Flying({
 }: {
 	readonly source: HTMLElement;
 	readonly slot: Element;
-	readonly count: { n: number };
+	readonly count: { n: number; receiving: number };
 }) {
 	const Fly = useComponent(MarkFlight);
 	if (Fly === undefined) return null;
-	return <Fly kind={RadiusModels.name} onLanded={() => count.n++} size="large" slot={slot} source={source} />;
+	return (
+		<Fly
+			kind={RadiusModels.name}
+			onLanded={() => count.n++}
+			onReceiving={() => count.receiving++}
+			size="large"
+			slot={slot}
+			source={source}
+		/>
+	);
 }
 
 /** Global's things as a group, drawn through the tokens. */
@@ -287,15 +297,17 @@ describe("Home's page contract", () => {
 		assert.equal(landingBox(slot, OPENROUTER.kind, "large").height, 2 * rem * (730 / 1024));
 	});
 
-	it("flies a mark once into its slot, calls onLanded once, and takes its copy away once unmounted", async () => {
+	it("flies a mark once into its slot after the beat, turns the slot, lands once, takes its copy away once unmounted", async () => {
 		await open(null);
 		const source = document.createElement("span");
 		source.dataset.mark = "";
 		const slot = document.createElement("li");
 		document.body.append(source, slot);
-		const count = { n: 0 };
+		const count = { n: 0, receiving: 0 };
 		page?.render(<Flying count={count} slot={slot} source={source} />);
-		await waitFor(() => assert.equal(count.n, 1, "landed"));
+		assert.equal(source.style.visibility, "", "the card's mark stays for the beat");
+		await waitFor(() => assert.equal(count.n, 1, "landed"), { timeout: 3000 });
+		await waitFor(() => assert.equal(count.receiving, 1, "the slot turned once"));
 		assert.equal(source.style.visibility, "hidden", "the source hidden as it left");
 		// One copy, also under StrictMode's replayed mount.
 		assert.equal(document.querySelectorAll("[data-mark]").length, 2, "the source and one copy");

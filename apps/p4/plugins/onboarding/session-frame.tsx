@@ -25,7 +25,6 @@ import {
 } from "@earendil-works/p4/v1/web/home";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import { messages } from "./messages.ts";
-import { RING_SETTLE_MS } from "./motion.ts";
 import styles from "./session-frame.module.css";
 import type { TextKey } from "./step-copy.ts";
 import type { MapProps } from "./step-props.ts";
@@ -212,9 +211,7 @@ function useArrivals(squares: readonly SessionSquare[] | undefined, stagger: boo
 				: new Map(
 						squares.map(({ thing }, index): [ThingId, SquareLight] => [
 							thing.thing,
-							stagger
-								? { kind: "arriving", delay: FIRST_COPY + index * COPY_STAGGER, duration: RING_SETTLE_MS }
-								: LIT,
+							stagger ? { kind: "arriving", delay: FIRST_COPY + index * COPY_STAGGER } : LIT,
 						]),
 					)),
 		[first, squares, stagger],
@@ -226,7 +223,7 @@ function useArrivals(squares: readonly SessionSquare[] | undefined, stagger: boo
 }
 
 const LIT: SquareLight = { kind: "lit" };
-const ARRIVING: SquareLight = { kind: "arriving", delay: 0, duration: RING_SETTLE_MS };
+const ARRIVING: SquareLight = { kind: "arriving", delay: 0 };
 
 /** Whether `square` is the one the step is about: the agent, the coding tools' copy, the widget, the instructions. */
 function activeIn(step: TourStep, { place, thing }: SessionSquare): boolean {

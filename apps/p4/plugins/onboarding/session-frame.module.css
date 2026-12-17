@@ -90,7 +90,7 @@
 @media (prefers-reduced-motion: reduce) {
 	.session,
 	.project {
-		animation: frame-in-faded 160ms linear backwards;
+		animation: frame-in-faded var(--semantic-transition-fade-duration) linear backwards;
 	}
 
 	@keyframes frame-in-faded {

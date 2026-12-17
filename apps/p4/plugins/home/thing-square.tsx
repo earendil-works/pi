@@ -13,16 +13,17 @@ import { AddIcon, CheckIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { type CSSProperties, type KeyboardEvent, type LiHTMLAttributes, type ReactNode, type Ref, useId } from "react";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
+import { M } from "./motion.ts";
 import { Mark, markShapeOf } from "./provider-mark.tsx";
 import styles from "./thing-square.module.css";
 
 /**
- * How a square shows: dim (not shown yet), arriving (lighting up after `delay` for `duration`, the first run's light),
- * or lit (shown as it is, the returning Home's).
+ * How a square shows: dim (not shown yet), arriving (lighting up after `delay` for `duration`, by default its ring's
+ * own settle, the first run's light), or lit (shown as it is, the returning Home's).
  */
 export type SquareLight =
 	| { readonly kind: "dim" }
-	| { readonly kind: "arriving"; readonly delay: number; readonly duration: number }
+	| { readonly kind: "arriving"; readonly delay: number; readonly duration?: number }
 	| { readonly kind: "lit" };
 
 /**
@@ -184,7 +185,7 @@ function Cell({
 function faceStyle(light: SquareLight, morph: string | undefined): CSSProperties | undefined {
 	const timing =
 		light.kind === "arriving"
-			? { animationDelay: `${light.delay}ms`, animationDuration: `${light.duration}ms` }
+			? { animationDelay: `${light.delay}ms`, animationDuration: `${light.duration ?? M.ringSettle}ms` }
 			: undefined;
 	return morph === undefined ? timing : { ...timing, viewTransitionName: morph };
 }
