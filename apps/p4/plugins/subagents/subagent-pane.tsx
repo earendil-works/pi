@@ -18,7 +18,7 @@ import {
 	Transcript,
 	TranscriptDock,
 } from "@earendil-works/p4/v1/web/transcript";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { revealKey, SubagentReveal } from "./contract.web.ts";
 import styles from "./subagents.module.css";
 
@@ -51,11 +51,21 @@ export function SubagentPaneView({ session, route }: SidePartProps<ConversationK
 	const [reveal] = usePageSlot(SubagentReveal, revealKey(session, conversation));
 	const screen = useScreenId();
 	const revealEntry = reveal !== undefined && reveal.screen === screen ? reveal.entry : undefined;
+	// Each new message to reveal mounts the transcript afresh with it, as a transcript opened at a message's address
+	// does: a list already following its end loses a reveal that comes later. Kept once the reveal is done, so the
+	// reader's place stays.
+	const [mounted, setMounted] = useState(0);
+	const [revealed, setRevealed] = useState(reveal);
+	if (reveal !== revealed) {
+		setRevealed(reveal);
+		if (revealEntry !== undefined) setMounted(mounted + 1);
+	}
 	return (
 		<AttachDrop to={composer}>
 			<div className={styles.pane} data-subagents-pane={conversation}>
 				<Transcript
 					conversation={conversation}
+					key={mounted}
 					onPickModel={writes ? pickModel : undefined}
 					onQuote={writes ? quote : undefined}
 					revealEntry={revealEntry}
