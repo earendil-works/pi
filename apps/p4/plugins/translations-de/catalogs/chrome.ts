@@ -17,7 +17,6 @@ export const catalog = {
 		more: "Mehr",
 		settings: "Einstellungen",
 		pluginsChanged: (count: number) => (count === 1 ? "1 Plugin geändert" : `${count} Plugins geändert`),
-		applyFailed: "Anwenden fehlgeschlagen",
 		restartNeeded: "Neustart erforderlich",
 		restartShort: "Neustart",
 		policyProblem: "Geräterichtlinie hat ein Problem",

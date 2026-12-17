@@ -108,7 +108,7 @@ export function chipShort(state: Exclude<PluginsStatus, { readonly kind: "none" 
 function chipText(state: Exclude<PluginsStatus, { readonly kind: "none" }>, t: ChromeWords): string {
 	switch (state.kind) {
 		case "failed":
-			return t("applyFailed");
+			return t("pluginsFailed", state.count);
 		case "policy":
 			return t("policyProblem");
 		case "restart":

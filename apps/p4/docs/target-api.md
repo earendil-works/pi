@@ -8653,7 +8653,7 @@ the row is gone with the changed files). Session workers resume through Durable.
 device apply and restart the same way through their tools (section 6, "The control plugin's tools"). After it,
 discovery's problems and the last apply's outcome per host (the server, each worker, the page build). Anyone but an
 owner is told it isn't available ("Not available") and never holds `pi.control.plugins`. A failed build keeps the old code, so every view keeps
-its last good code; the owner sees the error on the page and in the title bar's chip ("Apply failed"). **Each client reload of plugin scripts mounts the
+its last good code; the owner sees the error on the page and in the title bar's chip ("1 plugin failed"). **Each client reload of plugin scripts mounts the
 page's UI anew**, at once, at its end (one whose setup fails too; never at its start; an apply that leaves the page's
 scripts as they were, a server-only edit or a failed build, moves nothing): the root under the page's host is keyed by
 the reloads that ended, so every component, memo and render closure made before it goes, and with them whatever code of
@@ -9038,8 +9038,8 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   view names it as it draws it, and its Settings face (`/settings`, or ⌘K) draws its own head with its way up
   ("‹ <parent> Settings"), the name renamed in place there. No other view here: the app's rail and the address are the
   map.
-- **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (plugins failing now, how
-  many, by the control plugin's rule), "Device policy has a problem" (the next start would refuse the device policy's
+- **The Plugins chip** shows the owner, as a status, the first that applies: "n plugins failed" (plugins failing now,
+  by the control plugin's rule; on a phone "Failed"), "Device policy has a problem" (the next start would refuse the device policy's
   file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or
   needing install), "n plugin updates" (plugin sources with an update their last check found), else nothing. It sits
   in a link to the Plugins app (`/?app=pi.chrome.plugins`, `homePath([], PluginsApp)`; a history step; the link takes

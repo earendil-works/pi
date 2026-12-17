@@ -23,7 +23,6 @@ export const messages = chromePlugin.messages({
 		more: "More",
 		settings: "Settings",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
-		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",
 		restartShort: "Restart",
 		policyProblem: "Device policy has a problem",
