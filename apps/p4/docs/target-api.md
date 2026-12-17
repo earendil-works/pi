@@ -8930,20 +8930,20 @@ plugin that fails is reported (the Plugins page, the server's log) and the Pi st
 (`BASE_REQUIRED`): `pi.sign-in` (authenticates every link, makes the owner link), `pi.chrome` (fills the page's root),
 `pi.things` (draws the base's page components), `pi.host-bridge` (uncovers the page in an app's window), `pi.control`
 (the owner's plugin state, apply, restart, stop), `pi.runner` (starts every session's worker), each with the facets its
-job needs. Then the device policy's `required` (supplied only by Pi's shipped plugins or an admin's source, never an
-owner's copy), every plugin of an admin's source, a test's own plugins, and what each of them `requires`, transitively,
-promoted over a switch or `pi.json`'s `off` but never over a `deny` (a row says why: `RequiredWhy`, flat: `base`,
-`admin`, `admin_source`, `required_by { parent, seed }`). One verdict in the selection's hook at every discovery,
-before any plugin is evaluated, refuses the discovery (`RequiredRefused`: the start fails with code `plugins`, an
-apply ships nothing and the old set keeps running) for a required name nobody holds (a refused folder's reason when
-one claims it), a required plugin the device policy denies (with its chain: "acme.tools (required by /etc/pi/pi.json)
-requires pi.files, which /etc/pi/pi.json denies"), a base plugin without a facet its job needs ("pi.runner has no
-server facet"), an admin source's refused folder, discovery problem or link that leads nowhere, the shipped root
-listing none of Pi's plugins, and a targeted apply (a switch's, a source's rollout) that would change which plugins are
-required outside what it takes ("needs Apply: pi.files is now required by acme.tools"). A required plugin whose server
-facet fails at the start stops it, named by its manifest ("pi.chrome failed to start, and Pi can't run without it";
-what it threw is the log's); one whose worker facet fails fails that worker's start (every session's, until fixed and
-applied). The device policy may not deny a base plugin.
+job needs. Then the device policy's `required` (supplied only by Pi Roam's shipped plugins or an admin's source, never
+an owner's copy), every plugin of an admin's source, a test's own plugins, and what each of them `requires`,
+transitively, promoted over a switch or `pi.json`'s `off` but never over a `deny` (a row says why: `RequiredWhy`, flat:
+`base`, `admin`, `admin_source`, `required_by { parent, seed }`). One verdict in the selection's hook at every
+discovery, before any plugin is evaluated, refuses the discovery (`RequiredRefused`: the start fails with code
+`plugins`, an apply ships nothing and the old set keeps running) for a required name nobody holds (a refused folder's
+reason when one claims it), a required plugin the device policy denies (with its chain: "acme.tools (required by
+/etc/pi/pi.json) requires pi.files, which /etc/pi/pi.json denies"), a base plugin without a facet its job needs
+("pi.runner has no server facet"), an admin source's refused folder, discovery problem or link that leads nowhere, the
+shipped root listing none of Pi's plugins, and a targeted apply (a switch's, a source's rollout) that would change which
+plugins are required outside what it takes ("needs Apply: pi.files is now required by acme.tools"). A required plugin
+whose server facet fails at the start stops it, named by its manifest ("pi.chrome failed to start, and Pi can't run
+without it"; what it threw is the log's); one whose worker facet fails fails that worker's start (every session's, until
+fixed and applied). The device policy may not deny a base plugin.
 
 **On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)).
 Any plugin that isn't required can be turned off and on again, without a restart.
@@ -10150,8 +10150,8 @@ the device policy's files now would change at the next start: `same`, `changed` 
   the owner's agents may edit, as the owner's plugin folders are); with it, its patterns alone decide (`[]`: none).
 - `deny` excludes a plugin on every host, whatever the Pi's `pi.json` or the app's switch says: its row is locked off
   with the file that denies it (`SwitchLock` `denied`). `required` names and every plugin of an admin's source are
-  required (ERNDL-1842's required set): a required name counts only from Pi's shipped plugins or an admin's source, a
-  required plugin's requirements are turned on (`required_by`), and one missing, refused or denied refuses the start,
+  required (ERNDL-1842's required set): a required name counts only from Pi Roam's shipped plugins or an admin's source,
+  a required plugin's requirements are turned on (`required_by`), and one missing, refused or denied refuses the start,
   or an apply, which then ships nothing.
 - The owner's plugin roots the policy leaves out are neither checked, made nor discovered.
 - A folder of repositories in `sources` is a plugin root of its own; any other source (npm, git, one repository's

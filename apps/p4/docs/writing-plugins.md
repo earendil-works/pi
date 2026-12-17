@@ -150,6 +150,6 @@ has.
 ## 11. Pitfalls
 
 - An owner's sign-in link is single use: open a new one for each browser.
-- `pi.` and `earendil.` names are refused outside Pi's shipped plugins: a copied built-in needs a name of your own.
+- `pi.` and `earendil.` names are refused outside Pi Roam's shipped plugins: a copied built-in needs a name of your own.
 - A dashed part reads `_` in tool names (step 1).
 - A long name: run `npm run format` before the first `npm run check`.

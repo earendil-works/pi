@@ -36,7 +36,7 @@ of it waits `not_served`, and what you contribute to its registries waits unread
 for what your plugin can't work without at all: it shapes the switch's prompts (turning yours on offers its
 requirements; turning one of them off offers yours too) and never keeps anything from loading.
 
-Where plugins come from: Pi's shipped plugins, the device policy's sources (each of their plugins required), the
+Where plugins come from: Pi Roam's shipped plugins, the device policy's sources (each of their plugins required), the
 owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
 `~/.config/pi/plugins`). The device policy may leave out the owner's folders (`ownFolder: false`), limit the owner's
 sources (`allowSources`), require plugins by name and deny them (target §28, "The device policy's plugins section").
@@ -75,7 +75,7 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 | Field | Rule |
 | --- | --- |
 | `name` | required; a plugin name (above), at most 128 characters: every name the plugin makes is `<name>.<short>`, and a view id is at most 256 |
-| `version` | required outside Pi's own plugins (at most 256 characters, npm's bound), absent in them: Pi Roam's version is theirs |
+| `version` | required outside Pi Roam's built-in plugins (at most 256 characters, npm's bound), absent in them: Pi Roam's version is theirs |
 | `title` | required, at most 200 characters (a thing's name bound: titles sit in the same rows and headings) |
 | `description` | required, one or two sentences, at most 600 characters (the agents' docs list shows it as the plugin's summary) |
 | `icon` | optional, a Material name of Pi Roam's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
@@ -89,22 +89,22 @@ schemas, `npm run generate:schemas`), lets an editor flag what the reader refuse
 where the file sits (a missing `version`, a name under `pi` or `earendil`) and its size. The manifest sits at the
 plugin's folder (beside `package.json` in layouts A and B below, in each plugin's folder in C to E), with `README.md`,
 `CHANGELOG.md` and `docs/`; the maker `plugin.ts` sits beside the facet files (`src/` in layout B). A built-in's is
-`pi.<folder>`, with no version. Pi's shipped plugins are the only ones that may take a name under `pi` or `earendil`.
-Pi Roam judges every folder at each discovery, before anything reads its rows, by the first rule that applies: a single
-file, no `plugin.json`, a manifest it can't read or whose name is bad, a name under `pi` or `earendil` outside the
-shipped plugins, a copy in the shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder also has
-(shadowed: listed, no problem), a name another folder also claims (all of them refused: nobody takes a name silently,
-and a folder whose manifest is half saved keeps its last name while the Pi runs), a maker naming another plugin, any
-other field breaking its rule. Each folder is a row with its manifest, warnings and verdict
+`pi.<folder>`, with no version. Pi Roam's shipped plugins are the only ones that may take a name under `pi` or
+`earendil`. Pi Roam judges every folder at each discovery, before anything reads its rows, by the first rule that
+applies: a single file, no `plugin.json`, a manifest it can't read or whose name is bad, a name under `pi` or `earendil`
+outside the shipped plugins, a copy in the shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder
+also has (shadowed: listed, no problem), a name another folder also claims (all of them refused: nobody takes a name
+silently, and a folder whose manifest is half saved keeps its last name while the Pi runs), a maker naming another
+plugin, any other field breaking its rule. Each folder is a row with its manifest, warnings and verdict
 (`ServerRuntime.plugins.rows()`), and so is a shared copy of a folder name the Pi's own folder has too (Chord shadows
 it: shadowed by the Pi's own row, or by the Pi's own broken folder's path; its manifest read for its row, claiming no
 name); every signed-in person reads a chosen plugin's title and description by name (`PluginInfo`). When the files can't
 be read (out of descriptors), the start fails ("p4: the plugins could not be read: …") and an apply is refused before
 anything loads, its change kept for the next apply. A refused or shadowed folder is excluded in the selection's hook:
 listed, never built or run on any host (one that ran before shows "refused · still running" until an Apply removes it).
-A refused folder of a root required as a whole but Pi's own (a test's tested root, an admin's folder of repositories)
-fails the start, naming it; a refused one of Pi's own plugins is judged by its name with the required set (a required
-plugin refused fails the start, any other is excluded).
+A refused folder of a root required as a whole but the built-ins' root (a test's tested root, an admin's folder of
+repositories) fails the start, naming it; a refused one of Pi Roam's built-in plugins is judged by its name with the
+required set (a required plugin refused fails the start, any other is excluded).
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

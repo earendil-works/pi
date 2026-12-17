@@ -137,8 +137,8 @@ identity, and its maker in `plugin.ts` repeats it, `markdownDocumentsPlugin = pl
 ([target-api.md](target-api.md) §2, "Names"; [plugins.md](plugins.md) §1, "The manifest"). A plugin name is plain:
 dot-separated parts, at most 128 characters (a view id is at most 256), its author's to make unique (`acme.polls`; dots
 namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no plugin is named `pi`.
-**`pi.` and `earendil.` are reserved for Pi's shipped plugins** (the base, the built-in plugins and Durable, whose own
-are `pi.user`, `pi.generation`, ...). This is checked: Pi Roam judges every plugin folder at each discovery, before
+**`pi.` and `earendil.` are reserved for Pi Roam's shipped plugins** (the base, the built-in plugins and Durable, whose
+own are `pi.user`, `pi.generation`, ...). This is checked: Pi Roam judges every plugin folder at each discovery, before
 anything of it is built, and refuses one with no `plugin.json` or a bad name, one under `pi` or `earendil` outside the
 shipped plugins, every folder of a name two folders claim, and one whose maker names another plugin than its manifest
 (plugins.md §1). What is not checked: at registration, that a plugin declares only names under its own; a clash there
