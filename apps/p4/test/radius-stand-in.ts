@@ -5,8 +5,9 @@
 // /v1/oauth/device`, then `POST /v1/oauth/token` answering `authorization_pending` until the case approves it; a start
 // may be failed with a sentinel in its `error_description`), the token endpoint's code exchange (a code exchanged
 // once, for the address it was issued for) and refreshes (each a new access token and refresh token; refused once the
-// case says so, or its answer held), and `GET /v1/context` for a current access token, naming whom it was granted for
-// (a case may hold an answer). Access tokens are `access-<n>`, or every one the bearer the case names (a sentinel it
+// case says so, or its answer held), `GET /v1/context` for a current access token, naming whom it was granted for by
+// ids alone as Radius does (a case may hold an answer), and that member's email at
+// `GET /v1/organizations/<id>/members/<id>` (only their own). Access tokens are `access-<n>`, or every one the bearer the case names (a sentinel it
 // looks for wherever it must never show, and the one token another stand-in's API takes). A case may also take a
 // credential granted now (`credential`), as pi-ai's sign-in keeps one. `signInRadius` signs a test's Pi in to it.
 
@@ -34,7 +35,7 @@ export type StandInOAuth = {
 	 */
 	principal: string;
 	organization: string;
-	/** The person's name `/v1/context` names for a new access token (`USER` unless a case changes it). */
+	/** The email of the member a new access token is granted for (`USER` unless a case changes it). */
 	user: string;
 	/** Answers a device-code start 400 with this `error_description` (a sentinel a case looks for), when set. */
 	failDevice: string | undefined;
@@ -210,10 +211,23 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 				state.holdContext = undefined;
 				void held.then(() =>
 					send(response, 200, {
-						actor: { principal_id: owner.principal, principal_kind: "user", email: owner.user },
+						actor: { principal_id: owner.principal, principal_kind: "user" },
 						organization: { id: owner.organization, name: ORGANIZATION_NAME },
 					}),
 				);
+				return true;
+			}
+			const member = /^\/v1\/organizations\/([^/]+)\/members\/([^/]+)$/.exec(url.pathname);
+			if (request.method === "GET" && member !== null) {
+				const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+				const owner = state.valid.has(bearer) ? owners.get(bearer) : undefined;
+				const [, organization, user] = member.map(decodeURIComponent);
+				// Every member reads themselves; another member is an owner's or an admin's to read.
+				if (owner === undefined || owner.organization !== organization || owner.principal !== user) {
+					send(response, 403, { error: "forbidden" });
+					return true;
+				}
+				send(response, 200, { ok: true, member: { user_id: owner.principal, email: owner.user, role: "owner" } });
 				return true;
 			}
 			const roster = /^\/v1\/organizations\/([^/]+)\/(members|groups)$/.exec(url.pathname);

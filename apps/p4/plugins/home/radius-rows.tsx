@@ -1,6 +1,6 @@
 // What a Radius sign-in gives beside the models (`RadiusRows`), under the act: right after connecting ("Also with
-// Radius", what it is for, each thing to turn on) and on the returning Home ("Radius", whom the Pi is signed in as, each
-// thing's state). Every row is real: opening this Pi from anywhere is the Radius thing's remote access (`setRemote`);
+// Radius", what it is for, each thing to turn on) and on the returning Home ("Radius", whom the Pi is signed in as, the
+// organization alone where Radius names nobody, and each thing's state). Every row is real: opening this Pi from anywhere is the Radius thing's remote access (`setRemote`);
 // backups of this Pi are the backup thing's, going to Radius (`setTarget` with the Radius target, then `setEnabled`);
 // machines are This device and the owner's machines at Radius, the row opening the Radius thing's settings.
 
@@ -69,7 +69,11 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 					{place === "back" ? t("radius") : t("alsoWithRadius")}
 				</h3>
 				{place === "back" ? (
-					<span className={styles.account}>{t("radiusAccount", account.user, account.organization)}</span>
+					<span className={styles.account}>
+						{account.user === null
+							? account.organization
+							: t("radiusAccount", account.user, account.organization)}
+					</span>
 				) : null}
 			</div>
 			{place === "connected" ? <p className={styles.why}>{t("radiusWhy")}</p> : null}

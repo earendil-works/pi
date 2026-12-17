@@ -5776,8 +5776,11 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Settings and Home use the same `SignInForm` for pi-ai's Radius login (OAuth only, browser or device code).
   Its Auth flow is named `pi.radius.account`, not `pi.providers.radius`, so Home never resumes or adopts an
   attempt meant for a Radius model provider with its own sign-in. The owner hands the finished attempt to `signIn`.
-  The plugin checks the gateway and reads the principal, organization and name at `/v1/context` before selecting the
-  credential.
+  The plugin checks the gateway and reads the principal and organization at `/v1/context` before selecting the
+  credential, and the person's name, which the context leaves out, as their member's
+  (`/v1/organizations/<organization>/members/<user>`, every member may read their own: the display name, else the
+  email). Where Radius has none (or refuses), the account names nobody (`AccountState`'s `user` is `null`): Settings
+  and Home show the organization alone, never the user's id; the next verified bearer asks again.
   `saveSignInCredential` stores it in Secrets under the fixed thing,
   not a model provider. The plugin's own store selects and refreshes it (`credential.ts`, its table `credential`) through
   the same pi-ai code and refresh lease as a model provider's (`authorizeStored`, section 7). It works even with no model
