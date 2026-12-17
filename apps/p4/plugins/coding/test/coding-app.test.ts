@@ -210,29 +210,28 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const tools = await w.store(
-					async (store, ctx) =>
-						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.subagents.tools")!.thing,
-				);
 				await w.page.open(pathTo([w.pi], "/-/~settings?app=pi.coding.app"));
-				await browser.wait(`document.querySelector('[data-things-row="${tools}"]') !== null`);
+				const subagents = '[data-global-kind="subagents"]';
+				await browser.wait(`document.querySelector('${subagents}') !== null`);
 				assert.equal(
-					await browser.evaluate<boolean>(`document.querySelector('[data-things-row-more="${tools}"]') === null`),
+					await browser.evaluate<boolean>(
+						`document.querySelector('${subagents}')?.parentElement.querySelector('[data-things-row-more]') === null`,
+					),
 					true,
 					"no ⋯ over an empty sheet",
 				);
 				const before = (await browser.history()).index;
-				await browser.click(`[data-things-row="${tools}"]`);
+				await browser.click(subagents);
 				await browser.wait(
-					`location.pathname + location.search === ${JSON.stringify(pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`))}`,
+					`location.pathname + location.search === ${JSON.stringify(pathTo([w.pi], "/-/~settings/settings/subagents?app=pi.coding.app"))}`,
 				);
 				await browser.wait(
-					`document.querySelector("[data-coding-hosted-settings] [data-things-thing-settings='here']:not([data-drawing]) [data-things-fixed-line]") !== null`,
+					`document.querySelector("[data-global-detail] [data-things-thing-settings='here']:not([data-drawing]) [data-things-fixed-line]") !== null`,
 				);
 				assert.equal((await browser.history()).index, before + 1, "one step");
 				assert.equal(
 					await browser.evaluate<boolean>(
-						`document.querySelector("[data-coding-hosted-settings] [data-things-head]").textContent.includes("Subagents")`,
+						`document.querySelector("[data-global-detail] [data-things-head]").textContent.includes("Subagents")`,
 					),
 					true,
 				);

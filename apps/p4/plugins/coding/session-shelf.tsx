@@ -1,14 +1,7 @@
 // The session's content, grouped by the place where each thing lives.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import {
-	compareNames,
-	type KindName,
-	type SessionId,
-	type ThingId,
-	type ThingListRow,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { compareNames, type KindName, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
@@ -42,8 +35,8 @@ import { ShelfPart } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 /** The session's readable content, using the kind registration that distinguishes content from configuration. */
-function useShelfThings(session: SessionId): ReturnType<typeof useThings> {
-	const things = useThings(session);
+function useShelfThings(workspace: WorkspaceId): ReturnType<typeof useThings> {
+	const things = useThings(workspace);
 	const pages = useRegistry(ThingPages);
 	return useMemo(() => {
 		if (things.kind !== "ready") return things;
@@ -64,8 +57,20 @@ function useShelfThings(session: SessionId): ReturnType<typeof useThings> {
 }
 
 function ShelfView({ session }: SidePartProps<undefined>) {
+	const side = useSessionSide();
+	return <WorkspaceShelf onOpen={(thing) => side?.open(thing)} workspace={session} />;
+}
+
+/** The content and make offers of a place, with navigation supplied by the placing view. */
+export function WorkspaceShelf({
+	onOpen,
+	workspace,
+}: {
+	readonly onOpen: (thing: ThingId) => void;
+	readonly workspace: WorkspaceId;
+}) {
 	const { t } = useMessages(messages);
-	const things = useShelfThings(session);
+	const things = useShelfThings(workspace);
 	return (
 		<Stack align="stretch" data-coding-shelf="" gap="small">
 			{things.kind === "failed" ? (
@@ -77,9 +82,9 @@ function ShelfView({ session }: SidePartProps<undefined>) {
 			) : things.rows.length === 0 ? (
 				<RowNote>{t("shelfEmpty")}</RowNote>
 			) : (
-				<ShelfList rows={things.rows} session={session} />
+				<ShelfList onOpen={onOpen} rows={things.rows} workspace={workspace} />
 			)}
-			{things.kind === "ready" ? <NewShelfItem session={session} /> : null}
+			{things.kind === "ready" ? <NewShelfItem workspace={workspace} /> : null}
 		</Stack>
 	);
 }
@@ -95,12 +100,19 @@ function shelfGroups(rows: readonly ThingListRow[]): ReadonlyMap<WorkspaceId | n
 	return groups;
 }
 
-function ShelfList({ session, rows }: { readonly session: SessionId; readonly rows: readonly ThingListRow[] }) {
+function ShelfList({
+	workspace,
+	rows,
+	onOpen,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly rows: readonly ThingListRow[];
+	readonly onOpen: (thing: ThingId) => void;
+}) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	const iconOf = useKindIcon();
-	const side = useSessionSide();
-	const located = useLocate({ kind: "workspace", workspace: session });
+	const located = useLocate({ kind: "workspace", workspace });
 	const [chosen, setChosen] = useState<ThingId>();
 	const selected = rows.find((row) => row.thing === chosen);
 	const places = new Map(
@@ -117,7 +129,7 @@ function ShelfList({ session, rows }: { readonly session: SessionId; readonly ro
 							? t("loadoutInherited")
 							: t("loadoutFrom", source);
 				return (
-					<section aria-label={heading} data-shelf-source="" key={from ?? session}>
+					<section aria-label={heading} data-shelf-source="" key={from ?? workspace}>
 						<RowHeading>{heading}</RowHeading>
 						<RowList>
 							{group.map((row) => {
@@ -134,7 +146,7 @@ function ShelfList({ session, rows }: { readonly session: SessionId; readonly ro
 											onChoose: () => setChosen(row.thing),
 											data: { "data-shelf-more": row.thing },
 										}}
-										onChoose={() => side?.open(row.thing)}
+										onChoose={() => onOpen(row.thing)}
 									/>
 								);
 							})}
@@ -144,11 +156,11 @@ function ShelfList({ session, rows }: { readonly session: SessionId; readonly ro
 			})}
 			{selected === undefined ? null : (
 				<ShelfActions
-					from={places.get(selected.from ?? session) ?? ""}
+					from={places.get(selected.from ?? workspace) ?? ""}
 					onClose={() => setChosen(undefined)}
-					onOpen={() => side?.open(selected.thing)}
+					onOpen={() => onOpen(selected.thing)}
 					row={selected}
-					session={session}
+					workspace={workspace}
 				/>
 			)}
 		</>
@@ -157,13 +169,13 @@ function ShelfList({ session, rows }: { readonly session: SessionId; readonly ro
 
 /** Use the source's actions where the reader can open the item there, else the session's actions. */
 function ShelfActions({
-	session,
+	workspace,
 	row,
 	from,
 	onClose,
 	onOpen,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly row: ThingListRow;
 	readonly from: string;
 	readonly onClose: () => void;
@@ -188,7 +200,7 @@ function ShelfActions({
 			onClose={onClose}
 			onOpen={onOpen}
 			row={source ?? row}
-			workspace={source === undefined ? session : (row.from ?? session)}
+			workspace={source === undefined ? workspace : (row.from ?? workspace)}
 		/>
 	);
 }
@@ -196,12 +208,12 @@ function ShelfActions({
 const NO_READ = [] as const;
 
 /** The existing make form for each content kind offered at this session. */
-function NewShelfItem({ session }: { readonly session: SessionId }) {
+function NewShelfItem({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	const iconOf = useKindIcon();
 	const pages = useRegistry(ThingPages);
-	const place = useWorkspace(session, NO_READ);
+	const place = useWorkspace(workspace, NO_READ);
 	const can = place.kind === "ready" ? place.held.can : undefined;
 	const makes = useWatch(pages !== undefined && can?.make !== undefined ? can.present?.makes : undefined);
 	const [adding, setAdding] = useState<KindName>();
@@ -242,7 +254,7 @@ function NewShelfItem({ session }: { readonly session: SessionId }) {
 					onAdded={close}
 					onClose={close}
 					start={{ kind: adding }}
-					workspace={session}
+					workspace={workspace}
 				/>
 			)}
 		</Stack>

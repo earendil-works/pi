@@ -1,6 +1,6 @@
 // The prompt settings that apply at the main conversation's current location.
 
-import { idOf, type SessionId } from "@earendil-works/p4/v1";
+import { idOf, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useMessages, useThing } from "@earendil-works/p4/v1/web";
 import { FILE_SWITCHES } from "./agents-files-form.tsx";
 import { useListed, useSwitchesInEffect } from "./composer-place.tsx";
@@ -8,7 +8,7 @@ import { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
 import type { SessionPromptValue } from "./contract.web.ts";
 import { offeredSkills, offeredTemplates } from "./found-search.ts";
 import { messages } from "./messages.ts";
-import { useConversationHere, useInEffect } from "./place-location.tsx";
+import { type PlaceLocation, useConversationHere, useInEffect, useNewSessionHere } from "./place-location.tsx";
 import { SkillsList } from "./skills-list.ts";
 import { TemplatesList } from "./templates-list.ts";
 
@@ -20,14 +20,46 @@ export function SessionPromptSummary({
 	readonly session: SessionId;
 	readonly field: SessionPromptValue;
 }) {
-	switch (field) {
-		case "agents-files":
-			return <AgentsFilesSummary session={session} />;
-		case "skills":
-			return <SkillsSummary session={session} />;
-		case "templates":
-			return <TemplatesSummary session={session} />;
-	}
+	return field === "agents-files" ? (
+		<AgentsFilesSummary workspace={session} />
+	) : (
+		<SessionListSummary field={field} session={session} />
+	);
+}
+
+/** The scope and file counts at the workspace's defaults for new sessions. */
+export function DefaultsPromptSummary({
+	workspace,
+	field,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly field: SessionPromptValue;
+}) {
+	return field === "agents-files" ? (
+		<AgentsFilesSummary workspace={workspace} />
+	) : (
+		<DefaultsListSummary field={field} workspace={workspace} />
+	);
+}
+
+type ListField = Exclude<SessionPromptValue, "agents-files">;
+
+function SessionListSummary({ session, field }: { readonly session: SessionId; readonly field: ListField }) {
+	const at = useConversationHere(session, undefined);
+	return field === "skills" ? (
+		<SkillsSummary at={at} workspace={session} />
+	) : (
+		<TemplatesSummary at={at} workspace={session} />
+	);
+}
+
+function DefaultsListSummary({ workspace, field }: { readonly workspace: WorkspaceId; readonly field: ListField }) {
+	const at = useNewSessionHere(workspace);
+	return field === "skills" ? (
+		<SkillsSummary at={at} workspace={workspace} />
+	) : (
+		<TemplatesSummary at={at} workspace={workspace} />
+	);
 }
 
 const SCOPE_SUMMARY = {
@@ -36,12 +68,12 @@ const SCOPE_SUMMARY = {
 	workingFolder: "agentsFilesFolderSummary",
 } as const;
 
-function AgentsFilesSummary({ session }: { readonly session: SessionId }) {
+function AgentsFilesSummary({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const effective = useInEffect(session, AgentsFilesKind);
+	const effective = useInEffect(workspace, AgentsFilesKind);
 	const thing =
 		effective.kind === "ready" && effective.row !== null ? idOf(AgentsFilesKind, effective.row) : undefined;
-	const own = useThing(AgentsFilesKind, session, thing, FILE_SWITCHES);
+	const own = useThing(AgentsFilesKind, workspace, thing, FILE_SWITCHES);
 	if (own.kind !== "ready") return null;
 	const scopes = FILE_SWITCHES.filter((field) => own.held.data[field]);
 	const first = scopes[0];
@@ -51,14 +83,13 @@ function AgentsFilesSummary({ session }: { readonly session: SessionId }) {
 	return t("agentsFilesLocationCount", scopes.length);
 }
 
-function SkillsSummary({ session }: { readonly session: SessionId }) {
+function SkillsSummary({ workspace, at }: { readonly workspace: WorkspaceId; readonly at: PlaceLocation }) {
 	const { t, locale } = useMessages(messages);
-	const at = useConversationHere(session, undefined);
-	const switches = useSwitchesInEffect(session, SkillsKind);
+	const switches = useSwitchesInEffect(workspace, SkillsKind);
 	const on = switches.kind === "ready" && (switches.switches.user || switches.switches.project);
 	const hold = useHeld(
 		SkillsList,
-		on && at.kind === "at" ? { workspace: session, machine: at.machine, folder: at.folder } : undefined,
+		on && at.kind === "at" ? { workspace, machine: at.machine, folder: at.folder } : undefined,
 		["status", "skills"],
 	);
 	const data = hold.kind === "ready" ? hold.held.data : undefined;
@@ -68,14 +99,13 @@ function SkillsSummary({ session }: { readonly session: SessionId }) {
 	return listed.kind === "ready" ? listed.entries.length.toLocaleString(locale) : null;
 }
 
-function TemplatesSummary({ session }: { readonly session: SessionId }) {
+function TemplatesSummary({ workspace, at }: { readonly workspace: WorkspaceId; readonly at: PlaceLocation }) {
 	const { t, locale } = useMessages(messages);
-	const at = useConversationHere(session, undefined);
-	const switches = useSwitchesInEffect(session, TemplatesKind);
+	const switches = useSwitchesInEffect(workspace, TemplatesKind);
 	const on = switches.kind === "ready" && (switches.switches.user || switches.switches.project);
 	const hold = useHeld(
 		TemplatesList,
-		on && at.kind === "at" ? { workspace: session, machine: at.machine, folder: at.folder } : undefined,
+		on && at.kind === "at" ? { workspace, machine: at.machine, folder: at.folder } : undefined,
 		["status", "templates"],
 	);
 	const data = hold.kind === "ready" ? hold.held.data : undefined;

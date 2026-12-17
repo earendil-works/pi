@@ -1,6 +1,6 @@
 // Port forwards in Session Settings use the ports plugin's rows and forward details.
 
-import { idOf, type SessionId } from "@earendil-works/p4/v1";
+import { idOf, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { type ForwardId, PortsKind, messages as portMessages } from "@earendil-works/p4/v1/ports";
 import {
@@ -100,22 +100,28 @@ export function PortForwardsSettingsScreen({
 }
 
 /** A forward's direct address and its existing owner controls, with Back to the ports list. */
-export function PortForwardSettingsScreen({
-	session,
-	onBack,
-	backLabel,
-	machine,
-	forward,
-}: {
-	readonly session: SessionId;
-	readonly onBack: () => void;
-	readonly backLabel: string;
-	readonly machine: MachineId;
-	readonly forward: ForwardId;
-}) {
+export function PortForwardSettingsScreen(
+	scope: (
+		| {
+				readonly session: SessionId;
+				readonly workspace?: never;
+		  }
+		| {
+				readonly workspace: WorkspaceId;
+				readonly session?: never;
+		  }
+	) & {
+		readonly onBack: () => void;
+		readonly backLabel: string;
+		readonly machine: MachineId;
+		readonly forward: ForwardId;
+	},
+) {
+	const { onBack, backLabel, machine, forward } = scope;
+	const workspace = scope.session === undefined ? scope.workspace : scope.session;
 	const { t } = useMessages(messages);
 	const { t: ports } = useMessages(portMessages);
-	const listed = useManagedThings(session, { kind: PortsKind });
+	const listed = useManagedThings(workspace, { kind: PortsKind });
 	const active = listed.kind === "ready" ? inEffectOf(listed.rows, PortsKind.name) : undefined;
 	const portThing = active === undefined ? undefined : idOf(PortsKind, active);
 	const heading = (title: string, subtitle?: string) => (
@@ -148,7 +154,7 @@ export function PortForwardSettingsScreen({
 			onClosed={onBack}
 			ports={portThing}
 			readOnly={active?.from !== null}
-			session={session}
+			{...(scope.session === undefined ? { workspace } : { session: scope.session })}
 		/>
 	);
 }

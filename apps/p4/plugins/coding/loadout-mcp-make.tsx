@@ -1,7 +1,7 @@
-// Creates an MCP server in the session with the kind's registered make form.
+// Creates an MCP server in the workspace with the kind's registered make form.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { mayMake, type SessionId } from "@earendil-works/p4/v1";
+import { mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
 import { McpServerKind, messages as mcpMessages } from "@earendil-works/p4/v1/mcp";
 import {
 	ErrorLine,
@@ -20,16 +20,20 @@ import { messages } from "./messages.ts";
 
 const MAKES = ["makes"] as const;
 
-/** Makes the server in this session and returns to the list if the form is still open. */
-export function McpSettingsMake({ session, onMade }: { readonly session: SessionId; readonly onMade: () => void }) {
+/** Makes the server in this workspace and returns to the list if the form is still open. */
+export function McpSettingsMake({
+	workspace,
+	onMade,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly onMade: () => void;
+}) {
 	const { t } = useMessages(messages);
 	const { t: mcp } = useMessages(mcpMessages);
 	const pages = useRegistry(ThingPages);
-	const workspace = useWorkspace(session, MAKES);
+	const place = useWorkspace(workspace, MAKES);
 	const make =
-		workspace.kind === "ready" && mayMake(workspace.held.data.makes, McpServerKind)
-			? workspace.held.can.make
-			: undefined;
+		place.kind === "ready" && mayMake(place.held.data.makes, McpServerKind) ? place.held.can.make : undefined;
 	const action = useAction(make);
 	const [state, setState] = useState<MakeState<unknown>>({ kind: "waiting" });
 	const [edited, setEdited] = useState<string>();
@@ -42,8 +46,8 @@ export function McpSettingsMake({ session, onMade }: { readonly session: Session
 			shown.current = false;
 		};
 	}, []);
-	if (workspace.kind === "failed") return <ErrorLine text={workspace.error} />;
-	if (workspace.kind === "loading" || pages === undefined) return <RowNote>{t("loading")}</RowNote>;
+	if (place.kind === "failed") return <ErrorLine text={place.error} />;
+	if (place.kind === "loading" || pages === undefined) return <RowNote>{t("loading")}</RowNote>;
 	if (make === undefined || pages.get(McpServerKind.name)?.value.make === undefined) {
 		return <RowNote>{t("notAvailable")}</RowNote>;
 	}
@@ -66,7 +70,7 @@ export function McpSettingsMake({ session, onMade }: { readonly session: Session
 				<RowList>
 					<InputRow data={{ "data-loadout-mcp-name": "" }} label={t("name")} onChange={setEdited} value={name} />
 				</RowList>
-				<KindMake blocked={action.pending} kind={McpServerKind.name} onState={setState} workspace={session} />
+				<KindMake blocked={action.pending} kind={McpServerKind.name} onState={setState} workspace={workspace} />
 				<ErrorLine text={action.error} />
 				{state.kind === "missing" ? <RowNote>{state.line}</RowNote> : null}
 				<Stack align="end">

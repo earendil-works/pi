@@ -18,3 +18,9 @@ export const SessionPromptSummary = plugin("pi.prompt").component<{
 	readonly session: SessionId;
 	readonly field: SessionPromptValue;
 }>("session-prompt-summary");
+
+/** The same values for new sessions starting at a workspace. */
+export const DefaultsPromptSummary = plugin("pi.prompt").component<{
+	readonly workspace: WorkspaceId;
+	readonly field: SessionPromptValue;
+}>("defaults-prompt-summary");

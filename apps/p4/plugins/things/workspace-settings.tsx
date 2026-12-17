@@ -61,12 +61,12 @@ import {
 } from "@earendil-works/p4/v1/web/kit";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { AccountRows } from "./account-rows.tsx";
-import type { WorkspaceSettingsSection } from "./contract.web.ts";
+import type { PiDirectory, WorkspaceSettingsSection } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { type LockedSeeds, useLockedSeeds } from "./file-policy-lines.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
-import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
+import { AllGroups, AllGroupsRow, AllLinks, AllLinksRow, AllPeople, AllPeopleRow } from "./pi-overviews.tsx";
 import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { FoldRow } from "./rows.tsx";
@@ -235,11 +235,22 @@ function Face({
 			case "manage":
 				return (
 					<>
-						<Head parent={parentName} workspace={workspace} />
+						{section.hideTitle ? null : <Head parent={parentName} workspace={workspace} />}
 						{inherit}
 						<Manage offered={offered} workspace={workspace} />
 					</>
 				);
+			case "this-pi":
+				return pi && owner ? (
+					<ThisPi onOpen={section.onOpen} pi={workspace}>
+						{section.children}
+					</ThisPi>
+				) : null;
+			case "directory":
+				if (!pi || !owner) return null;
+				if (section.page === "people") return <AllPeople />;
+				if (section.page === "groups") return <AllGroups pi={workspace} />;
+				return <AllLinks />;
 		}
 	}
 	return (
@@ -703,7 +714,15 @@ function EnableRows({ rows, workspace }: { readonly rows: readonly ManagedRow[];
 }
 
 /** Pi's "This Pi" group for its owners: plugin settings and Pi-wide lists. */
-function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
+function ThisPi({
+	pi,
+	onOpen,
+	children,
+}: {
+	readonly pi: WorkspaceId;
+	readonly onOpen?: (page: PiDirectory) => void;
+	readonly children?: ReactNode;
+}) {
 	const { t } = useMessages(page);
 	return (
 		<>
@@ -711,10 +730,11 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 				{t("thisPi")} · {t("ownersOnly")}
 			</RowHeading>
 			<RowList data={{ "data-things-this-pi": "" }}>
+				{children}
 				<PiSettingsRows />
-				<AllPeopleRow />
-				<AllGroupsRow pi={pi} />
-				<AllLinksRow />
+				<AllPeopleRow onOpen={onOpen === undefined ? undefined : () => onOpen("people")} />
+				<AllGroupsRow onOpen={onOpen === undefined ? undefined : () => onOpen("groups")} pi={pi} />
+				<AllLinksRow onOpen={onOpen === undefined ? undefined : () => onOpen("invite-links")} />
 			</RowList>
 		</>
 	);

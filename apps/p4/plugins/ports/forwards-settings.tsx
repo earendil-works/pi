@@ -48,22 +48,25 @@ function PortForwardsList({
 	held,
 	readOnly,
 	onForward,
+	session: givenSession,
 }: Pick<ThingSettingsProps<typeof PortsKind>, "workspace" | "thing" | "held" | "readOnly"> &
-	Pick<Partial<ComponentProps<typeof SessionPortForwards>>, "onForward">) {
+	Pick<Partial<ComponentProps<typeof SessionPortForwards>>, "onForward"> & { readonly session?: SessionId | null }) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const machines = useMachines(workspace);
-	const place = useWorkspace(onForward === undefined ? workspace : undefined, INFO);
+	const place = useWorkspace(givenSession === undefined ? workspace : undefined, INFO);
 	// Opening, making public and closing are an owner's, and nobody's where the part is read only.
 	const manage = readOnly || me?.kind !== "person" || !me.owner ? undefined : held.can.manage;
 	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
 	if (place.kind === "failed") return <ErrorLine text={place.error} />;
-	if (machines.kind !== "ready" || (onForward === undefined && place.kind === "loading")) return null;
+	if (machines.kind !== "ready" || (givenSession === undefined && place.kind === "loading")) return null;
 	// A session's Settings lists what its agents opened; any other place (or one the reader can't read) every forward.
 	const session =
-		onForward !== undefined || (place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name)
-			? workspace
-			: null;
+		givenSession === undefined
+			? place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name
+				? workspace
+				: null
+			: givenSession;
 	return (
 		<div className={styles.part} data-ports-settings={session === null ? "place" : "session"}>
 			{onForward === undefined ? <RowNote>{session === null ? t("settingsNote") : t("sessionNote")}</RowNote> : null}
@@ -86,27 +89,29 @@ function PortForwardsList({
 const NO_READ = [] as const;
 
 /** The existing machine and forward list, with its rows opening a full screen in the host pane. */
-export function SessionPortForwardsView({
-	session,
-	ports,
-	readOnly,
-	onForward,
-}: ComponentProps<typeof SessionPortForwards>) {
-	const kind = useThing(PortsKind, session, ports, NO_READ);
+export function SessionPortForwardsView(scope: ComponentProps<typeof SessionPortForwards>) {
+	const { session, ports, readOnly, onForward } = scope;
+	const workspace = scope.session === undefined ? scope.workspace : scope.session;
+	const kind = useThing(PortsKind, workspace, ports, NO_READ);
 	if (kind.kind === "failed") return <ErrorLine text={kind.error} />;
 	if (kind.kind !== "ready") return null;
 	return (
-		<PortForwardsList held={kind.held} onForward={onForward} readOnly={readOnly} thing={ports} workspace={session} />
+		<PortForwardsList
+			held={kind.held}
+			onForward={onForward}
+			readOnly={readOnly}
+			session={session ?? null}
+			thing={ports}
+			workspace={workspace}
+		/>
 	);
 }
 
 /** Counts the same forwarded ports as the list, as each visible machine reports its rows. */
-export function SessionPortForwardCountView({
-	session,
-	ports,
-	children,
-}: ComponentProps<typeof SessionPortForwardCount>) {
-	const machines = useMachines(session);
+export function SessionPortForwardCountView(scope: ComponentProps<typeof SessionPortForwardCount>) {
+	const { session, ports, children } = scope;
+	const workspace = scope.session === undefined ? scope.workspace : scope.session;
+	const machines = useMachines(workspace);
 	const [counts, setCounts] = useState<ReadonlyMap<MachineId, number>>(() => new Map());
 	const report = useCallback((machine: MachineId, count: number | undefined) => {
 		setCounts((previous) => {
@@ -123,7 +128,14 @@ export function SessionPortForwardCountView({
 	return (
 		<>
 			{machines.rows.map(({ machine }) => (
-				<MachineForwardCount key={machine} machine={machine} ports={ports} report={report} session={session} />
+				<MachineForwardCount
+					key={machine}
+					machine={machine}
+					ports={ports}
+					report={report}
+					session={session}
+					workspace={workspace}
+				/>
 			))}
 			{children(total)}
 		</>
@@ -135,17 +147,24 @@ function MachineForwardCount({
 	ports,
 	report,
 	session,
+	workspace,
 }: {
 	readonly machine: MachineId;
 	readonly ports: PortsId;
 	readonly report: (machine: MachineId, count: number | undefined) => void;
-	readonly session: SessionId;
+	readonly session: SessionId | undefined;
+	readonly workspace: WorkspaceId;
 }) {
-	const held = useHeld(ForwardsOn, { workspace: session, forwards: ports, machine }, MACHINE);
+	const held = useHeld(ForwardsOn, { workspace, forwards: ports, machine }, MACHINE);
 	let count: number | undefined;
 	if (held.kind === "ready") {
 		const { status, forwards } = held.held.data;
-		count = status.kind === "none" ? 0 : forwards.rows.filter(({ opened }) => openedBy(opened, session)).length;
+		count =
+			status.kind === "none"
+				? 0
+				: session === undefined
+					? forwards.rows.length
+					: forwards.rows.filter(({ opened }) => openedBy(opened, session)).length;
 	} else if (held.kind === "unavailable") count = 0;
 	useLayoutEffect(() => {
 		report(machine, count);
@@ -155,19 +174,13 @@ function MachineForwardCount({
 }
 
 /** A deep link checks that the port is visible here and was opened by this session's agents. */
-export function SessionPortForwardView({
-	session,
-	ports,
-	readOnly,
-	machine,
-	forward,
-	heading,
-	onClosed,
-}: ComponentProps<typeof SessionPortForward>) {
+export function SessionPortForwardView(scope: ComponentProps<typeof SessionPortForward>) {
+	const { session, ports, readOnly, machine, forward, heading, onClosed } = scope;
+	const workspace = scope.session === undefined ? scope.workspace : scope.session;
 	const { t } = useMessages(messages);
 	const me = useMe();
-	const kind = useThing(PortsKind, session, ports, NO_READ);
-	const listed = useHeld(ForwardsOn, { workspace: session, forwards: ports, machine }, ["forwards"]);
+	const kind = useThing(PortsKind, workspace, ports, NO_READ);
+	const listed = useHeld(ForwardsOn, { workspace, forwards: ports, machine }, ["forwards"]);
 	const current = useRef(false);
 	useLayoutEffect(() => {
 		current.current = true;
@@ -177,7 +190,9 @@ export function SessionPortForwardView({
 	}, []);
 	const row =
 		listed.kind === "ready"
-			? listed.held.data.forwards.rows.find((row) => row.forward === forward && openedBy(row.opened, session))
+			? listed.held.data.forwards.rows.find(
+					(row) => row.forward === forward && (session === undefined || openedBy(row.opened, session)),
+				)
 			: undefined;
 	const manage =
 		readOnly || me?.kind !== "person" || !me.owner || kind.kind !== "ready" ? undefined : kind.held.can.manage;

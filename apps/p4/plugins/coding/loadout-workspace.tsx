@@ -1,6 +1,6 @@
 // The session's general settings and its complete list of built-in and plugin-provided things.
 
-import type { KindName, SessionId, ThingId } from "@earendil-works/p4/v1";
+import type { KindName, SessionId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { VaultSettingsKind } from "@earendil-works/p4/v1/secrets";
@@ -170,8 +170,8 @@ export function SessionWorkspaceScreen({
 }
 
 /** All the existing New here offers and their forms, using the session pane's address. */
-export function SessionMakeScreen({
-	session,
+export function SettingsMakeScreen({
+	workspace,
 	filter,
 	chosen,
 	group,
@@ -182,7 +182,7 @@ export function SessionMakeScreen({
 	onChoose,
 	onGroup,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly filter?: ListKind;
 	readonly chosen?: KindName;
 	readonly group?: KindName;
@@ -208,7 +208,7 @@ export function SessionMakeScreen({
 				onBack={onBack}
 				onChoose={onChoose}
 				onGroup={onGroup}
-				workspace={session}
+				workspace={workspace}
 			/>
 		</>
 	);

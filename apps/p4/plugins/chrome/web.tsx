@@ -25,6 +25,7 @@ import {
 	meRoute,
 	PersonInitial,
 	PluginsApp,
+	PluginsSettingsPane,
 	TitleBarItem,
 	TitleBarTitle,
 } from "./contract.web.ts";
@@ -37,7 +38,7 @@ import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { PluginsCommandsHold, pluginsCommands } from "./plugins-commands.tsx";
-import { PluginsAppView, PluginsSettingRow } from "./plugins-page.tsx";
+import { PluginsAppView, PluginsSettingRow, PluginsSettingsPaneView } from "./plugins-page.tsx";
 import { pluginsRoute } from "./plugins-route.ts";
 import { PolicySettingRow } from "./policy-page.tsx";
 import { Theme } from "./preferences.ts";
@@ -53,6 +54,7 @@ export default defineFacet((host, self) => {
 		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(PersonInitial, PersonInitialPart),
+		componentOf(PluginsSettingsPane, PluginsSettingsPaneView),
 	]);
 	self.contribute(Translations, messages.translations);
 	self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });

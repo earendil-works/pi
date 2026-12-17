@@ -1,5 +1,5 @@
 // The coding app's piece (`app-route.ts`): none is its main area (every segment the hosted view's piece), `~settings`
-// the focus's Settings face (anything after it is malformed: the page's start replaces it), `~side/<part>` a session's
+// the focus's Settings face (Global can also name a tab and its detail), `~side/<part>` a session's
 // area's focused side entry with the entry's own piece after it, `~thing/<thing>` its focused thing with that view's
 // piece after it (`~side` or `~thing` without a name is malformed), `~c/<conversation>` the area of a subagent's
 // conversation, its transcript alone or its own area's focused view after it (a key that isn't a conversation's, or
@@ -55,10 +55,32 @@ describe("the coding app's route", () => {
 		assert.deepEqual(codingRoute.format(SETTINGS), ["~settings"]);
 	});
 
-	it("refuses anything after `~settings`", () => {
+	it("round trips Global Settings tabs and their details", () => {
+		for (const segments of [
+			["~settings", "shelf"],
+			["~settings", "this-pi", "plugins", "policy"],
+			["~settings", "settings", "mcp", "server", "the-server", "tools"],
+			["~settings", "settings", "defaults"],
+			["~settings", "this-pi", "vault"],
+			["~settings", "this-pi", "manage", "things"],
+			["~settings", "this-pi", "manage", "things", "thing", "notes"],
+			["~settings", "this-pi", "manage", "things", "new", "kind", "pi.markdown-documents.document"],
+		]) {
+			const read = codingRoute.parse(segments);
+			assert.ok(read !== undefined);
+			assert.equal(read.value.kind, "settings");
+			assert.deepEqual(codingRoute.format(read.value), segments);
+		}
+	});
+
+	it("refuses unknown or malformed Global Settings details", () => {
 		for (const segments of [
 			["~settings", "pi.tools.tools"],
 			["~settings", ""],
+			["~settings", "shelf", "thing"],
+			["~settings", "this-pi", "defaults"],
+			["~settings", "this-pi", "manage", "things", "thing"],
+			["~settings", "settings", "model"],
 		])
 			assert.equal(codingRoute.parse(segments), undefined, segments.join("/"));
 	});

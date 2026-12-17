@@ -1,4 +1,4 @@
-// The MCP servers in a session's Settings. An inherited server is enabled or disabled at the session's workspace.
+// The MCP servers in a workspace's Settings. An inherited server is enabled or disabled at the workspace's workspace.
 
 import { Button, ButtonLink, Stack, Switch } from "@earendil-works/elanor-react";
 import { idOf, type ManagedRow, mayMake, type SessionId, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -42,11 +42,21 @@ const SERVER_READ = ["status", "tools"] as const;
 const NO_READ = [] as const;
 const FILES = { kind: "thing", name: MCP_FILES_KIND } as const;
 
-/** Opens the MCP category and counts the servers enabled in this session. */
-export function McpSettingsRow({ session, onChoose }: { readonly session: SessionId; readonly onChoose: () => void }) {
+/** Opens the MCP category and counts the servers enabled in this workspace. */
+export function McpSettingsRow({
+	workspace,
+	session,
+	onChoose,
+	current,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly session?: SessionId;
+	readonly onChoose: () => void;
+	readonly current?: boolean;
+}) {
 	const { t, locale } = useMessages(messages);
 	const pages = useRegistry(ThingPages);
-	const servers = useManagedThings(session, { kind: McpServerKind });
+	const servers = useManagedThings(workspace, { kind: McpServerKind });
 	const installed = pages?.get(McpServerKind.name) !== undefined;
 	const files = useSessionFileServerNames(installed ? session : undefined);
 	if (!installed) return null;
@@ -58,7 +68,7 @@ export function McpSettingsRow({ session, onChoose }: { readonly session: Sessio
 	}
 	return (
 		<ValueRow
-			data={{ "data-loadout-mcp": "" }}
+			data={{ "data-loadout-mcp": "", "data-current": current ? "" : undefined }}
 			Icon={LanIcon}
 			label={t("loadoutMcp")}
 			onChoose={onChoose}
@@ -69,24 +79,26 @@ export function McpSettingsRow({ session, onChoose }: { readonly session: Sessio
 
 /** Lists servers by source and opens their details within the pane. */
 export function McpSettingsList({
-	session,
+	workspace,
 	onFiles,
 	onNew,
 	onServer,
+	openRows,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly onFiles: () => void;
 	readonly onNew: () => void;
 	readonly onServer: (thing: ThingId) => void;
+	readonly openRows?: boolean;
 }) {
 	const { t, locale } = useMessages(messages);
 	const names = useNames();
-	const located = useLocate({ kind: "workspace", workspace: session });
+	const located = useLocate({ kind: "workspace", workspace });
 	const pages = useRegistry(ThingPages);
-	const servers = useManagedThings(session, { kind: McpServerKind });
-	const workspace = useWorkspace(session, MAKES);
+	const servers = useManagedThings(workspace, { kind: McpServerKind });
+	const place = useWorkspace(workspace, MAKES);
 	const policy = useFilePolicy(McpServerKind.name);
-	const hide = workspace.kind === "ready" ? workspace.held.can.hide : undefined;
+	const hide = place.kind === "ready" ? place.held.can.hide : undefined;
 	const action = useAction(hide);
 	if (servers.kind === "failed") return <ErrorLine text={servers.error} />;
 	if (servers.kind === "loading" || pages === undefined) return <RowNote>{t("loading")}</RowNote>;
@@ -99,7 +111,7 @@ export function McpSettingsList({
 			: [],
 	);
 	const groups = serversBySource(servers.rows, locale);
-	const canMake = workspace.kind === "ready" && mayMake(workspace.held.data.makes, McpServerKind);
+	const canMake = place.kind === "ready" && mayMake(place.held.data.makes, McpServerKind);
 	return (
 		<Stack align="stretch" aria-busy={action.pending} data-loadout-mcp-list="" gap="small">
 			{groups.size === 0 ? <RowNote>{t("loadoutMcpNone")}</RowNote> : null}
@@ -112,7 +124,7 @@ export function McpSettingsList({
 							? t("loadoutInherited")
 							: t("loadoutFrom", place);
 				return (
-					<section aria-label={source} data-loadout-mcp-source="" key={from ?? session}>
+					<section aria-label={source} data-loadout-mcp-source="" key={from ?? workspace}>
 						<RowHeading>{source}</RowHeading>
 						<RowList>
 							{rows.map((row) => {
@@ -122,6 +134,7 @@ export function McpSettingsList({
 										disabled={action.pending}
 										key={row.thing}
 										onOpen={() => onServer(row.thing)}
+										openRow={openRows}
 										onTurn={
 											from === null || hide === undefined || locked || row.blocked !== null
 												? undefined
@@ -129,7 +142,7 @@ export function McpSettingsList({
 														void action.run((ctx) => hide.hideThing({ thing: row.thing, shown }, ctx))
 										}
 										row={row}
-										session={session}
+										workspace={workspace}
 									/>
 								);
 							})}
@@ -138,7 +151,7 @@ export function McpSettingsList({
 				);
 			})}
 			<ErrorLine text={action.error} />
-			<FileServersRow onOpen={onFiles} session={session} />
+			<FileServersRow onOpen={onFiles} workspace={workspace} />
 			{canMake ? (
 				<RowList>
 					<ActionRow
@@ -155,12 +168,12 @@ export function McpSettingsList({
 
 /** Shows the server or its tools. An inherited server is edited only at its source. */
 export function McpServerDetail({
-	session,
+	workspace,
 	thing,
 	onBack,
 	screen,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly onBack: () => void;
 	readonly screen: { readonly kind: "server"; readonly onTools: () => void } | { readonly kind: "tools" };
@@ -169,7 +182,7 @@ export function McpServerDetail({
 	const { t: mcp } = useMessages(mcpMessages);
 	const names = useNames();
 	const links = useLinks();
-	const located = useLocate({ kind: "thing", workspace: session, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const row = locatedThing(located);
 	const server = row?.kind === McpServerKind.name && row.available && row.letIn ? row : undefined;
 	const serverId = server === undefined ? undefined : idOf(McpServerKind, server);
@@ -177,14 +190,14 @@ export function McpServerDetail({
 	const ownerName = owner === undefined ? undefined : names.place(owner.kind, owner.name);
 	const ownerAt = owner?.present === true ? owner.workspace : undefined;
 	// A disabled server cannot be held here. A reader let in at its source can still inspect it there.
-	const readAt = server?.hidden === true ? ownerAt : session;
-	const reading = useThing(McpServerKind, readAt ?? session, readAt === undefined ? undefined : serverId, NO_READ);
+	const readAt = server?.hidden === true ? ownerAt : workspace;
+	const reading = useThing(McpServerKind, readAt ?? workspace, readAt === undefined ? undefined : serverId, NO_READ);
 	const read = reading.kind === "ready" ? reading.held.can.read : undefined;
 	const showTools = screen.kind === "tools";
 	const tools = useWatch(showTools ? read?.tools : undefined);
 	const atOwner = useThing(
 		McpServerKind,
-		ownerAt ?? session,
+		ownerAt ?? workspace,
 		showTools || ownerAt === undefined ? undefined : serverId,
 		NO_READ,
 	);
@@ -238,11 +251,17 @@ export function McpServerDetail({
 	);
 }
 
-/** Embeds the effective files setting as seen from this session, so it shows the session's actual file servers. */
-export function McpFilesDetail({ session, onBack }: { readonly session: SessionId; readonly onBack: () => void }) {
+/** Embeds the effective files setting as seen from this workspace, so it shows the workspace's actual file servers. */
+export function McpFilesDetail({
+	workspace,
+	onBack,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly onBack: () => void;
+}) {
 	const { t } = useMessages(messages);
 	const { t: mcp } = useMessages(mcpMessages);
-	const files = useManagedThings(session, { kind: FILES });
+	const files = useManagedThings(workspace, { kind: FILES });
 	const file = files.kind === "ready" ? inEffectOf(files.rows, MCP_FILES_KIND) : undefined;
 	return (
 		<>
@@ -252,13 +271,13 @@ export function McpFilesDetail({ session, onBack }: { readonly session: SessionI
 			{files.kind === "unavailable" ? <RowNote>{t("notAvailable")}</RowNote> : null}
 			{files.kind === "ready" && file === undefined ? <RowNote>{mcp("filesNone")}</RowNote> : null}
 			{file === undefined ? null : (
-				<ThingPart part="Settings" readOnly={file.from !== null} thing={file.thing} workspace={session} />
+				<ThingPart part="Settings" readOnly={file.from !== null} thing={file.thing} workspace={workspace} />
 			)}
 		</>
 	);
 }
 
-/** Groups servers from Global down the workspace path, with the session's own servers last. */
+/** Groups servers from Global down the workspace path, with the workspace's own servers last. */
 function serversBySource(rows: readonly ManagedRow[], locale: string | undefined) {
 	const groups = new Map<WorkspaceId | null, ManagedRow[]>();
 	for (const row of rows.toSorted((a, b) => a.level - b.level || a.name.localeCompare(b.name, locale))) {
@@ -269,7 +288,7 @@ function serversBySource(rows: readonly ManagedRow[], locale: string | undefined
 	return groups;
 }
 
-/** Which servers in the listing can supply tools in this session. */
+/** Which servers in the listing can supply tools in this workspace. */
 function serverApplies(row: ManagedRow): boolean {
 	return row.available && row.letIn && !row.hidden && row.blocked === null;
 }
@@ -277,22 +296,24 @@ function serverApplies(row: ManagedRow): boolean {
 /** A server's status and two independent controls for opening its detail and enabling it here. */
 function ServerRow({
 	row,
-	session,
+	workspace,
 	disabled,
 	onOpen,
 	onTurn,
+	openRow,
 }: {
 	readonly row: ManagedRow;
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly disabled: boolean;
 	readonly onOpen: () => void;
 	readonly onTurn: ((shown: boolean) => void) | undefined;
+	readonly openRow?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const { t: mcp } = useMessages(mcpMessages);
 	const server = useThing(
 		McpServerKind,
-		session,
+		workspace,
 		serverApplies(row) ? idOf(McpServerKind, row) : undefined,
 		SERVER_READ,
 	);
@@ -302,6 +323,17 @@ function ServerRow({
 	else if (server.kind === "ready") {
 		const { status, tools } = server.held.data;
 		description = status.kind === "connected" ? t("loadoutMcpTools", tools.length) : mcp(status.kind);
+	}
+	if (openRow && onTurn === undefined) {
+		return (
+			<ValueRow
+				data={{ "data-loadout-mcp-server": row.thing, "data-loadout-mcp-open": "" }}
+				Icon={PlugConnectIcon}
+				label={row.name}
+				onChoose={row.letIn && row.available ? onOpen : undefined}
+				value={description}
+			/>
+		);
 	}
 	return (
 		<ValueRow
@@ -340,11 +372,11 @@ function ServerRow({
 	);
 }
 
-/** The effective mcp.json setting opens in the session so its existing view can show this session's file servers. */
-function FileServersRow({ session, onOpen }: { readonly session: SessionId; readonly onOpen: () => void }) {
+/** The effective mcp.json setting opens in the workspace so its existing view can show this workspace's file servers. */
+function FileServersRow({ workspace, onOpen }: { readonly workspace: WorkspaceId; readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
 	const { t: mcp } = useMessages(mcpMessages);
-	const files = useManagedThings(session, { kind: FILES });
+	const files = useManagedThings(workspace, { kind: FILES });
 	const file = files.kind === "ready" ? inEffectOf(files.rows, MCP_FILES_KIND) : undefined;
 	return (
 		<section aria-label={t("loadoutMcpFromFile")}>

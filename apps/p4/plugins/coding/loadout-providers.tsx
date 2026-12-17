@@ -1,7 +1,7 @@
-// Model providers visible to a session, in source order, with in-pane provider details.
+// Model providers visible to a workspace, in source order, with in-pane provider details.
 
 import { Button, ButtonLink, Stack, Switch } from "@earendil-works/elanor-react";
-import { idOf, type ManagedRow, type SessionId, type ThingId, ThingKindsView } from "@earendil-works/p4/v1";
+import { idOf, type ManagedRow, type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ModelProviderV5, messages as providerMessages } from "@earendil-works/p4/v1/providers";
 import {
 	ActionRow,
@@ -45,17 +45,21 @@ const SETTINGS = { kind: "settings" } as const;
 
 /** Opens the model providers screen and counts the accounts that supply models here. */
 export function ModelProvidersSettingsRow({
-	session,
+	workspace,
+	agents = "own",
 	onOpen,
+	current,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
+	readonly agents?: "own" | "new";
 	readonly onOpen: () => void;
+	readonly current?: boolean;
 }) {
 	const { t, locale } = useMessages(providerMessages);
-	const offered = useSessionModels(session, "own");
+	const offered = useSessionModels(workspace, agents);
 	return (
 		<ValueRow
-			data={{ "data-loadout-providers": "" }}
+			data={{ "data-loadout-providers": "", "data-current": current ? "" : undefined }}
 			Icon={NeurologyIcon}
 			label={t("modelProviders")}
 			onChoose={onOpen}
@@ -64,15 +68,17 @@ export function ModelProvidersSettingsRow({
 	);
 }
 
-/** Lists local and inherited providers, with switches that affect only this session. */
+/** Lists local and inherited providers, with switches that affect only this workspace. */
 export function ModelProvidersSettingsScreen({
-	session,
+	workspace,
+	agents = "own",
 	backLabel,
 	onBack,
 	onProvider,
 	onNew,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
+	readonly agents?: "own" | "new";
 	readonly backLabel: string;
 	readonly onBack: () => void;
 	readonly onProvider: (thing: ThingId) => void;
@@ -89,21 +95,23 @@ export function ModelProvidersSettingsScreen({
 				subtitle={t("settingsProvidersNote")}
 				title={providers("modelProviders")}
 			/>
-			<ProviderRows onNew={onNew} onProvider={onProvider} session={session} />
+			<ProviderRows agents={agents} onNew={onNew} onProvider={onProvider} workspace={workspace} />
 		</>
 	);
 }
 
 /** A provider's overview and its routed settings. Inherited providers can be edited only at their source. */
 export function ModelProviderSettingsScreen({
-	session,
+	workspace,
+	agents = "own",
 	thing,
 	backLabel,
 	onBack,
 	section,
 	onSection,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
+	readonly agents?: "own" | "new";
 	readonly thing: ThingId;
 	readonly backLabel: string;
 	readonly onBack: () => void;
@@ -116,7 +124,7 @@ export function ModelProviderSettingsScreen({
 	const iconOf = useKindIcon();
 	const links = useLinks();
 	const pages = useRegistry(ThingPages);
-	const located = useLocate({ kind: "thing", workspace: session, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const row = locatedThing(located);
 	const provider = row?.implements === ModelProviderV5.name && row.available && row.letIn ? row : undefined;
 	const owner =
@@ -125,9 +133,9 @@ export function ModelProviderSettingsScreen({
 	const source = useLocate(ownerAt === undefined ? undefined : { kind: "thing", workspace: ownerAt, thing });
 	const sourceRow = locatedThing(source);
 	const ownerName = owner === undefined ? undefined : names.place(owner.kind, owner.name);
-	const offered = useSessionModels(session, "own");
+	const offered = useSessionModels(workspace, agents);
 	const summary = offered.kind === "ready" ? offered.rows.find(({ provider }) => provider === thing) : undefined;
-	const readAt = provider?.hidden === true ? (sourceRow?.letIn === true ? ownerAt : undefined) : session;
+	const readAt = provider?.hidden === true ? (sourceRow?.letIn === true ? ownerAt : undefined) : workspace;
 	const canRead = provider !== undefined && provider.blocked === null && readAt !== undefined;
 	const part = provider === undefined ? undefined : pages?.get(provider.kind)?.value;
 	const configurable = provider === undefined ? undefined : configurableProviderKind(provider.kind);
@@ -225,27 +233,29 @@ export function ModelProviderSettingsScreen({
 
 /** The provider list, in source order with names sorted inside each source. */
 function ProviderRows({
-	session,
+	workspace,
+	agents = "own",
 	onProvider,
 	onNew,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
+	readonly agents?: "own" | "new";
 	readonly onProvider: (thing: ThingId) => void;
 	readonly onNew: () => void;
 }) {
 	const { t, locale } = useMessages(messages);
 	const names = useNames();
-	const located = useLocate({ kind: "workspace", workspace: session });
-	const offered = useSessionModels(session, "own");
-	const listed = useManagedThings(session, PROVIDERS);
-	const workspace = useWorkspace(session, MAKES);
+	const located = useLocate({ kind: "workspace", workspace });
+	const offered = useSessionModels(workspace, agents);
+	const listed = useManagedThings(workspace, PROVIDERS);
+	const place = useWorkspace(workspace, MAKES);
 	const kinds = useHeld(ThingKindsView, {}, KINDS);
-	const hide = workspace.kind === "ready" ? workspace.held.can.hide : undefined;
+	const hide = place.kind === "ready" ? place.held.can.hide : undefined;
 	const action = useAction(hide);
 	const canMake =
-		workspace.kind === "ready" &&
+		place.kind === "ready" &&
 		kinds.kind === "ready" &&
-		workspace.held.data.makes.some((kind) => kinds.held.data.kinds[kind]?.implements === ModelProviderV5.name);
+		place.held.data.makes.some((kind) => kinds.held.data.kinds[kind]?.implements === ModelProviderV5.name);
 	if (listed.kind === "failed") return <ErrorLine text={listed.error} />;
 	if (listed.kind === "loading") return <RowNote>{t("loading")}</RowNote>;
 	if (listed.kind === "unavailable") return <RowNote>{t("notAvailable")}</RowNote>;
@@ -269,7 +279,7 @@ function ProviderRows({
 							? t("loadoutInherited")
 							: t("loadoutFrom", names.place(place.kind, place.name));
 				return (
-					<section aria-label={label} key={from ?? session}>
+					<section aria-label={label} key={from ?? workspace}>
 						<RowHeading>{label}</RowHeading>
 						<RowList>
 							{rows.map((row) => (

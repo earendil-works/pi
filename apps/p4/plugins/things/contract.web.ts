@@ -23,9 +23,13 @@ export const TargetCommands = plugin(thingsPlugin.name).component<{ readonly tar
 export const PublicAddressSetup = plugin(thingsPlugin.name).component<Record<never, never>>("public-address-setup");
 
 /** Workspace Settings sections, for an app that gives each section its own header and route. */
+export type PiDirectory = "people" | "groups" | "invite-links";
 export type WorkspaceSettingsSection =
 	| { readonly kind: "things"; readonly onNew: () => void; readonly onDisabled: () => void }
-	| { readonly kind: "disabled" | "manage" };
+	| { readonly kind: "disabled" }
+	| { readonly kind: "manage"; readonly hideTitle?: boolean }
+	| { readonly kind: "this-pi"; readonly onOpen: (page: PiDirectory) => void; readonly children?: ReactNode }
+	| { readonly kind: "directory"; readonly page: PiDirectory };
 
 /** A section of a workspace's Settings face, with the same permission checks as the full face. */
 export const WorkspaceSettingsPane = plugin(thingsPlugin.name).component<{

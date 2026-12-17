@@ -1,4 +1,4 @@
-// The session's prompt settings, using the prompt plugin's settings and make parts at the session's workspace.
+// The workspace's prompt settings, using the prompt plugin's settings and make parts at the workspace's workspace.
 
 import { Button, Stack, Switch } from "@earendil-works/elanor-react";
 import {
@@ -44,22 +44,13 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ThingPages } from "@earendil-works/p4/v1/web/kit";
-import { InstructionText, SessionPromptSummary } from "@earendil-works/p4/v1/web/prompt";
+import { DefaultsPromptSummary, InstructionText, SessionPromptSummary } from "@earendil-works/p4/v1/web/prompt";
 import type { ReactNode } from "react";
 import { LoadoutHeader } from "./loadout-header.tsx";
 import { KnowledgeMake } from "./loadout-knowledge-make.tsx";
+import { KNOWLEDGE_KINDS, type KnowledgeKind, type KnowledgePage } from "./loadout-knowledge-route.ts";
 import styles from "./loadout-pane.module.css";
 import { messages } from "./messages.ts";
-
-/** The four prompt settings in overview order, and their address segments. */
-export const KNOWLEDGE_KINDS = ["instructions", "agents-files", "skills", "templates"] as const;
-
-export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
-
-export type KnowledgePage =
-	| { readonly kind: KnowledgeKind }
-	| { readonly kind: "knowledge-thing"; readonly category: KnowledgeKind; readonly thing: ThingId }
-	| { readonly kind: "knowledge-make"; readonly category: KnowledgeKind; readonly overrides?: ThingId };
 
 const SETTINGS = {
 	instructions: { type: InstructionsKind, title: "kindTitle", Icon: EditSquareIcon },
@@ -70,17 +61,21 @@ const SETTINGS = {
 
 /** Shows the prompt settings provided by installed kinds. */
 export function KnowledgeRows({
+	workspace,
 	session,
 	onOpen,
+	current,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
+	readonly session?: SessionId;
 	readonly onOpen: (page: KnowledgeKind) => void;
+	readonly current?: string;
 }) {
 	const { t } = useMessages(messages);
 	const { t: prompt } = useMessages(promptMessages);
 	const names = useNames();
 	const pages = useRegistry(ThingPages);
-	const listed = useManagedThings(session);
+	const listed = useManagedThings(workspace);
 	return KNOWLEDGE_KINDS.map((key) => {
 		const { type, title, Icon } = SETTINGS[key];
 		if (pages?.get(type.name) === undefined) return null;
@@ -89,13 +84,19 @@ export function KnowledgeRows({
 		const disabled = shown.length === 0 && rows.some((row) => row.hidden);
 		let value: ReactNode;
 		if (disabled) value = t("disabled");
-		else if (key !== "instructions") value = <SessionPromptSummary field={key} session={session} />;
+		else if (key !== "instructions")
+			value =
+				session === undefined ? (
+					<DefaultsPromptSummary field={key} workspace={workspace} />
+				) : (
+					<SessionPromptSummary field={key} session={session} />
+				);
 		else if (shown.length > 1) value = t("loadoutActiveCount", shown.length);
 		else if (shown[0] !== undefined) value = names.thing(shown[0].kind, shown[0].name);
 		else if (listed.kind === "ready") value = t("loadoutNoInstructions");
 		return (
 			<ValueRow
-				data={{ "data-loadout-knowledge": key }}
+				data={{ "data-loadout-knowledge": key, "data-current": current === key ? "" : undefined }}
 				Icon={Icon}
 				key={key}
 				label={prompt(title)}
@@ -106,17 +107,19 @@ export function KnowledgeRows({
 	});
 }
 
-/** A category, instruction's text, or make form in the session's own Settings pane. */
+/** A category, instruction's text, or make form in the workspace's own Settings pane. */
 export function KnowledgeScreen({
-	session,
+	workspace,
 	page,
 	onBack,
 	onOpen,
 	onMade,
+	backLabel,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly page: KnowledgePage;
 	readonly onBack: () => void;
+	readonly backLabel?: string;
 	readonly onOpen: (page: KnowledgePage) => void;
 	readonly onMade: (page: KnowledgePage) => void;
 }) {
@@ -126,7 +129,7 @@ export function KnowledgeScreen({
 	const { t: things } = useMessages(thingsMessages);
 	const earlier = useLocate(
 		page.kind === "knowledge-make" && page.category === "instructions" && page.overrides !== undefined
-			? { kind: "thing", workspace: session, thing: page.overrides }
+			? { kind: "thing", workspace, thing: page.overrides }
 			: undefined,
 	);
 	const from = locatedThing(earlier);
@@ -145,7 +148,7 @@ export function KnowledgeScreen({
 					/>
 					<KnowledgeMake
 						copy={category === "instructions" && page.overrides !== undefined}
-						key={`${session}/${category}/${page.overrides ?? ""}`}
+						key={`${workspace}/${category}/${page.overrides ?? ""}`}
 						kind={type.name}
 						onMade={(thing) =>
 							onMade(
@@ -153,7 +156,7 @@ export function KnowledgeScreen({
 							)
 						}
 						overrides={page.overrides}
-						session={session}
+						workspace={workspace}
 						title={label}
 					/>
 				</>
@@ -164,7 +167,7 @@ export function KnowledgeScreen({
 					category={category}
 					onBack={onBack}
 					onCopy={() => onOpen({ kind: "knowledge-make", category, overrides: page.thing })}
-					session={session}
+					workspace={workspace}
 					thing={page.thing}
 				/>
 			);
@@ -172,13 +175,13 @@ export function KnowledgeScreen({
 			return (
 				<>
 					<LoadoutHeader
-						backLabel={t("settings")}
+						backLabel={backLabel ?? t("settings")}
 						Icon={Icon}
 						onBack={onBack}
 						subtitle={category === "instructions" ? prompt("instructionsLine") : undefined}
 						title={label}
 					/>
-					<KnowledgeCategory category={category} onOpen={onOpen} session={session} />
+					<KnowledgeCategory category={category} onOpen={onOpen} workspace={workspace} />
 				</>
 			);
 	}
@@ -187,11 +190,11 @@ export function KnowledgeScreen({
 /** Lists additive instructions, or shows the effective file setting and its existing controls. */
 function KnowledgeCategory({
 	category,
-	session,
+	workspace,
 	onOpen,
 }: {
 	readonly category: KnowledgeKind;
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly onOpen: (page: KnowledgePage) => void;
 }) {
 	const { t, locale } = useMessages(messages);
@@ -199,12 +202,12 @@ function KnowledgeCategory({
 	const { t: things } = useMessages(thingsMessages);
 	const names = useNames();
 	const { type, title } = SETTINGS[category];
-	const location = useLocate({ kind: "workspace", workspace: session });
-	const listed = useManagedThings(session, { kind: type });
+	const location = useLocate({ kind: "workspace", workspace });
+	const listed = useManagedThings(workspace, { kind: type });
 	const pages = useRegistry(ThingPages);
-	const workspace = useWorkspace(session, ["makes"]);
+	const place = useWorkspace(workspace, ["makes"]);
 	const policy = useFilePolicy(type.name);
-	const here = workspace.kind === "ready" ? workspace.held : undefined;
+	const here = place.kind === "ready" ? place.held : undefined;
 	const hide = here?.can.hide;
 	const move = here?.can.move;
 	const action = useAction(hide);
@@ -277,13 +280,13 @@ function KnowledgeCategory({
 								</RowList>
 							) : null}
 							{isEffective ? (
-								<ThingPart part="Settings" readOnly={from !== null} thing={row.thing} workspace={session} />
+								<ThingPart part="Settings" readOnly={from !== null} thing={row.thing} workspace={workspace} />
 							) : null}
 						</Stack>
 					);
 				});
 				return (
-					<section aria-label={group} data-loadout-knowledge-source="" key={from ?? session}>
+					<section aria-label={group} data-loadout-knowledge-source="" key={from ?? workspace}>
 						<RowHeading>{group}</RowHeading>
 						{additive ? <RowList>{items}</RowList> : items}
 					</section>
@@ -329,7 +332,7 @@ function KnowledgeCategory({
 	);
 }
 
-/** A named instruction opens its text independently of the session's inherited switch. */
+/** A named instruction opens its text independently of the workspace's inherited switch. */
 function InstructionRow({
 	row,
 	name,
@@ -390,13 +393,13 @@ function InstructionRow({
 /** Reads an inherited instruction, edits a local one, and offers a local copy where the workspace permits it. */
 function KnowledgeThing({
 	category,
-	session,
+	workspace,
 	thing,
 	onBack,
 	onCopy,
 }: {
 	readonly category: KnowledgeKind;
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly onBack: () => void;
 	readonly onCopy: () => void;
@@ -406,7 +409,7 @@ function KnowledgeThing({
 	const { t: things } = useMessages(thingsMessages);
 	const names = useNames();
 	const { Icon, type, title } = SETTINGS[category];
-	const location = useLocate({ kind: "thing", workspace: session, thing });
+	const location = useLocate({ kind: "thing", workspace, thing });
 	const located = locatedThing(location);
 	const row =
 		located?.kind === type.name && located.available && located.letIn && located.blocked === null
@@ -419,11 +422,11 @@ function KnowledgeThing({
 			: owner === undefined
 				? undefined
 				: t("loadoutFrom", names.place(owner.kind, owner.name));
-	const readAt = row?.hidden ? (owner?.present ? owner.workspace : undefined) : session;
-	const workspace = useWorkspace(row?.from ? session : undefined, ["makes"]);
+	const readAt = row?.hidden ? (owner?.present ? owner.workspace : undefined) : workspace;
+	const place = useWorkspace(row?.from ? workspace : undefined, ["makes"]);
 	const policy = useFilePolicy(type.name);
 	const locked = policy === "loading" || (policy?.seed === row?.thing && policy?.lock != null);
-	const here = workspace.kind === "ready" ? workspace.held : undefined;
+	const here = place.kind === "ready" ? place.held : undefined;
 	const canCopy =
 		category === "instructions" &&
 		row?.from != null &&

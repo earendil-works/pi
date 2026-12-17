@@ -15,15 +15,15 @@ export function LoadoutHeader({
 	status,
 }: {
 	readonly Icon: ComponentType;
-	readonly backLabel: string;
-	readonly onBack: () => void;
+	readonly backLabel?: string;
+	readonly onBack?: () => void;
 	readonly title: string;
 	readonly subtitle?: ReactNode;
 	readonly status?: ReactNode;
 }) {
 	return (
 		<>
-			<LoadoutBack label={backLabel} onBack={onBack} />
+			{backLabel === undefined || onBack === undefined ? null : <LoadoutBack label={backLabel} onBack={onBack} />}
 			<Stack align="start" className={styles.head} data-loadout-header="" direction="row" gap="medium">
 				<span aria-hidden="true" className={styles.icon}>
 					<Icon />

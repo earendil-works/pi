@@ -7,8 +7,9 @@
 
 import { type PluginName, type PluginPath, shadowedInStack } from "@earendil-works/p4/v1";
 import type { PluginEntry } from "@earendil-works/p4/v1/control";
-import { homePath, type RouteShape } from "@earendil-works/p4/v1/web";
-import { PluginsApp } from "./contract.web.ts";
+import { homePath, navigate, type RouteShape, useLinkHref } from "@earendil-works/p4/v1/web";
+import { useContext } from "react";
+import { PluginsApp, PluginsSettingsNavigation } from "./contract.web.ts";
 
 /** Which plugin a view shows: by its name, by its folder's Chord name, or the copy Chord shadowed under one. */
 export type PluginId =
@@ -65,6 +66,22 @@ const TOPIC = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** The Plugins app's address at `route`, in the home form. */
 export function pluginsPath(route: PluginsRoute): string {
 	return homePath(pluginsRoute.format(route), PluginsApp);
+}
+
+/** Links stay in their Settings pane when that host supplies an address. */
+export function usePluginsHref(): (route: PluginsRoute) => string {
+	const embedded = useContext(PluginsSettingsNavigation);
+	const href = useLinkHref();
+	return (route) => (embedded === undefined ? href(pluginsPath(route)) : embedded.href(pluginsRoute.format(route)));
+}
+
+/** Moves a control to a Plugins screen by the address of the host showing it. */
+export function usePluginsOpen(): (route: PluginsRoute) => void {
+	const embedded = useContext(PluginsSettingsNavigation);
+	return (route) => {
+		if (embedded === undefined) navigate(pluginsPath(route));
+		else embedded.open(pluginsRoute.format(route));
+	};
 }
 
 /**

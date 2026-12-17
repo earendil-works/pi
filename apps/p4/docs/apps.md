@@ -290,10 +290,14 @@ plugins. **Backup**, **Vault**, and the Radius account belong in Global Settings
 **Disabled here**, and **New here** have their own addresses under the list. **Share** and **Manage session** use the
 same permissions and changes as the workspace face. **Manage session** offers its name, **Inherit things**, and **Opens with**.
 
-In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
-leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
-it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view
-the target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
+In the coding app the rail foot's gear (named Settings) opens Global Settings in the main area. **Settings** shows
+the defaults and resources available to new sessions, **Shelf** shows Global's content, **Share** has its access
+controls, and **This Pi** holds the owner's settings and Opens with. The title bar's account menu opens **Profile**
+and **Preferences**. **This Pi → Manage → All things** preserves the workspace's full list, including settings added
+by plugins. The overview stays beside the addressed detail on a desktop. At phone widths the detail takes the main
+area and has a Back control. The gear closes Global Settings back to the view where the reader entered it, including
+a session's selected tab. With no previous view, Close goes to the target's ordinary view or the app's start.
+A project's or a thing's Settings are its rail
 row's ⋯ Settings, and ⌘K's Open settings for the place or thing shown; the title bar has no gear. The face names its
 target in its own head (the kind's icon, the name renamed in place) with its way up, "‹ <parent> Settings"; Back undoes
 one move. A thing's Settings has Rename in its Manage, which starts the head's name's edit in place, and Move… and

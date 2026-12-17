@@ -12,11 +12,14 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { AgentsFilesMake, AgentsFilesSettings, FILE_SWITCHES } from "./agents-files-form.tsx";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "./contract.ts";
-import { InstructionText, SessionPromptSummary } from "./contract.web.ts";
+import { DefaultsPromptSummary, InstructionText, SessionPromptSummary } from "./contract.web.ts";
 import { InstructionsMake } from "./instructions-make.tsx";
 import { InstructionsSettings, InstructionTextView } from "./instructions-settings.tsx";
 import { messages } from "./messages.ts";
-import { SessionPromptSummary as SessionPromptSummaryView } from "./session-summary.tsx";
+import {
+	DefaultsPromptSummary as DefaultsPromptSummaryView,
+	SessionPromptSummary as SessionPromptSummaryView,
+} from "./session-summary.tsx";
 import { skillMentionPage } from "./skill-mention-web.tsx";
 import { SkillsMake, SkillsSettings } from "./skills-form.tsx";
 import { SWITCHES } from "./switches-form.tsx";
@@ -64,6 +67,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Components, [
 		componentOf(InstructionText, InstructionTextView),
 		componentOf(SessionPromptSummary, SessionPromptSummaryView),
+		componentOf(DefaultsPromptSummary, DefaultsPromptSummaryView),
 	]);
 	self.contribute(Translations, messages.translations);
 });

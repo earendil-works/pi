@@ -109,7 +109,7 @@ it(
 			await browser.wait(`document.querySelector('${inherit}[aria-checked="true"]') !== null`);
 
 			const globalPath = w.at([w.pi]).split("?")[0];
-			await w.page.open(`${globalPath}/-/~settings?app=pi.coding.app`);
+			await w.page.open(`${globalPath}/-/~settings/this-pi/manage/things?app=pi.coding.app`);
 			await browser.wait(`[${globalThings.map((thing) => JSON.stringify(thing)).join(",")}].every((thing) =>
 				document.querySelector('[data-things-list] [data-things-row="' + thing + '"]') !== null)`);
 			assert.deepEqual(browser.errors, []);

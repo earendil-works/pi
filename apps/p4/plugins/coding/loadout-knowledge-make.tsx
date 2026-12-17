@@ -1,4 +1,4 @@
-// Makes a prompt setting at the session with its own registered form, including copies of inherited instructions.
+// Makes a prompt setting at the workspace with its own registered form, including copies of inherited instructions.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import {
@@ -6,8 +6,8 @@ import {
 	type KindName,
 	type ManagedRow,
 	mayMake,
-	type SessionId,
 	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
@@ -29,14 +29,14 @@ import { messages } from "./messages.ts";
 
 /** Makes the setting; for additive instructions, a successful copy replaces the inherited original here. */
 export function KnowledgeMake({
-	session,
+	workspace,
 	kind,
 	title,
 	overrides,
 	copy,
 	onMade,
 }: {
-	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	readonly kind: KindName;
 	readonly title: string;
 	readonly overrides: ThingId | undefined;
@@ -44,14 +44,14 @@ export function KnowledgeMake({
 	readonly onMade: (thing: ThingId) => void;
 }) {
 	const { t } = useMessages(messages);
-	const workspace = useWorkspace(session, ["makes"]);
+	const place = useWorkspace(workspace, ["makes"]);
 	const pages = useRegistry(ThingPages);
 	const sourceLocation = useLocate(
-		overrides === undefined ? undefined : { kind: "thing", workspace: session, thing: overrides },
+		overrides === undefined ? undefined : { kind: "thing", workspace, thing: overrides },
 	);
 	const source = locatedThing(sourceLocation);
 	const policy = useFilePolicy(kind);
-	const here = workspace.kind === "ready" ? workspace.held : undefined;
+	const here = place.kind === "ready" ? place.held : undefined;
 	const enabled = here !== undefined && mayMake(here.data.makes, { name: kind });
 	const make = enabled ? here.can.make : undefined;
 	const hide = here?.can.hide;
@@ -67,10 +67,10 @@ export function KnowledgeMake({
 			shown.current = false;
 		};
 	}, []);
-	if (workspace.kind === "failed") return <ErrorLine text={workspace.error} />;
+	if (place.kind === "failed") return <ErrorLine text={place.error} />;
 	if (sourceLocation.kind === "failed") return <ErrorLine text={sourceLocation.error} />;
 	if (
-		workspace.kind === "loading" ||
+		place.kind === "loading" ||
 		pages === undefined ||
 		(overrides !== undefined && sourceLocation.kind === "loading")
 	) {
@@ -134,7 +134,7 @@ export function KnowledgeMake({
 					kind={kind}
 					onState={setState}
 					overrides={overrides}
-					workspace={session}
+					workspace={workspace}
 				/>
 				<ErrorLine text={action.error} />
 				{state.kind === "missing" ? <RowNote>{state.line}</RowNote> : null}

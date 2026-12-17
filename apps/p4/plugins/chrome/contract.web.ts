@@ -4,7 +4,7 @@
 // components are tokens; their implementations come with the chrome's web facet (`Components`), as the modal route's
 // does (`modalRouteView`).
 
-import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
+import { namedContext, plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";
 import { ChromeChoice } from "./chrome-choice.ts";
 
@@ -115,6 +115,21 @@ export const PersonInitial = chromeWeb.component<{ readonly name: string; readon
  * Apply, Restart needed and one row per plugin. Nothing for anyone but an owner.
  */
 export const PluginsApp = chromeWeb.app("plugins");
+
+/** Lets a host give the Plugins app's pages addresses inside its own Settings. */
+export const PluginsSettingsNavigation = namedContext<
+	| {
+			readonly href: (piece: readonly string[]) => string;
+			readonly open: (piece: readonly string[]) => void;
+	  }
+	| undefined
+>(chromeWeb.id("plugins-settings-navigation"), undefined);
+
+/** The Plugins and Policy pages drawn in a host's Settings pane. */
+export const PluginsSettingsPane = chromeWeb.component<{
+	readonly piece: readonly string[];
+	readonly onPiece: (piece: readonly string[], move: "push" | "replace") => void;
+}>("plugins-settings-pane");
 
 /**
  * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app

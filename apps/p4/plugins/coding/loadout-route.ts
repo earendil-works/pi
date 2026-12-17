@@ -5,7 +5,7 @@ import { MachineId } from "@earendil-works/p4/v1/environments";
 import { ForwardId } from "@earendil-works/p4/v1/ports";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
 import type { ModelProviderSection } from "@earendil-works/p4/v1/web/providers";
-import { KNOWLEDGE_KINDS, type KnowledgePage } from "./loadout-knowledge.tsx";
+import { KNOWLEDGE_KINDS, type KnowledgePage } from "./loadout-knowledge-route.ts";
 
 const MAKE_SCOPES = ["things", "providers", "port-forwards", "subagents"] as const;
 type MakeScope = (typeof MAKE_SCOPES)[number];
