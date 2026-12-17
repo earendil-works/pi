@@ -460,7 +460,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			runtime.value.config.report(PiConfigFile.name, {
 				generation: now.compiled.generation,
 				reporter: POLICY_VALUES_REPORTER,
-				entries: valuesEntries(values),
+				entries: valuesEntries(values, hooks.value),
 			});
 		};
 		// The seeded kinds' pushes (`policy-push.ts`): their lock requests by kind (serial and time, what the pushers bind

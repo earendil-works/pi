@@ -11,6 +11,7 @@ import { BackupKind } from "./contract.ts";
 import { Deletions, serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
+import { messages } from "./messages.ts";
 import { Onboarding, serveOnboarding } from "./onboarding.ts";
 import { BackupsList, SessionBackup } from "./own.ts";
 import { serveRadiusTarget } from "./radius.ts";
@@ -67,6 +68,8 @@ export default defineFacet((host) => {
 				convert: (_backup, inputs, ctx) => convertBackup(inputs, ctx),
 				read: async (_backup, ctx) => readBackup(await ctx.get(BackupStore, {}), ctx),
 				apply: async (_backup, values, ctx) => applyBackup(await ctx.get(BackupStore, {}), values, ctx),
+				// Its reasons (a target left out, a target that didn't open) in English in pi.json's report.
+				messages,
 			},
 			lock: { withholds: [] },
 		},

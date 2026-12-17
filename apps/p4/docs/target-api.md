@@ -1164,6 +1164,7 @@ thingServer(host, CodingToolsKind, {
       convert: async (thing, { disabled }) => …,              // file form → stored form, per field (absent: as given)
       read: async (thing, ctx) => ({ disabled: … }),           // the seed's fields as its store holds them now
       apply: async (thing, { disabled }, ctx) => { …; return { disabled: { kind: "written" } }; },   // per field
+      // messages,                                             // the plugin's own: its reasons in English in p4 config
     },
     lock: { withholds: ["edit"] },                             // ticks taken out of every rung while a lock is in force
   },

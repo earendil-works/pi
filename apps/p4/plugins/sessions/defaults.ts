@@ -50,6 +50,7 @@ import {
 	ViewOrNull,
 } from "./contract.ts";
 import { convertDefaults, DEFAULTS_FILE_FIELDS } from "./defaults-policy.ts";
+import { messages } from "./messages.ts";
 import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { LocationOrNullV1, NO_MACHINE, providerOf, StoredLocation, StoredLocationOrNull } from "./tables.ts";
@@ -262,6 +263,8 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 						readonly [K in keyof typeof SESSION_DEFAULTS_FIELDS]?: Applied;
 					};
 				},
+				// Its reasons (a folder not placed, a name that isn't a thing's) in English in pi.json's report.
+				messages,
 			},
 		},
 	});

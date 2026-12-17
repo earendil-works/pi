@@ -21,7 +21,8 @@
 // is left.
 // What comes of it is told: `pi.json`'s report (each field at its own pointer, a field the kind doesn't have never named
 // in the text, the lock, a kind no plugin registers waiting at its key; a typo with a slash left out, values on a
-// workspace kind problems), owners' values, and `FilePolicy` (the seed, the lock, the defaults).
+// workspace kind problems, the kind's plugin's own reason in its words by the messages its hook hands over), owners'
+// values, and `FilePolicy` (the seed, the lock, the defaults).
 // A server per case: each case writes the files, the store and the clock its own way.
 
 import assert from "node:assert/strict";
@@ -70,6 +71,9 @@ import { TestArea } from "./kinds.ts";
 import { storedRows, type World, world } from "./world.ts";
 
 const lights = plugin("acme.lights");
+
+/** The fixture plugin's own reasons, handed to its value hook (`policy.value.messages`). */
+const lightsMessages = lights.messages({ en: { modeUnknown: "This mode isn't known here." } });
 const label = (key: string) => ({ namespace: "acme.lights", key, params: [] });
 
 /** A light's switch and mode. */
@@ -125,7 +129,8 @@ let hold: Promise<void> | undefined;
  * How the kind's hooks behave in a case: `convert` held until `converting` resolves, `mode` answered waiting on a seed
  * never made (`waitMode`); the first `throwReads` reads throw, every read after the first held until `later`
  * resolves; `apply` held after its store write until `applied` resolves; `failOnce` names a field `apply` answers
- * failed (a retry may help) the first time. Counted: conversions and reads.
+ * failed (a retry may help) the first time; `leaveOutMode` leaves `mode` out with the plugin's own reason. Counted:
+ * conversions and reads.
  */
 let hooks: {
 	converting?: Promise<void>;
@@ -134,6 +139,7 @@ let hooks: {
 	later?: Promise<void>;
 	applied?: Promise<void>;
 	failOnce?: string;
+	leaveOutMode?: boolean;
 } = {};
 let conversions = 0;
 let reads = 0;
@@ -200,7 +206,14 @@ const LIGHTS = {
 							...(on === undefined ? {} : { on: asIs<boolean>(on) }),
 							...(mode === undefined
 								? {}
-								: { mode: hooks.waitMode === true ? WAITING : asIs<"auto" | "manual">(mode) }),
+								: {
+										mode:
+											hooks.leaveOutMode === true
+												? { kind: "leftOut", why: lightsMessages.message("modeUnknown") }
+												: hooks.waitMode === true
+													? WAITING
+													: asIs<"auto" | "manual">(mode),
+									}),
 						};
 					},
 					read: async (thing, ctx) => {
@@ -220,6 +233,7 @@ const LIGHTS = {
 							Object.keys(values).map((field) => [field, field === failing ? FAILED : WRITTEN]),
 						);
 					},
+					messages: lightsMessages,
 				},
 				lock: { withholds: ["edit"] },
 			},
@@ -875,6 +889,21 @@ describe("what comes of the files", () => {
 });
 
 describe("what comes of a file's unknown keys", () => {
+	it("reports a reason of the kind's own plugin in its words, by the messages its value hook hands over", async () => {
+		hooks.leaveOutMode = true;
+		await file({ "acme.lights.switch": { value: { on: true, mode: "manual" } } });
+		await reported("mode", "leftOut");
+		const runtime = (await w.host.registry(ServerRuntime, context)).value;
+		const texts = await eventually(
+			async () => {
+				const [report] = (await runtime.config.reports(context)).filter(({ name }) => name === "pi.json");
+				return (report?.entries ?? []).map(({ text }) => text);
+			},
+			(found) => found.some((text) => text.startsWith("mode: ")),
+		);
+		assert.ok(texts.includes("mode: This mode isn't known here."), texts.join(" | "));
+	});
+
 	it("reports a typo naming a pointer's separator as left out, never as being applied", async () => {
 		await file({ "acme.lights.switch": { value: { on: true, "bad/key": false } } });
 		await reported("bad/key", "leftOut");

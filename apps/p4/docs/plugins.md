@@ -439,7 +439,8 @@ seeded kind to take values from pi.json"). `fields` are the stored form, `file` 
 thing named by key, a folder as typed); `convert` resolves a field to its stored form, per field (`converted`,
 `leftOut` with a value-free reason, or `waiting` on a seeded thing not made yet), `read` answers the seed's fields as
 stored, `apply` writes the fields given through the kind's own store writes and answers each (`written`, `overtaken`,
-`failed` with whether a retry helps), never waiting on an effect the same lock gates. The things layer pushes a field
+`failed` with whether a retry helps), never waiting on an effect the same lock gates; a kind whose `convert` or
+`apply` gives reasons of its plugin's own hands over its `messages`, so `p4 config` and agents read them in words. The things layer pushes a field
 when the file's value changes (a person's later change stands), and while a lock is requested or in force it refuses
 a divergent write at its commit: **every store write of a value field calls `checkLocks` in `tx.check`**, with the
 field's value before and after, through `policySnapshot(self)` declared in the store's factory:

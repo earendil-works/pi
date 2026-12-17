@@ -29,6 +29,7 @@ import type { ConfigEntryReport } from "../config/config-file.ts";
 import { pointerOf, shownValue } from "../config/display.ts";
 import type { KindHook, RegisteredKind } from "./contract.server.ts";
 import { pluginOfName } from "./contract.ts";
+import type { ReasonMessages } from "./hooks.ts";
 import { messages } from "./messages.ts";
 import type { PolicyNow } from "./policy.ts";
 import type { CompiledPolicy, LayerInput } from "./policy-compile.ts";
@@ -222,8 +223,15 @@ function lockOf(
 	return { kind: "waiting", for: pluginOfName(name) };
 }
 
-/** `values` as `pi.json`'s report's entries (see the file's head). */
-export function valuesEntries(values: PolicyValues): ConfigEntryReport[] {
+/**
+ * `values` as `pi.json`'s report's entries (see the file's head), a kind plugin's reasons in English by the messages
+ * its value hook hands over (`hooks`).
+ */
+export function valuesEntries(
+	values: PolicyValues,
+	hooks: ReadonlyMap<KindName, TableItem<KindHook>>,
+): ConfigEntryReport[] {
+	const english = englishIn(hooks);
 	const entries: ConfigEntryReport[] = [];
 	for (const { layer, key, waiting, fields, lock } of values.entries) {
 		// A kind no plugin registers: one entry at its key, its fields and lock waiting with it.
@@ -237,12 +245,17 @@ export function valuesEntries(values: PolicyValues): ConfigEntryReport[] {
 				layer,
 				rule: "strongest",
 				// A key the kind doesn't have is never echoed in the text (the pointer is the file's own).
-				...fieldOutcome(row.known ? row.field : "this field", row.state),
+				...fieldOutcome(row.known ? row.field : "this field", row.state, english),
 				...(row.effective === undefined ? {} : { effective: row.effective as ConfigEntryReport["effective"] }),
 			});
 		}
 		if (lock !== null)
-			entries.push({ at: pointerOf(["kinds", key, "lock"]), layer, rule: "strongest", ...lockOutcome(lock) });
+			entries.push({
+				at: pointerOf(["kinds", key, "lock"]),
+				layer,
+				rule: "strongest",
+				...lockOutcome(lock, english),
+			});
 	}
 	return entries;
 }
@@ -251,6 +264,7 @@ export function valuesEntries(values: PolicyValues): ConfigEntryReport[] {
 function fieldOutcome(
 	name: string,
 	state: PolicyValues["entries"][number]["fields"][number]["state"],
+	english: (why: MessageData) => string,
 ): Pick<ConfigEntryReport, "status" | "text"> {
 	switch (state.kind) {
 		case "pushed":
@@ -260,15 +274,16 @@ function fieldOutcome(
 		case "waiting":
 			return { status: "waiting", text: `${name}: waiting for ${state.for}` };
 		case "failed":
-			return { status: "not-applied", text: `${name}: couldn't be applied (${englishOf(state.why)})` };
+			return { status: "not-applied", text: `${name}: couldn't be applied (${english(state.why)})` };
 		case "leftOut":
-			return { status: "not-applied", text: `${name}: ${englishOf(state.why)}` };
+			return { status: "not-applied", text: `${name}: ${english(state.why)}` };
 	}
 }
 
 /** A lock's status and text. */
 function lockOutcome(
 	lock: NonNullable<PolicyValues["entries"][number]["lock"]>,
+	english: (why: MessageData) => string,
 ): Pick<ConfigEntryReport, "status" | "text"> {
 	switch (lock.kind) {
 		case "inForce":
@@ -278,18 +293,23 @@ function lockOutcome(
 		case "waiting":
 			return { status: "waiting", text: `waiting for ${lock.for}` };
 		case "heldClosed":
-			return { status: "not-applied", text: `device policy can't be applied: ${englishOf(lock.why)}` };
+			return { status: "not-applied", text: `device policy can't be applied: ${english(lock.why)}` };
 		case "released":
-			return { status: "not-applied", text: `not in force: ${englishOf(lock.why)}` };
+			return { status: "not-applied", text: `not in force: ${english(lock.why)}` };
 		case "leftOut":
-			return { status: "not-applied", text: englishOf(lock.why) };
+			return { status: "not-applied", text: english(lock.why) };
 	}
 }
 
 /**
- * Message `why` in English for the report: the things layer's own rendered from its first catalog; another plugin's
- * (a hook's failure) by its key alone, as its catalog isn't the things layer's to read.
+ * A message in English for the report: the things layer's own, or a kind plugin's by the messages its value hook hands
+ * over (`policy.value.messages`), each from its first catalog; any other by its key alone.
  */
-function englishOf(why: MessageData): string {
-	return why.namespace === messages.namespace ? messages.in(undefined).render(why) : why.key;
+function englishIn(hooks: ReadonlyMap<KindName, TableItem<KindHook>>): (why: MessageData) => string {
+	const byNamespace = new Map<string, ReasonMessages>([[messages.namespace, messages]]);
+	for (const { value } of hooks.values()) {
+		const own = value.policy?.value?.messages;
+		if (own !== undefined) byNamespace.set(own.namespace, own);
+	}
+	return (why) => byNamespace.get(why.namespace)?.in(undefined).render(why) ?? why.key;
 }

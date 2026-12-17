@@ -713,6 +713,8 @@ thingServer(host, CodingToolsKind, {
   `tx.check(() => checkLocks(policy, Kind.name, thing, [{ field, from, to }]))`, `policy = policySnapshot(self)`
   declared in the store's factory. A document write moves to `self.tx` + `tx.draft` to read `from`.
 - **`apply` never waits on an effect the same lock gates** (a pass, an upload): it writes the switch and answers.
+- **Reasons of your own** (a `leftOut` or `failed` with your plugin's message): hand over your `messages` in
+  `policy.value` (`messages,`), so `p4 config` and agents read them in words, not as keys.
 - **Effects follow the lock:** an effect acting on the stored values runs only while `effectsOpen(self, Kind.name)` is
   open and stops when it closes (backup's uploads, Radius's sync and link).
 - **The page:** a field a lock fixes is read only on the kind's Settings part, `useLockedFields(Kind.name, thing)`,
