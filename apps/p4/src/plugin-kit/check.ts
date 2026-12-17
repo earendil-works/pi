@@ -49,7 +49,10 @@ export async function checkPluginRepository(
 			names.set(manifest.name, [...(names.get(manifest.name) ?? []), plugin.dir]);
 		}
 		if (plugin.package === undefined)
-			findings.error(plugin.dir, 'no package.json at or above the plugin: add one ("type": "module", p4 as a peer)');
+			findings.error(
+				plugin.dir,
+				`no package.json at or above the plugin: add one ("type": "module", ${P4_PACKAGE} as a peer)`,
+			);
 		else packages.set(plugin.package.dir, [...(packages.get(plugin.package.dir) ?? []), plugin]);
 	}
 	for (const [name, dirs] of names)
@@ -217,7 +220,7 @@ async function checkPackage(
 	if (range === undefined) findings.error(path, `peerDependencies needs "${P4_PACKAGE}": "^${version}"`);
 	else if (typeof range !== "string") findings.error(path, range.why);
 	else if (!peerRangeFits(range, version))
-		findings.error(path, `the ${P4_PACKAGE} peer range ${range} doesn't admit p4 ${version}: "^${version}"`);
+		findings.error(path, `the ${P4_PACKAGE} peer range ${range} doesn't admit Pi Roam ${version}: "^${version}"`);
 	hostDependencies(path, pkg, findings);
 	// A workspace's install top installs its own dependencies too: no host package there either.
 	const top = plugins[0]!.package!.top;
@@ -254,7 +257,7 @@ function hostDependencies(path: string, pkg: Record<string, unknown>, findings: 
 	if (host !== undefined)
 		findings.error(
 			path,
-			`${host.name} in ${host.field} is the Pi's, never installed by a plugin: make it a peer (p4) or drop it (a host package)`,
+			`${host.name} in ${host.field} is the Pi's, never installed by a plugin: make it a peer (${P4_PACKAGE}) or drop it (a host package)`,
 		);
 }
 
@@ -336,7 +339,7 @@ const TSCONFIG_BASE = `${P4_PACKAGE}/tsconfig.plugin.json`;
 async function checkTsconfig(dir: string, findings: Findings): Promise<void> {
 	const path = join(dir, "tsconfig.json");
 	const text = await readFile(path, "utf8").catch(() => undefined);
-	const advice = `extend "${TSCONFIG_BASE}": p4's compiler options, which other plugins' contracts are checked with`;
+	const advice = `extend "${TSCONFIG_BASE}": Pi Roam's compiler options, which other plugins' contracts are checked with`;
 	if (text === undefined) {
 		findings.warning(path, `missing: ${advice}`);
 		return;

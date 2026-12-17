@@ -93,7 +93,7 @@ describe("p4 plugin check", () => {
 				withPackage(plugin(), (pkg) => {
 					pkg.peerDependencies = { "@earendil-works/p4": "^2.0.0" };
 				}),
-				/^error package\.json: the @earendil-works\/p4 peer range \^2\.0\.0 doesn't admit p4 1\.12\.0/,
+				/^error package\.json: the @earendil-works\/p4 peer range \^2\.0\.0 doesn't admit Pi Roam 1\.12\.0/,
 			],
 			[
 				withPackage(plugin(), (pkg) => {
@@ -303,7 +303,7 @@ describe("p4 plugin check", () => {
 		]);
 		assert.deepEqual(await check(t, { ...plugin(), "CHANGELOG.md": "## [1.0.0]\n\n- First.\n" }), []);
 		assert.deepEqual(await check(t, { ...plugin(), "tsconfig.json": "{}" }), [
-			"warning tsconfig.json: extend \"@earendil-works/p4/tsconfig.plugin.json\": p4's compiler options, which other plugins' contracts are checked with",
+			"warning tsconfig.json: extend \"@earendil-works/p4/tsconfig.plugin.json\": Pi Roam's compiler options, which other plugins' contracts are checked with",
 		]);
 	});
 
@@ -343,7 +343,7 @@ describe("p4 plugin check", () => {
 		const { "package.json": __, ...bare } = plugin();
 		assert.ok(
 			(await check(t, bare)).includes(
-				'error .: no package.json at or above the plugin: add one ("type": "module", p4 as a peer)',
+				'error .: no package.json at or above the plugin: add one ("type": "module", @earendil-works/p4 as a peer)',
 			),
 		);
 	});
