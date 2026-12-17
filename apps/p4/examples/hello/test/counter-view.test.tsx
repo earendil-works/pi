@@ -49,7 +49,7 @@ beforeEach(async () => {
 					},
 				})),
 			],
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "mentions", "preferences"],
 			facets: [{ name: "acme.hello", facet: counterWeb }],
 			address: `/w/${pi}/t/${counter}?view=${CounterView}`,
 		},
