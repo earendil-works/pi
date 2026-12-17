@@ -208,7 +208,7 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 	return (
 		<Modal.Root onOpenChange={(open) => closed(open, close)} open>
 			<Modal.Portal>
-				<Modal.Backdrop />
+				<Modal.Backdrop variant="blur" />
 				<Modal.Viewport>
 					<Modal.Popup className={styles.modal} data-me="modal" initialFocus={active} ref={scope.ref}>
 						<CommandScopeProvider scope={scope}>

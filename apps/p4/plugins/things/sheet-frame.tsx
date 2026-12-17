@@ -64,7 +64,7 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	return (
 		<Modal.Root open onOpenChange={dismissed}>
 			<Modal.Portal>
-				<Modal.Backdrop />
+				<Modal.Backdrop variant="blur" />
 				<Modal.Viewport>
 					<Modal.Popup className={styles.modal} data-sheet-frame="modal" ref={scope.ref}>
 						{content(Modal.Title, Modal.Close)}
