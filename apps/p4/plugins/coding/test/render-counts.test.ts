@@ -15,6 +15,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { beforeLoad, frames } from "../../../test/transcript-page.ts";
+import { Pinned } from "../pins.ts";
 
 /**
  * Counts each function component's render by the first `data-*` attribute of the first element it draws, and by that
@@ -22,6 +23,7 @@ import { beforeLoad, frames } from "../../../test/transcript-page.ts";
  */
 const COUNT_RENDERS = `(() => {
 	window.renders = {};
+	window.levelChildren = {};
 	const FUNCTIONS = new Set([0, 11, 14, 15]);
 	const anchorOf = (fiber) => {
 		let node = fiber.child;
@@ -35,8 +37,11 @@ const COUNT_RENDERS = `(() => {
 	};
 	const walk = (next, prev) => {
 		if (FUNCTIONS.has(next.tag) && (prev === null || (next.flags & 1) === 1)) {
-			// The hold above LevelView receives every child (also pins). Count the view that actually draws
-			// the list separately: it gives its child the level id directly.
+			// TreeLevel gets the full level before filtering out pins. Record its committed input even
+			// when LevelView skips rendering, so a test can wait for both the tree and the Selection.
+			const held = next.memoizedProps?.level;
+			if (held?.children && held.path) window.levelChildren[held.path.at(-1)] = held.children;
+			// LevelView gives its child the level id directly.
 			const level = next.child?.memoizedProps?.["data-coding-level"];
 			if (level !== undefined) {
 				const levels = (window.renders["level-view"] ??= {});
@@ -116,8 +121,9 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("${pin}") !== null`);
 			await browser.click(pin);
 			await browser.wait(`document.querySelector("[data-coding-pinned] ${row}") !== null`);
-			// Pinned and the level's children come through separate holds. Let both settle before counting.
-			await frames(browser, 4);
+			await browser.wait(`document.querySelector("[data-coding-places] ${row}") === null`);
+			const presence = `window.levelChildren["${w.pi}"]?.find(c => c.workspace === "${w.loose}")?.presence`;
+			await browser.wait(`${presence}?.marks?.["${Pinned.name}"] === true`);
 			assert.deepEqual(Object.keys(await rendersOf(w, "level-view")), [w.pi], "Pin renders only its level");
 			assert.deepEqual(
 				Object.keys(await rendersOf(w, "data-coding-pinned-item")),
@@ -143,7 +149,7 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-coding-pinned-item='${w.loose}'] [data-session-mark='working']") !== null`,
 			);
-			await frames(browser, 4);
+			await browser.wait(`${presence}?.attention === "working"`);
 			assert.deepEqual(await rendersOf(w, "level-view"), {}, "a pinned row's facts render no level");
 			assert.deepEqual(await rendersOf(w, "data-coding-app"), {}, "a pinned row's facts render no frame");
 			assert.deepEqual(Object.keys(await rendersOf(w, "data-coding-row")), [w.loose], "only the pinned row draws");

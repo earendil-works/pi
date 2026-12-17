@@ -1,11 +1,12 @@
 // The coding plugin on the server (target §8, §20): no Coding workspace kind (the coding app is global and Pi opens
 // with it); projects and sessions are made right in Pi, where Pi's seeded coding tools reach them from above; the
-// app's pins: its mark served, and its Selection listing a session below the root once its reader pins it, live, and
-// dropping it once unpinned.
+// app's pins: its mark served, its Selection listing the sessions its reader pinned below the root by newest
+// activity, moving each on a report and dropping it once unpinned.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MyMarks, SelectionList, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, MyMarks, SelectionList, type SessionId, until } from "@earendil-works/p4/v1";
+import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
@@ -63,13 +64,18 @@ describe("the coding plugin's server", () => {
 });
 
 describe("the coding app's pins", () => {
-	it("lists a session below the root its reader pinned, live, and drops it once unpinned", async () => {
+	it("lists pins below the root newest first, reorders on activity and drops an unpinned session live", async () => {
 		const project = await s.n.things.makeWorkspace(
 			{ kind: Project.name, workspace: s.n.pi, name: "p3", input: { folder: await s.folder("/p3") }, by: BY },
 			context,
 		);
 		const fix = await s.session("Fix", {}, project);
-		await s.session("Other", {}, project);
+		const other = await s.session("Other", {}, project);
+		const things = await s.n.host.get(Things, {}, context);
+		const touch = (row: SessionId, time: number) =>
+			setRowFacts(things, SessionWorkspace, { row, touchedAt: ids.epochMs(time) }, context);
+		await touch(fix, 10);
+		await touch(other, 20);
 		const leo = await s.n.person("Leo");
 		await s.n.host.root(
 			async (ctx) => {
@@ -87,8 +93,27 @@ describe("the coding app's pins", () => {
 				await marks.set({ workspace: fix, row: fix, mark: Pinned.name, value: true }, ctx);
 				const [row] = (await rows(1, "Fix pinned")).rows;
 				assert.deepEqual([row?.row, row?.marks], [fix, { [Pinned.name]: true }]);
+				await marks.set({ workspace: other, row: other, mark: Pinned.name, value: true }, ctx);
+				assert.deepEqual(
+					(await rows(2, "both pinned")).rows.map((r) => r.row),
+					[other, fix],
+					"most recently active session first",
+				);
+				await touch(fix, 30);
+				const changed = await until(
+					pinned.list,
+					(list) => list.rows.some((r) => r.row === fix && r.touchedAt === 30),
+					within("Fix's new activity", ctx),
+				);
+				assert.deepEqual(
+					changed.rows.map((r) => r.row),
+					[fix, other],
+					"activity moves Fix to the top",
+				);
 				await marks.set({ workspace: fix, row: fix, mark: Pinned.name, value: false }, ctx);
-				await rows(0, "Fix unpinned");
+				assert.equal((await rows(1, "Fix unpinned")).rows[0]?.row, other);
+				await marks.set({ workspace: other, row: other, mark: Pinned.name, value: false }, ctx);
+				await rows(0, "last pin removed");
 			},
 			context,
 			{ principal: leo },
