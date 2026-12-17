@@ -34,7 +34,8 @@ import styles from "./rail.module.css";
 import type { RailModel } from "./rail-model.ts";
 import { RailNew } from "./rail-new.tsx";
 
-/** Search takes the toolbar's place, while the ordinary rail's folds stay mounted. */
+/** Search takes the toolbar's place, while the ordinary rail's folds stay mounted. The toolbar stays in view while the
+ * rail scrolls. */
 export function RailSearch({ model, children }: { readonly model: RailModel; readonly children: ReactNode }) {
 	const visible = useContext(RailDisplay) !== "hidden";
 	const me = useMe();
@@ -87,8 +88,10 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 	};
 	return (
 		<>
+			{/* Laid out as the rail's own rows (`.top`), so the toolbar stays at the scroller's top. */}
 			<Stack
 				align="stretch"
+				className={styles.top}
 				direction="column"
 				gap="small"
 				onKeyDown={(event) => {
@@ -98,7 +101,14 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 					close();
 				}}
 			>
-				<Stack align="center" data-coding-rail-actions="" direction="row" gap="xSmall" ref={toolbar}>
+				<Stack
+					align="center"
+					className={styles.toolbar}
+					data-coding-rail-actions=""
+					direction="row"
+					gap="xSmall"
+					ref={toolbar}
+				>
 					{open ? (
 						<>
 							<Search

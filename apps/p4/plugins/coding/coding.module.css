@@ -419,6 +419,12 @@
 	margin-inline-start: auto;
 }
 
+/* Scrolled, Elanor's line at the sidebar's top would stand above the rail's sticky toolbar: the toolbar draws it below
+ * itself instead (rail.module.css `.toolbar`). */
+.sidebar [data-overflow-y-start]::before {
+	content: none;
+}
+
 .sidebar:not([data-collapsed]) {
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
 	max-inline-size: 50%;
