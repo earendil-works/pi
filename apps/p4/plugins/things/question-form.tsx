@@ -14,7 +14,7 @@ import { checkValue, Question, type Static } from "@earendil-works/p4/v1";
 import { type RequestFormProps, useMessages } from "@earendil-works/p4/v1/web";
 import { useId, useState } from "react";
 import { page } from "./page-messages.ts";
-import { RequestActions, ResponseError } from "./request-card.tsx";
+import { choiceLabels, RequestActions, ResponseError } from "./request-card.tsx";
 import styles from "./request-entries.module.css";
 
 type Props = RequestFormProps<Static<typeof Question.input>, Static<typeof Question.answer>>;
@@ -34,19 +34,18 @@ export function QuestionForm({
 	const { t } = useMessages(page);
 	const [invalid, setInvalid] = useState(false);
 	const errorId = useId();
-	const choices = input.choices;
 	// Keep the focused text field and its caret on a revision. The prompt, choices and authority require a fresh read.
-	if (!canAnswer && !(refreshing && choices === undefined)) return null;
+	if (!canAnswer && !(refreshing && input.choices === undefined)) return null;
+	const choices = input.choices === undefined ? undefined : [...new Set(input.choices)];
+	const labels = choices && choiceLabels(choices);
 	const text = draft?.text ?? "";
 	const change = (text: string) => {
 		setInvalid(false);
 		setDraft({ text });
 	};
-	const valid =
-		choices === undefined
-			? text.trim() !== "" && checkValue(Question.answer, { text }) === undefined
-			: choices.includes(text);
-	const error = canAnswer && (invalid || failed);
+	const tooLong = choices === undefined && text.length > 0 && checkValue(Question.answer, { text }) !== undefined;
+	const valid = choices === undefined ? text.trim() !== "" && !tooLong : choices.includes(text);
+	const error = canAnswer && (invalid || tooLong || failed);
 	return (
 		<form
 			className={styles.form}
@@ -60,12 +59,11 @@ export function QuestionForm({
 		>
 			{!compact && <Separator />}
 			{choices === undefined ? (
-				<Field.Root className={styles.answerField} invalid={invalid}>
+				<Field.Root className={styles.answerField} invalid={invalid || tooLong}>
 					{!compact && <Field.Label>{t("questionAnswer")}</Field.Label>}
 					<TextArea
 						aria-describedby={error ? errorId : undefined}
 						aria-label={t("questionAnswer")}
-						maxLength={compact ? 4000 : undefined}
 						placeholder={compact ? t("questionAnswer") : undefined}
 						disabled={pending}
 						onValueChange={change}
@@ -89,7 +87,7 @@ export function QuestionForm({
 				>
 					{!compact && <Fieldset.Legend>{t("questionAnswer")}</Fieldset.Legend>}
 					<Stack align="stretch" gap="xxSmall">
-						{[...new Set(choices)].map((choice) => (
+						{choices.map((choice, index) => (
 							<SelectionControlAndLabel
 								className={styles.choice}
 								key={choice}
@@ -99,7 +97,7 @@ export function QuestionForm({
 									</Radio.Root>
 								}
 							>
-								{choice}
+								{labels?.[index]}
 							</SelectionControlAndLabel>
 						))}
 					</Stack>
@@ -107,11 +105,11 @@ export function QuestionForm({
 			)}
 			{error && (
 				<ResponseError>
-					<span id={errorId}>{t(invalid ? "requestInvalidAnswer" : "requestAnswerFailed")}</span>
+					<span id={errorId}>{t(invalid || tooLong ? "requestInvalidAnswer" : "requestAnswerFailed")}</span>
 				</ResponseError>
 			)}
 			<RequestActions pending={pending || !canAnswer} decline={decline}>
-				<Button disabled={!canAnswer || (compact && !valid)} pending={pending} type="submit">
+				<Button disabled={!canAnswer || tooLong || (compact && !valid)} pending={pending} type="submit">
 					{t(pending ? "questionSubmitting" : "questionSubmit")}
 				</Button>
 			</RequestActions>

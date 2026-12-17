@@ -396,6 +396,10 @@ kind's Make form. Its request title uses the kind's display name or the interfac
 is available, the title is **Make a thing**. Opening either sheet leaves the request pending. Only Question
 currently writes cards from a worker.
 
+While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
+continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**
+starts with the requested workspace and role, even if you previously picked a broader grant.
+
 ### The rail's extension points
 
 - **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin

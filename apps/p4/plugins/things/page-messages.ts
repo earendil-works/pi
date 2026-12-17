@@ -14,6 +14,7 @@ export const page = thingsPlugin.messages(
 		en: {
 			general: "General",
 			requestReviewRole: "Give role…",
+			requestRoleTitle: (role: string) => `${role} access for an agent`,
 			requestGiveRole: "Give role",
 			requestReviewMake: "Make…",
 			requestMakeTitle: (name: string) => (name ? `Make ${name}` : "Make a thing"),
@@ -135,6 +136,7 @@ export const page = thingsPlugin.messages(
 			overrideOffer: (title: string) => `${title} · Override here`,
 			make: "Make",
 			nameMissing: "Give it a name.",
+			nameTooLong: (max: number) => `Use at most ${max} characters for the name.`,
 			// The make step's back control to the list of kinds, and a kind this reader may not make here.
 			allKinds: "All kinds",
 			notOffered: "You may not make this here.",

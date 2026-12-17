@@ -70,7 +70,7 @@ import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { QuestionForm } from "./question-form.tsx";
-import { MakeDescription, MakeForm, RoleForm } from "./request-actions.tsx";
+import { MakeDescription, MakeForm, RoleDescription, RoleForm } from "./request-actions.tsx";
 import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-card.tsx";
 import { requestEntries } from "./request-entries.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
@@ -136,12 +136,18 @@ export default defineFacet((_host, self) => {
 		icon: ChatBubbleIcon,
 		keepDraft: true,
 	});
-	requestForm(self, AskRole, RoleForm, { title: page.message("roleLabel"), icon: PersonAddIcon });
+	requestForm(self, AskRole, RoleForm, {
+		title: page.message("roleLabel"),
+		description: RoleDescription,
+		icon: PersonAddIcon,
+		keepDraft: true,
+	});
 	// The Make call takes the kind's input. Only its name and kind survive in the stored answer.
 	requestForm(self, { ...ThingRequestForm, answer: ThingRequestAnswer }, MakeForm, {
 		title: page.message("make"),
 		description: MakeDescription,
 		icon: ShapesIcon,
+		keepDraft: true,
 	});
 });
 

@@ -99,19 +99,18 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	);
 }
 
+function sheetStatus({ view, canAnswer }: ReturnType<typeof useRequest>): keyof typeof statusMessage {
+	const outcome = view?.outcome?.kind;
+	if (outcome === "expired" || outcome === "closed" || outcome === "declined") return outcome;
+	if (view?.youDeclined) return "declined";
+	if (view?.youAnswered) return "answered";
+	if (outcome === "resolved") return "settled";
+	return canAnswer ? "open" : "readOnly";
+}
+
 export function RequestSheetView({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
 	const { t } = useMessages(page);
-	const { view, canAnswer } = state;
-	const status =
-		view?.outcome?.kind === "expired"
-			? "expired"
-			: view?.youAnswered
-				? "answered"
-				: view !== undefined && view.outcome !== null
-					? "settled"
-					: canAnswer
-						? "open"
-						: "readOnly";
+	const { view } = state;
 
 	return (
 		<>
@@ -123,7 +122,7 @@ export function RequestSheetView({ state, requester, navigation }: ComponentProp
 						<Heading level={2} size={4}>
 							{state.renderDescription(view)}
 						</Heading>
-						<StatusChip status={status} waiting={view.waiting} render={<output />} />
+						<StatusChip status={sheetStatus(state)} waiting={view.waiting} render={<output />} />
 					</div>
 
 					{requester ?? (
@@ -173,20 +172,40 @@ export function ResponseError({ children }: { readonly children?: ReactNode }) {
 	);
 }
 
+/** Preserve the exact submitted values even when whitespace collapses or a choice reads like the decline action. */
+export function choiceLabels(labels: readonly string[], decline?: string): string[] {
+	const seen = new Set<string>();
+	const ambiguous = new Set(["", decline]);
+	const words = labels.map((label) => label.trim().replace(/\s+/g, " "));
+	for (const word of words) {
+		if (seen.has(word)) ambiguous.add(word);
+		seen.add(word);
+	}
+	return labels.map((label, index) =>
+		ambiguous.has(words[index]) ? JSON.stringify(label).replaceAll(" ", "␠") : label,
+	);
+}
+
 export function ChoiceFormView({ choices, pending, canAnswer, answer, decline, failed }: ChoiceFormProps) {
 	const { t } = useMessages(page);
 	if (!canAnswer) return null;
+	const labels = choiceLabels(
+		choices.map(({ label }) =>
+			label === undefined
+				? t("requestAllow")
+				: typeof label === "boolean"
+					? t(label ? "requestYes" : "requestNo")
+					: label,
+		),
+		t("requestDecline"),
+	);
 	return (
 		<>
 			{failed && <ResponseError />}
 			<RequestActions pending={pending} decline={decline}>
-				{choices.map(({ label, value }) => (
+				{choices.map(({ value }, index) => (
 					<Button key={JSON.stringify(value)} disabled={pending} onClick={() => void answer(value)}>
-						{label === undefined
-							? t("requestAllow")
-							: typeof label === "boolean"
-								? t(label ? "requestYes" : "requestNo")
-								: label}
+						{labels[index]}
 					</Button>
 				))}
 			</RequestActions>

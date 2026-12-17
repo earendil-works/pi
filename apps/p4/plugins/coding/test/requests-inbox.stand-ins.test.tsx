@@ -12,6 +12,8 @@ import {
 	epochNow,
 	epochPlus,
 	forbidden,
+	lit,
+	NAME_MAX,
 	obj,
 	oneOf,
 	plugin,
@@ -770,7 +772,10 @@ it("uses one plugin form for the stored entry and the Inbox, and rejects stale o
 for (const [schema, button, expected] of [
 	[obj({}), "Allow", {}],
 	[obj({ accepted: bool() }), "No", { accepted: false }],
-	[obj({ decision: oneOf("Later", "Now") }), "Now", { decision: "Now" }],
+	[obj({ accepted: lit(true) }), "Yes", { accepted: true }],
+	[obj({ decision: oneOf("Later", "Now", "Now") }), "Now", { decision: "Now" }],
+	[obj({ decision: oneOf("Decline", "Later") }), '"Decline"', { decision: "Decline" }],
+	[obj({ decision: oneOf(1, "1") }), '"1"', { decision: "1" }],
 ] as const) {
 	it(`uses the default ChoiceForm to send ${button} without a custom renderer`, async (test) => {
 		const choice = plugin("test.inbox-fixture").request("decision", {
@@ -787,6 +792,7 @@ for (const [schema, button, expected] of [
 		);
 		await card.findByText("Schedule update");
 		assert.ok(card.getByRole("button", { name: "Decline" }));
+		if (button === "Yes") assert.ok(card.queryByRole("button", { name: "No" }) === null);
 		await shown.user.click(card.getByRole("button", { name: button }));
 		await waitFor(() =>
 			assert.deepEqual(
@@ -827,9 +833,48 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	assert.deepEqual(shown.errors, []);
 });
 
+it("discards a broader grant when the Role sheet is dismissed", async (test) => {
+	const input = { role: "viewer" } as const;
+	const { shown, card, world, ready } = await openInline(
+		test,
+		{ type: AskRole.name, input, description: AskRole.describeInput(input) },
+		{ builtIns: ["translations-de"] },
+	);
+	const open = async () => {
+		await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
+		return within(await present("[data-sheet-frame]"));
+	};
+	const sheet = await open();
+	await shown.user.click(await sheet.findByRole("button", { name: /Where.*p3/ }));
+	await shown.user.click(await present(`[data-pick-option="${PI}"]`));
+	await shown.user.click(sheet.getByRole("button", { name: /Role.*Viewer/ }));
+	await shown.user.click(await present('[data-pick-option="admin"]'));
+	await shown.user.click(await sheet.findByRole("button", { name: /Role.*Admin/ }));
+	await present('[data-pick-option="admin"]');
+	const fresh = replyLater(ready);
+	const read = world.behavior.read;
+	world.behavior.read = () => fresh.promise;
+	world.changed([ready, question(SECOND)]);
+	await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null));
+	world.behavior.read = read;
+	fresh.resolve(ready);
+	await sheet.findByRole("button", { name: /Role.*Admin/ });
+	await shown.user.click(await present("[data-sheet-close]"));
+	await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null));
+	const reopened = await open();
+	await reopened.findByRole("button", { name: /Where.*p3/ });
+	assert.ok(reopened.getByRole("button", { name: /Role.*Viewer/ }));
+	await shown.user.click(reopened.getByRole("button", { name: "Decline" }));
+	await reopened.findByText("Declined");
+	assert.deepEqual(answerCalls(shown), []);
+	shown.behavior.setLanguage("de");
+	await reopened.findByRole("heading", { name: /Betrachter/ });
+	assert.deepEqual(shown.errors, []);
+});
+
 it("uses the chosen kind's real Make form and submits through Request.answer only once ready", async (test) => {
 	const input = { kind: WidgetKind.name, category: "kind" } as const;
-	const { shown, card } = await openInline(
+	const { shown, card, world, ready } = await openInline(
 		test,
 		{ type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) },
 		{ builtIns: ["html-widgets"], p3Makes: [WidgetKind.name], kinds: [WidgetKind] },
@@ -841,16 +886,49 @@ it("uses the chosen kind's real Make form and submits through Request.answer onl
 	const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
 	assert.ok(make.disabled);
 	await shown.user.type(field, "<p>Hi</p>");
+	const name = shown.screen.getByRole("textbox", { name: "Name" });
+	fireEvent.change(name, { target: { value: "x".repeat(NAME_MAX + 1) } });
+	assert.ok(make.disabled);
+	await shown.screen.findByText(/at most 200 characters/);
+	fireEvent.change(name, { target: { value: "Greeting" } });
+	const fresh = replyLater(ready);
+	const read = world.behavior.read;
+	world.behavior.read = () => fresh.promise;
+	world.changed([ready, question(SECOND)]);
+	await waitFor(() => assert.ok(field.closest("[hidden]") !== null));
+	fireEvent.click(make);
 	assert.deepEqual(answerCalls(shown), []);
+	world.behavior.read = read;
+	fresh.resolve(ready);
+	await waitFor(() => assert.ok(field.closest("[hidden]") === null));
+	const result = replyLater<RequestOutcome | null>(null);
+	world.behavior.answer = () => result.promise;
 	await shown.user.click(make);
+	await waitFor(() => assert.ok(name.closest("[inert]") !== null));
+	result.resolve(null);
 	await waitFor(() =>
 		assert.deepEqual(
 			answerCalls(shown).map((call) => call.args),
-			[{ answer: { kind: WidgetKind.name, name: "Widget", input: { html: "<p>Hi</p>" } } }],
+			[{ answer: { kind: WidgetKind.name, name: "Greeting", input: { html: "<p>Hi</p>" } } }],
 		),
 	);
 	assert.ok(!shown.log.calls.some(({ method }) => method === "makeThing"));
 	assert.deepEqual(shown.errors, []);
+});
+
+it("doesn't submit an empty input for a missing Make plugin", async (test) => {
+	const input = { kind: WidgetKind.name, category: "kind" } as const;
+	const { shown, card } = await openInline(
+		test,
+		{ type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) },
+		{ kinds: [WidgetKind], p3Makes: [WidgetKind.name] },
+	);
+	await shown.user.click(await card.findByRole("button", { name: "Make…" }));
+	const sheet = within(await present("[data-sheet-frame]"));
+	await sheet.findByText("Not available");
+	assert.ok(sheet.getByRole<HTMLButtonElement>("button", { name: "Make" }).disabled);
+	assert.ok(sheet.queryByRole("textbox") === null);
+	assert.deepEqual(answerCalls(shown), []);
 });
 
 it("names Make requests in the Inbox and requires a matching implementation for an interface", async () => {
@@ -904,6 +982,12 @@ it("keeps an inline draft during refresh and only accepts it on the authorized Q
 	const field = await card.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
 	const send = card.getByRole<HTMLButtonElement>("button", { name: "Submit" });
 	assert.ok(send.disabled);
+	await shown.user.click(field);
+	await shown.user.paste("x".repeat(4001));
+	assert.equal(field.value.length, 4001);
+	assert.ok(send.disabled);
+	await card.findByRole("alert");
+	await shown.user.clear(field);
 	await shown.user.type(field, "Tuesday");
 	const fresh = replyLater(ready);
 	const read = world.behavior.read;
@@ -941,6 +1025,17 @@ it("keeps an inline draft during refresh and only accepts it on the authorized Q
 	await card.findByText("Answered");
 	assert.ok(card.queryByRole("textbox") === null);
 	assert.equal(answerCalls(shown).length, 2);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("distinguishes choices with the same visible text and submits the exact original", async (test) => {
+	const choices = ["Yes", "Yes ", "Yes", " "];
+	const { shown, card } = await openInline(test, { input: { question: QUESTION, choices } });
+	const radios = await card.findAllByRole("radio");
+	assert.equal(radios.length, 3);
+	await shown.user.click(card.getByRole("radio", { name: '"Yes␠"' }));
+	await shown.user.click(card.getByRole("button", { name: "Submit" }));
+	await waitFor(() => assert.deepEqual(answerCalls(shown)[0]?.args, { answer: { text: "Yes " } }));
 	assert.deepEqual(shown.errors, []);
 });
 

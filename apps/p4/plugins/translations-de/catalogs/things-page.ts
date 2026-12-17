@@ -11,6 +11,7 @@ export const catalog = {
 	messages: {
 		general: "Allgemein",
 		requestReviewRole: "Rolle vergeben…",
+		requestRoleTitle: (role: string) => `Rolle „${role}“ für einen Agenten`,
 		requestGiveRole: "Rolle vergeben",
 		requestReviewMake: "Erstellen…",
 		requestMakeTitle: (name: string) => (name ? `${name} erstellen` : "Etwas erstellen"),
@@ -123,6 +124,7 @@ export const catalog = {
 		overrideOffer: (title: string) => `${title} · Hier überschreiben`,
 		make: "Erstellen",
 		nameMissing: "Gib einen Namen ein.",
+		nameTooLong: (max: number) => `Verwende für den Namen höchstens ${max} Zeichen.`,
 		allKinds: "Alle Typen",
 		notOffered: "Du darfst dies hier nicht erstellen.",
 		privateChoice: "Privat",

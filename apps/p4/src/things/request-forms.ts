@@ -93,13 +93,21 @@ function choicesOf(answer: Schema): readonly Choice[] | undefined {
 	if (fields.length !== 1 || !Array.isArray(answer.required) || answer.required.length !== 1) return undefined;
 	const [name, field] = fields[0]!;
 	if (answer.required[0] !== name) return undefined;
-	if (field.type === "boolean") return [true, false].map((label) => ({ value: { [name]: label }, label }));
+	if (field.type === "boolean") {
+		const options = typeof field.const === "boolean" ? [field.const] : [true, false];
+		return options.map((label) => ({ value: { [name]: label }, label }));
+	}
 	if (!Array.isArray(field.anyOf) || field.anyOf.length === 0) return undefined;
-	const choices: Choice[] = [];
+	const values = new Set<string | number | boolean>();
 	for (const item of field.anyOf) {
 		const value = item.const;
 		if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return undefined;
-		choices.push({ value: { [name]: value }, label: String(value) });
+		values.add(value);
 	}
-	return choices;
+	// A string and a number (or boolean) can have the same spelling. Quote strings in that case.
+	const ambiguous = new Set(Array.from(values, String)).size !== values.size;
+	return Array.from(values, (value) => ({
+		value: { [name]: value },
+		label: ambiguous ? JSON.stringify(value) : String(value),
+	}));
 }
