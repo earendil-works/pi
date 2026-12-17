@@ -252,6 +252,7 @@ export {
 	RefusalReason,
 	RestoreId,
 	RolePersons,
+	SessionDeliveries,
 	Spent,
 	ThingBlocks,
 	type ThingCleanup,

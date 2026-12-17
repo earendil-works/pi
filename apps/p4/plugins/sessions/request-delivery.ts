@@ -1,0 +1,223 @@
+// Stores a request entry or a settlement in the request's original Durable conversation.
+
+import {
+	allow,
+	awaitWithContext,
+	type Context,
+	constant,
+	deny,
+	epochNow,
+	type FacetHost,
+	type P4Principal,
+	type SessionRequestDelivery,
+	type SessionRequestDeliveryResult,
+	until,
+} from "@earendil-works/p4/v1";
+import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/p4/v1/harness";
+import {
+	type Conversation,
+	type ConversationId,
+	type Harness,
+	LiveDoc,
+	type SubmissionDraft,
+	type SubmissionId,
+	type SubmissionRecord,
+	type WatchEnd,
+} from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { RequestDeliveries } from "./own.ts";
+import { StopsDoc } from "./stop.ts";
+
+export function serveRequestDeliveries(host: FacetHost<P4Principal>): void {
+	host.serve(
+		RequestDeliveries,
+		(_params, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			const settings = self.registry(SessionSettings);
+			return {
+				deliver: async (delivery, context) => {
+					const open = (await until(harness, (value) => value !== undefined, context))!;
+					const archived = (key: ConversationKey) => {
+						const current = settings.value;
+						// Harness readiness can time out before the worker learns which subagents were archived.
+						if (current?.known !== true || current.ended)
+							throw new Error("sessions: request delivery is waiting for session settings");
+						return current.conversations.get(key)?.archived === true;
+					};
+					return placeRequestDelivery(open, delivery, archived, context);
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "server" ? allow({}) : deny("sessions: the server only delivers requests")),
+		},
+	);
+}
+
+/** Acknowledge the stored transcript entry, including when a previous call placed it and lost its reply. */
+export async function placeRequestDelivery(
+	open: Pick<OpenHarness, "durable" | "ready" | "closing">,
+	delivery: SessionRequestDelivery,
+	archived: (key: ConversationKey) => boolean,
+	context: Context,
+): Promise<SessionRequestDeliveryResult> {
+	context.abortSignal?.throwIfAborted();
+	const { durable } = open;
+	const { request, toolCall } = delivery;
+	// The wire schema checks decimal text. Never round an out-of-range key to a different conversation's id.
+	const id = conversationId(delivery.conversation as ConversationKey);
+	if (!Number.isSafeInteger(id)) return { kind: "gone" };
+	if (delivery.kind === "settled") await open.ready(context);
+	if (open.closing) throw new Error("sessions: the request's worker is closing");
+	const conversation = await durable.conversation(id, context);
+	if (conversation === undefined) return { kind: "gone" };
+	const requestId = `${delivery.kind}:${request}`;
+	const putAway = () => archived(conversationKey(id));
+
+	let record: SubmissionRecord;
+	if (delivery.kind === "raised") {
+		const submission = await conversation.submit(
+			{ type: "write", requestId, entry: { kind: "pi.things.request", data: { request, toolCall } } },
+			context,
+		);
+		record = await waitForPlacement(durable, conversation, submission.id, putAway, context);
+	} else {
+		const { status, answer } = delivery;
+		const notice = {
+			request,
+			status,
+			...(status === "resolved" && answer !== undefined && { answer: { text: answer.text } }),
+		};
+		const content = `Question status update (JSON): ${JSON.stringify(notice)}`;
+		const entry = { kind: "pi.things.reply", data: { ...notice, toolCall } };
+		const admitted = await admitWhileLive(
+			conversation,
+			{ type: "input", requestId, whenBusy: "steer", onAbort: "keep", content, entry },
+			putAway,
+			context,
+		);
+		if (admitted === undefined) return { kind: "gone" };
+		record = await waitForPlacement(durable, conversation, admitted, putAway, context);
+		if (record.entry === undefined && record.status === "unanswered" && record.reason === "run_failed") {
+			// The withdraw policy settled the steer before it could place. Leave its text for a later run.
+			const passive = await admitWhileLive(
+				conversation,
+				{
+					type: "write",
+					requestId: `${requestId}:passive`,
+					entry: { ...entry, model: [{ role: "user", content, timestamp: epochNow() }] },
+				},
+				putAway,
+				context,
+			);
+			if (passive === undefined) return { kind: "gone" };
+			record = await waitForPlacement(durable, conversation, passive, putAway, context);
+		}
+	}
+	if (record.entry === undefined) {
+		// Archive empties the kept queue too. An aborted queued input never reached the transcript.
+		if (record.status === "unanswered" && record.reason === "aborted") return { kind: "gone" };
+		if ((await durable.conversation(id, context)) === undefined) return { kind: "gone" };
+		throw new Error(`sessions: request delivery ${requestId} ended without an entry (${record.reason})`);
+	}
+	const ancestors = await conversationAncestors(durable, id, context);
+	return { kind: "delivered", entry: String(record.entry), ...(ancestors.length > 0 && { ancestors }) };
+}
+
+/** Recover earlier placement attempts even after archive. Only live conversations get a new reply submission. */
+function admitWhileLive(
+	conversation: Conversation,
+	draft: SubmissionDraft & { requestId: string },
+	archived: () => boolean,
+	context: Context,
+): Promise<SubmissionId | undefined> {
+	return conversation.commit(async (tx) => {
+		const previous = await tx.submissionByRequest(conversation.id, draft.requestId);
+		if (previous !== undefined) return previous.id;
+		if (archived()) return undefined;
+		return conversation.admit(tx, draft);
+	}, context);
+}
+
+/** Waits for stored placement, starting work after failure leaves a reply in the queue. */
+async function waitForPlacement(
+	durable: Harness,
+	conversation: Conversation,
+	submission: SubmissionId,
+	archived: () => boolean,
+	context: Context,
+): Promise<SubmissionRecord> {
+	let changed = Promise.withResolvers<void>();
+	let closed: WatchEnd | undefined;
+	const observation = durable.observeCommits({
+		advance: ({ changes }) => {
+			if (
+				changes.some(
+					(change) =>
+						(change.type === "submission" &&
+							change.value.id === submission &&
+							change.value.status !== "queued") ||
+						(change.type === "document" &&
+							change.kind === "change" &&
+							change.conversationId === conversation.id &&
+							change.record.kind === LiveDoc.definition.kind &&
+							change.value.run === undefined &&
+							change.value.runFailure !== undefined),
+				)
+			)
+				changed.resolve();
+		},
+		end: (end) => {
+			closed = end;
+			changed.resolve();
+		},
+	});
+	try {
+		for (;;) {
+			// Subscribe before reading the submission and failure together. Retry resumes the same queue.
+			const updated = changed.promise;
+			const record = await conversation.commit(async (tx) => {
+				const current = (await tx.submission(submission))!;
+				if (current.status !== "queued" || current.type !== "input" || archived()) return current;
+				const { run, runFailure } = await tx.doc(LiveDoc, conversation.id);
+				if (
+					run !== undefined ||
+					runFailure === undefined ||
+					runFailure.reason === "aborted" ||
+					runFailure.reason === "reset"
+				)
+					return current;
+				const { run: stop } = await tx.doc(StopsDoc, conversation.id);
+				const stopped =
+					stop?.kind === "submission" ? stop.id === runFailure.inputs[0] : stop?.id === runFailure.taskId;
+				if (!stopped && !archived()) {
+					await conversation.admit(tx, { type: "continue" });
+				}
+				return current;
+			}, context);
+			if (record.status !== "queued") return record;
+			if (closed !== undefined) {
+				if (closed.kind === "failed" || closed.kind === "listener_error") throw closed.error;
+				throw new Error(`sessions: request delivery observation ${closed.kind}`);
+			}
+			await awaitWithContext(updated, context);
+			changed = Promise.withResolvers();
+		}
+	} finally {
+		observation.detach();
+	}
+}
+
+/** Subagents' owning conversation chain, outermost first. Branches without an owner have no ancestors. */
+function conversationAncestors(durable: Harness, id: ConversationId, context: Context): Promise<string[]> {
+	return durable.commit(async (tx) => {
+		const ancestors: string[] = [];
+		let parent = (await tx.conversation(id))?.owner?.conversationId;
+		while (parent !== undefined) {
+			ancestors.push(conversationKey(parent));
+			parent = (await tx.conversation(parent))?.owner?.conversationId;
+		}
+		return ancestors.reverse();
+	}, context);
+}

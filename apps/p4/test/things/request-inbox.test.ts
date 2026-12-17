@@ -472,6 +472,8 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 		const inbox = await ctx.get(RequestInbox, {});
 		const page = () => inbox.page({ closed: false, limit: 10 }, ctx);
 		const actionable = () => inbox.actionablePage({ limit: 10 }, ctx);
+		const { read } = await ctx.get(Request, { request: "1" as RequestId });
+		assert.ok(read);
 		const before = inbox.revision.value;
 		assert.notEqual(before, "");
 		assert.deepEqual((await page()).rows[0]?.conversation, {
@@ -481,6 +483,7 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 			entry: "4",
 			ancestors: ["1"],
 		});
+		assert.deepEqual(await read({}, ctx), (await page()).rows[0]);
 		assert.equal(await inbox.count({}, ctx), 1);
 		assert.deepEqual(await actionable(), await page());
 
@@ -495,6 +498,7 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 		assert.equal(row?.conversation, undefined, "no conversation link without transcript read");
 		assert.equal(row?.asker, "Agent");
 		assert.equal(row?.canAnswer, true);
+		assert.deepEqual(await read({}, ctx), row);
 		assert.equal(await inbox.count({}, ctx), 1);
 		assert.deepEqual((await actionable()).rows, [row]);
 

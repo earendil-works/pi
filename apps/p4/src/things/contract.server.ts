@@ -46,6 +46,7 @@ import {
 	type RefState,
 	type Schema,
 	type Self,
+	SessionId,
 	SourceKey,
 	type Static,
 	str,
@@ -108,6 +109,13 @@ import {
 	RequestValue,
 	RequestWhy,
 	ServerRequestFields,
+	type SessionRequestDelivery,
+	type SessionRequestDeliveryResult,
+	SessionRequestPage,
+	SessionRequestPageArgs,
+	SessionRequestRaise,
+	SessionRequestReceipt,
+	SessionRequestRow,
 	StoredRequestPage,
 	StoredRequestView,
 } from "./request-contract.ts";
@@ -478,8 +486,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
 	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
 	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
-	// 26: the actionable Inbox page.
-	version: 26,
+	// 26: the actionable Inbox page. 27: the worker's request reads and writes.
+	version: 27,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -817,6 +825,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		inboxPage: method(obj({ ...RequestInboxFields, person: PersonId }), StoredRequestPage),
 		inboxActionablePage: method(obj({ ...RequestPageFields, person: PersonId }), StoredRequestPage),
 		inboxCount: method(obj({ person: PersonId }), int()),
+		sessionRequestPage: method(obj({ session: SessionId, page: SessionRequestPageArgs }), SessionRequestPage),
+		readSessionRequest: method(obj({ session: SessionId, request: RequestId }), SessionRequestRow),
+		raiseSessionRequest: method(obj({ session: SessionId, ask: SessionRequestRaise }), SessionRequestReceipt),
+		withdrawSessionRequest: method(obj({ session: SessionId, request: RequestId }), SessionRequestReceipt),
 		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
 		requestAccessRevision: str(),
 		requestRecipients: queries(bool(), { one: obj({ request: RequestId, person: PersonId }) }),
@@ -1450,6 +1462,23 @@ export const PersonsRemoved = thingsPlugin.registry<
 	PersonsRemovedStep,
 	ReadonlyMap<string, TableItem<PersonsRemovedStep>>
 >("persons-removed", { version: 1 });
+
+/** Sends a request delivery to the worker owning the asking conversation. */
+type SessionDelivery = {
+	deliver(
+		session: SessionId,
+		delivery: SessionRequestDelivery,
+		context: Ctx<P4Principal>,
+	): Promise<SessionRequestDeliveryResult>;
+};
+
+/** The sessions plugin's bridge for persisted request delivery. */
+export const SessionDeliveries = thingsPlugin.registry<SessionDelivery, SessionDelivery | undefined>(
+	"session-deliveries",
+	{
+		version: 1,
+	},
+);
 
 /**
  * The step of the plugin owning records bound to a thing (`ThingRecords`) once the thing is deleted: it clears what it

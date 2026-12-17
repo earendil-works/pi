@@ -8500,6 +8500,48 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only the unanswered eligible row is actionable",
 	},
 	{
+		rule: "A worker may only hold its own session request history",
+		file: "src/things/request-objects.ts",
+		find: 'session !== NO_WORKSPACE && principal.kind === "worker" && principal.session === session',
+		replace: 'session !== NO_WORKSPACE && principal.kind === "worker"',
+		tests: ["test/things/request-session.test.ts"],
+		fails: "a worker cannot hold another session",
+	},
+	{
+		rule: "A session request page searches only the asking session",
+		file: "src/things/request-store.ts",
+		find: "const scoped = query(Requests).where((r) => eq(r.session, session));",
+		replace: "const scoped = query(Requests);",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "the page is scoped by asking session",
+	},
+	{
+		rule: "A request id raised by another session looks missing to its reader",
+		file: "src/things/request-store.ts",
+		find: 'if (row?.by.kind !== "agent" || row.by.session !== session) throw requestNotGiven();',
+		replace: 'if (row?.by.kind !== "agent") throw requestNotGiven();',
+		tests: ["test/things/request-session.test.ts"],
+		fails: "another session's request looks missing",
+	},
+	{
+		rule: "A worker may withdraw only its own session's Question",
+		file: "src/things/request-store.ts",
+		find: 'if (row?.by.kind !== "agent" || row.by.session !== session || row.type !== Question.name) throw requestNotGiven();',
+		replace: 'if (row?.by.kind !== "agent" || row.type !== Question.name) throw requestNotGiven();',
+		tests: ["test/things/request-session.test.ts"],
+		fails: "another session's request looks missing to withdraw",
+	},
+	{
+		rule: "A request delivery rechecks retention after the bridge comes back",
+		file: "src/things/request-delivery.ts",
+		find: `					// The bridge can be absent until after retention purged the request.
+					if (!(await store.available(args, once))) return;
+`,
+		replace: "",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "only the request retained when the bridge returns may be sent",
+	},
+	{
 		rule: "The actionable Inbox cursor requires another eligible row",
 		file: "src/things/request-store.ts",
 		find: `			const item = await this.#actionable(tx, member, now);

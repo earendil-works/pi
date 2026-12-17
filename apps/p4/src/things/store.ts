@@ -68,6 +68,7 @@ import {
 	moveWorkspaceCheck,
 	offerCheck,
 	ownerCheck,
+	type Permission,
 	permitted,
 	shareCheck,
 	tickCheck,
@@ -150,12 +151,14 @@ import { type PolicyValues, type PushReport, policyValuesOf, valuesEntries } fro
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { runRequestDeadlines } from "./request-deadlines.ts";
+import { serveRequestDeliveries } from "./request-delivery.ts";
 import { RequestTypes } from "./request-server.ts";
 import { mayAnswer, RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
+import { participant, reaches } from "./rungs.ts";
 import { RunsFacts } from "./runs-facts.ts";
 import { EVERY_KIND, NOTHING_ASKED, type PassOver, RunsPass } from "./runs-pass.ts";
 import { Summaries } from "./summaries.ts";
@@ -261,12 +264,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const q = namedQueries(self, t, () => world!.pi);
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
-		const requests = new RequestStore(
-			self,
-			requestForms,
-			() => world!.listReads(),
-			() => requestTypes.value,
-		);
 		const requestAccess = self.writable(uuidv7());
 		const requestWrites = self.writable(0);
 		const requestWritten = () => requestWrites.set(requestWrites.value + 1);
@@ -647,6 +644,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		 */
 		const write = <R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Context, checked?: Checked): Promise<R> =>
 			writeIn(gated, fn, ctx, checked);
+		const writeRequest = <R>(fn: (tx: Tx) => Promise<R>, ctx: Context, permission?: Permission): Promise<R> =>
+			afterRequestWrite(
+				write(
+					(tx) => {
+						// Check authority before validating a raise and again when it commits.
+						if (permission !== undefined && !permission.allowed(world!.rules)) throw permission.refusal();
+						return fn(tx);
+					},
+					ctx,
+					permission === undefined ? undefined : { permission },
+				),
+			);
 		/**
 		 * Begins a restore by kind `kind` on the line (every write before it has committed, every one after it refuses),
 		 * answering its id. The transaction runs whatever the caller does, so a discarded one never leaves the gate up;
@@ -851,6 +860,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 		});
 		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
+		const deliveries = serveRequestDeliveries(self, {
+			incarnation,
+			available: ({ delivery }, ctx) =>
+				gated((tx) => requests.deliveryPending(tx, delivery.request, delivery.kind), ctx),
+			acknowledge: ({ delivery }, result, ctx) =>
+				gated((tx) => requests.acknowledgeDelivery(tx, delivery, result), ctx),
+		});
+		const requests: RequestStore = new RequestStore(
+			self,
+			requestForms,
+			() => world!.listReads(),
+			() => requestTypes.value,
+			deliveries,
+		);
 		const runsFacts = new RunsFacts(t, caches, () => kinds.value);
 		const runsPass = new RunsPass({
 			t,
@@ -1001,6 +1024,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			inboxActionablePage: ({ person, ...args }, ctx) =>
 				self.tx((tx) => requests.actionablePage(tx, person, args), ctx),
 			inboxCount: ({ person }, ctx) => self.tx((tx) => requests.count(tx, person), ctx),
+			sessionRequestPage: ({ session, page }, ctx) => self.tx((tx) => requests.pageSession(tx, session, page), ctx),
+			readSessionRequest: ({ session, request }, ctx) =>
+				self.tx((tx) => requests.readSession(tx, session, request), ctx),
+			raiseSessionRequest: ({ session, ask }, ctx) => {
+				const caller = { kind: "agent", session } as const;
+				const permission: Permission = {
+					allowed: (asks) => {
+						const role = asks.roleAt(asks.who(caller), session).role;
+						return role !== "none" && reaches(role, participant);
+					},
+					refusal: () =>
+						forbidden("things: the asking session is unavailable", { message: messages.message("notGiven") }),
+				};
+				return writeRequest((tx) => requests.raiseSession(tx, session, ask), ctx, permission);
+			},
+			withdrawSessionRequest: ({ session, request }, ctx) =>
+				writeRequest((tx) => requests.withdrawSession(tx, session, request), ctx),
 			raise: async ({ caller, ...args }, ctx) => {
 				if (
 					caller !== undefined &&
@@ -1010,25 +1050,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						message: messages.message("notGiven"),
 					});
 				const permission = permitted(caller, (person) => tickCheck(args.workspace, "request", person));
-				return afterRequestWrite(
-					write(
-						(tx) => {
-							// Use the same tick before validation (which may reveal details) and again at the commit step.
-							if (permission !== undefined && !permission.allowed(world!.rules)) throw permission.refusal();
-							return requests.raise(tx, args);
-						},
-						ctx,
-						permission === undefined ? undefined : { permission },
-					),
-				);
+				return writeRequest((tx) => requests.raise(tx, args), ctx, permission);
 			},
 			readRequest: ({ request, person }, ctx) => self.tx((tx) => requests.read(tx, request, person), ctx),
 			answerRequest: ({ request, ...args }, ctx) =>
-				afterRequestWrite(write((tx) => requests.respond(tx, request, { kind: "answer", ...args }), ctx)),
+				writeRequest((tx) => requests.respond(tx, request, { kind: "answer", ...args }), ctx),
 			declineRequest: ({ request, ...args }, ctx) =>
-				afterRequestWrite(write((tx) => requests.respond(tx, request, { kind: "decline", ...args }), ctx)),
+				writeRequest((tx) => requests.respond(tx, request, { kind: "decline", ...args }), ctx),
 			withdrawRequest: ({ request, person }, ctx) =>
-				afterRequestWrite(write((tx) => requests.withdraw(tx, request, person), ctx)),
+				writeRequest((tx) => requests.withdraw(tx, request, person), ctx),
 			markRuns: ({ thing }, ctx) => write((tx) => runsFacts.mark(tx, thing), ctx),
 			settleRuns: ({ thing, token, current }, ctx) =>
 				write((tx) => runsFacts.settle(tx, thing, token, current), ctx),

@@ -15,7 +15,10 @@ import {
 	obj,
 	opt,
 	Server,
+	Session,
 	SessionId,
+	SessionRequestDelivery,
+	SessionRequestDeliveryResult,
 	type Static,
 	str,
 	ThingId,
@@ -153,6 +156,15 @@ export const AgentThings = sessionsPlugin.remote("agent-things", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { things: listOf(GivenRow) },
+});
+
+/** The server's request deliveries to the worker owning the original conversation. */
+export const RequestDeliveries = sessionsPlugin.remote("deliveries", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: { deliver: method(SessionRequestDelivery, SessionRequestDeliveryResult) },
 });
 
 /**

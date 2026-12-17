@@ -10,6 +10,7 @@ import {
 	PluginGroupSources,
 	PolicySnapshots,
 	Selections,
+	SessionDeliveries,
 	ThingCleanups,
 	ThingInterfaces,
 	ThingKinds,
@@ -82,6 +83,7 @@ export default defineFacet((host, self) => {
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(PersonsRemoved, { compose: stepsByContributor });
+	host.serve(SessionDeliveries, { compose: ([first]) => first?.value });
 	host.serve(PluginGroupSources, {
 		compose: (table, { report }) =>
 			keyedEntries(

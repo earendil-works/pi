@@ -256,7 +256,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a person's Stop is counted before its abort",
 		file: "plugins/sessions/stop.ts",
-		find: "(await tx.doc(StopsDoc, id)).count++;",
+		find: "stops.count++;",
 		replace: "",
 		tests: WORKER,
 		fails: "once for the run",

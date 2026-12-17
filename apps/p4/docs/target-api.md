@@ -4936,9 +4936,20 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   and `revision`. An actionable request needs a readable form and saved replies, including an available resolver if
   its frozen rule is custom. A settled request keeps its historical result after its resolver is removed. An unprocessed
   expiry does not move a row to the closed page. `revision` changes when rows,
-  registered types, or access change. A conversation link, when present, requires transcript read; that permission is
-  separate from authority to answer in the workspace. Hold `Request({ request })` for `read({})`, which uses the same
-  visibility rules as the Inbox.
+  registered types, or access change. The asking conversation's name, link, and entry IDs require transcript Read.
+  Authority to answer comes from the workspace. `Request({ request }).read({})` remains on version 1 and uses the
+  same visibility rules as the Inbox.
+- **Session history.** `SessionRequests({ session })` (`/v1`) serves only that session's worker. `page({ closed,
+  after?, limit })` returns `{ rows, next? }`. Open rows are newest by raise, closed rows newest by settlement,
+  with the request id breaking ties. Pass `next` back as `after` within the same section. `read({ request })` gives
+  the same status row by id. A request missing or raised by another source is unavailable. Each row has only
+  `request`, `type`, `status`, `raisedAt`, `expiresAt`, and `closedAt` when settled.
+- **Ask from a session.** `SessionRequestWrites({ session })` (`/v1`) serves the same worker. `raise` asks a built-in
+  Question at that live session, with the original conversation, tool call and Durable invocation supplied by the
+  harness. It freezes the people who may answer there, optionally narrowed to explicitly eligible recipients. A
+  retry of the same invocation returns the original request id and current status. `withdraw({ request })` checks
+  the asking session and returns the same status-only receipt. The workspace tools expose these calls and status reads
+  to the agent. Asking completes immediately after the Things write, so the agent can continue its turn.
 - **Respond.** `Request.answer({ answer })` and `decline({ why? })` bind the reply to the signed-in person. The store
   checks the original electorate, current rung, and deadline before accepting a reply. Reply and settlement are one
   commit. `Question` settles on the first answer or decline; a racing second reply does not overwrite it. A promotion
@@ -4948,14 +4959,22 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   reopen them. Removing a person drops their memberships and any response snapshots attributed to them. It does not
   change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
   writes pause during a restore and catch up when the store is live.
+- **Deliver.** Things queues placement of a stored request entry and delivery of its first settlement in the
+  transactions that record them. The server bridges pending deliveries for retained requests to the original
+  worker and conversation. Durable deduplicates the request and settlement entries independently. A resolved
+  Question delivers its checked answer text and status to that conversation. Anyone who can read the conversation
+  can read the answer. Recovery can place a queued reply after a model failure. If the run policy withdraws queued
+  inputs on failure, delivery saves the reply as a passive entry. A deliberate Stop leaves the reply queued for a later
+  turn. Archiving a subagent withdraws its unplaced replies, and an `asker-gone` closure skips reply delivery. Agent
+  receipts and history contain only status and identifiers or dates.
 
 Coding's Inbox shows **Waiting for me** and lets the signed-in person answer the built-in Question. The rail badge
 follows `count`. The desktop opens a sheet and the phone opens a Coding route from the rail drawer. The server
 decides whether the question is open. The device deadline prompts a fresh read, and a text draft
-stays editable while the same admission refreshes. Other actionable types are readable from this Inbox. Worker raise,
-delivery and waiting, session request reads, and requests that complete a Make flow are
-later work in [ERNDL-1280](https://linear.app/earendil/issue/ERNDL-1280). A Make request must bind completion to the
-stored workspace and type, check Make authority again at the committing turn, and allow only one completion.
+stays editable while the same admission refreshes. Other actionable types are readable from this Inbox. Parked
+approvals and requests that complete a Make flow are later work in [ERNDL-1280](https://linear.app/earendil/issue/ERNDL-1280).
+A Make request must bind completion to the stored workspace and type, check Make authority again at the committing
+turn, and allow only one completion.
 
 ---
 

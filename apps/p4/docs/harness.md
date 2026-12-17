@@ -276,8 +276,8 @@ await host.root(async (root) =>
   harness's checks is left out and reported once while it is given so (given right in between, or not at all, and
   wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
   actions: one tool per verb, never a flag parameter.
-- **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer; each description names the
-  source of every id it takes (the table above).
+- **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer, and request ids come from
+  `__ask` or `__requests`. Each description names the source of every id it takes (the table above).
 - **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an
   answer's field in `described(schema, text)` (`/v1`): code mode shows the text beside the field's type in the
   declaration `api()` gives. Say what a value means and what takes it, not its type; nothing that can be false in some
@@ -336,6 +336,12 @@ await host.root(async (root) =>
 - **Context last:** pass the tool's `context` on, so Stop cancels the call on the server.
 - **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
   session's worker and releases what it took when it settles.
+- **Questions for people.** `pi__things__workspace__ask({ question, choices?, why?, to? })` asks eligible people in
+  this session and returns `{ request, status }` so the agent can keep working. `__requests({ closed?, after?, limit? })`
+  lists this session's open or settled requests and `__requests({ request })` reads one by id. Both return request
+  ids, types, statuses and dates. `__withdraw({ request })` closes an open question this session raised and returns a
+  receipt. A person's answer goes to the original conversation, where anyone with transcript Read can see the
+  answer text. An active run can receive the answer as steering.
 - **`direct: true`** offers the tool to the model too. The harness owns Durable's `deferred` and `callers`.
 
 ### Prompt sections

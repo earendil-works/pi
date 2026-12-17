@@ -8,6 +8,7 @@
 // where they have none, inert (named, nothing else); `open` shows a thing to the people viewing the session
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
 // or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
+// `ask`, `requests` and `withdraw` handle this session's questions for people (`request-tools.ts`);
 // the section `where` says where the session is and what the agents may make there
 // with a make tool the model can use. Every field of an answer is described in its schema
 // (`described`): code mode shows the descriptions beside the fields' types. Each tool reads its lists once, as the
@@ -79,6 +80,7 @@ import { openTool } from "./open-tool.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
+import { requestTools } from "./request-tools.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);
@@ -206,7 +208,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					description:
 						"What you can reach: things here and from above, and the workspaces you have a role in; " +
 						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-						"place or a thing; archiving and restoring a place.",
+						"place or a thing; archiving and restoring a place; asking people questions in this session and checking their status.",
 				},
 				tools: [
 					things(session),
@@ -216,6 +218,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					removeTool(session),
 					archiveTool(session),
 					restoreTool(),
+					...requestTools(session),
 				],
 				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none
 				// at a conversation's very first request): never a render error, never a section dropped and added again.

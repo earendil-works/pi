@@ -16,9 +16,18 @@ const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 const CONTRACT = [`${H}/test/contract.test.ts`];
 const SENDERS = [`${H}/test/senders.test.ts`];
 const HISTORY = ["plugins/search/test/history-tools.test.ts"];
+const REQUEST_TOOLS = [`${H}/test/request-tools.test.ts`];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "agent asks: a reused tool-call id on another task does not reuse the request",
+		file: `${H}/request-tools.ts`,
+		find: "invocation: String(api.taskId),",
+		replace: 'invocation: "1",',
+		tests: REQUEST_TOOLS,
+		fails: "distinct durable invocations must have different request ids",
+	},
 	{
 		rule: "handoff: only the model can call it",
 		file: `${H}/handoff.ts`,

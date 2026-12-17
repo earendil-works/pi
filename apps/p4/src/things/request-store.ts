@@ -4,6 +4,7 @@ import {
 	and,
 	type ColumnsOf,
 	type Context,
+	checkValue,
 	type EpochMs,
 	epochNow,
 	epochPlus,
@@ -23,6 +24,7 @@ import {
 	query,
 	type RowOf,
 	reportError,
+	type SessionId,
 	type Static,
 	type StoreSelf,
 	type Table,
@@ -36,16 +38,27 @@ import type { ListReads } from "./list-rows.ts";
 import { messages } from "./messages.ts";
 import {
 	publicRequestOutcome,
+	QuestionAnswer,
 	type RaisedRequest,
 	type RequestAnswer,
 	type RequestId,
 	RequestInboxFields,
+	type RequestOrigin,
 	type RequestOutcome,
 	ServerRequestFields,
+	type SessionRequestDelivery,
+	type SessionRequestDeliveryResult,
+	type SessionRequestPage,
+	type SessionRequestPageArgs,
+	type SessionRequestRaise,
+	type SessionRequestReceipt,
+	type SessionRequestRow,
 	type StoredRequestPage,
 	type StoredRequestView,
 } from "./request-contract.ts";
 import { REQUEST_RETENTION_MS, type RequestDeadline } from "./request-deadlines.ts";
+import type { RequestDeliveries } from "./request-delivery.ts";
+import { Question } from "./request-question.ts";
 import type { RequestDecision, RequestResponse, RequestTally } from "./request-rules.ts";
 import { RequestAddressees, type RequestForms, Requests } from "./request-tables.ts";
 import type { RequestType } from "./request-type.ts";
@@ -73,22 +86,29 @@ export class RequestStore {
 	readonly #forms;
 	readonly #reads;
 	readonly #types;
+	readonly #deliveries;
 
 	constructor(
 		self: StoreSelf<P4Principal>,
 		forms: Table<ColumnsOf<typeof RequestForms>, readonly ["type"]>,
 		reads: () => ListReads,
 		types: () => ReadonlyMap<string, TableItem<RequestType>>,
+		deliveries: RequestDeliveries,
 	) {
 		this.#rows = self.table(Requests);
 		this.#addressees = self.table(RequestAddressees);
 		this.#forms = forms;
 		this.#reads = reads;
 		this.#types = types;
+		this.#deliveries = deliveries;
 	}
 
-	/** Raises a request without delivery, freezing its recipients and rule in the same commit. */
-	async raise(tx: Tx, { workspace, by, key, why, ...args }: RaiseArgs): Promise<RaisedRequest> {
+	/** Raises a request, freezing its recipients and any worker origin in the same commit. */
+	async raise(
+		tx: Tx,
+		{ workspace, by, key, why, ...args }: RaiseArgs,
+		origin?: RequestOrigin,
+	): Promise<RaisedRequest> {
 		const reads = this.#reads();
 		const path = reads.rules.walkOf(workspace);
 		if (path === undefined || path.length === 0)
@@ -114,8 +134,14 @@ export class RequestStore {
 			const matching = query(Requests)
 				.where((r) => and(eq(r.byKey, byKey), eq(r.type, type.name), eq(r.key, key), eq(r.workspace, workspace)))
 				.orderBy((r) => r.request, "desc");
-			for await (const existing of tx.rows(this.#rows, matching))
-				if (existing.origin === undefined) return { request: existing.request, status: existing.outcome ?? "open" };
+			for await (const existing of tx.rows(this.#rows, matching)) {
+				const sameOrigin =
+					origin === undefined
+						? existing.origin === undefined
+						: existing.origin?.conversation === origin.conversation &&
+							existing.origin.toolCall === origin.toolCall;
+				if (sameOrigin) return { request: existing.request, status: existing.outcome ?? "open" };
+			}
 		}
 		const input = type.inputAt(args.input);
 		const rule = type.ruleFor(input);
@@ -142,6 +168,7 @@ export class RequestStore {
 			by,
 			byKey,
 			key: key ?? "",
+			...(origin === undefined ? {} : { origin }),
 			rule,
 			atLeast: type.atLeast,
 			tally: type.tally,
@@ -155,6 +182,13 @@ export class RequestStore {
 		});
 		for (const person of recipients)
 			tx.put(this.#addressees, { request, person, eligible: true, closed: false, reply: null, revision: request });
+		if (by.kind === "agent" && origin?.toolCall !== undefined)
+			this.#deliveries.start(tx, by.session, {
+				kind: "raised",
+				request,
+				conversation: origin.conversation,
+				toolCall: origin.toolCall,
+			});
 		if (by.kind === "person" && !recipients.includes(by.person))
 			tx.put(this.#addressees, {
 				request,
@@ -165,6 +199,26 @@ export class RequestStore {
 				revision: request,
 			});
 		return { request, status: "open" };
+	}
+
+	/** The worker's invocation binds the retry key to its session, conversation and call. */
+	async raiseSession(
+		tx: Tx,
+		session: SessionId,
+		{ origin, invocation, ...ask }: Static<typeof SessionRequestRaise>,
+	): Promise<SessionRequestReceipt> {
+		const receipt = await this.raise(
+			tx,
+			{
+				...ask,
+				workspace: session,
+				by: { kind: "agent", session },
+				type: Question.name,
+				key: `worker-ask:${origin.conversation}:${invocation}:${origin.toolCall}`,
+			},
+			origin,
+		);
+		return { request: receipt.request, status: receipt.status === "open" ? "open" : receipt.status.kind };
 	}
 
 	/** The indexed keys a Request admission follows, and the newest change to a person's Inbox. */
@@ -209,6 +263,28 @@ export class RequestStore {
 		return view;
 	}
 
+	/** One request raised by this session, with the same status as in its history. */
+	async readSession(tx: Tx, session: SessionId, request: RequestId): Promise<SessionRequestRow> {
+		const row = await tx.get(this.#rows, { request });
+		if (row?.by.kind !== "agent" || row.by.session !== session) throw requestNotGiven();
+		return sessionRequestStatus(row);
+	}
+
+	/** Open requests by raise order and closed requests by settlement order, using the session index. */
+	async pageSession(
+		tx: Tx,
+		session: SessionId,
+		{ closed, after, limit }: Static<typeof SessionRequestPageArgs>,
+	): Promise<Static<typeof SessionRequestPage>> {
+		const scoped = query(Requests).where((r) => eq(r.session, session));
+		// Chord appends the request key to the closed order and carries both values in its cursor.
+		const ordered = closed
+			? scoped.where((r) => gt(r.closedAt, NO_TIME)).orderBy((r) => r.closedAt, "desc")
+			: scoped.where((r) => eq(r.closedAt, NO_TIME)).orderBy((r) => r.request, "desc");
+		const { items, next } = await tx.page(this.#rows, ordered, limit, after === undefined ? {} : { after });
+		return { rows: items.map(sessionRequestStatus), ...(next === undefined ? {} : { next }) };
+	}
+
 	/** Replaces an eligible person's response and applies the frozen rule in the same commit. */
 	async respond(tx: Tx, request: RequestId, response: RequestResponse<unknown>): Promise<RequestOutcome | null> {
 		const { person } = response;
@@ -238,7 +314,7 @@ export class RequestStore {
 		const decision = decideRequest(type, row, input, tally);
 		const outcome = decision === undefined ? null : outcomeOf(request, at, decision, members, tally, this.#reads());
 		tx.update(this.#addressees, { request, person }, { reply, respondedAt: at });
-		this.#record(tx, request, members, outcome);
+		this.#record(tx, row, members, outcome);
 		return outcome;
 	}
 
@@ -246,11 +322,23 @@ export class RequestStore {
 	async withdraw(tx: Tx, request: RequestId, person: PersonId): Promise<RequestOutcome> {
 		const row = await tx.get(this.#rows, { request });
 		if (row?.by.kind !== "person" || row.by.person !== person) throw requestNotGiven();
+		return this.#withdraw(tx, row);
+	}
+
+	/** Only the worker that asked a built-in Question can withdraw it on the worker surface. */
+	async withdrawSession(tx: Tx, session: SessionId, request: RequestId): Promise<SessionRequestReceipt> {
+		const row = await tx.get(this.#rows, { request });
+		if (row?.by.kind !== "agent" || row.by.session !== session || row.type !== Question.name) throw requestNotGiven();
+		return { request, status: (await this.#withdraw(tx, row)).kind };
+	}
+
+	async #withdraw(tx: Tx, row: RequestRow): Promise<RequestOutcome> {
 		if (row.outcome !== null) return row.outcome;
 		const at = epochNow();
 		if (row.expiresAt <= at) throw expiredRequest();
+		const { request } = row;
 		const outcome: RequestOutcome = { request, at, kind: "closed", why: "withdrawn" };
-		this.#record(tx, request, await this.#members(tx, request), outcome);
+		this.#record(tx, row, await this.#members(tx, request), outcome);
 		return outcome;
 	}
 
@@ -309,7 +397,7 @@ export class RequestStore {
 			decision === undefined
 				? { request: row.request, at, kind: "expired", answers: settledAnswers(reads, members, tally) }
 				: outcomeOf(row.request, at, decision, members, tally, reads);
-		this.#record(tx, row.request, members, outcome);
+		this.#record(tx, row, members, outcome);
 		return false;
 	}
 
@@ -363,7 +451,7 @@ export class RequestStore {
 			} else if (count > 0 && row.rule.kind !== "first" && row.expiresAt > at) {
 				outcome = await this.#afterRemoval(tx, { ...row, removed: omitted }, survivors, at);
 			}
-			this.#record(tx, request, survivors, outcome);
+			this.#record(tx, row, survivors, outcome);
 		}
 	}
 
@@ -590,12 +678,82 @@ export class RequestStore {
 		return members;
 	}
 
-	#record(tx: Tx, request: RequestId, members: readonly Recipient[], outcome: RequestOutcome | null): void {
+	/** Whether a delivery still needs an acknowledgement and its request is retained. */
+	async deliveryPending(tx: Tx, request: RequestId, kind: SessionRequestDelivery["kind"]): Promise<boolean> {
+		const row = await tx.get(this.#rows, { request });
+		return row !== undefined && (kind === "raised" ? row.entry === undefined : row.delivery === "pending");
+	}
+
+	/** Records a stored request entry's anchor or the settled reply's disposition, independently of one another. */
+	async acknowledgeDelivery(
+		tx: Tx,
+		delivery: SessionRequestDelivery,
+		result: SessionRequestDeliveryResult,
+	): Promise<void> {
+		const { request, kind } = delivery;
+		if (!(await this.deliveryPending(tx, request, kind))) return;
 		const revision = uuidv7();
-		tx.update(this.#rows, { request }, outcome === null ? { revision } : { outcome, closedAt: outcome.at, revision });
+		if (kind === "raised") {
+			if (result.kind === "gone") return;
+			tx.update(
+				this.#rows,
+				{ request },
+				{
+					entry: result.entry,
+					...(result.ancestors === undefined ? {} : { ancestors: result.ancestors }),
+					revision,
+				},
+			);
+		} else tx.update(this.#rows, { request }, { delivery: result.kind, revision });
+		tx.updateWhere(this.#addressees, (r) => eq(r.request, request), { revision });
+	}
+
+	#record(tx: Tx, row: RequestRow, members: readonly Recipient[], outcome: RequestOutcome | null): void {
+		const { request } = row;
+		const revision = uuidv7();
+		const asking = outcome !== null && row.outcome === null ? ordinaryOrigin(row) : undefined;
+		// A session's departure closes its requests without leaving an input that would run on restore.
+		const target = outcome?.kind === "closed" && outcome.why === "asker-gone" ? undefined : asking;
+		if (target !== undefined && outcome !== null) {
+			const { session, ...origin } = target;
+			const answer = outcome.kind === "resolved" ? outcome.answers[0]?.answer : undefined;
+			// Use only the built-in Question's checked answer, never the rule's generic result.
+			const accepted =
+				checkValue(QuestionAnswer, answer) === undefined ? (answer as Static<typeof QuestionAnswer>) : undefined;
+			this.#deliveries.start(tx, session, {
+				...origin,
+				kind: "settled",
+				request,
+				status: outcome.kind,
+				...(accepted === undefined ? {} : { answer: { text: accepted.text } }),
+			});
+		}
+		tx.update(
+			this.#rows,
+			{ request },
+			outcome === null
+				? { revision }
+				: {
+						outcome,
+						closedAt: outcome.at,
+						revision,
+						...(target === undefined ? {} : { delivery: "pending" as const }),
+					},
+		);
 		for (const { person } of members)
 			tx.update(this.#addressees, { request, person }, outcome === null ? { revision } : { closed: true, revision });
 	}
+}
+
+/** Ordinary worker Questions have a conversation and call, without a parked task. */
+function ordinaryOrigin({ by, origin, type }: RequestRow) {
+	return by.kind === "agent" &&
+		type === Question.name &&
+		origin?.toolCall !== undefined &&
+		origin.task === undefined &&
+		origin.operation === undefined
+		? { session: by.session, conversation: origin.conversation, toolCall: origin.toolCall }
+		: undefined;
 }
 
 /** The type can follow the last accepted form without a downgrade or an unversioned schema change. */
@@ -677,6 +835,18 @@ function refusedRecipients() {
 
 function requestNotGiven() {
 	return forbidden("things: the request is not given to this caller", { message: messages.message("notGiven") });
+}
+
+/** Selects only status and dates. The kind of a closed outcome is safe to show by itself. */
+function sessionRequestStatus({ request, type, outcome, raisedAt, expiresAt }: RequestRow): SessionRequestRow {
+	return {
+		request,
+		type,
+		status: outcome?.kind ?? "open",
+		raisedAt,
+		expiresAt,
+		...(outcome === null ? {} : { closedAt: outcome.at }),
+	};
 }
 
 function unavailableType() {

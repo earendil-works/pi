@@ -15,6 +15,8 @@ import {
 	ManagedThingsList,
 	Request,
 	RequestInbox,
+	SessionRequests,
+	SessionRequestWrites,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingsList,
@@ -207,6 +209,7 @@ describe("the rows", () => {
 // kinds' pushers' members (lock requests, seeds, records, bind and settle). Version 24: `reportPush` and
 // `policyValues`. Version 25 adds request mutations and admission reads. `Workspace` 6 adds the people-only Request tick.
 // Store version 26 and `RequestInbox` 2 add the actionable page. `RequestInbox` 1 keeps its original contract.
+// Store version 27 backs the worker's request history and writes.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -220,6 +223,8 @@ describe("the lists' contracts", () => {
 			Request,
 			RequestInboxV1,
 			RequestInbox,
+			SessionRequests,
+			SessionRequestWrites,
 			ArchivedList,
 			PickerList,
 			AgentsPicker,
@@ -230,11 +235,13 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 6, "10a232f0cf86535b"],
 			["pi.things.workspace", 6, "7ae539bd24f52d10"],
-			["pi.things.store", 26, "ec3dc52f3537fa8a"],
+			["pi.things.store", 27, "c0253a267c762a23"],
 			["pi.things.things", 10, "8babf0e131086fde"],
 			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
 			["pi.things.request-inbox", 1, "ed7deabb9ad9f234"],
 			["pi.things.request-inbox", 2, "ec017cdc9bfeffa5"],
+			["pi.things.session-requests", 1, "6b6d3dcc74f4ab49"],
+			["pi.things.session-request-writes", 1, "a3409f357409a184"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],
 			["pi.things.agents-picker", 3, "74e22928398e7f57"],
