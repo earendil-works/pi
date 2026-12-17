@@ -1010,12 +1010,14 @@ export class SourcesBase implements PluginSources {
 			const why = `${label}: installing its dependencies failed`;
 			this.#log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
 			// What it was staged against, not the list after the install: a failure of a stale staging counts for nothing.
+			// A source that runs what its list asks (an update's install failed) keeps its state: the answer says it.
 			const { generation, revision } = staged.against;
-			this.#fail(
-				source,
-				{ ...this.#inputsOf(source, staged.request), generation: generation ?? null, revision },
-				why,
-			);
+			if (this.#needsWork(source))
+				this.#fail(
+					source,
+					{ ...this.#inputsOf(source, staged.request), generation: generation ?? null, revision },
+					why,
+				);
 			return { kind: "failed", entry: { source, label, outcome: { kind: "failed", why } } };
 		}
 	}

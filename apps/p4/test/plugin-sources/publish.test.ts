@@ -352,6 +352,27 @@ describe("failure memory", () => {
 		assert.equal((await sources.stage(before?.request ?? "", to, context)).kind, "failed");
 		assert.deepEqual((await listing(sources)).sources[0]?.state, { kind: "ready" });
 	});
+
+	// Final review (Astra 7): an update whose dependencies failed to install marked the running source failed.
+	it("a failed dependency install of an update leaves the source that runs what its list asks ready", async () => {
+		const repository = await gitRepository("deps", plugin("acme.deps"), temp);
+		const { sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		const before = (await listing(sources, (list) => list.sources[0]?.case === "current")).sources[0];
+		await repository.commit({
+			...plugin("acme.deps", "2.0.0"),
+			"package.json": JSON.stringify({ name: "deps", version: "2.0.0", dependencies: { gone: "file:gone.tgz" } }),
+		});
+		const next = staged(await sources.stage(before?.request ?? "", undefined, context));
+		const result = await sources.submit([{ kind: "update", staged: next }], context);
+		assert.deepEqual(
+			result.changes.map(({ outcome }) => outcome.kind),
+			["failed"],
+		);
+		const after = (await listing(sources)).sources[0];
+		assert.deepEqual([after?.case, after?.state], ["current", { kind: "ready" }]);
+	});
 });
 
 describe("one batch, one snapshot", () => {
