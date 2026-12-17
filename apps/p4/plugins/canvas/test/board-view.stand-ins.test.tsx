@@ -192,7 +192,7 @@ describe("the board view", () => {
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase"]));
 		await page.user.click(await shown("[data-canvas-undo]"));
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase", "restore"]));
-		assert.deepEqual(calls.at(-1)?.args, { items: ["box"] });
+		assert.deepEqual(calls.find(({ method }) => method === "restore")!.args, { items: ["box"] });
 		assert.deepEqual(page.errors, []);
 	});
 
