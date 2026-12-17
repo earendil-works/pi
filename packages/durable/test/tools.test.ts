@@ -346,7 +346,7 @@ describe("durable tools", () => {
 			const result = await run(createReadTool(), { path: "image.txt" }, env);
 			expect(result.output).toEqual([{ type: "image", data, mimeType: "image/png" }]);
 			expect(result.isError).toBeUndefined();
-			expect(diagnosticText(result)).toBe("Read image file [image/png].");
+			expect(diagnosticText(result)).toBe("Read image file image.txt [image/png].");
 		});
 	});
 

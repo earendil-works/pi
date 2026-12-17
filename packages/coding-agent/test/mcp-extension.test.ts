@@ -413,6 +413,7 @@ describe("MCP tools", () => {
 				text: '[Resource docs://guide "The Guide" (text/markdown, 2.0KB): How to use it. Read it with read_mcp_resource (server "docs")]',
 			},
 			{ type: "text", text: "[Binary resource file:///r/report.pdf (application/pdf, 4B) saved to /tmp/saved.pdf]" },
+			{ type: "text", text: "[Image resource docs://logo (image/png)]" },
 			{ type: "image", data: "AAAA", mimeType: "image/png" },
 		]);
 		expect(saved).toEqual([[Buffer.from("%PDF"), ".pdf"]]);

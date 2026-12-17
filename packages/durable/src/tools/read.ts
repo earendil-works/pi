@@ -212,7 +212,11 @@ async function readImage(
 		image = { data: toBase64(bytes), mimeType };
 	}
 	const diagnostics: ToolDiagnostic[] = [
-		{ severity: "info", code: "image", message: [`Read image file [${image.mimeType}].`, ...notes].join(" ") },
+		{
+			severity: "info",
+			code: "image",
+			message: [`Read image file ${path} [${image.mimeType}].`, ...notes].join(" "),
+		},
 	];
 	const block = { type: "image" as const, data: image.data, mimeType: image.mimeType };
 	return {
