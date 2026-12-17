@@ -23,10 +23,12 @@ maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin
 ### I want the smallest plugin: a counter
 
 A kind whose thing holds a number, a view showing it with a "+1", Read for whoever sees it and Write to add one:
-nothing else (no Settings part, agent tool, route, event or later version). Five files and one test:
+nothing else (no Settings part, agent tool, route, event or later version). Seven files and one test:
 
 ```text
 rc-counter/
+  plugin.json      the manifest: its name `acme.counter`, version, title, description, icon (plugins.md §1)
+  README.md        what it is, for whoever installs it (the plugin's view reads it)
   plugin.ts        the maker of its names (`plugin("acme.counter")`): its own module, so contract.ts and messages.ts
                    both import it without a cycle
   messages.ts      the texts people read: the ticks' labels, the kind's and view's titles, the button

@@ -36,7 +36,10 @@ agent's restart need it. `p4dev server --pi dev` runs it in the foreground inste
 `p4dev paths --pi dev`'s `log` (`~/Library/Logs/Pi/pis/dev/logs/server.log` on macOS,
 `~/.local/state/pi/pis/dev/logs/server.log` on Linux). Plugins of your own go in `~/.config/pi/server/dev/plugins/`
 (the Pi's plugin root, one folder or repository each, [plugins.md](plugins.md) §1); those in
-`~/.config/pi/plugins/` every Pi loads, the Pi's own winning a name they share.
+`~/.config/pi/plugins/` every Pi loads, the Pi's own winning a name they share (the shared copy is listed shadowed).
+A new plugin starts with its `plugin.json` (name, version, title, description) and a `README.md`: a folder without a
+manifest, or with a name under `pi` or `earendil`, is refused, listed on the Plugins page with why and never built
+([writing-plugins.md](writing-plugins.md) has the layout).
 
 The config folder is yours: p4 writes no file there and never changes a mode (a folder home-manager made, read-only, is
 fine). The one thing it makes is a missing owner plugin root, 0700, when the folder holding it is yours and writable;

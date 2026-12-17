@@ -128,14 +128,17 @@ What the page says for a mechanism whose code name differs (the code keeps its n
 Examples are from `apps/p4/plugins/markdown-documents/` unless named.
 
 Every name a plugin declares, and every name it puts in a space plugins share, is its plugin name, a dot and a short
-name (`pi.markdown-documents.document`), made by its maker in `plugin.ts`,
-`markdownDocumentsPlugin = plugin("pi.markdown-documents")`
-([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, at most 128 characters (a
-view id is at most 256), its author's to make unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`,
-the base's own names are `pi.<short>`, and no plugin is named `pi`. **`pi.` is reserved for pi core** (the base, the
-built-in plugins and Durable, whose own are `pi.user`, `pi.generation`, ...): other plugins never name anything `pi.…`.
-This is a convention, not checked. No `package.json` names a plugin, and nothing checks at registration that a plugin
-declares only its own names: a clash shows as Chord's "served twice" or a registry's duplicate report.
+name (`pi.markdown-documents.document`). The plugin name is its manifest's: `plugin.json`'s `name` is the plugin's
+identity, and its maker in `plugin.ts` repeats it, `markdownDocumentsPlugin = plugin("pi.markdown-documents")`
+([target-api.md](target-api.md) §2, "Names"; [plugins.md](plugins.md) §1, "The manifest"). A plugin name is plain:
+dot-separated parts, at most 128 characters (a view id is at most 256), its author's to make unique (`acme.polls`; dots
+namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no plugin is named `pi`.
+**`pi.` and `earendil.` are reserved for Pi's shipped plugins** (the base, the built-in plugins and Durable, whose own
+are `pi.user`, `pi.generation`, ...). This is checked: p4 judges every plugin folder at each discovery, before
+anything of it is built, and refuses one with no `plugin.json` or a bad name, one under `pi` or `earendil` outside the
+shipped plugins, every folder of a name two folders claim, and one whose maker names another plugin than its manifest
+(plugins.md §1). What is not checked: at registration, that a plugin declares only names under its own; a clash there
+shows as Chord's "served twice" or a registry's duplicate report.
 
 **Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
 workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,
