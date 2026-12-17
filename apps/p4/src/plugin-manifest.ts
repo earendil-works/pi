@@ -338,6 +338,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"history",
 	"home",
 	"how_to_vote",
+	"inbox",
 	"info",
 	"ink_eraser",
 	"keep",
