@@ -29,8 +29,8 @@ import {
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { effectsOpen, Things } from "@earendil-works/p4/v1/server";
-import { type AccountSwitch, accountLock, lockedOut } from "./account-lock.ts";
+import { effectsOpen, isLockRefusal, Things } from "@earendil-works/p4/v1/server";
+import { type AccountSwitch, accountLock } from "./account-lock.ts";
 import { RadiusAccess } from "./contract.server.ts";
 import { RadiusAccount } from "./contract.ts";
 
@@ -102,7 +102,7 @@ export function keepOne(
 			if (change.on !== undefined) draft.on = change.on;
 			if (change.place !== undefined) draft.place = change.place;
 			const to = draft.on;
-			tx.check(() => lock.check(field, from, to));
+			tx.check(() => lock(field, from, to));
 		}, ctx);
 
 	/**
@@ -114,7 +114,7 @@ export function keepOne(
 			await write({ on: false, place: NONE }, ctx);
 			return false;
 		} catch (error) {
-			if (!lockedOut(error)) throw error;
+			if (!isLockRefusal(error)) throw error;
 			const { place } = kept.value;
 			if ((place.kind === "made" || place.kind === "going") && place.thing === thing)
 				await write({ place: NONE }, ctx);
@@ -133,7 +133,7 @@ export function keepOne(
 		try {
 			await write({ on: true, place: made }, ctx);
 		} catch (error) {
-			if (!lockedOut(error)) throw error;
+			if (!isLockRefusal(error)) throw error;
 			await write({ place: made }, ctx);
 		}
 	};

@@ -14,7 +14,7 @@
 // connection closes, a connect under way is abandoned, a reach is refused, and once it is let in the next reach
 // connects; the keeper holds the judgement only while it keeps the machine's connection. A reach waiting for the
 // judgement joins the connection kept then: a drop meanwhile refuses it and starts nothing; it connects through the
-// connector of now; cancelled as the only one, the hold goes.
+// connector of now; finding the connector withdrawn, or cancelled as the only one, its hold goes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -491,6 +491,22 @@ describe("a reach waiting for the machine's judgement", () => {
 		await first;
 		await keeper.reach(box, TestBox.name, context);
 		assert.deepEqual([boxes.connects, replacement.connects], [0, 1], "only the replacement connects, once");
+	});
+
+	it("finding its connector withdrawn once judged, answers none and lets go of the judgement", async () => {
+		const keeper = await keep();
+		const before = w.host.references(ThingBlocks).value.length;
+		const first = keeper.reach(box, TestBox.name, context);
+		// The box kind's connector withdrawn (contributed for another kind) while the first judgement comes.
+		boxes.contributed!.set({ ...boxes.connector(), kind: ids.kind("test.other") });
+		assert.equal(await first, undefined, "nothing to reach");
+		boxes.contributed!.set(boxes.connector());
+		await keeper.reach(await makeBox("Other"), TestBox.name, context);
+		await eventually(() => {
+			const holds = w.host.references(ThingBlocks).value.length - before;
+			if (holds !== 1) throw new Error(`the withdrawn reach's hold let go: ${holds} holds, not 1`);
+		});
+		assert.equal(boxes.connects, 1, "only the other machine connected");
 	});
 
 	it("cancelled as the only one, lets go of the judgement nobody else holds", async () => {

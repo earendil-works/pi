@@ -301,6 +301,8 @@ export {
 	bindsServer,
 	blockMessage,
 	checkLocks,
+	isLockRefusal,
+	type JudgedRow,
 	type LockedKeep,
 	type PolicyNow,
 	type PolicySlice,

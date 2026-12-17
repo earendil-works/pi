@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MachineFetch } from "@earendil-works/p4/v1/environments";
 import {
+	type Block,
 	completeMcpSignIn,
 	listenForLoopbackSignIn,
 	type McpOAuthServerStore,
@@ -114,7 +115,7 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 const STOPPED = "The server changed, or device policy held it back, while you were signing in. Sign in again.";
 
 /** Why a sign-in doesn't start for a server judged `block`: being changed, or held back by device policy. */
-function blockedSignIn(block: NonNullable<ReturnType<typeof runBlock>>): string {
+function blockedSignIn(block: Block): string {
 	return block.reason === "checking"
 		? "The server is being changed. Sign in again in a moment."
 		: "Device policy doesn't let this server be reached now.";

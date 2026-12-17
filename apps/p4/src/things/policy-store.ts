@@ -73,6 +73,8 @@ export class InstalledPolicy {
 	#now: PolicyNow | undefined;
 	#report: PolicyReport | undefined;
 	#entries: readonly ConfigEntryReport[] = [];
+	/** The interfaces the installed compile read as unrestrictable (its owner's `restrict` off). */
+	#unrestrictable: ReadonlySet<KindName | ""> = new Set();
 	/** The registered kinds the installed snapshot was judged against: what a registration change compares. */
 	#kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>> = new Map();
 	/** The workspace kinds the report was built for. */
@@ -228,22 +230,18 @@ export class InstalledPolicy {
 		return this.#install(this.#compile(now.compiled.generation), this.#declared(), "kept");
 	}
 
-	/** The interfaces device policy may restrict now, built once per registry value. */
-	#restrictable(): ReadonlySet<KindName> {
-		const owners = this.#sources.interfaces();
-		let names = RESTRICTABLE.get(owners);
-		if (names === undefined) {
-			names = new Set([...owners].filter(([, { value }]) => value.restrict).map(([name]) => name));
-			RESTRICTABLE.set(owners, names);
-		}
-		return names;
-	}
-
-	/** A compile of the layers taken last at `generation`, its unchanged kinds' policies kept from the installed one. */
+	/**
+	 * A compile of the layers taken last at `generation`, its unchanged kinds' policies kept from the installed one; the
+	 * interfaces whose owners registered them unrestrictable taken now (a few: built at each compile, which runs only
+	 * for an install).
+	 */
 	#compile(generation: ConfigGeneration): CompiledPolicy {
+		const unrestrictable = new Set<KindName | "">();
+		for (const [name, { value }] of this.#sources.interfaces()) if (!value.restrict) unrestrictable.add(name);
+		this.#unrestrictable = unrestrictable;
 		return compilePolicy(
 			this.#layers.map(({ input }) => input),
-			{ generation, home: this.#sources.home, restrictable: this.#restrictable() },
+			{ generation, home: this.#sources.home, unrestrictable },
 			this.#now?.compiled,
 		);
 	}
@@ -275,7 +273,7 @@ export class InstalledPolicy {
 		// The report reads neither the declarations nor the keeps: built again only when what it reads changed.
 		if (before?.compiled !== compiled || this.#kinds !== kinds || this.#workspaceKinds !== workspaceKinds) {
 			this.#report = reportOf(compiled, this.#layers, kinds, workspaceKinds);
-			this.#entries = entriesOf(this.#layers, compiled, kinds, workspaceKinds);
+			this.#entries = entriesOf(this.#layers, compiled, this.#unrestrictable, kinds, workspaceKinds);
 		}
 		this.#now = now;
 		this.#kinds = kinds;
@@ -346,10 +344,14 @@ export class InstalledPolicy {
 	}
 }
 
-/** The device-policy entries of `layers` under `compiled` (see `InstalledPolicy.entries`). */
+/**
+ * The device-policy entries of `layers` under `compiled`, `unrestrictable` the interfaces it may not restrict (see
+ * `InstalledPolicy.entries`).
+ */
 function entriesOf(
 	layers: readonly LayerTaken[],
 	compiled: CompiledPolicy,
+	unrestrictable: ReadonlySet<KindName | "">,
 	kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>,
 	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
 ): readonly ConfigEntryReport[] {
@@ -378,9 +380,13 @@ function entriesOf(
 		for (const [key, entry] of Object.entries(input.kinds)) {
 			const fields = (["make", "allow", "deny"] as const).filter((field) => entry[field] !== undefined);
 			if (fields.length === 0) continue;
-			const { status, text } = workspaceKinds.has(key as KindName)
+			// Names whatever the `kinds` key says: a kind, an interface, or neither (a key matches only a registered name).
+			const name = key as KindName;
+			const { status, text } = workspaceKinds.has(name)
 				? WORKSPACE_KIND_ENTRY
-				: entryOutcome(key, input.layer, compiled, boundBy(key));
+				: unrestrictable.has(name)
+					? UNRESTRICTABLE_ENTRY
+					: entryOutcome(key, input.layer, compiled, boundBy(key));
 			for (const field of fields) entries.push({ at: kindPointer(key, field), layer: input.layer, status, text });
 		}
 	}
@@ -389,6 +395,12 @@ function entriesOf(
 
 /** No registered kinds. */
 const NO_REGISTERED: readonly RegisteredKind[] = [];
+
+/** An entry on an interface its owner lets no policy restrict (the vault's): never applied, whatever implements it. */
+const UNRESTRICTABLE_ENTRY: Pick<ConfigEntryReport, "status" | "text"> = {
+	status: "not-applied",
+	text: "this interface can't be restricted",
+};
 
 /** An entry on a workspace kind: never applied. */
 const WORKSPACE_KIND_ENTRY: Pick<ConfigEntryReport, "status" | "text"> = {
@@ -417,9 +429,6 @@ function entryOutcome(
 	}
 	return { status: "applied", text: "applied" };
 }
-
-/** The interfaces device policy may restrict, per value of the interfaces' registry (collected with it). */
-const RESTRICTABLE = new WeakMap<ReadonlyMap<KindName, TableItem<InterfaceEntry>>, ReadonlySet<KindName>>();
 
 /** No declarations, no keeps. */
 const NO_DECLARED: ReadonlyMap<ThingId, Declaration> = new Map();

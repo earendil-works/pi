@@ -6,8 +6,9 @@
 // source, nor changes its address; the switch is an owner's. Device policy is told which switch keeps the server and
 // the models while locked on (`LockedKeeps`). Under device policy (a folder of the test's own): set off from pi.json
 // the server goes; locked on, the owner's switch is refused, the server's removal and its workspace's archive and
-// removal are refused, and told it was deleted the plugin clears its place and makes it again, the switch kept on;
-// held closed, no server is made and the plugin's sign-in source gives no address and no token, until it is in force.
+// removal are refused, and removed with its workspace by server code both kept things are made again under their keys,
+// the switches kept on; held closed, no server is made and the plugin's sign-in source gives no address and no token,
+// until it is in force.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -286,26 +287,40 @@ describe("the tools switch under device policy", () => {
 		assert.notEqual(source.url(), undefined, "its address once in force");
 	});
 
-	it("locked on, makes its server again when told it was deleted: the place cleared, the switch kept on", async () => {
-		await policy({ value: { tools: true }, lock: true });
+	it("locked on, makes its server and models again once removed with their archived workspace by server code", async () => {
+		const store = await thingsStore(w.t.host, context);
+		const workspace = await w.workspace(ids.session("area"));
+		const models = thingIdFor(w.pi, RadiusModels, MODELS_KEY);
+		const tools = thingIdFor(w.pi, McpServerKind, MCP_KEY);
 		await w.signIn();
-		const [kept] = await serversUntil((now) => now.length === 1);
-		await eventually(async () => {
-			if ((await refusal(setTools(false))) !== "policyLocked") throw new Error("not locked yet");
-		});
-		const sync = await w.t.host.get(McpSync, {}, context);
+		/** Waits until both kept things live in Pi (`what`: the wait's name). */
+		const inPi = (what: string) =>
+			eventually(async () => {
+				const rows = await store.placesIn(w.pi, context);
+				if (![models, tools].every((id) => rows.some(({ thing }) => thing === id))) throw new Error(what);
+			});
+		await inPi("both made at the sign-in");
+		// Moved into a workspace archived before the lock: a caller can't remove it then, server code may.
+		for (const thing of [models, tools]) await store.move({ workspace, from: w.pi, thing }, context);
+		await store.setArchived({ parent: w.pi, workspace, archived: true }, context);
+		await policy({ value: { tools: true, models: true }, lock: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "the account's switches locked");
 		assert.equal(
-			await refusal(w.t.host.root((ctx) => sync.gone({ thing: kept!.thing as McpServerId }, ctx), context)),
-			"made",
-			"told it was deleted while locked on, the plugin clears its place",
+			await refusal(w.ownerAtPi((pi, ctx) => withTicks(pi, "move")!.removeWorkspace({ workspace }, ctx))),
+			"policyKeptInside",
+			"the owner's removal of its workspace refused",
 		);
-		await toolsReads(true, "the switch kept on");
-		await settle();
+		await store.setArchived({ parent: w.pi, workspace, archived: false }, context);
+		// Its kept things retired with it: each `gone` falls back on the lock's refusal (else it fails, retried for good).
+		await store.removeWorkspace({ workspace, parent: w.pi }, context);
+		await inPi("both made again under their keys");
+		// Its deletion's hook (`gone`) fell back on the lock's refusal, failing nothing.
 		assert.deepEqual(
-			(await servers()).map(({ thing }) => thing),
-			[kept!.thing],
-			"the server kept, under its key",
+			[...w.t.errors],
+			[],
+			"told it was deleted while locked on, the plugin clears its place and makes it again",
 		);
+		assert.deepEqual(await w.managing(async (account) => [account.tools.value, account.models.value]), [true, true]);
 	});
 });
 

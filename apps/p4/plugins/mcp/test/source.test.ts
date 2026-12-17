@@ -5,8 +5,9 @@
 // connects once the source signs in; its address and sign-in are the source's (no new transport, no sign-in of its
 // own); Read shows what it is signed in through; its deletion is told to the source. Under device policy (a pi.json
 // state the test publishes): a move both policies refused is made once the new address is let in, with no
-// connection; a connection waiting for a refused move says so and connects once the source comes back; a move skipped
-// while its workspace was archived is made once restored and opened.
+// connection; a connection waiting for a refused move says the policy refused it and connects once the source comes
+// back; a move skipped while its workspace was archived is made once restored, opened or not, its old address allowed
+// or not.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -26,7 +27,7 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { type ServerConfig, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { type ServerConfig, ServerRuntime, ThingBlocks, Things } from "@earendil-works/p4/v1/server";
 import {
 	builtInPlugin,
 	ids,
@@ -121,6 +122,10 @@ beforeEach(async () => {
 						dataDir: dir,
 						stateDir: dir,
 						home: dir,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
 					}) as unknown as ServerRuntime,
 			});
 		}),
@@ -346,14 +351,55 @@ describe("a server signed in through a source, under device policy", () => {
 		try {
 			await until(
 				connection.status,
-				(status) => status.kind === "connecting" && status.problem?.message.key === "movingToSource",
-				within("waiting for its move", context),
+				(status) => status.kind === "failed" && status.problem.message.key === "policyNotAllowed",
+				within("the refused move said", context),
 			);
 			at = http.url;
 			token!.set("secret-1");
 			await until(connection.status, is("connected"), within("connected back at its address", context));
 		} finally {
 			connection.release();
+		}
+	});
+
+	it("moves with its source once restored, with no connection, its old address no longer allowed", async (t) => {
+		const workspace = await k.workspace(ids.session("held"));
+		const server = (await k.things.make(
+			{
+				kind: McpServerKind.name,
+				workspace,
+				name: "Held back",
+				input: { transport: { kind: "http", url: http.url }, source: "test" },
+				by: { kind: "plugin", plugin: MAKER },
+			},
+			context,
+		)) as McpServerId;
+		const next = await httpMcp();
+		try {
+			const blocks = await k.host.get(ThingBlocks, { thing: server, kind: McpServerKind.name }, context);
+			const archived = (on: boolean) => k.things.setArchived({ parent: k.pi, workspace, archived: on }, context);
+			// Only the new address allowed: the thing is held back where it is, so nothing opens its connection.
+			allow([next.url]);
+			await until(blocks.judged, ({ block }) => block?.reason === "notAllowed", within("held back at A", context));
+			const runs = t.mock.method(KeyedLine.prototype, "run");
+			await archived(true);
+			at = next.url;
+			token!.set("secret-2");
+			await eventually(async () => {
+				const results = await Promise.allSettled(runs.mock.calls.map(({ result }) => result));
+				if (!results.some((r) => r.status === "fulfilled" && r.value === "gone"))
+					throw new Error("the source's move not skipped yet");
+			});
+			runs.mock.restore();
+			await archived(false);
+			await until(
+				blocks.judged,
+				({ block, runs: now }) => block === null && now?.kind === "url" && now.url === next.url,
+				within("moved once restored, with no connection", context),
+			);
+			blocks.release();
+		} finally {
+			await next.close();
 		}
 	});
 

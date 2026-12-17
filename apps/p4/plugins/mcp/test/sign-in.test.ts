@@ -77,6 +77,10 @@ beforeEach(async () => {
 						dataDir: dir,
 						stateDir: dir,
 						home: dir,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
 					}) as unknown as ServerRuntime,
 			});
 		}),

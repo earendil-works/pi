@@ -25,7 +25,8 @@ server's address or program is a fact of its thing, judged at every make and eve
 with what its document holds (`store.ts`). A server the policy holds back gives no answer, its connection runs no
 attempt and no sign-in is selected for it; once the policy relaxes it connects again. Servers signed in through a
 sign-in source follow it outside their connections (`sign-ins.ts`), also when the policy changes, so one kept at its
-old address moves once the new one is let in.
+old address moves once the new one is let in; a move skipped while its thing wasn't live (its workspace archived, its
+make under way) is made once it is, and a connection waiting for a move the policy refused says why.
 
 The switches of Pi's MCP files (`pi.mcp.files`: the machine's and the project's `mcp.json`) may come from `pi.json`, and
 a layer may lock them (every write checked at its commit, `files-store.ts`). A switch turned off, or the hold on the

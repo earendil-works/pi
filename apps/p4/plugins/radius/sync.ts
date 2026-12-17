@@ -144,7 +144,7 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 				const draft = await tx.draft(synced);
 				const from = draft.on;
 				draft.on = on;
-				tx.check(() => lock.check("sync", from, on));
+				tx.check(() => lock("sync", from, on));
 			}, ctx);
 		// A sign-in, a sign-out or a sign-in to another account: the listing of the access before goes at once (its rows
 		// are another account's), and a pass now. The first value is the one the first pass reads.

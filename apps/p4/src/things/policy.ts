@@ -10,6 +10,7 @@ import {
 	ChordError,
 	type Context,
 	forbidden,
+	isChordError,
 	type JsonValue,
 	type KindName,
 	lit,
@@ -30,7 +31,7 @@ import type { ConfigGeneration, ConfigLayer } from "../api/v1/shared/config-laye
 import type { Block } from "./block.ts";
 import type { RegisteredKind } from "./contract.server.ts";
 import type { KindFacts } from "./kind-facts.ts";
-import { messages } from "./messages.ts";
+import { messages, refusalKey } from "./messages.ts";
 import {
 	atLeast,
 	type CompiledPolicy,
@@ -355,6 +356,11 @@ export function lockRefusal(
 	return forbidden(`things: ${kind}'s ${field} is locked by ${entry.by}`, {
 		message: messages.message("policyLocked", entry.by),
 	});
+}
+
+/** Whether `error` is a lock's refusal of a write (`lockRefusal`, `checkLocks`): what a writer falls back on. */
+export function isLockRefusal(error: unknown): boolean {
+	return isChordError(error, "forbidden") && refusalKey(error) === "policyLocked";
 }
 
 /**

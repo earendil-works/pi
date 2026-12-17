@@ -1088,8 +1088,10 @@ thingServer(host, McpServerKind, {
   compared at their boundaries, unreserved escapes decoded), or a program with its arguments when given and its folder
   at or below a folder (none: the server's home). A kind's own entry needs its `restrict`; an interface's entry binds
   every kind implementing it, declared or not, when the interface's owner lets policy restrict it
-  (`thingInterface(host, Face, { restrict: true })`), and is reported, never applied, on another interface. A seeded kind is never restricted (This device exists whatever the
-  policy on machines); a workspace kind or a kind without `restrict` gets its own entry reported, never applied.
+  (`thingInterface(host, Face, { restrict: true })`), and also while its owner isn't registered (reloading, or off:
+  fail closed); it is reported not applied on an interface whose owner says no, whatever implements it. A seeded kind
+  is never restricted (This device exists whatever the policy on machines); a workspace kind or a kind without
+  `restrict` gets its own entry reported, never applied.
   `allow` or `deny` on a kind whose things run nothing, a matcher that doesn't parse, or a restricting layer that
   can't be read with nothing held blocks the kinds it could govern whole (fail closed): the restrictable ones and those
   of an interface policy may restrict.
@@ -1122,7 +1124,9 @@ thingServer(host, McpServerKind, {
   token is dropped; `Things.judgedRow` reads the row as the judgements do. Rows a crash or an older version left
   unjudged are handed to the kind's `recover` by the things store's pass, as it goes live, on each kinds change, at
   a restore's end and after a workspace's restore (archived rows wait for it). A settle opens only a row changing
-  under its token.
+  under its token. A change the policy refuses at its start is refused before the mark (nothing closes for a write that
+  can't commit; the commit still decides), so a row a crash left unjudged stays "Being checked" until the pass settles
+  it rather than being settled by a refused write.
 - **Live gates.** `ThingBlocks { thing, kind }` (`/v1/server`) is a thing's judgement, live: `{ block, runs }`, `gone`
   without a live row (an archived thing among them, so server code loses it too while archived). A connection holds it
   and runs an attempt only while `runBlock(judged, captured)` admits what the attempt captured; a change ends a denied

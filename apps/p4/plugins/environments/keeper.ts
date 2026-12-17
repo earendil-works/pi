@@ -248,9 +248,13 @@ class Keeper {
 		let entry = this.#entries.get(machine);
 		let host: MachineHost;
 		if (entry === undefined) {
-			// The connector now: one replaced while the judgement came is never started.
+			// The connector now: one replaced while the judgement came is never started; one withdrawn meanwhile leaves
+			// nothing to reach, and the gate held for it goes unless another reach still waits on it.
 			const connector = this.#connectors.value.get(kind);
-			if (connector === undefined) return undefined;
+			if (connector === undefined) {
+				this.#releaseUnclaimed(machine, gate);
+				return undefined;
+			}
 			const connecting = this.#connect(machine, connector, context);
 			entry = connecting.entry;
 			host = await connecting.waiting;
@@ -270,12 +274,17 @@ class Keeper {
 		try {
 			await awaitWithContext(gate.first, context);
 		} catch (error) {
-			if (gate.waiting === 1 && this.#gates.get(machine) === gate && !this.#entries.has(machine))
-				this.#release(machine, gate, dropped(machine));
-			throw error;
-		} finally {
 			gate.waiting--;
+			this.#releaseUnclaimed(machine, gate);
+			throw error;
 		}
+		gate.waiting--;
+	}
+
+	/** Lets go of machine `machine`'s gate `gate` when it is still kept, no connection claims it and no reach waits on it. */
+	#releaseUnclaimed(machine: MachineId, gate: Gate): void {
+		if (gate.waiting === 0 && this.#gates.get(machine) === gate && !this.#entries.has(machine))
+			this.#release(machine, gate, dropped(machine));
 	}
 
 	/**

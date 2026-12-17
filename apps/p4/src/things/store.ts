@@ -77,6 +77,7 @@ import {
 	AccessHandles,
 	type ArchivedOf,
 	type CheckedFrom,
+	type InterfaceEntry,
 	KeptDeclarations,
 	type KindHook,
 	KindHooks,
@@ -109,7 +110,6 @@ import {
 	WORKSPACE_KIND,
 } from "./contract.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
-import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import { keptChanged, keptFromColumns, keptOtherwise, staleConfig } from "./kept.ts";
@@ -279,7 +279,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// question of the World never mixes two generations of a kind.
 		let installed: ReadonlyMap<KindName, TableItem<RegisteredKind>> | undefined;
 		// The interfaces' owners installed with them: what a kind is listed as implementing follows its owner.
-		let installedOwners: OwnerHistories | undefined;
+		let installedOwners: ReadonlyMap<KindName, TableItem<InterfaceEntry>> | undefined;
 		let lookup: Kinds | undefined;
 		const kindTable = () => {
 			installed ??= kinds.value;
@@ -370,7 +370,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			kinds: kindTable,
 			workspaceKinds: () => workspaceKinds.value,
 			hooks: () => hooks.value,
-			interfaces: () => interfaces.value,
+			// The owners the World has installed with the kinds.
+			interfaces: ownerTable,
 			declarations: () => declarations.value,
 			keeps: () => lockedKeeps.value,
 			recorded: function* () {
@@ -940,11 +941,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const owners = interfaces.value;
 			// The registries tell their value as the store goes live too: the snapshot in use changes nothing.
 			if (snapshot === kindTable() && owners === ownerTable()) return false;
+			const ownersChanged = owners !== ownerTable();
 			installed = snapshot;
 			installedOwners = owners;
 			lookup = undefined;
 			world?.kindsChanged();
-			applyPolicy(policy.resolveAgain());
+			// An interface's owner changed: compiled again (whether policy may restrict its kinds is its owner's), in the
+			// same install.
+			applyPolicy(ownersChanged ? policy.interfacesChanged() : policy.resolveAgain());
 			requestAccess.set(uuidv7());
 			return true;
 		};
@@ -998,12 +1002,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(declarations, () => applyPolicy(policy.resolveAgain()));
 		self.on(lockedKeeps, () => applyPolicy(policy.resolveAgain()));
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
-		// interfaces' Make offers) follows it, installed as the kinds are.
-		self.on(interfaces, () => {
-			installKinds();
-			// Whether device policy may restrict an interface's kinds is its owner's.
-			applyPolicy(policy.interfacesChanged());
-		});
+		// interfaces' Make offers) follows it, installed as the kinds are, the policy compiled again with it.
+		self.on(interfaces, () => void installKinds());
 		// A mark declared or gone: the views naming marks resolve again.
 		self.on(marksRegistry, () => world?.views.redeclared());
 		self.on(selectionsRegistry, () => world?.selectionsChanged());

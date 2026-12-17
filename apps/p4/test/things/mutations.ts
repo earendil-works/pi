@@ -7099,8 +7099,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: the store installs the owners anew when an owner registers, goes or changes",
 		file: "src/things/store.ts",
-		find: "\t\tself.on(interfaces, () => {\n\t\t\tinstallKinds();\n",
-		replace: "\t\tself.on(interfaces, () => {\n",
+		find: "\t\tself.on(interfaces, () => void installKinds());",
+		replace: "\t\tself.on(interfaces, () => {});",
 		tests: ["test/things/thing-as.test.ts"],
 	},
 	{
@@ -8214,6 +8214,14 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t...(runs === undefined ? {} : { runsState: SET, runs }),\n",
 		replace: "",
 		tests: [MAKE_POLICY],
+	},
+	{
+		rule: "policy: an entry on an interface its owner lets no policy restrict is reported not applied",
+		file: "src/things/policy-store.ts",
+		find: "\t\t\t\t: unrestrictable.has(name)\n",
+		replace: "\t\t\t\t: false\n",
+		tests: ["test/things/policy-store.test.ts"],
+		fails: "an entry on an unrestrictable interface reported not applied",
 	},
 	{
 		rule: "policy: an entry on an interface policy can't restrict binds none of its kinds",

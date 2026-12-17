@@ -42,6 +42,7 @@ import {
 import {
 	type Current,
 	configFile,
+	type JudgedRow,
 	policyNow,
 	policyRefusal,
 	policySnapshot,
@@ -245,7 +246,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return null;
 			});
 		/** Throws (`forbidden`, the policy's reason) unless device policy now lets `writer` write `runs` over `row`. */
-		const judgeWrite = (row: Parameters<typeof writeBlock>[2], runs: ThingRuns, writer: McpWriter) => {
+		const judgeWrite = (row: JudgedRow, runs: ThingRuns, writer: McpWriter) => {
 			const facts = kinds.value.get(McpServerKind.name)?.value.policy;
 			// Its plugin reloading: no registration to judge by, so nothing is written.
 			if (facts === undefined) throw policyRefusal(McpServerKind.name, { reason: "unregistered" });

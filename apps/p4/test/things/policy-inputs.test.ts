@@ -63,7 +63,7 @@ describe("a layer's read", () => {
 			held: { value: ALLOW_DOCS, sources: [] },
 		});
 		assert.equal(state, "held");
-		const compiled = compilePolicy([input], { generation: 2, home: "/", restrictable: new Set() });
+		const compiled = compilePolicy([input], { generation: 2, home: "/", unrestrictable: new Set() });
 		assert.equal(compiled.of(SERVER)?.allow.length, 1);
 		assert.equal(compiled.of(SERVER)?.invalid, undefined);
 	});
@@ -71,7 +71,7 @@ describe("a layer's read", () => {
 	it("blocks every restrictable kind while a layer can't be read and nothing is held", () => {
 		const { input, state } = adminInputOf({ kind: "unreadable", problems: [] });
 		assert.equal(state, "unreadable");
-		const compiled = compilePolicy([input], { generation: 2, home: "/", restrictable: new Set() });
+		const compiled = compilePolicy([input], { generation: 2, home: "/", unrestrictable: new Set() });
 		assert.equal(compiled.of(SERVER)?.invalid?.by, "admin");
 		assert.equal(compiled.restricts, true);
 	});
@@ -81,7 +81,7 @@ describe("a layer's read", () => {
 		const pi = { kinds: { "pi.test.server": { value: { name: "x" }, make: "none" } } } as PiConfig;
 		const { input } = piInputOf({ kind: "read", value: pi, sources: [{ source: SOURCE, value: pi, kept: false }] });
 		assert.deepEqual(input.kinds, { "pi.test.server": { value: { name: "x" } } });
-		const compiled = compilePolicy([input], { generation: 1, home: "/", restrictable: new Set() });
+		const compiled = compilePolicy([input], { generation: 1, home: "/", unrestrictable: new Set() });
 		assert.equal(compiled.of(SERVER)?.make.rule, "kind");
 		assert.equal(compiled.restricts, false);
 	});
@@ -90,7 +90,7 @@ describe("a layer's read", () => {
 describe("a matcher the file's pattern passes", () => {
 	it("blocks its kind when no URL parse takes it, naming the entry", () => {
 		const { input } = adminInputOf(read({ kinds: { "pi.test.server": { allow: [{ url: "not a url" }] } } }));
-		const compiled = compilePolicy([input], { generation: 1, home: "/", restrictable: new Set() });
+		const compiled = compilePolicy([input], { generation: 1, home: "/", unrestrictable: new Set() });
 		assert.equal(compiled.of(SERVER)?.invalid?.by, "admin");
 		assert.deepEqual(
 			compiled.problems.map(({ layer, at }) => ({ layer, at })),

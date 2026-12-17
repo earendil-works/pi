@@ -165,6 +165,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "refused as the connection's waiters are",
 	},
 	{
+		rule: "a reach finding its connector withdrawn once judged lets go of its judgement",
+		file: `${E}/keeper.ts`,
+		find: "\t\t\t\tthis.#releaseUnclaimed(machine, gate);\n\t\t\t\treturn undefined;",
+		replace: "\t\t\t\treturn undefined;",
+		tests: KEEPER,
+		fails: "the withdrawn reach's hold let go",
+	},
+	{
 		rule: "the last reach leaving a gate no connection claims lets go of its judgement",
 		file: `${E}/keeper.ts`,
 		find: "this.#release(machine, gate, dropped(machine));",

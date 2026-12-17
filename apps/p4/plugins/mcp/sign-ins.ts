@@ -15,18 +15,30 @@ import {
 	forbidden,
 	invalid,
 	isChordError,
+	type MessageData,
+	map,
 	method,
 	obj,
 	opt,
 	type P4Principal,
 	PersonId,
 	PluginName,
+	Problem,
 	reportError,
 	str,
+	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
-import { type PolicySlice, policySlice, policySnapshot, sameSlice, ThingKinds } from "@earendil-works/p4/v1/server";
+import {
+	type PolicySlice,
+	policySlice,
+	policySnapshot,
+	ServerRuntime,
+	sameSlice,
+	ThingBlocks,
+	ThingKinds,
+} from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
@@ -42,8 +54,8 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
 	// (`FolderPath`: a Windows one too); `setAlias`. 6: `make`; `setTransport`'s `writer` and its answer. 7:
 	// `setTransport`'s `life`; `followSource` judged by device policy, followed again when the policy changes, and
-	// answered once asked.
-	version: 7,
+	// answered once asked. 8: `refusedMoves`.
+	version: 8,
 	params: {},
 	members: {
 		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */
@@ -71,6 +83,11 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 		 * refuses there stays where it is until the policy changes.
 		 */
 		followSource: method(obj({ server: McpServerId })),
+		/**
+		 * The servers whose last move to their source's address device policy refused, by id, with why: each stays at its
+		 * old address until the policy or the source changes (a connection says so instead of waiting for the move).
+		 */
+		refusedMoves: map(Problem),
 		/** Drops deleted MCP server `server`'s data, telling its source (if it has one) it is gone. Safe to repeat. */
 		deleted: method(obj({ server: McpServerId })),
 		/**
@@ -90,6 +107,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const sources = self.registry(McpSignInSources);
 		const policy = policySnapshot(self);
 		const kinds = self.registry(ThingKinds);
+		const runtime = self.registry(ServerRuntime);
+		const refusedMoves = self.writable<Readonly<Record<string, Problem>>>({});
 		self.open(
 			async (ctx) => {
 				// Every secret of a server but the one it keeps goes (one a sign-in cancelled meanwhile put too).
@@ -119,19 +138,49 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		 */
 		const followSource = async (server: McpServerId, ctx: Ctx<P4Principal>) => {
 			const stored = await store.servers.get(server, ctx);
-			if (stored === undefined || stored.source === "") return;
+			if (stored === undefined || stored.source === "") return refused(server, undefined);
 			const url = sources.value.get(stored.source)?.url();
-			if (url === undefined || (stored.transport?.kind === "http" && stored.transport.url === url)) return;
+			if (url === undefined || (stored.transport?.kind === "http" && stored.transport.url === url))
+				return refused(server, undefined);
 			try {
 				const transport = { kind: "http", url } as const;
-				await store.setTransport({ server, transport, writer: CALLER, life: stored.life }, ctx);
+				const result = await store.setTransport({ server, transport, writer: CALLER, life: stored.life }, ctx);
+				refused(server, undefined);
+				// Skipped (its thing not live: archived, or its make under way): followed again once it is.
+				if (result === "gone") untilLive(server);
 			} catch (error) {
 				if (!isChordError(error, "forbidden")) throw error;
+				// The things layer's policy refusal carries its words in its details (`policyRefusal`).
+				const why = (error.details as { readonly message?: MessageData } | undefined)?.message;
+				refused(server, { message: why ?? messages.message("sourceFixed"), details: error.message });
 			}
 		};
-		/** Every server signed in through a source follows it (one at its address already writes nothing). */
-		const followAll = async (ctx: Ctx<P4Principal>) => {
-			for (const server of await store.ids({}, ctx)) {
+		/** Notes `server`'s move as refused for `problem`, or as not refused (`undefined`); the map kept while the same. */
+		const refused = (server: McpServerId, problem: Problem | undefined) => {
+			const before = refusedMoves.value[server];
+			if (problem === undefined ? before === undefined : before?.details === problem.details) return;
+			const next = { ...refusedMoves.value };
+			if (problem === undefined) delete next[server];
+			else next[server] = problem;
+			refusedMoves.set(next);
+		};
+		/** Asks a follow of `servers` (`"all"`: every server), run by the routine below. */
+		const asked: { all: boolean; servers: Set<McpServerId> } = { all: false, servers: new Set() };
+		const moved = self.writable(0);
+		const follow = (servers: "all" | McpServerId) => {
+			if (servers === "all") asked.all = true;
+			else asked.servers.add(servers);
+			moved.set(moved.value + 1);
+		};
+		// The sign-in sources followed here, outside any connection (a server moved is closed while its change is
+		// marked, so its connection can't be what moves it): every server as this object goes live and at each change
+		// of a source (its sign-in at another address) or of the sources contributed; one server when its connection or
+		// its thing coming back live asks; folded.
+		self.on(moved, async (_moved, ctx) => {
+			const servers = asked.all ? await store.ids({}, ctx) : [...asked.servers];
+			asked.all = false;
+			asked.servers.clear();
+			for (const server of servers) {
 				try {
 					await followSource(server, ctx);
 				} catch (error) {
@@ -139,18 +188,39 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					reportError(`mcp: ${server} couldn't follow its sign-in source`, error, ctx);
 				}
 			}
-		};
-		// The sign-in sources followed here, outside any connection (a server moved is closed while its change is
-		// marked, so its connection can't be what moves it): as this object goes live, then at each change of a source
-		// (its sign-in at another address) or of the sources contributed, folded into one follow of every server.
-		const moved = self.writable(0);
-		const follow = () => moved.set(moved.value + 1);
-		self.on(moved, (_moved, ctx) => followAll(ctx));
+		});
 		let live: Context | undefined;
 		self.onLive((ctx) => {
 			live = ctx;
 			watchSources(ctx);
+			follow("all");
 		});
+		/**
+		 * Follows `server` again once its thing is live (its judgement no longer `gone`), holding its judgement until then
+		 * through the host's root under this object's lifetime (a call's would end first); its deletion lets go.
+		 */
+		const waitingLive = new Map<McpServerId, () => void>();
+		const untilLive = (server: McpServerId) => {
+			if (live === undefined || waitingLive.has(server)) return;
+			const { context: held, cancel } = withCancel(live);
+			waitingLive.set(server, cancel);
+			const hold = async (root: Ctx<P4Principal>) => {
+				const blocks = await root.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+				await until(blocks.judged, ({ block }) => block?.reason !== "gone", held);
+			};
+			void runtime.value.host.root(hold, held).then(
+				() => {
+					if (waitingLive.get(server) !== cancel) return;
+					waitingLive.delete(server);
+					cancel();
+					follow(server);
+				},
+				() => {
+					if (waitingLive.get(server) === cancel) waitingLive.delete(server);
+					cancel();
+				},
+			);
+		};
 		/** Each source's changes watched under `context`, each change a follow, re-armed after it. */
 		let watching: (() => void) | undefined;
 		const watchSources = (context: Context) => {
@@ -160,7 +230,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			const arm = (entry: McpSignInSource) =>
 				void changed(entry.changes, round).then(() => {
 					if (round.abortSignal?.aborted === true) return;
-					follow();
+					follow("all");
 					arm(entry);
 				});
 			for (const entry of sources.value.values()) arm(entry);
@@ -168,7 +238,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		self.on(sources, () => {
 			if (live === undefined) return;
 			watchSources(live);
-			follow();
+			follow("all");
 		});
 		// Device policy's part for MCP servers changed: each server signed in through a source follows it again, so one
 		// a policy kept at its old address moves once the new one is let in. The last part followed is kept, so a
@@ -183,7 +253,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				return;
 			}
 			followed = slice;
-			follow();
+			follow("all");
 		});
 		return {
 			make: async ({ server, transport }, ctx) => {
@@ -239,13 +309,17 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				await store.make({ server, transport, source }, ctx);
 				return null;
 			},
-			// Asked by a connection finding its server not at its source's address (a move skipped while the thing wasn't
-			// live, a make still under way): every server follows again in this object's routine, under its lifetime.
-			followSource: async () => {
-				follow();
+			// Asked by a connection finding its server not at its source's address: followed in this object's routine,
+			// under its lifetime.
+			followSource: async ({ server }) => {
+				follow(server);
 				return null;
 			},
+			refusedMoves: self.derive([refusedMoves], ([now]) => now),
 			deleted: async ({ server }, ctx) => {
+				waitingLive.get(server)?.();
+				waitingLive.delete(server);
+				refused(server, undefined);
 				const source = (await store.servers.get(server, ctx))?.source ?? "";
 				// Told before the data goes: a failure retries the deletion, which finds the source again. A source no
 				// plugin contributes now has nobody to tell.

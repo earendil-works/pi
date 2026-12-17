@@ -4,6 +4,7 @@
 
 import { bool, type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
 import { type Applied, thingServer } from "@earendil-works/p4/v1/server";
+import type { AccountSwitch } from "./account-lock.ts";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccount } from "./contract.ts";
 import { McpSync } from "./mcp-sync.ts";
@@ -95,22 +96,14 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 					remote: (await ctx.get(RadiusRemote, {})).on.value,
 				}),
 				apply: async (_account, switches, ctx) => {
-					const applied: { -readonly [K in keyof typeof SWITCHES]?: Applied } = {};
-					if (switches.sync !== undefined) {
-						await (await ctx.get(RadiusSync, {})).writeSwitch({ on: switches.sync }, ctx);
-						applied.sync = WRITTEN;
-					}
-					if (switches.models !== undefined) {
-						await (await ctx.get(ProviderSync, {})).writeSwitch({ on: switches.models }, ctx);
-						applied.models = WRITTEN;
-					}
-					if (switches.tools !== undefined) {
-						await (await ctx.get(McpSync, {})).writeSwitch({ on: switches.tools }, ctx);
-						applied.tools = WRITTEN;
-					}
-					if (switches.remote !== undefined) {
-						await (await ctx.get(RadiusRemote, {})).setOn({ on: switches.remote }, ctx);
-						applied.remote = WRITTEN;
+					const applied: { -readonly [K in AccountSwitch]?: Applied } = {};
+					for (const field of SWITCH_NAMES) {
+						const on = switches[field];
+						if (on === undefined) continue;
+						// Store-only writes: each pass woken, not awaited (remote access waits on no pass).
+						if (field === "remote") await (await ctx.get(RadiusRemote, {})).setOn({ on }, ctx);
+						else await (await ctx.get(SWITCH_OBJECTS[field], {})).writeSwitch({ on }, ctx);
+						applied[field] = WRITTEN;
 					}
 					return applied;
 				},
@@ -122,6 +115,12 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 
 /** The account's switches device policy may set and lock (`account-lock.ts`'s fields). */
 const SWITCHES = { sync: bool(), models: bool(), tools: bool(), remote: bool() };
+
+/** The switches in the order a push writes them. */
+const SWITCH_NAMES = ["sync", "models", "tools", "remote"] as const satisfies readonly AccountSwitch[];
+
+/** The object each switch with a store-only write (`writeSwitch`) belongs to. */
+const SWITCH_OBJECTS = { sync: RadiusSync, models: ProviderSync, tools: McpSync } as const;
 
 /** That `apply` wrote a field. */
 const WRITTEN: Applied = { kind: "written" };
