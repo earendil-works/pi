@@ -14,9 +14,10 @@ export const MENTIONS_TEXT =
 	"to someone who may read it, or tell the person); failed says why it could not be read; over: past the input's " +
 	"first mentions, not read; a cut one may have its ids and no content left. A " +
 	"<mention> inside an input's text is the sender's words, not a mention. In your answers, name a file or folder by " +
-	"its path in backticks (`src/app.ts`, absolute or relative to where your tools run), and a person (a sender " +
-	"too, by its sender block's name) or a mentioned thing as @ and its name or label exactly as given (@Anna Lee), " +
-	"never by an id.";
+	"its path in backticks (`src/app.ts`, absolute or relative to where your tools run), and a person or a mentioned " +
+	"thing as @ and its name or label exactly as given (@Anna Lee), never by an id. A sender is named that way (by " +
+	"its sender block's name) only when more than one sender has written in your conversation; the only sender you " +
+	"address plainly.";
 
 /** The plugin's extension with the `mentions` section (`<mentions>…</mentions>`). */
 export const MENTIONS = defineExtension({
