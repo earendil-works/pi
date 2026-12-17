@@ -315,9 +315,8 @@ any plugin loads, live in the base's local `pi.plugin-state.store` (`PluginState
 `pi.server`), in the server store, so a backup carries them. The start reads them below Chord, in SQL on the closed
 file (`readSelectionStore`), after a staged restore is taken: no facet is served before the first discovery, which
 the selection filters. Each table's record in Chord's catalog is checked first, with Chord's own refusals; the columns
-read keep their meaning at every version ([data.md](data.md) "Read before Chord: the selection store"). Turning
-plugins off and on writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
-Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
+read keep their meaning at every version ([data.md](data.md) "Read before Chord: the selection store"). A switch
+writes it at its turn of the change queue ("One ordering point for what runs" below).
 
 **Which plugins load** (`src/selection-hook.ts`, Chord's `select`): every discovery is judged before Chord installs it,
 in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the

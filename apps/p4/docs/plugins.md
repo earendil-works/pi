@@ -29,6 +29,13 @@ A plugin that fails is left out and reported; only a required one stops the star
 run without, and a third party's only when the device policy requires it or a required plugin requires it (target
 §21, "Required plugins").
 
+Any plugin that isn't required can be turned off (the Plugins page, `p4 plugin off`, the agents' switch tool, the Pi's
+`pi.json` `plugins.off`) and on again, without a restart: off, it is never built or loaded on any host, and its things
+answer as an uninstalled kind's (target §21, "On and off"). Another plugin being off is no error of yours: what you hold
+of it waits `not_served`, and what you contribute to its registries waits unread (no host reports it). So `requires` is
+for what your plugin can't work without at all: it shapes the switch's prompts (turning yours on offers its
+requirements; turning one of them off offers yours too) and never keeps anything from loading.
+
 Where plugins come from: Pi's shipped plugins, the device policy's sources (each of their plugins required), the
 owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
 `~/.config/pi/plugins`). The device policy may leave out the owner's folders (`ownFolder: false`), limit the owner's

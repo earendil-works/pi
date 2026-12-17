@@ -2674,8 +2674,8 @@ the kind's table (whom each tick is for, its `atLeast`, the ticks each gives, wh
 summary's form, and answers the kind's things by that record while no plugin registers the kind, also across
 restarts; a kind never registered on the store has no record, and its things are answered for nobody. A delete
 meanwhile waits for the kind's `deleted` hook. Reinstalling restores everything. A plugin turned off
-([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666), planned)
-leaves its kinds as uninstalled ones; turning it on brings them back.
+([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)) leaves its
+kinds as uninstalled ones; turning it on brings them back.
 
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
@@ -8818,8 +8818,8 @@ facet fails at the start stops it, named by its manifest ("pi.chrome failed to s
 what it threw is the log's); one whose worker facet fails fails that worker's start (every session's, until fixed and
 applied). The device policy may not deny a base plugin.
 
-**On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666),
-planned). Any plugin that isn't required can be turned off and on again, without a restart.
+**On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)).
+Any plugin that isn't required can be turned off and on again, without a restart.
 
 - **Which plugins load:** for each plugin that passed the manifest's rules, the strongest source that says something
   wins: required (the base's set, the device policy's `required` and its sources, and their requirements: no switch,
@@ -8860,7 +8860,7 @@ planned). Any plugin that isn't required can be turned off and on again, without
   runner sends them with its start and, when a rollout finds them changed, apart from any reload:
   `ServerRuntime.excluded()`) and the page's (`src/web/quiet-reports.ts`: the names from `OffPlugins`, the two
   reports held until its first value after the start and after each loss of the link); `ControlPlugins.switch`
-  (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]` (the control plugin's commands
+  (version 6; version 8 answers each switched plugin's state too), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]` (the control plugin's commands
   `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and `pi__control__plugins__switch`
   (section 6); the Plugins page's groups and switches (`plugins/chrome/plugins-page.tsx`: a free switch turning at once
   while its call is out, a required row without one, a locked one disabled with what locks it, the one confirm for the
