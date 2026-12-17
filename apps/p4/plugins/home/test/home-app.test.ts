@@ -6,8 +6,10 @@
 // Coding asking with the floor of Global's things and the provider choice beside it (no × to fold it: on a phone the
 // sheet's × lowers it and the asking app raises it), the restore offer under it opening the restore's act, whose Back
 // returns to the choice (no provider's models read meanwhile; no Radius card without the Radius plugin; All model
-// providers opens the add dialog over the model provider kinds at Pi); a provider coming in
-// lands in the slot, the act becomes Session defaults and the app lights; Continue opens it, and Back is the returning
+// providers opens the add dialog over the model provider kinds at Pi; a provider with several ways to sign in grows its
+// card to hold them, Escape, its press or another's opening folding them, a running sign-in left alone; one with a
+// single way starts it); a provider coming in lands in the slot, the act becomes Session defaults and the app lights;
+// Continue opens it, and Back is the returning
 // Home (`returning-home.tsx`): the provider listed with Disconnect, which asks first. No intro and the returning Home at
 // once once a provider is in Pi, or without the providers plugin; a member gets the returning Home without Sign in.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -359,6 +361,85 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.evaluate(present(`${dialog} [data-things-make="pi.markdown-documents.document"]`)),
 					false,
 				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
+		it(`grows a provider's card to its ways to sign in, Escape folding them; one way starts at its press (${form})`, async () => {
+			const { page } = await freshPi(viewport, "owner");
+			try {
+				const { browser } = page;
+				await openHome(page);
+				await browser.wait(shown(tile("coding")));
+				await browser.click(tile("coding"));
+				await browser.wait(present("[data-home-providers]"));
+				// OpenRouter signs in in the browser or with a key: pressed, its card grows to hold them, the first focused.
+				const press = `[data-provider="openrouter"] > button[aria-expanded]`;
+				const open = `[data-provider="openrouter"][data-state="choosing"]`;
+				const ways = `${open} [data-providers-methods] [data-providers-method-start]`;
+				// Pressed in the page, the drawn one: on a phone the sheet is still rising under a pointer's press.
+				const pressCard = `[...document.querySelectorAll(${JSON.stringify(press)})].find((one) => one.checkVisibility()).click()`;
+				await browser.wait(present(`${press}:enabled`));
+				assert.equal(await browser.evaluate(present(`${press}[aria-expanded="false"]`)), true);
+				await browser.evaluate(pressCard);
+				await browser.wait(present(`${open} > button[aria-expanded="true"]`));
+				assert.deepEqual(
+					await browser.evaluate(
+						`[...document.querySelectorAll(${JSON.stringify(ways)})].map((way) => way.dataset.providersMethodStart)`,
+					),
+					["oauth", "api_key"],
+				);
+				await browser.wait(`document.activeElement?.dataset.providersMethodStart === "oauth"`);
+				await browser.screenshot(join(SHOTS, `home-provider-methods-${form}.png`));
+				// Escape folds the ways (inert once folded), not the act; the card's press has the focus again.
+				await browser.escape();
+				await browser.wait(`!${present(open)} && ${present(`${press}[aria-expanded="false"]`)}`);
+				assert.equal(await browser.evaluate(present("[data-home-providers]")), true);
+				assert.equal(
+					await browser.evaluate(`document.activeElement?.parentElement?.dataset.provider`),
+					"openrouter",
+				);
+				// Pressed again while open, the card folds too.
+				await browser.evaluate(pressCard);
+				await browser.wait(present(open));
+				await browser.evaluate(pressCard);
+				await browser.wait(`!${present(open)}`);
+				// One open at most: opening Anthropic's ways folds OpenRouter's, the focus on Anthropic's first way.
+				const anthropic = `li[data-state="choosing"]`;
+				const pressAnthropic = `[...document.querySelectorAll("[data-home-providers] li > button[aria-expanded]")].find((button) => button.textContent.includes("Anthropic") && button.checkVisibility()).click()`;
+				await browser.evaluate(pressCard);
+				await browser.wait(present(open));
+				await browser.evaluate(pressAnthropic);
+				await browser.wait(`${present(anthropic)} && !${present(open)}`);
+				await browser.wait(
+					`document.activeElement?.dataset.providersMethodStart === "oauth" && document.activeElement.closest(${JSON.stringify(anthropic)}) !== null`,
+				);
+				await browser.evaluate(pressCard);
+				await browser.wait(`${present(open)} && !${present(anthropic)}`);
+				await browser.evaluate(pressCard);
+				await browser.wait(`!${present(open)}`);
+				// The key's way asks for the key under the card, which says no "Waiting for you to sign in…" meanwhile.
+				await browser.evaluate(pressCard);
+				await browser.wait(present(ways));
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(`${open} [data-providers-method-start="api_key"]`)}).click()`,
+				);
+				await browser.wait(
+					`${present(`[data-provider="openrouter"][data-state="waiting"]`)} && ${present(`[data-providers-prompt="secret"]`)}`,
+				);
+				assert.equal(await browser.evaluate(present(`[data-provider="openrouter"] output`)), false);
+				// Opening another's ways leaves a running sign-in alone.
+				await browser.evaluate(pressAnthropic);
+				await browser.wait(present(anthropic));
+				assert.equal(await browser.evaluate(present(`[data-provider="openrouter"][data-state="waiting"]`)), true);
+				// Google signs in with a key alone: its press starts it, nothing to fold.
+				await browser.evaluate(
+					`[...document.querySelectorAll("[data-home-providers] li button")].find((button) => button.textContent.includes("Google")).click()`,
+				);
+				await browser.wait(present(`li[aria-label="Google"][data-state="waiting"]`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
