@@ -422,14 +422,22 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await b.evaluate<string>(`document.querySelector("[data-message]").innerText`), "my draft");
 			});
 
-			// The phone's answer foot: Copy and Quote drawn over each other (the touch rules assumed larger buttons).
+			// The phone's answer foot: Copy and Quote drawn over each other once (the touch rules assumed larger buttons);
+			// then 48px squares with 20px icons, too big (Mario): Elanor's size, the finger's target unseen around each.
 			it(
 				"on a touch screen the answer's Copy and Quote stand side by side, each a finger's target, on top",
 				{ skip: look.viewport.phone ? false : "a touch screen's rule" },
 				async () => {
 					await w.show(deploy);
 					await w.shows('[data-transcript-answer="final"] [data-transcript-quote]');
-					const foot = await read<{ label: string | null; box: number[]; hit: string | null | undefined }[]>(
+					const foot = await read<
+						{
+							label: string | null;
+							box: number[];
+							hit: string | null | undefined;
+							reach: (string | null | undefined)[];
+						}[]
+					>(
 						w,
 						// The foot's buttons, not a code block's Copy in the answer above it.
 						`[...[...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1).querySelectorAll("button")]
@@ -437,9 +445,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 							.map((button) => {
 								button.scrollIntoView({ block: "center" });
 								const r = button.getBoundingClientRect();
-								const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button");
+								const at = (dy) => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)?.closest("button")?.getAttribute("aria-label");
 								return { label: button.getAttribute("aria-label"), box: [r.x, r.y, r.width, r.height],
-									hit: hit?.getAttribute("aria-label") };
+									hit: at(0), reach: [at(-22), at(22)] };
 							})`,
 					);
 					const [copy, quote] = foot;
@@ -452,8 +460,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						`Copy and Quote overlap: ${JSON.stringify(foot)}`,
 					);
 					for (const each of foot) {
-						assert.ok(each.box[2]! >= 44 && each.box[3]! >= 44, `a finger's target: ${JSON.stringify(each)}`);
+						assert.ok(each.box[2]! < 44, `Elanor's size, not a finger's square: ${JSON.stringify(each)}`);
 						assert.equal(each.hit, each.label, `a tap at its middle lands on it: ${JSON.stringify(each)}`);
+						assert.deepEqual(
+							each.reach,
+							[each.label, each.label],
+							`a finger's target, 44px tall at least: ${JSON.stringify(each)}`,
+						);
 					}
 				},
 			);

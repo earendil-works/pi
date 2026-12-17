@@ -467,7 +467,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's view writes its newest answer shown",
 		file: `${T}/session-view.tsx`,
-		find: "onShown={subagent ? undefined : onShown}",
+		find: "onShown={onShown}",
 		replace: "onShown={undefined}",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "the read mark at 1000000",
@@ -492,9 +492,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "on a touch screen the answer's actions stand side by side",
 		file: `${T}/rows/rows.module.css`,
-		find: "\t.answerActions > * {\n\t\tinline-size: var(--semantic-dimension-size-x-large);",
+		find: "\t.answerActions > * {\n\t\tposition: relative;\n\t}",
 		replace:
-			"\t.answerActions > * + * {\n\t\tmargin-inline-start: -40px;\n\t}\n\n\t.answerActions > * {\n\t\tinline-size: var(--semantic-dimension-size-x-large);",
+			"\t.answerActions > * + * {\n\t\tmargin-inline-start: -30px;\n\t}\n\n\t.answerActions > * {\n\t\tposition: relative;\n\t}",
 		tests: PAGE,
 		fails: "Copy and Quote overlap",
 	},
@@ -580,8 +580,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's own view mounts a composer only for a reader who may write",
 		file: `${T}/session-view.tsx`,
-		find: "{writes && shown !== undefined ? (",
-		replace: "{true && shown !== undefined ? (",
+		find: "{writes && main !== undefined ? (",
+		replace: "{true && main !== undefined ? (",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: `document.querySelector("[data-test-composer]") === null`,
 	},
