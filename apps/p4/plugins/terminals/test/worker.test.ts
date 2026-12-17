@@ -50,6 +50,8 @@ before(async () => {
 	const leaveOut = onlyBuiltIns(
 		"terminals",
 		"sessions",
+		// Its server seeds code mode and keeps the terminal tools' switches.
+		"harness",
 		"environments",
 		// The faux model needs the providers plugin and the registries its server facet uses.
 		"providers",

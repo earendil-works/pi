@@ -198,7 +198,7 @@ describe("kind tools behind code mode", () => {
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
 		assert.deepEqual(
 			agent.tools.map(({ name }) => name),
-			["codemode", "handoff"],
+			["codemode"],
 		);
 		assert.ok(agent.callable.some(({ name }) => name === "test__shelf__list"));
 		const result = await scriptResult(harness.durable);
@@ -299,10 +299,14 @@ describe("kind tools behind code mode", () => {
 		const harness = await world.harness(context);
 		FAUX.setResponses([answer("ok")]);
 		assert.equal(await ask(harness, "hi", "r-bare"), "done");
-		// Deferred: scripts find it with api(), the section does not name it (only the things plugin's own namespace).
+		// Deferred: scripts find it with api(), the section does not name it (only the harness's own namespaces).
 		assert.equal(
 			await codemodeSection(harness.durable),
 			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
+				"- pi__harness__codemode: Code mode: whether the agents at and below their place get scripts, and a script's " +
+				"output budget.\n" +
+				"- pi__harness__places: Places and things tools: which tools of `pi__things__workspace` the agents at and " +
+				"below their place get.\n" +
 				"- pi__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
 				"a role in; showing a thing to the people viewing the session; renaming the session, a place or a thing; " +
 				"removing a place or a thing; archiving and restoring a place; moving a place or a thing to another place; " +
@@ -320,7 +324,7 @@ describe("kind tools behind code mode", () => {
 		]);
 		assert.equal(await ask(harness, "peek", "r-peek"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
-		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "handoff", "shelf__peek"]);
+		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf__peek"]);
 		// The model knows the tool from its own list; the section says only what a script gets from it.
 		const section = await codemodeSection(harness.durable);
 		assert.match(

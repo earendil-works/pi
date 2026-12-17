@@ -4,5 +4,5 @@
 	"title": "Terminals",
 	"description": "A session's terminals, kept running by the machine's daemon, with the agents' terminal tools.",
 	"icon": "terminal",
-	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.sign-in"]
+	"requires": ["pi.environments", "pi.files", "pi.sign-in"]
 }

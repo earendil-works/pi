@@ -527,20 +527,11 @@ describe("the always-installed extensions", () => {
 			() => extensions(harness),
 			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
-		// Installed after code mode, senders, handoff and the things plugin's own, before one-shot replies and image
+		// Installed after the senders and the things plugin's own (no code mode: no code mode thing is held), before one-shot replies and image
 		// fitting; one added later appends, those last two moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			[
-				"codemode",
-				"pi.harness.inputs",
-				"pi.harness.handoff",
-				"pi.harness.things",
-				"test.first",
-				"test.later",
-				"pi.harness.replies",
-				"fit-images",
-			],
+			["pi.harness.inputs", "pi.harness.things", "test.first", "test.later", "pi.harness.replies", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(

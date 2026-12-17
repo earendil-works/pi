@@ -20,6 +20,9 @@ export const PLACES_SWITCHES = [
 	"move",
 	"preview_move",
 	"ask",
+	"ask_role",
+	"request",
+	"request_schema",
 	"requests",
 	"withdraw",
 ] as const;

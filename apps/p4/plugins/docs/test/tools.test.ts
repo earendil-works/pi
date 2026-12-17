@@ -1,0 +1,125 @@
+// The docs tools kind (`pi.docs.tools`), a tool switches kind (`toolSwitches`), in a real session (`testHarness`):
+// Pi's, seeded with both switches on, gives `docs__list` and `docs__read`; a session's own, made with `read` off,
+// overrides it, so the next request lacks `docs__read` and a call of it is refused; a switch flipped in the store
+// gives the tool back or takes another away at the next request; the agents read the switches with `config` and, a
+// session's own being Editor of it, may not `switch` them; Pi's coming back once the session's own is gone.
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { harnessBuiltIns } from "../../../test/support.ts";
+import { eventually } from "../../../test/until.ts";
+import { ToolSwitchesStore } from "../../harness/tool-switches-server.ts";
+import { DocsToolsKind } from "../contract.ts";
+
+/** The docs plugin's folder: its worker facet is the session's. */
+const DOCS = fileURLToPath(new URL("../", import.meta.url));
+
+let t: TestServer;
+let h: TestHarness;
+let own: ThingId;
+
+before(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], leaveOut: harnessBuiltIns("docs") }, context);
+	h = await testHarness(t, { plugins: [DOCS] }, context);
+});
+
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+/** The docs tools the agent is offered now, sorted. */
+async function offered(): Promise<string[]> {
+	const harness = await h.harness(context);
+	const agent = await (await harness.durable.root(context)).agent(context);
+	return agent.callable
+		.map(({ name }) => name)
+		.filter((name) => name.startsWith("docs__"))
+		.sort();
+}
+
+/** Runs `code` as a script of the agents' next turn: its text as the model got it, and whether it failed. */
+async function script(code: string): Promise<{ readonly text: string; readonly isError: boolean }> {
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await h.ask("go", context)).status, "done");
+	const { text, isError } = h
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!;
+	return { text, isError };
+}
+
+describe("the docs tools", () => {
+	it("are both given by Pi's seeded docs tools", async () => {
+		assert.deepEqual(await eventually(offered, (tools) => tools.length === 2), ["docs__list", "docs__read"]);
+	});
+
+	it("lack read once the session's own docs tools switch it off, and refuse a call of it", async () => {
+		const { person } = await machineOwner(t, context);
+		own = await t.host.root(
+			async (ctx) =>
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						DocsToolsKind,
+						{
+							workspace: h.workspace,
+							name: "Docs",
+							input: { disabled: ["read"] },
+							by: { kind: "person", person },
+						},
+						ctx,
+					)
+				).thing,
+			context,
+		);
+		await h.held(own, (held) => held.granted.has("use"), within("the session's docs tools", context));
+		assert.deepEqual(await eventually(offered, (tools) => !tools.includes("docs__read")), ["docs__list"]);
+		const refused = await script('return await tools.docs__read({ doc: "pi:pi-roam" });');
+		assert.equal(refused.isError, true, refused.text);
+	});
+
+	it("give a tool back and take another away as the store flips their switches", async () => {
+		const store = await t.host.get(ToolSwitchesStore, {}, context);
+		await store.switchTool({ thing: own, tool: "read", on: true }, context);
+		await store.switchTool({ thing: own, tool: "list", on: false }, context);
+		assert.deepEqual(await eventually(offered, (tools) => tools.length === 1 && tools[0] === "docs__read"), [
+			"docs__read",
+		]);
+	});
+
+	it("let the session's own agents read the switches but not switch them", async () => {
+		const read = await script(`return await tools.pi__docs__tools__config({ thing: "${own}" });`);
+		assert.equal(read.isError, false, read.text);
+		assert.match(read.text, /"disabled":\["list"\]/);
+		const switched = await script(
+			`return await tools.pi__docs__tools__switch({ thing: "${own}", tool: "list", on: true });`,
+		);
+		assert.equal(switched.isError, true);
+		assert.match(switched.text, /may read .* but not edit it/);
+	});
+
+	it("come from Pi's again once the session's own is gone", async () => {
+		await t.host.root(async (ctx) => (await ctx.get(Things, {})).remove({ thing: own }, ctx), context);
+		assert.deepEqual(await eventually(offered, (tools) => tools.length === 2), ["docs__list", "docs__read"]);
+	});
+});

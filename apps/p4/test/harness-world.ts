@@ -6,7 +6,8 @@
 // `harness`), a fixture that stands in for the sessions plugin (the holding, with the session's real objects held as
 // the worker and live, and the session's settings, set by the test) and a model provider (a kind whose part gives a
 // faux provider), and the test's facets. Every holding it publishes holds a stand-in of Pi's seeded code mode, on, as a
-// real session's does, unless the test gives code mode things of its own (`CODEMODE_OFF_HELD`: off). `reload` renews a plugin's facet object (its objects restart, as after an
+// real session's does, unless the test gives code mode things of its own (`CODEMODE_OFF_HELD`: off), and Pi's places
+// and things tools, every switch on. `reload` renews a plugin's facet object (its objects restart, as after an
 // edit); `stop` closes the worker and keeps its file, which a next world opens (`at`, with the first world's `server`
 // and `session`): a worker restart. Built-in plugins' tests use it (the harness's, the sessions', the environments',
 // the tools' and the prompt plugins': stand-in held things and settings the test sets); a plugin's part with an agent
@@ -39,7 +40,12 @@ import {
 	Workspace,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { CodemodeKind, DEFAULT_MAX_OUTPUT_TOKENS, type InputAuthor } from "@earendil-works/p4/v1/harness";
+import {
+	CodemodeKind,
+	DEFAULT_MAX_OUTPUT_TOKENS,
+	type InputAuthor,
+	PlacesToolsKind,
+} from "@earendil-works/p4/v1/harness";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
@@ -62,6 +68,7 @@ import {
 import type { Extension } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
+import { placesTools } from "../plugins/harness/agent-tools.ts";
 import { workerRuntime } from "../src/worker.ts";
 import { agentThingOf, type SessionsServer, sessionsServer } from "./sessions-server.ts";
 
@@ -116,6 +123,20 @@ export function codemodeHeld(enabled: boolean): HeldThing {
 
 /** Pi's seeded code mode as a stand-in: on. */
 const CODEMODE_ON_HELD = codemodeHeld(true);
+
+/**
+ * Pi's seeded places and things tools as a stand-in, every switch on: what gives `pi__things__workspace`'s tools
+ * (`switchedTools`), its reference live and never changing.
+ */
+const PLACES_HELD = (() => {
+	const ref = {
+		state: { value: { kind: "live" } },
+		granted: new Set(["read", "use"]),
+		disabled: { value: [], watch: async () => ({ value: [], start: () => {}, stop: async () => ({}) }) },
+	};
+	// A stand-in: the part reads only these members of the nearest places and things tools.
+	return { thing: "places", kind: PlacesToolsKind.name, depth: 0, granted: ref.granted, ref } as unknown as HeldThing;
+})();
 
 /** Code mode switched off, held: a holding with it leaves code mode out. */
 export const CODEMODE_OFF_HELD = codemodeHeld(false);
@@ -250,9 +271,9 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		if (held === undefined || pair === undefined) return undefined;
 		let holding = holdings.get(held);
 		if (holding?.here !== pair.here) {
-			const things = held.things.has(CodemodeKind.name)
-				? held.things
-				: new Map([...held.things, [CodemodeKind.name, [CODEMODE_ON_HELD]]]);
+			const things = new Map(held.things);
+			if (!things.has(CodemodeKind.name)) things.set(CodemodeKind.name, [CODEMODE_ON_HELD]);
+			if (!things.has(PlacesToolsKind.name)) things.set(PlacesToolsKind.name, [PLACES_HELD]);
 			holding = { ...pair, things };
 			holdings.set(held, holding);
 		}
@@ -379,8 +400,10 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 
 /** The agents' things extension (`pi.harness.things`) as `host`'s `HarnessPlugins` holds it. */
 export async function thingsExtension(host: Host<P4Principal>, context: Context): Promise<Extension> {
-	// The harness plugin's name for it (`harnessPlugin.id("things")`).
-	return (await host.registry(HarnessPlugins, context)).value.get("pi.harness.things")!.value;
+	// The harness plugin's name for it (`harnessPlugin.id("things")`): its `where` section; the tools are the places and
+	// things tools' part's, here as they are made for the worker's session, unguarded.
+	const extension = (await host.registry(HarnessPlugins, context)).value.get("pi.harness.things")!.value;
+	return { ...extension, tools: placesTools((await host.registry(WorkerRuntime, context)).value.session) };
 }
 
 /**

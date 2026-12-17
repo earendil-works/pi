@@ -184,8 +184,8 @@ describe("the agents' identity and docs", () => {
 
 	it("refuses an unknown doc, naming a near id and where the ids are", async () => {
 		assert.match(
-			await script("return await tools.docs__read({ doc: 'pi.harness' });"),
-			/no doc "pi\.harness" \(did you mean "pi:harness"\?\): docs__list lists the docs/,
+			await script("return await tools.docs__read({ doc: 'pi.testing' });"),
+			/no doc "pi\.testing" \(did you mean "pi:testing"\?\): docs__list lists the docs/,
 		);
 	});
 });

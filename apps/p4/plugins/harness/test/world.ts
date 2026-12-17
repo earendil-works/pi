@@ -7,6 +7,8 @@ import harnessWorker from "../worker.ts";
 
 export {
 	CHOICE,
+	CODEMODE_OFF_HELD,
+	codemodeHeld,
 	FAUX,
 	type HarnessWorld,
 	type Held,
