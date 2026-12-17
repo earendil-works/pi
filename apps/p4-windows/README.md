@@ -34,6 +34,11 @@ before's): Pi Roam's base runs the bridge's signed-out script in every page whos
 page whose sign-in the server refuses into such a document; the window covers it, signed out, with Sign in, which signs
 in as above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once a sign out (Pi Roam's
 `POST /_p4/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
+The window asks under Pi Roam's old prefix (`/_p4/signed-in`), which Pi Roam serves beside `/_pi-roam/` until step 3
+of the rename and an older Pi serves alone; it takes an owner link under either prefix, posts its token to the link's
+own address, and keeps no route under either (`PageSignIn.OwnPrefixes`). The stand-in gives owner links under `/_p4/`,
+as Pi Roam does until step 2, and serves its routes under both. In step 2 the window asks under `/_pi-roam/`
+(`apps/p4/docs/install.md`, "Open").
 
 **Recovery** is ERNDL-1185's, in the same table as the macOS app's: the app never ends for a failure of the page or the
 Pi. The page's process ended reloads the page in place (never a sign-in); WebView2's browser process ended while the

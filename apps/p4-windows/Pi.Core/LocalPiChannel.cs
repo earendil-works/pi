@@ -100,7 +100,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 			throw new LocalPiException(LocalPiFailure.Unexpected, $"owner-link answered {kind ?? "nothing"}");
 		// The owner link's page on the Pi's own origin, with its token: the window redeems it there and nowhere else.
 		if (link.Scheme != "http" || link.Host != "127.0.0.1" || link.Port != origin.Port ||
-			link.AbsolutePath != PageSignIn.OwnerPath || link.Fragment.Length <= 1)
+			!PageSignIn.IsOwnerPath(link.AbsolutePath) || link.Fragment.Length <= 1)
 			throw new LocalPiException(LocalPiFailure.Unexpected, "an owner link that is not the Pi's");
 		return link;
 	}

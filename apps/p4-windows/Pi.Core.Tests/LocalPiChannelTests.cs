@@ -2,7 +2,7 @@
 // speaks p4's lines: the pipe's name and the proof are p4's own (vectors from `apps/p4/src/local-pipe.ts`), whatever
 // the path's letters' case; a holder that proves itself is asked and answers; one that cannot (a wrong proof, no key
 // written) gets no request; the Pi's origin is its status's port, a starting Pi says so, and an owner link must be on
-// that origin; no holder at all is no Pi, said at once.
+// that origin, at the owner's route under `/_p4/` or `/_pi-roam/`; no holder at all is no Pi, said at once.
 using System.IO.Pipes;
 using System.Text;
 using Pi.Core;
@@ -111,6 +111,28 @@ public sealed class LocalPiChannelTests
 		var elsewhere = await Assert.ThrowsExactlyAsync<LocalPiException>(
 			() => channel.OwnerLinkAsync(TestContext.CancellationToken));
 		Assert.AreEqual(LocalPiFailure.Unexpected, elsewhere.Failure, "a link on another port is not the Pi's");
+	}
+
+	[TestMethod]
+	public async Task AnOwnerLinkUnderEitherPrefixIsThePisAndNoOtherRoute()
+	{
+		// Pi Roam names its owner link under `/_p4/` until step 2 of the rename and under `/_pi-roam/` from then on.
+		await File.WriteAllTextAsync(Path.Join(directory, "server.key"), Key, TestContext.CancellationToken);
+		string link = "";
+		await using var holder = Holder.Start(directory, Key, request =>
+			request.Contains("owner-link", StringComparison.Ordinal)
+				? $$"""{"kind":"answer","value":"{{link}}"}"""
+				: """{"kind":"running","port":8799}""");
+		var channel = new LocalPiChannel(directory, "KEY");
+		foreach (string path in new[] { "/_p4/sign-in/owner/", "/_pi-roam/sign-in/owner/" })
+		{
+			link = $"http://127.0.0.1:8799{path}#token";
+			Assert.AreEqual(new Uri(link), await channel.OwnerLinkAsync(TestContext.CancellationToken), path);
+		}
+		link = "http://127.0.0.1:8799/_pi-roam/sign-in/invite/#token";
+		var other = await Assert.ThrowsExactlyAsync<LocalPiException>(
+			() => channel.OwnerLinkAsync(TestContext.CancellationToken));
+		Assert.AreEqual(LocalPiFailure.Unexpected, other.Failure, "another route is no owner link");
 	}
 
 	[TestMethod]

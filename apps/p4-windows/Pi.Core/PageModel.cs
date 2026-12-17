@@ -47,7 +47,7 @@
 //   end retires the model (the window holds a press then for the next web view: PressHold); Show anyway pressed between
 //   a new document's `SourceChanged` and its commit shows nothing (the document it was offered for is going).
 // - A `Route` (in `Lost`, `BrowserGone` and `SignInStarted`) is the path, query and fragment of the document the web
-//   view shows (`IPageView.Address`), as written, when it is on the state's Pi and not under `/_p4/`.
+//   view shows (`IPageView.Address`), as written, when it is on the state's Pi and not under `/_p4/` or `/_pi-roam/`.
 namespace Pi.Core;
 
 /// <summary>What the window's model asks of its web view (WebView2 in the app, a stand-in in the tests).</summary>
@@ -467,8 +467,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	/// <summary>
 	/// The route of the document the web view shows (not the table's last known one): its path, query and fragment, if
 	/// it is on the state's Pi and the window may load it again (<see cref="WindowMachine.Known"/>: none under
-	/// <c>/_p4/</c>, a page of p4's own steps, which a recovery never loads again); none once the browser ended (the end
-	/// learned its route, and a late address of the dead web view is none).
+	/// <c>/_p4/</c> or <c>/_pi-roam/</c>, a page of p4's own steps, which a recovery never loads again); none once the
+	/// browser ended (the end learned its route, and a late address of the dead web view is none).
 	/// </summary>
 	string? AddressRoute => !browserEnded && view.Address is { } address && PiOrigin.Contains(address, State.Pi)
 		? WindowMachine.Known(PiOrigin.Route(address))
@@ -807,7 +807,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 			// A link of another Pi (it moved to another origin meanwhile), or one without a token: no script, nothing
 			// posted, and the window asks the channel anew after the wait.
 			result = PageSignIn.Token(link, origin) is { } token
-				? PageSignIn.Redeemed(await Evaluate(PageSignIn.Redeem(origin, token)))
+				? PageSignIn.Redeemed(await Evaluate(PageSignIn.Redeem(origin, link.AbsolutePath, token)))
 				: Redemption.Failed;
 		}
 		catch (Exception)
