@@ -32,29 +32,6 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The toolbar and the search results (rail-search.tsx): rows of the rail itself, so the toolbar's sticky box spans the
- * whole rail and not only its own wrapper. Doubled to win over Elanor's `Stack`, whichever style sheet loads last. */
-.top.top {
-	display: contents;
-}
-
-/* "+ New" and search stay at the scroller's top while the rows scroll under them, on the rail's background. Scrolled,
- * the line Elanor draws at the sidebar's top moves below the toolbar (coding.module.css). */
-.toolbar {
-	position: sticky;
-	/* Above the rows' raised parts (`.line .link > *`, z-index 1), which come later and would paint over it. */
-	z-index: 2;
-	inset-block-start: 0;
-	/* Across the rail's whole width, over its inset, so the rows hide under it and its line spans the scroller. */
-	margin-inline: calc(-1 * var(--rail-inset, 0px));
-	padding-inline: var(--rail-inset, 0px);
-	background: var(--semantic-color-background-canvas);
-}
-
-[data-overflow-y-start] .toolbar {
-	box-shadow: 0 var(--semantic-dimension-border-width-default) 0 var(--semantic-color-border-secondary);
-}
-
 .searchField {
 	--semantic-color-focus-ring: var(--semantic-color-border-primary);
 	flex: 1;
@@ -419,8 +396,9 @@
 }
 
 /* The words a mark shows in place of: out of the layout and out of sight, still read by assistive technology (the row
- * says how long ago it was active). */
-.cell:has(> .status:not(:empty)) > .meta {
+ * says how long ago it was active). A sibling rule, not `.cell:has(> .status:not(:empty))`: WebKit doesn't match that
+ * again when the mark is drawn into a status already laid out (an idle row starting to work), so both showed. */
+.status:not(:empty) + .meta {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;

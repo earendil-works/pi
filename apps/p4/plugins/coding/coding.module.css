@@ -419,15 +419,9 @@
 	margin-inline-start: auto;
 }
 
-/* Scrolled, Elanor's line at the sidebar's top would stand above the rail's sticky toolbar: the toolbar draws it below
- * itself instead (rail.module.css `.toolbar`). */
+/* Scrolled, Elanor draws a line at the rail's top: it would double the title bar's border right above it. */
 .sidebar [data-overflow-y-start]::before {
 	content: none;
-}
-
-/* No bounce past the rail's ends: WebKit's rubber band would pull the sticky toolbar off the scroller's top. */
-[data-coding-rail-scroll] {
-	overscroll-behavior-y: none;
 }
 
 .sidebar:not([data-collapsed]) {
