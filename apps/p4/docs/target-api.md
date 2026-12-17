@@ -8989,9 +8989,9 @@ policy", "also added here" when it shadows the app's row), pinned or following, 
 "Requested 1.3.0, running 1.2.0" when they differ, how it stands, its last check, and its acts, each its own action:
 **Update to 1.3.0** (what the check found), **Retry** (failed, missing, pending) and **Remove** (a source added here
 only; `ConfirmSheet` naming the plugins that stop; removed from a plugin's view, the page goes back to the list). What
-a change couldn't do shows under its button; a removal's and Update all's, and the plugins needing a removed source's
-(`neededBy`), stay above the list until dismissed (the page slot `SourceNotice`), since the section goes with its
-source. In a plugin's view **What's new** follows: "Updated from 1.2.0" (the record's `boundary` for the plugin, set by
+a change couldn't do (a removal's, an update's, a retry's, Update all's), and the plugins needing a removed source's
+(`neededBy`), stay above the list and in a plugin's view until dismissed (the page slot `SourceNotice`), since the
+section and its buttons go with the source and its offers; a removal that didn't go through says why under its button. In a plugin's view **What's new** follows: "Updated from 1.2.0" (the record's `boundary` for the plugin, set by
 an update) and the CHANGELOG's entries above its `## [1.2.0]` heading (`changelogSince`, over the CHANGELOG the view
 read), the whole CHANGELOG with "Earlier versions aren't marked" when no such heading exists. Sheets are `SheetFrame`s with their own history entry:
 Back closes them.

@@ -1,8 +1,9 @@
 // An app source unshadowed on a real server (`src/plugin-sources/publication.ts` `followWithout`, `flipFailedRecord`;
 // `start.ts` `startupRecord`): the app approved a git source's first commit, pi.json listed the same source and ran
 // its own copy, then dropped it. A follow without a stage accepts the approval already on disk as the app's; the file's
-// copy stopped while the approval can't be fetched (or its dependencies installed) keeps the failure remembered; a failed unlink of the file's copy
-// keeps the exact approval across a restart; a failed replacement never makes the file's copy the app's fallback.
+// copy stopped while the approval can't be fetched (or its dependencies installed) keeps the failure remembered; a
+// failed unlink of the file's copy keeps the exact approval across a restart; a failed replacement never makes the
+// file's copy the app's fallback.
 // Link failures are made by mocking `fs/promises` for one path. Git through `file://` bare repositories; no network.
 // Each case its own server: every case changes the sources and most restart.
 

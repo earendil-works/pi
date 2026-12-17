@@ -4,9 +4,10 @@
 // plugins it holds, what it asks for when that differs from what runs, how it stands and its last update check; its acts
 // are Update to the version that check found, Retry (after a failure, a folder come back, a change not on disk yet) and
 // Remove (a source added here only: pi.json's is the file's to edit, the device policy's can't be). A removal asks
-// first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list. What a removal
-// couldn't do, and the plugins needing the removed ones, stay on the Plugins page as a notice (`SourceNotice`: the
-// section goes with its source); a removal that didn't go through says why under its button. In a plugin's own view the section ends
+// first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list. What a change
+// couldn't do (a removal's, an update's, a retry's), and the plugins needing the removed ones, stay on the Plugins page
+// and in a plugin's view as a notice (`SourceNotice`: the section and its buttons go with its source and its offers); a
+// removal that didn't go through says why under its button. In a plugin's own view the section ends
 // with What's new: "Updated from 1.2.0" and the plugin's CHANGELOG entries above that version's `## [1.2.0]` heading
 // (`changelogSince`; with no such heading the whole CHANGELOG, saying earlier versions aren't marked), the boundary the
 // source's record keeps per plugin.
@@ -70,6 +71,7 @@ export function PluginSource({
 	const from = row.boundary.find((each) => each.plugin === name)?.version;
 	return (
 		<>
+			<SourceNoticeLine />
 			<SourceSection onRemoved={toList} plugin={name} plugins={plugins.held.plain} row={row} />
 			{from === undefined ? null : <WhatsNew changelog={changelog} from={from} />}
 		</>
@@ -216,7 +218,10 @@ function SourceActs({
 	);
 }
 
-/** One source act: its button ("…ing" while out) and, under it, what the change couldn't do. */
+/**
+ * One source act: its button ("…ing" while out). What the change couldn't do goes to the page's notice: the button goes
+ * as soon as its offer does (an update that went through, its rollout owed), the notice stays.
+ */
 function ChangeButton({
 	label,
 	pending,
@@ -232,18 +237,23 @@ function ChangeButton({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(plugins);
-	const [said, setSaid] = useState<readonly string[]>([]);
+	const [, setNotice] = usePageSlot(SourceNotice, NOTICE);
 	return (
 		<div className={styles.act}>
 			<Button
 				data-chrome-source-act={data}
 				disabled={action.pending}
 				hierarchy="secondary"
-				onClick={() => void action.run(async (ctx) => setSaid(changeTrouble(await call(ctx), t)))}
+				onClick={() =>
+					void action.run(async (ctx) => {
+						const said = changeTrouble(await call(ctx), t);
+						setNotice(said.length === 0 ? null : said);
+					})
+				}
 			>
 				{action.pending ? pending : label}
 			</Button>
-			<ErrorLine text={action.error ?? (said.length === 0 ? undefined : said.join("\n"))} />
+			<ErrorLine text={action.error} />
 		</div>
 	);
 }
