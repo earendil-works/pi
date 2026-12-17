@@ -44,7 +44,7 @@ await tools.terminal__send({ window: "dev", keys: ["C-c"], wait: "exit" });
 ```
 
 The terminal tools are for interactive programs, dev servers, REPLs and editors; plain commands go through `bash`.
-Each call shows in the transcript as a card with its line and "Open terminal N".
+Each call shows in the transcript as a card with its line; a call that used a terminal shows it as an item card ("Terminal N", Open), as `open` shows a thing, also when the call ran in a script (its subject keeps the terminal).
 
 ## For people
 - **The Terminals pane** of a session (its "+" menu, or Open terminal): New opens a terminal where the session works

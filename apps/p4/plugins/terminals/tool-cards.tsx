@@ -1,10 +1,10 @@
-// The transcript's cards of the agents' terminal tools, with "Open terminal N" for a call that used a terminal still
-// there. The link needs the terminal's id, which the call's `details` carry: a settled script keeps only its calls' cut
-// arguments, so its calls show their line alone.
+// The transcript's cards of the agents' terminal tools, with the terminal a call used still there as an item card, as
+// the `open` tool's shown thing (its Open in the session's side pane). The card needs the terminal's id: a call's
+// `details` carry it, a settled script's call its subject.
 
-import { Button, CodeSnippet, Text } from "@earendil-works/elanor-react";
+import { Button, CodeSnippet, FileCard, Text } from "@earendil-works/elanor-react";
 import type { FacetSelf, JsonObject, JsonValue } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type CardCall,
 	type Label,
@@ -18,6 +18,7 @@ import { CALL_LINES, callLine, type LineOf, usedTerminal } from "./call-line.ts"
 import type { TerminalSubject } from "./contract.ts";
 import { TerminalsPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import styles from "./tool-cards.module.css";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 
 /** Gives the six terminal tools their cards in every transcript. */
@@ -71,20 +72,31 @@ function plainCard(line: LineOf): ToolCard {
 	};
 }
 
-/** "Open terminal N": opens the terminal in the session's side pane; nothing where there is none, or no terminal. */
+/**
+ * The terminal a call used as an item card, as the `open` tool's shown thing is (Elanor's `FileCard`): the terminal's
+ * icon, "Terminal N" (its press opens it), "terminal", and Open, in the session's side pane; nothing where there is no
+ * session area, or no terminal.
+ */
 function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	if (side === undefined || used === undefined) return null;
+	const open = () => side.open(TerminalsPane, used.terminal);
 	return (
-		<Button
-			data-terminals-open={used.terminal}
-			density="compact"
-			hierarchy="tertiary"
-			onClick={() => side.open(TerminalsPane, used.terminal)}
-		>
-			{t("cardOpenTerminal", used.window)}
-		</Button>
+		<FileCard.Root className={styles.card} data-terminals-card={used.terminal}>
+			<FileCard.Icon>
+				<TerminalIcon />
+			</FileCard.Icon>
+			<FileCard.Title render={<button onClick={open} type="button" />}>
+				{t("cardTerminalTitle", used.window)}
+			</FileCard.Title>
+			<FileCard.Description>{t("cardTerminalKind")}</FileCard.Description>
+			<FileCard.Actions>
+				<Button data-terminals-open={used.terminal} density="compact" hierarchy="secondary" onClick={open}>
+					{t("cardOpen")}
+				</Button>
+			</FileCard.Actions>
+		</FileCard.Root>
 	);
 }
 
