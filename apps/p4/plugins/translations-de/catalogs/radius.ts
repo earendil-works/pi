@@ -22,6 +22,7 @@ export const catalog = {
 		sessionEnded: "Melde dich erneut bei Radius an: Deine Sitzung ist abgelaufen.",
 		otherAccount: "Das Radius-Konto hat sich geändert. Melde dich erneut an.",
 		apiKey: "Melde dich per Browser oder Code an; ein API-Schlüssel geht hier nicht.",
+		signInEnded: "Diese Anmeldung wurde schon verwendet oder ist abgelaufen. Melde dich erneut an.",
 		otherGateway: "Radius hat sich für dieses Pi geändert. Melde dich erneut an.",
 		signOut: "Von Radius abmelden",
 		signOutTitle: "Dieses Pi von Radius abmelden?",

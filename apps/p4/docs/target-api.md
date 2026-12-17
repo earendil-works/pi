@@ -5587,8 +5587,15 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   and turns them off instead of stopping the server). A credential is bound to the gateway that issued it: pi-ai refuses a
   different one before request auth, credential refresh or catalog refresh. A non-default gateway lists Radius's models
   once its `/v1/config` answered (below: pi-ai ships Radius's models for Radius's own gateway only).
-  The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
-  `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
+  The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow, held with
+  `CredentialSignIns.hold`: by device code, answering `{ status: "signingIn", way: "code", code, uri, expiresAt }`; with
+  the arguments `{ "way": "browser" }` by the system browser, answering `{ status: "signingIn", way: "browser", url }`,
+  Radius's address: the owner's attempt through Auth (`CredentialSignIns.start`, `browserOrigin` the Pi's own
+  `http://127.0.0.1:<port>`), as a page's, which Auth's callback finishes and its deadline ends, and which the owner's
+  pages show; other arguments are refused, `invalid`) and `radius-logout`. `radius-status` shows the one under way. Signing in on the page or signing out ends a pending command sign-in. Every page of the owner showing
+  their finished sign-in hands it to `signIn` (two windows, a tab): one attempt signs the Pi in once, a second hand-over
+  of it waits for the first and gets its outcome; one no longer the owner's finished attempt (used, cancelled, replaced,
+  run out) is refused saying so (`signInEnded`), one of another flow or method saying only OAuth signs in (`apiKey`).
   Each answers the sign-in with the Radius server id the Pi last registered as for remote access (`server`, `null`
   before its first link) and the arrival address of Global Radius's Settings face (`settings`). For the desktop apps,
   which list and open the owner's other Pis through this Pi's sign-in (the bearer never leaves the Pi):

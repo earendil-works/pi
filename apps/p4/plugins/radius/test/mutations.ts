@@ -2,7 +2,8 @@
 // in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
 // didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
 // Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
-// object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in. A
+// object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in, and a
+// second hand-over of one finished sign-in waits for the first. A
 // refresh for another principal or organization asks for a sign-in again, an old access's tokens are refused, and a
 // new choice or the object's end stops the commands' sign-in. The machines: nobody makes one by hand, the sync makes a machine Radius
 // lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing with the sync off, leaves
@@ -206,10 +207,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a new choice ends the commands' sign-in under way",
 		file: `${R}/account-sign-in.ts`,
-		find: "signIn: async ({ person, attempt }, ctx) => {\n\t\t\t\t\tcommand.stop();",
-		replace: "signIn: async ({ person, attempt }, ctx) => {",
+		find: "throw oauthOnly();\n\t\t\t\t\t\tcommand.stop();",
+		replace: "throw oauthOnly();",
 		tests: SERVER,
 		fails: "the commands' sign-in ended",
+	},
+	{
+		rule: "a second hand-over of one finished sign-in waits for the first",
+		file: `${R}/account-sign-in.ts`,
+		find: "if (handed?.attempt !== attempt || handed.person !== person) {",
+		replace: "if (true) {",
+		tests: SERVER,
+		fails: "both pages' hand-overs sign the Pi in",
 	},
 	{
 		rule: "nobody makes a Radius machine by hand",

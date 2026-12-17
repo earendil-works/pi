@@ -11,6 +11,7 @@ import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type JsonValue,
 	type KindName,
 	type P4Principal,
 	sessionOf,
@@ -23,7 +24,7 @@ import {
 import { type AttemptId, flowOf } from "@earendil-works/p4/v1/auth";
 import { builtInKindOf } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, OneThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
-import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { CredentialFlows, CredentialSignIns, OAUTH_CALLBACK_PATH } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	owner as machineOwner,
@@ -407,6 +408,59 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.equal((await t.host.registry(RadiusAccess, context)).value, undefined);
 	});
 
+	it("signs the Pi in once when two pages hand over one finished sign-in at once, and once more it is a no-op", async () => {
+		const attempt = await finishedSignIn("oauth");
+		const handOver = () => asManager((account, ctx) => account.signIn({ attempt }, ctx));
+		const outcomes = await Promise.allSettled([handOver(), handOver()]);
+		assert.deepEqual(
+			outcomes.map(({ status }) => status),
+			["fulfilled", "fulfilled"],
+			"both pages' hand-overs sign the Pi in",
+		);
+		assert.equal(radius.oauth.contexts(), 1, "one identity check");
+		await accountUntil((now) => now.status === "signedIn", "signed in");
+		await handOver();
+		const access = await accessUntil((value) => value !== undefined, "the access");
+		assert.equal(await access?.token(context), "access-1");
+	});
+
+	it("lets a page's hand-over coming while another page's checks the identity wait for it, and signs the Pi in", async () => {
+		const attempt = await finishedSignIn("oauth");
+		const held = Promise.withResolvers<void>();
+		radius.oauth.holdContext = held.promise;
+		const handOver = () => asManager((account, ctx) => account.signIn({ attempt }, ctx));
+		const first = handOver();
+		let second: Promise<unknown> | undefined;
+		try {
+			await eventually(
+				async () => radius.oauth.contexts(),
+				(count) => count > 0,
+			);
+			second = handOver();
+		} finally {
+			held.resolve();
+		}
+		await Promise.all([first, second]);
+		const shown = await accountUntil((now) => now.status === "signedIn", "signed in");
+		assert.equal(shown.status === "signedIn" && shown.user, USER);
+		assert.notEqual((await t.host.registry(RadiusAccess, context)).value, undefined);
+	});
+
+	it("says a cancelled sign-in has ended, not that an API key can't be used", async () => {
+		const attempt = await finishedSignIn("oauth");
+		await t.host.root(
+			async (ctx) => (await ctx.get(CredentialSignIns, { person: owner.person })).cancel({ attempt }, ctx),
+			context,
+			{ principal: owner },
+		);
+		await refused(
+			asManager((account, ctx) => account.signIn({ attempt }, ctx)),
+			"invalid",
+			"signInEnded",
+		);
+		assert.deepEqual(await accountUntil(() => true, "the sign-in"), { status: "signedOut" });
+	});
+
 	it("refuses a token asked before a sign-out once the sign-out came", async () => {
 		radius.oauth.expiresIn = 0;
 		const access = await signIn();
@@ -491,6 +545,7 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.deepEqual(await run("radius-status"), { status: "signedOut", problem: null });
 		const started = await run("radius-login");
 		assert.equal(started.status, "signingIn");
+		assert.equal(started.way, "code");
 		assert.equal(started.code, USER_CODE);
 		radius.oauth.approve();
 		await eventually(
@@ -506,9 +561,58 @@ describe("the commands' sign-in", () => {
 	beforeEach(() => start());
 	afterEach(close);
 
-	/** Runs the owner's command `name`: its answer's sign-in. */
-	const run = async (name: string) =>
-		signInOf(await (await t.host.registry(ServerCommands, context)).value.get(name)!.run(context));
+	/** Runs the owner's command `name` with `args`: its answer's sign-in. */
+	const run = async (name: string, args?: JsonValue) =>
+		signInOf(await (await t.host.registry(ServerCommands, context)).value.get(name)!.run(context, args));
+
+	it("signs in by the browser: Radius sends it back to the Pi's own callback, which finishes the sign-in", async () => {
+		const callback = `http://127.0.0.1:${t.port}${OAUTH_CALLBACK_PATH}`;
+		const started = await run("radius-login", { way: "browser" });
+		assert.equal(started.status, "signingIn");
+		assert.equal(started.way, "browser");
+		const authorize = new URL(started.url ?? "");
+		assert.equal(authorize.searchParams.get("redirect_uri"), callback);
+		assert.deepEqual(await run("radius-status"), started, "the status shows the browser way under way");
+
+		// The system browser at Radius's page, sent back to the Pi with the code.
+		const approved = await fetch(authorize, { redirect: "manual" });
+		assert.equal(approved.status, 302);
+		const back = new URL(approved.headers.get("location") ?? "");
+		assert.equal(`${back.origin}${back.pathname}`, callback);
+		const page = await fetch(back);
+		assert.equal(page.status, 200);
+		assert.match(await page.text(), /Pi received the reply/);
+
+		await eventually(
+			async () => (await run("radius-status")).status,
+			(status) => status === "signedIn",
+		);
+		const access = await accessUntil((value) => value !== undefined, "the access");
+		assert.equal(await access?.token(context), "access-1");
+		assert.deepEqual(radius.oauth.redirects, [callback]);
+	});
+
+	it("signs in once when a page hands over the commands' browser sign-in too", async () => {
+		const started = await run("radius-login", { way: "browser" });
+		const approved = await fetch(new URL(started.url ?? ""), { redirect: "manual" });
+		await (await fetch(approved.headers.get("location") ?? "")).text();
+		// The owner's page shows the attempt done, and hands it over as the command does.
+		const done = await t.host.root(async (ctx) => {
+			const signIns = await ctx.get(CredentialSignIns, { person: owner.person });
+			return until(signIns.attempt, (now) => now?.status === "done", within("the attempt done", ctx));
+		}, context);
+		await asManager((account, ctx) => account.signIn({ attempt: done!.attempt }, ctx));
+		await accountUntil((now) => now.status === "signedIn", "signed in");
+		assert.equal(radius.oauth.contexts(), 1, "one identity check");
+	});
+
+	it("refuses arguments other than none or the browser way, starting nothing", async () => {
+		const wrong: readonly JsonValue[] = [null, {}, "browser", { way: "code" }, { way: "browser", also: 1 }];
+		for (const args of wrong) {
+			await refused(run("radius-login", args), "invalid");
+		}
+		assert.deepEqual(await run("radius-status"), { status: "signedOut", problem: null });
+	});
 
 	it("ends with the server: a device sign-in waiting when it stops throws nothing and writes nothing after", async () => {
 		radius.oauth.approveAtOnce = false;
@@ -618,7 +722,7 @@ describe("a reload of the Radius plugin", () => {
 });
 
 /** A sign-in command's `answer` without what it names beside the sign-in (`commands.test.ts` checks those). */
-function signInOf(answer: unknown): { status: string; code?: string; problem?: unknown } {
+function signInOf(answer: unknown): { status: string; way?: string; code?: string; url?: string; problem?: unknown } {
 	const {
 		server: _server,
 		settings: _settings,
