@@ -894,6 +894,12 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   later attempt declined proves only that one didn't land), never sending them again; its other edits are kept by
   position: its editor says so (`textUnconfirmed`), and a `flush` waiting for them is refused. The server's own clients
   (agents' and outside edits) get a number, never a membership: they don't retry.
+- **Many texts of one thing, by key:** a thing's own text is key `""`; a kind with many (a board's text items) names
+  each by a key of its own: `Text.at(self, thing, caller, key)` in a factory (a per-key object, its members a page
+  holds), `Text.writing(thing, key, caller, ctx, fn)` from any call (an agent's edit of one of them), `Text.start(thing,
+  text, ctx, key)`, and `Text.retire(thing, key, ctx)` when what the key named goes (only key `""` retires with the
+  thing: a kind retires its keyed texts itself). Each key is a text of its own: its owner (`{ thing, key }`), ids,
+  members, cursors and stored log (under `<thing>/<key>`; key `""` under the thing's id, as before).
 - **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
   edits, each answering what it committed, `{ counter, text }` (the text as that commit left it):
   - `read(ctx)`, the text now;
