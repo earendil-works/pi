@@ -2,6 +2,7 @@
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import { namedContext, plugin, useHeld } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import type { McpTool } from "./contract.ts";
 import { McpFileStatus } from "./file-status.ts";
 
@@ -17,5 +18,8 @@ export const McpToolList = mcpWeb.component<{ readonly tools: readonly McpTool[]
 export function useSessionFileServerNames(session: SessionId | undefined): readonly string[] {
 	const held = useHeld(McpFileStatus, session === undefined ? undefined : { session }, ["status"]);
 	const status = held.kind === "ready" ? held.held.data.status : null;
-	return status?.kind === "known" ? status.places.flatMap((place) => place.servers.map(({ name }) => name)) : [];
+	return useMemo(
+		() => (status?.kind === "known" ? status.places.flatMap((place) => place.servers.map(({ name }) => name)) : []),
+		[status],
+	);
 }
