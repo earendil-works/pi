@@ -11,7 +11,6 @@ import { ChatBubbleIcon, TitleRow, useWorkspace } from "@earendil-works/p4/v1/we
 import { markOf, type RowStatus, reasonOf } from "@earendil-works/p4/v1/web/sessions";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
-import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart } from "./session-parts.ts";
 import { SessionStatusMark } from "./session-status.tsx";
 
@@ -43,7 +42,6 @@ export function SessionHeader({
 	const actions = useMemo(
 		() => (
 			<>
-				<SessionHere session={session} />
 				{things}
 				{conversation === undefined
 					? null

@@ -182,9 +182,16 @@ export const messages = codingPlugin.messages({
 		sessionThingsTitle: "This session's things",
 		// The tip of the recall button beside a tab group's "+" (`recall-things.tsx`): the things it holds.
 		thingsNotShown: (count: number) => (count === 1 ? "1 thing not shown" : `${count} things not shown`),
-		// Who else is here, in a session's header (`session-here.tsx`).
+		// Who is in the session, its chip above the composer (`session-here.tsx`): the words, then its label naming the
+		// people here.
+		hereRest: (count: number) => `+${count} more`,
+		accessCount: (count: number) => `${count} with access`,
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
 		hereMore: (count: number) => `${count} more`,
+		// A place's own access, in the session's chip label and the rail's mark (`access.ts`).
+		accessPrivate: "Private",
+		accessShared: (count: number) =>
+			count === 1 ? "Shared with 1 person or group" : `Shared with ${count} people or groups`,
 		hereShare: "Share",
 	},
 });

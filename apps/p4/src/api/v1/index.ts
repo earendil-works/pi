@@ -616,6 +616,7 @@ export {
 	QUERY_MAX,
 	RolePlaceRow,
 	RolePlaces,
+	RowAccess,
 	SelectionList,
 	ShareRow,
 	ShareSetter,

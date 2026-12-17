@@ -281,7 +281,7 @@
 	display: flex;
 	flex-direction: column;
 	min-block-size: 0;
-	/* Its header's parts follow its own width (who is here: two initials while it is narrow). */
+	/* Its parts follow its own width (a container query of its own). */
 	container: coding-session / inline-size;
 }
 
@@ -917,66 +917,93 @@
 	padding: var(--semantic-dimension-space-padding-x-small);
 }
 
-/* Who else is here in a session's header (session-here.tsx): their initials overlapping, then "+N". */
-.here {
-	display: inline-flex;
-	flex: none;
+/*
+ * The dock's line above the composer (session-frame.tsx): the subagents' summary at its start, who else is here at its
+ * end. It hangs out of the dock with the composer's field (`--transcript-composer-hang-inset`), so both chips line up
+ * with the field's edges; the subagents' bar hangs itself, so only the end is pulled out here. Gone while it holds
+ * neither chip, so the dock's gap above the composer doesn't stand empty.
+ */
+.dockLine {
+	display: flex;
 	align-items: center;
-	padding: 0;
-	border: none;
-	background: none;
-	cursor: pointer;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 }
 
-.here:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	border-radius: var(--semantic-dimension-radius-medium);
-}
-
-.hereInitial {
-	display: inline-flex;
-	border-radius: 50%;
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
-}
-
-.hereInitial + .hereInitial {
-	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-small));
-}
-
-/* A narrow frame (beside other panes): one initial fewer, its "+N" one more. */
-.hereTight {
+.dockLine:not(:has([data-coding-here], [data-subagents-bar])) {
 	display: none;
 }
 
-@container coding-session (width < 40rem) {
-	.hereLast,
-	.hereWide {
-		display: none;
-	}
-
-	.hereTight {
-		display: inline;
-	}
+.dockStart {
+	flex: 1 1 0;
+	min-inline-size: 0;
 }
 
-/* A phone's form: a people icon and the count. */
-.hereCount {
+/*
+ * Who is in the session (session-here.tsx): Elanor's soft chip with the composer's corners, as the subagents' summary
+ * has it; a lock while Private, then its parts after each other: Share's live dot and the names here ("Ann, Kim +2
+ * more"), a people icon and "3 with access", a middle dot between them.
+ */
+.here {
+	margin-inline-end: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.herePart {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-label);
+	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-.hereCount > svg {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
+/* The chip takes the line's room it needs, giving way only to the subagents' summary; then its names give way (an
+ * ellipsis), "+2 more", the dot and the count never. */
+.here {
+	flex: 0 1 auto;
+	min-inline-size: 0;
 }
 
-.hereMore {
-	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+.herePart {
+	min-inline-size: 0;
+}
+
+.hereNames {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.hereRest,
+.herePart[data-coding-here-part="access"] {
+	flex: none;
+}
+
+.herePart + .herePart::before {
+	content: "·" / "";
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-label);
+}
+
+.hereGlyph {
+	display: inline-flex;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.hereGlyph > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* Live: the dot Share's rows mark the people here now with. */
+.hereLive {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: 50%;
+	background: var(--semantic-color-icon-positive);
 }
 
 /* A session frame's notice (a refused read mark): its words select. */

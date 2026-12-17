@@ -2,7 +2,8 @@
 // beside the views of its area (a subagent's tab among them: the one way a subagent is viewed), the area stored per
 // person, device and session. A reader who may not write (Send) gets no composer, whichever composer `Components` has.
 // Only the main conversation's answers mark the session read; showing it holds the session's presence (the reader is
-// here). Archived or gone for the reader, it is "Not available" in place, the address kept.
+// here), and its dock says who else is (`session-here.tsx`), above the composer, to every reader. Archived or gone
+// for the reader, it is "Not available" in place, the address kept.
 //
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
@@ -55,6 +56,7 @@ import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
+import { SessionHere } from "./session-here.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { useShownThings } from "./shown-things.ts";
@@ -223,7 +225,13 @@ function FrameBody({
 						session={session}
 					/>
 					<TranscriptDock>
-						{main === undefined ? null : <SubagentsBar session={session} />}
+						{/* One line above the composer: the subagents' summary, then who else is here (to every reader). */}
+						<div className={styles.dockLine}>
+							<div className={styles.dockStart}>
+								{main === undefined ? null : <SubagentsBar session={session} />}
+							</div>
+							<SessionHere session={session} />
+						</div>
 						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
 						{writes && main !== undefined ? (
 							<SessionComposer conversation={main} key={main} ref={composer} session={session} />

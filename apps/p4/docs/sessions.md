@@ -572,7 +572,8 @@ change. Nothing is stored or timed: a closed tab, a dropped link or a lost `Sess
 Everyone by name is **`SessionHere { session }`**, one whole live list held only while someone looks at it (the coding
 app's Share sheet, which gives `Share` who is here: their rows first and marked); a join or a leave tells it that row
 alone. Both come
-through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`.
+through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`, a chip in the session's dock
+above the composer.
 
 ### Read marks
 

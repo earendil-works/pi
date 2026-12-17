@@ -498,7 +498,7 @@
 	color: var(--rail-text-muted);
 }
 
-.muted .line :is(.lead, .chevron, .more, .touch, .opensIn) {
+.muted .line :is(.lead, .chevron, .more, .touch, .opensIn, .access) {
 	color: var(--rail-icon-muted);
 }
 
@@ -507,7 +507,7 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-.muted .line:is(:focus-within, :has([data-active])) :is(.lead, .chevron, .more, .touch, .opensIn),
+.muted .line:is(:focus-within, :has([data-active])) :is(.lead, .chevron, .more, .touch, .opensIn, .access),
 .muted .foldLine:is(:focus-visible, :active) :is(.lead, .chevron) {
 	color: var(--semantic-color-icon-secondary);
 }
@@ -518,7 +518,7 @@
 		color: var(--semantic-color-text-secondary);
 	}
 
-	.muted .line:hover :is(.lead, .chevron, .more, .touch, .opensIn) {
+	.muted .line:hover :is(.lead, .chevron, .more, .touch, .opensIn, .access) {
 		color: var(--semantic-color-icon-secondary);
 	}
 }
@@ -584,6 +584,14 @@
 }
 
 /* One line, ending in an ellipsis when longer than its room; the row's menu and Settings name it whole. */
+/* A row's name and its access mark, the mark after the name and the name giving way. */
+.nameLine {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
 .name {
 	display: block;
 	min-inline-size: 0;
@@ -637,6 +645,20 @@
 }
 
 .opensIn > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* A place's own access (rail-access.tsx): a lock or a people icon, small and muted as "Opens in", after the name. */
+.access {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.access > svg {
 	inline-size: 100%;
 	block-size: 100%;
 }

@@ -9,6 +9,7 @@ import type {
 	Context,
 	KindName,
 	MessageData,
+	RowAccess,
 	SessionId,
 	ThingId,
 	WorkspaceId,
@@ -32,6 +33,11 @@ export type {
 	RowMenu,
 } from "./rail-model.ts";
 
+/** How the reader stands at a place a rail row shows: a children list's, its own access apart (`RailRow.access`). */
+export type RowPresence =
+	| Exclude<ChildPresence, { readonly kind: "present" }>
+	| Omit<Extract<ChildPresence, { readonly kind: "present" }>, "access">;
+
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
  * (`workspace`: that level; `from`: where it comes from, `null` living there; `letIn: false` a row the reader only
@@ -45,7 +51,12 @@ export type RailRow =
 			readonly workspaceKind: KindName;
 			readonly name: string;
 			readonly path: readonly WorkspaceId[];
-			readonly presence: ChildPresence;
+			readonly presence: RowPresence;
+			/**
+			 * The place's own access (`RowAccess`: Private, how many it gives a role itself), as its level's children list
+			 * shows it; `undefined` where none says it: an inert place, a session a Selection lists (Pinned).
+			 */
+			readonly access: RowAccess | undefined;
 	  }
 	| {
 			readonly kind: "thing";

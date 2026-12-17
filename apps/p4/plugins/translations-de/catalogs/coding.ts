@@ -155,6 +155,11 @@ export const catalog = {
 		thingsNotShown: (count: number) => (count === 1 ? "1 Ding nicht angezeigt" : `${count} Dinge nicht angezeigt`),
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} ist hier` : `${names} sind hier`),
 		hereMore: (count: number) => `${count} weitere`,
+		hereRest: (count: number) => `+${count} weitere`,
+		accessCount: (count: number) => `${count} mit Zugriff`,
+		accessPrivate: "Privat",
+		accessShared: (count: number) =>
+			count === 1 ? "Geteilt mit 1 Person oder Gruppe" : `Geteilt mit ${count} Personen oder Gruppen`,
 		hereShare: "Teilen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

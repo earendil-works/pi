@@ -199,6 +199,7 @@ describe("the entry points", () => {
 			"RolePlaces",
 			"RoleValue",
 			"Rollout",
+			"RowAccess",
 			"Rung",
 			"RunningHost",
 			"SIGN_IN_STORAGE",

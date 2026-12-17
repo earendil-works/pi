@@ -484,6 +484,7 @@ function present(touchedAt: number): ChildRow["presence"] {
 		touchedAt: touchedAt as never,
 		attention: "none",
 		summary: null,
+		access: { private: false, count: 0 },
 		marks: {},
 	};
 }

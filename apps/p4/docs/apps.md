@@ -442,8 +442,8 @@ starts with the requested workspace and role, even if you previously picked a br
   `TranscriptColumn`), so it fills its place's width; it stands where a session's composer does where its place is as
   wide as a session's view and adds no side inset.
 - **The session frame** is a token too, `SessionFrame` (`/v1/web/coding`, `{ session }`): another app places a whole
-  session in its pane as the coding app shows it (area with its side views, subagents' bar, composer), with a header of
-  its own at the frame's top (the session's mark and name, who else is here, Things · N, the `SessionParts` header
+  session in its pane as the coding app shows it (area with its side views, subagents' bar, who else is here, composer), with a header of
+  its own at the frame's top (the session's mark and name, Things · N, the `SessionParts` header
   items), which the coding app's own session screen has not (its rail says which session shows; it still holds the
   session's presence). Its focused view and conversation are its
   own state, never the address (no history step: Back is the placing app's); its layout is the session's stored area,

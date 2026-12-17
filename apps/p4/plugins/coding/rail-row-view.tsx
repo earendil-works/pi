@@ -19,6 +19,7 @@ import { type ComponentType, type DragEvent, memo, type ReactNode, useMemo, useR
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
+import { RailAccess } from "./rail-access.tsx";
 import { RowActions } from "./rail-menu.tsx";
 import type { LevelSource, RailMenus, RailModel, RowLook } from "./rail-model.ts";
 import { useFailure } from "./session-rows.tsx";
@@ -142,8 +143,12 @@ const RowLine = memo(function RowLine({
 				}
 				{...marker}
 			>
-				<span className={styles.name} data-coding-row-name="">
-					{row.name}
+				{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
+				<span className={styles.nameLine}>
+					<span className={styles.name} data-coding-row-name="">
+						{row.name}
+					</span>
+					{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
 				</span>
 			</SideNavigation.Link>
 		</RowActions>

@@ -33,7 +33,7 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
+import type { CodingRailRow, CodingRailSection, RailAction, RailRow, RowPresence } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
@@ -531,7 +531,7 @@ function levelModel(held: HeldLevel): LevelModel {
 }
 
 /** Whether the reader's own mark pins this session. */
-export function isPinned(row: Pick<ChildRow, "presence">): boolean {
+export function isPinned(row: { readonly presence: RowPresence }): boolean {
 	return row.presence.kind === "present" && row.presence.marks[Pinned.name] === true;
 }
 
@@ -551,6 +551,7 @@ function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 		name: child.name,
 		path: [...path, child.workspace],
 		presence: child.presence,
+		access: child.presence.kind === "present" ? child.presence.access : undefined,
 	};
 	childRows.set(child, row);
 	return row;

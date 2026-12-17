@@ -448,7 +448,8 @@ export class StandInModel {
 						kind,
 						name,
 						leaf,
-						presence: { kind: "present", ...place.facts, marks: this.#marksOf(child) },
+						// The stand-ins seed no role rows a place gives itself: never Private, shared with nobody.
+						presence: { kind: "present", ...place.facts, access: NO_ACCESS, marks: this.#marksOf(child) },
 					},
 				];
 			}),
@@ -1280,3 +1281,6 @@ function keyBetween(low: string, high: string | undefined): string {
 	if (high !== undefined && high.length > 1) return high.slice(0, 1);
 	return DIGITS[below]! + keyBetween(low.slice(1), undefined);
 }
+
+/** A stand-in place's own access: not Private, no role set there (`RowAccess`). */
+const NO_ACCESS = { private: false, count: 0 } as const;
