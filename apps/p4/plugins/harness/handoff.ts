@@ -2,7 +2,7 @@
 
 import { checkValue, obj, type Static, str } from "@earendil-works/p4/v1";
 import { defineExtension, defineTool } from "@earendil-works/p4/v1/worker";
-import { HISTORY_HANDOFF_TOOL } from "./own.ts";
+import { HANDOFF_TOOL } from "./own.ts";
 import { harnessPlugin } from "./plugin.ts";
 
 const HandoffArgs = obj({ text: str({ min: 1, max: 100_000, pattern: "\\S" }) });
@@ -12,9 +12,10 @@ export const HANDOFF = defineExtension({
 	name: harnessPlugin.id("handoff"),
 	tools: [
 		defineTool({
-			name: HISTORY_HANDOFF_TOOL,
+			name: HANDOFF_TOOL,
 			description:
-				"Hand off to a fresh context in this conversation. After this tool round, the run continues with your " +
+				"Hand off to a fresh context in this conversation, only when the person asks for a handoff: never on your " +
+				"own (a long context is no reason; compaction handles that). After this tool round, the run continues with your " +
 				"text as its first message and none of the earlier messages in context. The transcript stays intact. " +
 				"Write a self-contained continuation: the goal, current state, decisions, open items and relevant files. " +
 				"Call this tool directly, not from a Code Mode script.",

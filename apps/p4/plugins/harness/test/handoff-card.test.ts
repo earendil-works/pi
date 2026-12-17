@@ -6,10 +6,10 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import type { ToolCall } from "@earendil-works/p4/v1/web/transcript";
 import { HANDOFF_CARD } from "../handoff-card.ts";
 import { messages } from "../messages.ts";
-import { HISTORY_HANDOFF_TOOL } from "../own.ts";
+import { HANDOFF_TOOL } from "../own.ts";
 
 const CALL: ToolCall = {
-	name: HISTORY_HANDOFF_TOOL,
+	name: HANDOFF_TOOL,
 	toolCall: "call-1",
 	args: { kind: "object", value: { text: "Start from here." } },
 	status: "done",

@@ -412,7 +412,7 @@ together, queued follow-ups one next run: two subagents' reports are read in one
 
 ### Handing off to fresh context
 
-`history_handoff({ text })` is a model-only tool. Its note must be a non-blank string of up to 100,000 characters;
+`handoff({ text })` is a model-only tool, called only when the person asks for a handoff (its description says so). Its note must be a non-blank string of up to 100,000 characters;
 invalid notes are refused without coercion. Include the goal, current state, decisions, open items and relevant files.
 It answers “Handing off: a new context starts with your text.” At the end of the tool round, Durable writes a
 `pi.reset` entry and continues the same run in the same conversation, with the note as its first message and the earlier

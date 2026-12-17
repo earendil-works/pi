@@ -61,9 +61,9 @@ describe("Code Mode history", () => {
 		const names = ["history__search", "history__read"];
 		assert.ok(names.every((name) => agent.callable.some((tool) => tool.name === name)));
 		assert.ok(agent.tools.every(({ name }) => !names.includes(name)));
-		assert.ok(agent.tools.some(({ name }) => name === "history_handoff"));
+		assert.ok(agent.tools.some(({ name }) => name === "handoff"));
 		assert.ok(
-			agent.callable.every(({ name }) => name !== "history_handoff"),
+			agent.callable.every(({ name }) => name !== "handoff"),
 			"handoff is never callable by tools",
 		);
 		await assert.rejects(server.host.get(SearchHistory, {}, context), /worker only/);
@@ -154,7 +154,7 @@ describe("Code Mode history", () => {
 		`;
 		let carried: Message[] = [];
 		h.respond([
-			fauxAssistantMessage([fauxToolCall("history_handoff", { text: handoff })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("handoff", { text: handoff })], { stopReason: "toolUse" }),
 			({ messages }) => {
 				carried = messages.filter((message) => message.role !== "system");
 				return fauxAssistantMessage([fauxToolCall("codemode", { code: recover })], { stopReason: "toolUse" });
@@ -177,7 +177,7 @@ describe("Code Mode history", () => {
 		assert.equal(reset.model?.[0]?.content, handoff);
 		const acknowledgment = after
 			.flatMap((each) => each.model ?? [])
-			.find((message) => message.role === "toolResult" && message.toolName === "history_handoff");
+			.find((message) => message.role === "toolResult" && message.toolName === "handoff");
 		assert.deepEqual(acknowledgment?.content, [
 			{ type: "text", text: "Handing off: a new context starts with your text." },
 		]);
@@ -200,23 +200,23 @@ describe("Code Mode history", () => {
 		const denied = await script(
 			h,
 			`
-			const names = (await searchTools('history_handoff')).map(tool => tool.name);
+			const names = (await searchTools('handoff')).map(tool => tool.name);
 			let refused = false;
-			try { await tools.history_handoff({ text: 'Not a valid caller.' }); } catch { refused = true; }
-			return { discoverable: names.includes('history_handoff'), refused };
+			try { await tools.handoff({ text: 'Not a valid caller.' }); } catch { refused = true; }
+			return { discoverable: names.includes('handoff'), refused };
 		`,
 		);
 		assert.deepEqual(denied, { discoverable: false, refused: true });
 		h.respond([
 			fauxAssistantMessage(
 				[
-					fauxToolCall("history_handoff", {}, { id: "missing" }),
-					fauxToolCall("history_handoff", { text: null }, { id: "null" }),
-					fauxToolCall("history_handoff", { text: false }, { id: "boolean" }),
-					fauxToolCall("history_handoff", { text: 42 }, { id: "number" }),
-					fauxToolCall("history_handoff", { text: "" }, { id: "empty" }),
-					fauxToolCall("history_handoff", { text: " \n\t" }, { id: "blank" }),
-					fauxToolCall("history_handoff", { text: "x".repeat(100_001) }, { id: "too-long" }),
+					fauxToolCall("handoff", {}, { id: "missing" }),
+					fauxToolCall("handoff", { text: null }, { id: "null" }),
+					fauxToolCall("handoff", { text: false }, { id: "boolean" }),
+					fauxToolCall("handoff", { text: 42 }, { id: "number" }),
+					fauxToolCall("handoff", { text: "" }, { id: "empty" }),
+					fauxToolCall("handoff", { text: " \n\t" }, { id: "blank" }),
+					fauxToolCall("handoff", { text: "x".repeat(100_001) }, { id: "too-long" }),
 				],
 				{ stopReason: "toolUse" },
 			),
@@ -227,7 +227,7 @@ describe("Code Mode history", () => {
 		const results = entries
 			.flatMap((each) => each.model ?? [])
 			.filter((message) => message.role === "toolResult")
-			.filter(({ toolName }) => toolName === "history_handoff");
+			.filter(({ toolName }) => toolName === "handoff");
 		assert.deepEqual(
 			Object.fromEntries(results.map(({ toolCallId, isError }) => [toolCallId, isError])),
 			{ missing: true, null: true, boolean: true, number: true, empty: true, blank: true, "too-long": true },
@@ -252,7 +252,7 @@ describe("Code Mode history", () => {
 		};
 		assert.equal(await ask(), true);
 		const agent = await root.agent(context);
-		const handoff = agent.tools.find(({ name }) => name === "history_handoff")!;
+		const handoff = agent.tools.find(({ name }) => name === "handoff")!;
 		const read = agent.callable.find(({ name }) => name === "history__read")!;
 		await root.configure({ modelTools: [handoff] }, context);
 		assert.equal(await ask(), false, "no Code Mode");
