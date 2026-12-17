@@ -71,9 +71,9 @@ const MANAGED: Static<typeof StoredV1> = {
 	address: { host: "localhost", user: "anna", key: { kind: "managed" } },
 	hostKeys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJisdjhOE8uazpIcQL5GaHK6ZUG4lN3O0mlesuTlkOQ"],
 	token: "token-1",
-	publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJYvTzDFWJ2bCvBMaxBVtOHDRKLsB4q5IOiaPjEr8jcB p4-ssh-x",
+	publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJYvTzDFWJ2bCvBMaxBVtOHDRKLsB4q5IOiaPjEr8jcB pi-roam-ssh-x",
 	revision: 3,
-	retired: [{ token: "token-0", publicKey: "ssh-ed25519 AAAA p4-ssh-old" }],
+	retired: [{ token: "token-0", publicKey: "ssh-ed25519 AAAA pi-roam-ssh-old" }],
 };
 
 /** A host with the machine's own setup, as version 1 stored it. */

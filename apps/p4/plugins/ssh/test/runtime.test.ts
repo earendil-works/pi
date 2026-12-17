@@ -42,8 +42,8 @@ async function target() {
 	const configFile = join(dir, "route");
 	await writeRoute(configFile, address, "password");
 	const knownHostsFile = join(dir, "known_hosts");
-	await writeFile(knownHostsFile, `p4-ssh-runtime ${sshd.hostKey}\n`);
-	return { ...address, configFile, knownHostsFile, hostKeyAlias: "p4-ssh-runtime" };
+	await writeFile(knownHostsFile, `pi-roam-ssh-runtime ${sshd.hostKey}\n`);
+	return { ...address, configFile, knownHostsFile, hostKeyAlias: "pi-roam-ssh-runtime" };
 }
 
 /** A wrong password's bytes. */

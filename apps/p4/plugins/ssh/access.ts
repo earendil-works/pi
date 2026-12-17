@@ -198,6 +198,14 @@ const CARRIED: StagedFor = { carried: true };
 
 /** The alias SSH host `machine`'s keys are trusted under: its own, so another host's trust never applies to it. */
 export function hostKeyAlias(machine: SshHostId): string {
+	return `pi-roam-ssh-${machine}`;
+}
+
+/**
+ * The alias a Pi before the rename to Pi Roam trusted `machine`'s keys under: its pins may still be in the known-hosts
+ * file, so they are forgotten wherever the alias's are; never written.
+ */
+function oldHostKeyAlias(machine: SshHostId): string {
 	return `p4-ssh-${machine}`;
 }
 
@@ -287,6 +295,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			};
 			// The alias's pins are replaced: a changed key is never accepted beside the old one.
 			await forgetHostKey(target);
+			await forgetHostKey({ ...target, hostKeyAlias: oldHostKeyAlias(machine) });
 			await acceptHostKey(
 				target,
 				hostKeys.map((key) => `${target.hostKeyAlias} ${key}`),
@@ -618,6 +627,8 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					const alias = hostKeyAlias(machine);
 					// Only the alias and the file are read to forget.
 					await forgetHostKey({ host: alias, knownHostsFile: files.knownHosts, hostKeyAlias: alias });
+					const old = oldHostKeyAlias(machine);
+					await forgetHostKey({ host: old, knownHostsFile: files.knownHosts, hostKeyAlias: old });
 					await rm(files.publicKey(machine), { force: true });
 					await rm(files.route(machine), { force: true });
 					await problems.retire(machine, ctx);
@@ -654,7 +665,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 						...fingerprintOf(kept.staged.publicKey),
 					};
 				}
-				const { privateKey, publicKey } = makeManagedKey("p4-ssh");
+				const { privateKey, publicKey } = makeManagedKey("pi-roam-ssh");
 				const staged: Staged = {
 					kind: "key",
 					managed: true,

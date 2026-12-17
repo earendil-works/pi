@@ -16,7 +16,7 @@ import type { SshTarget } from "../own.ts";
 const BOX = ids.thing("box", SshHost);
 const WORKSPACE = ids.workspace("w1");
 const LOCATION = { machine: BOX, folder: ids.folder("/home/anna") };
-const TARGET: SshTarget = { host: "box", knownHostsFile: "/k", hostKeyAlias: "p4-ssh-box", revision: 1 };
+const TARGET: SshTarget = { host: "box", knownHostsFile: "/k", hostKeyAlias: "pi-roam-ssh-box", revision: 1 };
 
 /** A stand-in connection: what it was made with, the connection, and how often it was closed. */
 type Made = { readonly options: SshConnectOptions; readonly connection: Connection; closes: number };

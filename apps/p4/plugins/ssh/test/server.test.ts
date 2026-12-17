@@ -7,12 +7,14 @@
 // the agent. This machine's own SSH setup is an owner's. Every write is one at a time per host. `SshDraft`'s Test
 // connection is refused to a person who may not make (or edit) the host, and this machine's setup to all but owners;
 // tests asked at once start in the order they came.
-// `SshTargets` admits only a session's agent with Work there; without `ssh-agent` a key can't be prepared, and the
-// error says why. Deleting the host forgets its pins, its key in the agent and its data.
+// `SshTargets` admits only a session's agent with Work there, and its first connection after a start pins the host's
+// keys again (forgetting those a Pi before the rename to Pi Roam pinned under its old alias); without `ssh-agent` a
+// key can't be prepared, and the error says why. Deleting the host forgets its pins (those under its alias before the
+// rename to Pi Roam too), its key in the agent and its data.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -644,6 +646,26 @@ describe("the workers' targets", () => {
 		await k.role(workspace, box, { kind: "agent", session }, "none");
 		assert.equal(await refusal(hold(agent)), "notAgent", "Work withheld, the agent gets no target");
 	});
+
+	it("at the first connection after a start, pin the host's keys again and forget those under its old alias", async () => {
+		const session = ids.session("s1");
+		const workspace = await k.workspace(session);
+		const ann = await k.person("Ann", workspace);
+		const staged = await drafting(ann, (draft, ctx) => draft.stageManagedKey(ctx), workspace);
+		const box = await makeAs(ann, { kind: "managed", handle: staged.handle }, workspace);
+		const knownHosts = join(dataDir, "ssh", "known_hosts");
+		// The file as a Pi before the rename to Pi Roam left it: the host's pin under its old alias alone; then a start.
+		await writeFile(knownHosts, `p4-ssh-${box} ${OTHER_KEY}\n`);
+		assert.deepEqual(await pins(box), [], "nothing under the new alias yet");
+		await k.reload();
+		await targetOf(session, workspace, box);
+		assert.doesNotMatch(
+			await readFile(knownHosts, "utf8"),
+			new RegExp(`p4-ssh-${box}`),
+			"the old alias's pin is gone",
+		);
+		assert.deepEqual(await pins(box), [HOST_KEY], "the host's key is pinned under its alias again");
+	});
 });
 
 describe("Pi's agent", () => {
@@ -722,6 +744,8 @@ describe("deleting", () => {
 		const box = await makeAs(ann, { kind: "managed", handle: staged.handle }, workspace);
 		const target = await targetOf(session, workspace, box);
 		assert.ok(agentKeys(target.identityAgent!).includes(blobOf(staged.publicKey)), "the agent holds the key");
+		// A pin a Pi before the rename to Pi Roam wrote, under the host's old alias.
+		await appendFile(target.knownHostsFile, `p4-ssh-${box} ${HOST_KEY}\n`);
 		await k.things.remove({ workspace, thing: box }, context);
 		await eventually(
 			async () => stored(box),
@@ -731,6 +755,11 @@ describe("deleting", () => {
 			await readFile(target.knownHostsFile, "utf8"),
 			new RegExp(hostKeyAlias(box)),
 			"the deleted host's keys are forgotten",
+		);
+		assert.doesNotMatch(
+			await readFile(target.knownHostsFile, "utf8"),
+			new RegExp(`p4-ssh-${box}`),
+			"the deleted host's keys under its old alias are forgotten",
 		);
 		await assert.rejects(readFile(target.identityFile!, "utf8"), "the public key file is gone");
 		assert.ok(

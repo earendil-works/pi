@@ -60,7 +60,7 @@ describe("a host's route", () => {
 				user: "anna",
 				configFile: route,
 				knownHostsFile: join(dir, "known_hosts"),
-				hostKeyAlias: "p4-ssh-box",
+				hostKeyAlias: "pi-roam-ssh-box",
 				identityFile: join(dir, "box.pub"),
 				identityAgent: join(dir, "agent.sock"),
 			}),
@@ -103,7 +103,7 @@ describe("a host's route", () => {
 				host: "box",
 				configFile: route,
 				knownHostsFile: join(dir, "known_hosts"),
-				hostKeyAlias: "p4-ssh-box",
+				hostKeyAlias: "pi-roam-ssh-box",
 				controlPath: join(dir, "m"),
 			}),
 		);
