@@ -456,3 +456,49 @@ describe("an image or classifier call", () => {
 		assert.equal(images.errorMessage, "denied for [redacted]");
 	});
 });
+
+describe("a bound request's errors, as HTTP sent its values", () => {
+	// A reviewer's reproduction: HTTP trims a header's value, and the trimmed form came back in the error; a short value
+	// can't be cut out of a text safely, so the text isn't forwarded.
+	for (const value of [" abc-test ", "ZZZ"]) {
+		it(`keeps the value out as sent (${JSON.stringify(value)})`, async () => {
+			const streams = new CompatibleStreams();
+			const h = {
+				...held({ apiKey: "demo-key", headers: { "X-Service": value } }),
+				kind: "pi.providers.compatible",
+			} as InterfaceHeld<typeof ModelProviderV5>;
+			const model = {
+				...faux.provider.getModels()[0]!,
+				provider: "P",
+				api: "openai-completions" as const,
+				baseUrl: "http://127.0.0.1:1/v1",
+			};
+			const provider = heldProvider(h, {
+				...modelsSource(() => [model]),
+				definition: () => ({ kind: "bound" as const, model, revision: "r1", headers: undefined }),
+				code: async () => compatibleProvider(streams),
+				sent: unheard,
+				dispatchable: () => true,
+			});
+			const models = createModels();
+			models.setProvider(provider);
+			let sent: string | null = null;
+			const answer = await models.completeSimple(
+				model,
+				{ messages: HI },
+				{
+					maxRetries: 0,
+					fetch: async (input, init) => {
+						sent = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get(
+							"X-Service",
+						);
+						return Response.json({ error: { message: `Unexpected service [${sent}]` } }, { status: 400 });
+					},
+				},
+			);
+			assert.equal(sent, value.trim(), "HTTP sends it trimmed");
+			assert.equal(answer.stopReason, "error");
+			assert.ok(answer.errorMessage?.includes(value.trim()) === false, "no value in the error message, as sent");
+		});
+	}
+});
