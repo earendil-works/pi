@@ -1349,6 +1349,7 @@ export default defineFacet((host) => {
 						startedAt: 0,
 						applying: null,
 						failedStarts: [],
+						failing: [],
 					}
 				: { kind: "starting", pid: named.pid, workers: [], step };
 		});
@@ -1379,7 +1380,7 @@ export default defineFacet((host) => {
 		let running = false;
 		const status = () =>
 			running
-				? { kind: "running", pid: named.pid, workers: [], port: 1, version: "test", startedAt: 0 }
+				? { kind: "running", pid: named.pid, workers: [], port: 1, version: "test", startedAt: 0, failing: [] }
 				: { kind: "starting", pid: named.pid, workers: [] };
 		let taken: Awaited<ReturnType<typeof takeSocket>> | undefined;
 		taken = await takeSocket(serverSocket(dataDir), context, async (request) => {

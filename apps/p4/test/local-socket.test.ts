@@ -250,7 +250,15 @@ describe("asking a holder", () => {
 			await assert.rejects(askSupervisor(dir, { kind: "status" }, 1000), /answered/, JSON.stringify(shape));
 			if (taken.kind === "taken") await taken.socket.release();
 		}
-		const running = { kind: "running", pid: 1234, workers: [4321], port: 8799, version: "v", startedAt: 0 };
+		const running = {
+			kind: "running",
+			pid: 1234,
+			workers: [4321],
+			port: 8799,
+			version: "v",
+			startedAt: 0,
+			failing: [],
+		};
 		const taken = releasedAfter(await takeSocket(join(dir, "server.sock"), context, async () => running));
 		assert.deepEqual(await askServer(dir, { kind: "status" }, 1000), { kind: "answered", answer: running });
 		if (taken.kind === "taken") await taken.socket.release();
