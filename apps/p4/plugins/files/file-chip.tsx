@@ -1,9 +1,10 @@
 // A file mention's chip (Max's Composer spec, "File chip"): its place, quieter, then the file's name, a folder's with
-// its slash ("devbox › build.mjs"); its tooltip where it is, `@devbox:scripts/build.mjs`. The place is the machine as
-// the person's machines list names it, or "Upload" for a file right in a place's uploads folder; a machine the list
-// doesn't name (not the person's to use, the list not ready) leaves the place out. A screen reader reads the place and
-// the name as they show, then the path as the label says it; a copy gives the said text, `@<label>`, as every mention
-// chip's, never the place, the name and the path.
+// its slash ("devbox › build.mjs"); its tooltip where it is, the machine and the full path,
+// `@devbox:/home/me/scripts/build.mjs`, not the label's shortened one. The place is the machine as the person's machines
+// list names it, or "Upload" for a file right in a place's uploads folder; a machine the list doesn't name (not the
+// person's to use, the list not ready) leaves the place out, of the chip and of its tooltip. A screen reader reads the
+// place and the name as they show, then the path as the label says it; a copy gives the said text, `@<label>`, as every
+// mention chip's, never the place, the name and the path.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { lastName, pathParts } from "@earendil-works/p4/v1";
@@ -14,20 +15,14 @@ import styles from "./file-chip.module.css";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { messages } from "./messages.ts";
 
-/** The place an uploaded file's tooltip names, as the spec writes it. */
-const UPLOADS_PLACE = "uploads";
-
 /** The `file` mention type's chip (see the file's head). */
 export function FileChip({ subject, label, where, place, outcome, WithTooltip }: ChipProps<FileSubject>) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(where.workspace);
 	const uploaded = landedIn(subject.path, label);
 	const machine =
-		uploaded || machines.kind !== "ready"
-			? undefined
-			: machines.rows.find((row) => row.machine === subject.machine)?.name;
+		machines.kind === "ready" ? machines.rows.find((row) => row.machine === subject.machine)?.name : undefined;
 	const shown = uploaded ? t("uploadPlace") : machine;
-	const at = uploaded ? UPLOADS_PLACE : machine;
 	const warning =
 		outcome === "unavailable"
 			? t(place === "composer" ? "unavailable" : "notRead")
@@ -46,7 +41,7 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 					variant="soft"
 				/>
 			}
-			tooltip={warning ?? (at === undefined ? `@${label}` : `@${at}:${label}`)}
+			tooltip={warning ?? (machine === undefined ? `@${subject.path}` : `@${machine}:${subject.path}`)}
 		>
 			<Chip.Icon>{uploaded ? <UploadFileIcon /> : <ComputerIcon />}</Chip.Icon>
 			{shown === undefined ? null : (
