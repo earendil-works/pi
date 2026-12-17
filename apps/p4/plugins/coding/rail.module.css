@@ -42,7 +42,8 @@
  * the line Elanor draws at the sidebar's top moves below the toolbar (coding.module.css). */
 .toolbar {
 	position: sticky;
-	z-index: 1;
+	/* Above the rows' raised parts (`.line .link > *`, z-index 1), which come later and would paint over it. */
+	z-index: 2;
 	inset-block-start: 0;
 	/* Across the rail's whole width, over its inset, so the rows hide under it and its line spans the scroller. */
 	margin-inline: calc(-1 * var(--rail-inset, 0px));
