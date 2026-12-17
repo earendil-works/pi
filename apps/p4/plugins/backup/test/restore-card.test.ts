@@ -1,9 +1,10 @@
-// The owner's restore (`restore-card.tsx`) in a browser, in the home app of a fresh Pi with every built-in plugin: the
-// owner of a new Pi opens it from Home's "Restore it from a backup" (past the intro), where the backup is a folder (its
-// picker), and no Radius while the Pi is not signed in to Radius (it shows once the Pi is signed in); Add a machine
-// opens the add sheet; a member present in Pi gets none, and once a session exists (the Pi is in use) Home offers no restore. The
-// owner's on a phone, the ones not shown on a desktop (one run each: they assert the same at both widths). Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The owner's restore card (`restore-card.tsx`) in a browser, in the home app of a fresh Pi with every built-in
+// plugin: the owner of a new Pi opens it from Home's "Restore it from a backup" (past the intro), with its machines
+// (This device alone: the line pointing at Add a machine) and Add a machine, which opens the add sheet; while the Pi is
+// not signed in to Radius the card offers only a folder, no Radius button (it shows once the Pi is signed in); a member
+// present in Pi gets no card, and once a session exists (the Pi is in use) Home offers no restore. The owner's card on
+// a phone, the cards not shown on a desktop (one run each: they assert the same at both widths). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -84,9 +85,16 @@ describe("the restore card", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(present("[data-restore-offer] button"));
 			// Pressed in the page: the offer still rises into place, where a press at its place would miss.
 			await browser.evaluate(`document.querySelector("[data-restore-offer] button").click()`);
-			await browser.wait(present("[data-backup-restore] [data-sessions-location]"));
-			assert.equal(await browser.evaluate(present("[data-backup-restore-radius]")), false, "no Radius signed out");
-			await browser.wait(present("[data-backup-restore-add-machine]"));
+			await browser.wait(present("[data-backup-restore-machine]"));
+			assert.equal(
+				await browser.evaluate(`document.querySelectorAll("[data-backup-restore-machine]").length`),
+				1,
+				"This device alone",
+			);
+			assert.match(
+				String(await browser.evaluate(`document.querySelector("[data-backup-restore-machines-line]").innerText`)),
+				/Only this device is connected/,
+			);
 			// The restore act is a sheet of its own on a phone: the add sheet is one more dialog.
 			const dialogs = await browser.evaluate<number>(`document.querySelectorAll("[role=dialog]").length`);
 			// Pressed in the page: the sheet may still be sliding up, where a press at its place would miss.
@@ -96,6 +104,7 @@ describe("the restore card", { skip: BROWSER_SKIP }, () => {
 				`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
 			);
 			await browser.wait(`document.querySelectorAll("[role=dialog]").length === ${dialogs}`);
+			assert.equal(await browser.evaluate(present("[data-backup-restore-radius]")), false, "no Radius signed out");
 			assert.deepEqual(page.server.errors, []);
 		} finally {
 			await page.close(context);

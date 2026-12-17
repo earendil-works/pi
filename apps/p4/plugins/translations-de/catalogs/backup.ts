@@ -48,21 +48,19 @@ export const catalog = {
 		folder: "Ein Ordner",
 		radius: "Dein Radius-Konto",
 		useRadius: "In deinem Radius-Konto sichern",
-		restoreTitle: "Ein Pi wiederherstellen",
-		restoreLead:
-			"Eine Wiederherstellung ersetzt dieses neue Pi durch das gesicherte: seine Apps, Dinge, Sitzungen und Anmeldungen.",
-		restoreWhere: "Wo liegt die Sicherung?",
+		restoreWhy: "Ein Pi aus seiner Sicherung wiederherstellen",
 		restoreFolder: "Ein Ordner",
-		restoreFolderWhere: "Auf diesem Rechner oder einem anderen Rechner dieses Pi",
-		restoreFolderLabel: "Ordner",
-		restoreChoose: "Auswählen",
-		restoreOtherMachine: "Auf einem Computer, der noch fehlt?",
+		restoreOnMachine:
+			"Ein Sicherungsordner liegt auf einem der Rechner dieses Pi. Liegt er auf einem Rechner, den du übersprungen hast, füge diesen zuerst hinzu.",
+		restoreOnlyThisDevice:
+			"Nur dieser Rechner ist verbunden. Liegt die Sicherung auf einem anderen Computer, füge ihn zuerst mit „Rechner hinzufügen“ hinzu.",
+		restoreMachineReady: "Bereit",
+		restoreMachineUnavailable: "Nicht erreichbar",
 		restoreAddMachine: "Rechner hinzufügen",
-		restoreRadiusSignedIn: (user: string, organization: string) => `Angemeldet als ${user} (${organization})`,
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
-		restoreBackup: (at: number | null, days: number, sessions: number) =>
-			`${
+		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
+			`${name} · ${
 				at === null
 					? "letzte Sicherung unbekannt"
 					: days <= 0
@@ -79,7 +77,7 @@ export const catalog = {
 		restoreKeyHide: "Ausblenden",
 		restoreKeyWrong:
 			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts wurde geändert: Dieses Pi ist noch neu.",
-		restoreGo: "Wiederherstellen",
+		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
 		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",
 		radiusOtherOrganization:

@@ -1,32 +1,19 @@
-// The owner's restore (`RestoreBackup`), on a new Pi only, unframed (Home's restore act holds it under its own head):
-// what a restore does, where the backup is (a folder on one of the Pi's machines, or the Pi's Radius account while the
-// Pi is signed in to Radius: signing in is the Radius plugin's), whose backup, the old Pi's recovery key, then Restore. The key is optional, hidden as a
-// credential's field is, with Show; forgotten when the owner changes where or whose; a key that opens none of the
-// backup's logins refuses the restore. The Pis found are shown by the machine each ran on, when it last backed up and
-// how many sessions a restore takes: what a person tells two Pis of one machine apart by, where a device id would be a
-// random string. The newest backup (`backupsIn` lists newest first) is picked to begin with. Elanor's parts: each
-// question a fieldset of radios (whose backup a dropdown past five, Elanor's rule for radios), the key a Field with
-// Input, Stack for the layout; the restore's bar the native one (Elanor has no progress component).
+// The owner's restore card (`RestoreBackup`), on a new Pi only, unframed and with no title of its own (Home's restore
+// act holds it under its own head): where the backup is, whose, then Restore, with the old Pi's recovery key typed when
+// the owner has it (optional, hidden as a credential's field is, with Show; forgotten when the owner leaves the step; a
+// key that opens none of the backup's logins refuses the restore). The Pis found are shown by the machine each ran on,
+// when it last backed up and how many sessions a restore takes: what a person tells two Pis of one machine apart by,
+// where a device id would be a random string.
 //
-// The restore runs on the server whether or not the page stays: a bar and "N of M sessions", with Cancel. A stuck one
-// (its mark couldn't be removed) says so: the Pi's next start may become the restored Pi. Once staged, it waits for the
-// page's connection to go and come back (the server restarted as the restored Pi) and reloads the page. Nothing once
-// the Pi is in use: a restore replaces the Pi whole.
+// The restore runs on the server whether or not the page stays. A stuck one (its mark couldn't be removed) says so: the
+// Pi's next start may become the restored Pi. Once staged, the card waits for the page's connection to go and come back
+// (the server restarted as the restored Pi) and reloads the page. Nothing once the Pi is in use: a restore replaces the
+// Pi whole.
 //
-// A backup folder is on one of the Pi's machines: a folder on a machine skipped in the first start's Machines step
-// needs that machine first, so the folder's line offers Add a machine.
+// A backup folder is on one of the Pi's machines, so the card also lists and adds machines: a folder on a machine
+// skipped in the first start's Machines step needs that machine first.
 
-import {
-	Button,
-	Dropdown,
-	Field,
-	Fieldset,
-	Input,
-	Radio,
-	SelectionControlAndLabel,
-	Stack,
-	Text,
-} from "@earendil-works/elanor-react";
+import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
@@ -35,12 +22,11 @@ import {
 	type Access,
 	AddThing,
 	ErrorLine,
-	FolderIcon,
 	type Held,
 	PageConnection,
 	RowList,
+	RowNote,
 	useAction,
-	useComponent,
 	useMe,
 	useMessages,
 	useMessageText,
@@ -50,14 +36,14 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { ProviderMark } from "@earendil-works/p4/v1/web/providers";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./restore-card.module.css";
 
-/** The restore, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
+/** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
 export function RestoreCard() {
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
@@ -77,23 +63,22 @@ export function RestoreCard() {
 	}
 }
 
-/** The restore saying why a read it needs failed (`error`). */
+/** The card saying why a read it needs failed (`error`). */
 function Failed({ error }: { readonly error: string }) {
 	return (
-		<div className={styles.restore} data-backup-restore="">
+		<div data-backup-restore="">
 			<ErrorLine text={error} />
 		</div>
 	);
 }
 
-/** What the restore reads of Pi: its info (its id, once present). */
+/** What the card reads of Pi: its info (its id, once present). */
 const INFO = ["info"] as const;
 
-/** Where the backup is: a folder on one of the Pi's machines, or the Pi's Radius account. */
-type Source = "folder" | "radius";
-
-/** The latest look's answer: the backups found at `target`. */
-type Found = { readonly target: TargetChoice; readonly backups: readonly PiBackup[] };
+/** Where the owner is in choosing a restore: where the backup is, or whose. */
+type Step =
+	| { readonly kind: "where" }
+	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] };
 
 /** The backup thing in Pi `pi`, once listed; why when its listing failed. */
 function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
@@ -111,7 +96,7 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 	}
 }
 
-/** The restore for the owner of Pi `pi`, over its backup thing `thing`, while the Pi is new; why when its hold failed. */
+/** The card for the owner of Pi `pi`, over its backup thing `thing`, while the Pi is new; why when its hold failed. */
 function Restore({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: BackupId | undefined }) {
 	const hold = useThing(BackupKind, pi, thing, RESTORING);
 	switch (hold.kind) {
@@ -144,21 +129,15 @@ function Steps({
 	// and its answer, refusal or pending dropped: only the latest pick's backups are offered.
 	const looking = useAction(held);
 	const latestLook = useRef<AbortController | undefined>(undefined);
-	const radius = useRadius(pi);
-	const Mark = useComponent(ProviderMark);
-	const [source, setSource] = useState<Source>("folder");
-	const [folder, setFolder] = useState<Location | null>(null);
-	const [offered, setOfferedTo] = useState<Found>();
-	const [pick, setPick] = useState<string>();
+	const [step, setStepTo] = useState<Step>({ kind: "where" });
 	// The old Pi's recovery key, typed before Restore (empty: none), hidden unless shown, as a credential's field is.
 	const [key, setKey] = useState("");
 	const [keyShown, setKeyShown] = useState(false);
-	// A change of where the backup is (another source, folder or look) forgets the pick and the key typed for it.
-	const setOffered = (next: Found | undefined) => {
+	// Leaving the step (Back, another target) forgets the key typed there.
+	const setStep = (next: Step) => {
 		setKey("");
 		setKeyShown(false);
-		setPick(next?.backups[0]?.device);
-		setOfferedTo(next);
+		setStepTo(next);
 	};
 	const isNew = useIsNew(manage, action);
 	if (manage === undefined || isNew !== true) return null;
@@ -179,84 +158,95 @@ function Steps({
 			}
 		});
 		// Only the latest pick's answer is offered.
-		if (found.kind === "done" && latestLook.current === mine) setOffered({ target, backups: found.value });
+		if (found.kind === "done" && latestLook.current === mine)
+			setStep({ kind: "whose", target, backups: found.value });
 	};
-	const lookInFolder = (location: Location) =>
+	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
-	const lookInRadius = () => look({ type: "radius", settings: {} });
-	const choose = (next: Source) => {
-		// A look still out is for the source left: aborted, its answer dropped.
-		latestLook.current?.abort();
-		latestLook.current = undefined;
-		setSource(next);
-		setOffered(undefined);
-		if (next === "folder" && folder !== null) void lookInFolder(folder);
-		if (next === "radius") void lookInRadius();
-	};
 	const restore = (target: TargetChoice, device: string) =>
 		restoring.run((ctx) =>
 			manage.restore({ target, device, ...(key.trim() === "" ? {} : { key: key.trim() }) }, ctx),
 		);
 	return (
-		<Stack align="stretch" className={styles.restore} data-backup-restore="" gap="large">
+		<Stack align="stretch" data-backup-restore="" gap="small">
 			{progress.kind === "failed" ? <ErrorLine text={problemText(progress.problem)} /> : null}
-			<Text className={styles.lead}>{t("restoreLead")}</Text>
-			<Stack align="stretch" gap="medium">
-				<Choices
-					label={t("restoreWhere")}
-					onChange={(next) => choose(next === "radius" ? "radius" : "folder")}
-					value={source}
-				>
-					<Choice
-						data={{ "data-backup-restore-source": "folder" }}
-						mark={<FolderIcon />}
-						sub={t("restoreFolderWhere")}
-						value="folder"
-					>
-						{t("restoreFolder")}
-					</Choice>
-					{radius.kind === "none" ? null : (
-						<Choice
-							data={{ "data-backup-restore-radius": "" }}
-							mark={Mark === undefined ? undefined : <Mark providerType="radius" />}
-							sub={t("restoreRadiusSignedIn", radius.user, radius.organization)}
-							value="radius"
-						>
-							{t("radius")}
-						</Choice>
-					)}
-				</Choices>
-				{source === "folder" ? (
-					<FolderField
-						folder={folder}
-						onPick={(location) => {
-							setFolder(location);
-							void lookInFolder(location);
-						}}
-						pi={pi}
-					/>
-				) : null}
-			</Stack>
-			{offered === undefined ? null : offered.backups.length === 0 ? (
-				<Text className={styles.sub} data-backup-restore-none="">
-					{t("restoreNone")}
-				</Text>
+			{step.kind === "where" ? (
+				<>
+					{/* One line, its words then where the backup is, wrapping under each other where the card is narrow. */}
+					<Stack align="center" direction="row" gap="auto" wrap="wrap">
+						<Text>{t("restoreWhy")}</Text>
+						<Stack align="center" className={styles.actions} direction="row" gap="small">
+							<LocationPicker
+								empty={messages.message("restoreFolder")}
+								look="pill"
+								onChange={fromFolder}
+								value={null}
+								workspace={pi}
+							/>
+							<RadiusButton
+								onClick={() => look({ type: "radius", settings: {} })}
+								pending={looking.pending}
+								pi={pi}
+							/>
+						</Stack>
+					</Stack>
+					<RestoreMachines pi={pi} />
+				</>
+			) : step.backups.length === 0 ? (
+				<Stack align="center" direction="row" gap="auto" wrap="wrap">
+					<Text data-backup-restore-none="">{t("restoreNone")}</Text>
+					<Button density="compact" hierarchy="secondary" onClick={() => setStep({ kind: "where" })}>
+						{t("restoreBack")}
+					</Button>
+				</Stack>
 			) : (
 				<>
-					<WhoseBackup backups={offered.backups} onPick={setPick} pick={pick} />
-					<KeyField onChange={setKey} onShow={() => setKeyShown(!keyShown)} shown={keyShown} value={key} />
-					<Button
-						className={styles.go}
-						data-backup-restore-go=""
-						disabled={pick === undefined || looking.pending || restoring.pending}
-						hierarchy="primary"
-						onClick={() => {
-							if (pick !== undefined) void restore(offered.target, pick);
-						}}
-						pending={restoring.pending}
-					>
-						{t("restoreGo")}
-					</Button>
+					<Text>{t("restoreWhose")}</Text>
+					<Stack align="center" direction="row" gap="small">
+						<Input
+							aria-label={t("restoreKey")}
+							autoComplete="off"
+							data-backup-restore-key=""
+							onChange={(event) => setKey(event.currentTarget.value)}
+							placeholder={t("restoreKey")}
+							spellCheck={false}
+							type={keyShown ? "text" : "password"}
+							value={key}
+						/>
+						<Button
+							data-backup-restore-key-show=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setKeyShown(!keyShown)}
+							type="button"
+						>
+							{keyShown ? t("restoreKeyHide") : t("restoreKeyShow")}
+						</Button>
+					</Stack>
+					<RowNote>{t("restoreKeyNote")}</RowNote>
+					<Stack align="end" gap="small">
+						{step.backups.map(({ device, name, backedUpAt, sessions }) => (
+							<Button
+								data-backup-restore-device={device}
+								density="compact"
+								disabled={looking.pending || restoring.pending}
+								hierarchy="secondary"
+								key={device}
+								onClick={() => restore(step.target, device)}
+							>
+								{t(
+									"restoreBackup",
+									name ?? t("restoreUnnamed"),
+									backedUpAt,
+									backedUpAt === null ? 0 : daysBefore(backedUpAt),
+									sessions,
+								)}
+							</Button>
+						))}
+						<Button density="compact" hierarchy="tertiary" onClick={() => setStep({ kind: "where" })}>
+							{t("restoreBack")}
+						</Button>
+					</Stack>
 				</>
 			)}
 			<ErrorLine text={action.error ?? looking.error} />
@@ -267,7 +257,7 @@ function Steps({
 
 /**
  * Whether the Pi is new (no session made yet), as Manage `manage` answers it; `undefined` until it answered. Asked once
- * per grant: whether the Pi is new does not change while the restore shows (a session made elsewhere is caught by
+ * per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is caught by
  * `restore`, which asks again). A read, not a press: one asked again while the last is out (a new grant, StrictMode's
  * replayed effect) overlaps it (`run` would answer busy), the earlier one aborted at its effect's cleanup, as the looks
  * are: its call ends at once, before the later one's answer, and its refusal is dropped, so only the latest read is
@@ -300,254 +290,6 @@ export function useIsNew(
 	return isNew;
 }
 
-/** A question with one answer, Elanor's radio group (`label` its legend), `value` checked (`null`: none). */
-function Choices({
-	label,
-	value,
-	onChange,
-	children,
-}: {
-	readonly label: string;
-	readonly value: string | null;
-	readonly onChange: (value: string) => void;
-	readonly children: ReactNode;
-}) {
-	return (
-		<Fieldset.Root
-			render={
-				<Radio.Group
-					// Elanor's group hands its value back untyped; every choice's value is a string.
-					onValueChange={(next: unknown) => onChange(next as string)}
-					value={value}
-				/>
-			}
-		>
-			<Fieldset.Legend>{label}</Fieldset.Legend>
-			<Stack align="stretch" gap="small">
-				{children}
-			</Stack>
-		</Fieldset.Root>
-	);
-}
-
-/** An answer: its radio and its label, a mark (optional), its title `children` and its line `sub`. */
-function Choice({
-	value,
-	sub,
-	mark,
-	data,
-	children,
-}: {
-	readonly value: string;
-	readonly sub: string;
-	readonly mark?: ReactNode;
-	readonly data: Readonly<Record<`data-${string}`, string>>;
-	readonly children: ReactNode;
-}) {
-	return (
-		<SelectionControlAndLabel
-			className={styles.choice}
-			control={
-				<Radio.Root {...data} value={value}>
-					<Radio.Indicator />
-				</Radio.Root>
-			}
-		>
-			<span className={styles.answer}>
-				{mark === undefined ? null : (
-					<span aria-hidden="true" className={styles.mark}>
-						{mark}
-					</span>
-				)}
-				<span className={styles.text}>
-					<span className={styles.title}>{children}</span>
-					<span className={styles.sub}>{sub}</span>
-				</span>
-			</span>
-		</SelectionControlAndLabel>
-	);
-}
-
-/** Radio answers up to this many backups; more go in a dropdown (Elanor: radios for two to five options). */
-const MOST_AS_RADIOS = 5;
-
-/** Whose backup: `backups` (newest first), `pick` chosen, as radios or, past five, a dropdown. */
-function WhoseBackup({
-	backups,
-	pick,
-	onPick,
-}: {
-	readonly backups: readonly PiBackup[];
-	readonly pick: string | undefined;
-	readonly onPick: (device: string) => void;
-}) {
-	const { t } = useMessages(messages);
-	const line = ({ backedUpAt, sessions }: PiBackup) =>
-		t("restoreBackup", backedUpAt, backedUpAt === null ? 0 : daysBefore(backedUpAt), sessions);
-	if (backups.length <= MOST_AS_RADIOS)
-		return (
-			<Choices label={t("restoreWhose")} onChange={onPick} value={pick ?? null}>
-				{backups.map((backup) => (
-					<Choice
-						data={{ "data-backup-restore-device": backup.device }}
-						key={backup.device}
-						sub={line(backup)}
-						value={backup.device}
-					>
-						{backup.name ?? t("restoreUnnamed")}
-					</Choice>
-				))}
-			</Choices>
-		);
-	const items = backups.map((backup) => ({
-		value: backup.device,
-		label: `${backup.name ?? t("restoreUnnamed")} · ${line(backup)}`,
-	}));
-	return (
-		<Dropdown.Root
-			items={items}
-			// Elanor's dropdown hands its value back untyped; every item's value is a device id.
-			onValueChange={(next: unknown) => {
-				if (typeof next === "string") onPick(next);
-			}}
-			value={pick ?? null}
-		>
-			<Stack align="stretch" gap="small">
-				<Dropdown.Label>{t("restoreWhose")}</Dropdown.Label>
-				<Dropdown.Trigger data-backup-restore-whose="">
-					<Dropdown.Value />
-					<Dropdown.Icon />
-				</Dropdown.Trigger>
-			</Stack>
-			<Dropdown.Portal>
-				<Dropdown.Positioner>
-					<Dropdown.Popup>
-						<Dropdown.List>
-							{items.map((item) => (
-								<Dropdown.Item data-backup-restore-device={item.value} key={item.value} value={item.value}>
-									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-									<Dropdown.ItemIndicator />
-								</Dropdown.Item>
-							))}
-						</Dropdown.List>
-					</Dropdown.Popup>
-				</Dropdown.Positioner>
-			</Dropdown.Portal>
-		</Dropdown.Root>
-	);
-}
-
-/**
- * The backup's folder: the folder picker in a field (a pick looks there, `onPick`), and Add a machine for a folder on
- * a machine the Pi doesn't have yet.
- */
-function FolderField({
-	pi,
-	folder,
-	onPick,
-}: {
-	readonly pi: WorkspaceId;
-	readonly folder: Location | null;
-	readonly onPick: (location: Location) => void;
-}) {
-	const { t } = useMessages(messages);
-	const [adding, setAdding] = useState(false);
-	return (
-		<Stack align="stretch" gap="xSmall">
-			<RowList>
-				<ValueRow
-					control={
-						<LocationPicker
-							empty={messages.message("restoreChoose")}
-							look="row"
-							onChange={onPick}
-							value={folder}
-							workspace={pi}
-						/>
-					}
-					data={{ "data-backup-restore-folder": "" }}
-					label={t("restoreFolderLabel")}
-				/>
-			</RowList>
-			<Text className={styles.sub}>
-				{t("restoreOtherMachine")}{" "}
-				<Button
-					className={styles.inline}
-					data-backup-restore-add-machine=""
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => setAdding(true)}
-				>
-					{t("restoreAddMachine")}
-				</Button>
-			</Text>
-			{adding ? (
-				<AddThing
-					kind={MachineV1}
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					workspace={pi}
-				/>
-			) : null}
-		</Stack>
-	);
-}
-
-/** The recovery key's field (Elanor's), `value` hidden unless `shown`, Show or Hide (`onShow`) beside it, its note. */
-function KeyField({
-	value,
-	shown,
-	onChange,
-	onShow,
-}: {
-	readonly value: string;
-	readonly shown: boolean;
-	readonly onChange: (value: string) => void;
-	readonly onShow: () => void;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<Field.Root>
-			<Field.Label>{t("restoreKey")}</Field.Label>
-			<Stack align="center" direction="row" gap="xSmall">
-				<Input
-					autoComplete="off"
-					className={styles.keyInput}
-					data-backup-restore-key=""
-					onChange={(event) => onChange(event.currentTarget.value)}
-					spellCheck={false}
-					type={shown ? "text" : "password"}
-					value={value}
-				/>
-				<Button data-backup-restore-key-show="" hierarchy="tertiary" onClick={onShow} type="button">
-					{shown ? t("restoreKeyHide") : t("restoreKeyShow")}
-				</Button>
-			</Stack>
-			<Field.Description>{t("restoreKeyNote")}</Field.Description>
-		</Field.Root>
-	);
-}
-
-/** What the restore reads of the Radius thing: its sign-in. */
-const ACCOUNT = ["account"] as const;
-
-/** The Pi's Radius sign-in as the restore offers it: none (not signed in, or no Radius thing here), or signed in. */
-type RadiusSignInState =
-	| { readonly kind: "none" }
-	| { readonly kind: "signedIn"; readonly user: string; readonly organization: string };
-
-/** Pi `pi`'s Radius sign-in (`none` while it loads, and while the Radius plugin is off). */
-function useRadius(pi: WorkspaceId): RadiusSignInState {
-	const listed = useThings(pi, { kind: RadiusAccount });
-	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
-	const hold = useThing(RadiusAccount, pi, row === undefined ? undefined : idOf(RadiusAccount, row), ACCOUNT);
-	if (hold.kind !== "ready") return { kind: "none" };
-	const { account } = hold.held.data;
-	return account.status === "signedIn"
-		? { kind: "signedIn", user: account.user, organization: account.organization }
-		: { kind: "none" };
-}
-
 /** A restore pulling: how far it is (`done` of `total` sessions looked at), what it means meanwhile, and Cancel. */
 function Pulling({
 	done,
@@ -561,60 +303,32 @@ function Pulling({
 	const { t } = useMessages(messages);
 	const cancelling = useAction(manage);
 	return (
-		<Stack align="stretch" className={styles.restore} data-backup-restore="pulling" gap="medium">
-			<Progress done={done} total={total}>
-				<span data-backup-restore-progress="">{t("restorePulling", done, total)}</span>
-			</Progress>
-			<Text className={styles.sub}>{t("restoreElsewhere")}</Text>
-			<Button
-				className={styles.go}
-				data-backup-restore-cancel=""
-				disabled={cancelling.pending}
-				hierarchy="secondary"
-				onClick={() => cancelling.run((ctx) => manage.cancelRestore({}, ctx))}
-			>
-				{t("restoreCancel")}
-			</Button>
+		<Stack data-backup-restore="pulling" gap="small">
+			<Text data-backup-restore-progress="">{t("restorePulling", done, total)}</Text>
+			<Text>{t("restoreElsewhere")}</Text>
+			<Stack align="start" direction="row" gap="small">
+				<Button
+					data-backup-restore-cancel=""
+					disabled={cancelling.pending}
+					hierarchy="secondary"
+					onClick={() => cancelling.run((ctx) => manage.cancelRestore({}, ctx))}
+				>
+					{t("restoreCancel")}
+				</Button>
+			</Stack>
 			<ErrorLine text={cancelling.error} />
 		</Stack>
 	);
 }
 
 /**
- * A restore's bar, `done` of `total` (none known yet: no value, the bar waiting), its words `children` naming it and
- * read out as they change. The native progress bar: Elanor has no progress component (its Meter is a measurement).
- */
-function Progress({
-	done,
-	total,
-	children,
-}: {
-	readonly done: number;
-	readonly total: number;
-	readonly children: ReactNode;
-}) {
-	const id = useId();
-	return (
-		<Stack align="stretch" className={styles.progress} gap="small">
-			<progress
-				aria-labelledby={id}
-				className={styles.bar}
-				max={Math.max(total, 1)}
-				value={total === 0 ? undefined : done}
-			/>
-			<output id={id}>{children}</output>
-		</Stack>
-	);
-}
-
-/**
  * A restore stuck (`stuck`): it failed once its mark may have been written, and the mark couldn't be removed. The Pi
- * stays held and its next start may become the restored Pi: the restore says so, with no steps to try again.
+ * stays held and its next start may become the restored Pi: the card says so, with no steps to try again.
  */
 function Stuck({ problem }: { readonly problem: Problem }) {
 	const problemText = useProblemText();
 	return (
-		<div className={styles.restore} data-backup-restore="stuck">
+		<div data-backup-restore="stuck">
 			<ErrorLine text={problemText(problem)} />
 		</div>
 	);
@@ -627,14 +341,43 @@ function useProblemText(): (problem: Problem) => string {
 		problem.details === "" ? text(problem.message) : `${text(problem.message)} (${problem.details})`;
 }
 
-/** A restore staged: the full bar, waiting for the restarted Pi and reloading into it. */
+/** A restore staged: the card that waits for the restarted Pi and reloads into it. */
 function Restored() {
 	return (
-		<div className={styles.restore} data-backup-restore="staged">
-			<Progress done={1} total={1}>
-				<ReloadWhenBack />
-			</Progress>
+		<div data-backup-restore="staged">
+			<ReloadWhenBack />
 		</div>
+	);
+}
+
+/** What the Radius button reads of the Radius thing: its sign-in. */
+const ACCOUNT = ["account"] as const;
+
+/** Restore from Radius, once Pi `pi` is signed in to Radius; nothing before (nor while the Radius plugin is off). */
+function RadiusButton({
+	pi,
+	pending,
+	onClick,
+}: {
+	readonly pi: WorkspaceId;
+	readonly pending: boolean;
+	readonly onClick: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const listed = useThings(pi, { kind: RadiusAccount });
+	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
+	const hold = useThing(RadiusAccount, pi, row === undefined ? undefined : idOf(RadiusAccount, row), ACCOUNT);
+	if (hold.kind !== "ready" || hold.held.data.account.status !== "signedIn") return null;
+	return (
+		<Button
+			data-backup-restore-radius=""
+			density="compact"
+			disabled={pending}
+			hierarchy="secondary"
+			onClick={onClick}
+		>
+			{t("radius")}
+		</Button>
 	);
 }
 
@@ -647,8 +390,52 @@ function daysBefore(at: number): number {
 /** A day, in milliseconds (a day with a clock change is rounded to one). */
 const DAY_MS = 86_400_000;
 
-/** What the restore reads of the backup thing: how a restore stands (Manage's; followed while it shows). */
+/** What the card reads of the backup thing: how a restore stands (Manage's; followed while the card shows). */
 const RESTORING = ["restoring"] as const;
+
+/**
+ * The machines a backup folder may be on, Pi `pi`'s connected ones, and Add a machine: a line that a folder needs its
+ * machine first, another pointing at Add a machine while This device is the only one.
+ */
+function RestoreMachines({ pi }: { readonly pi: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const machines = useMachines(pi);
+	const rows = machines.kind === "ready" ? machines.rows : undefined;
+	const [adding, setAdding] = useState(false);
+	return (
+		<Stack gap="small">
+			<Text data-backup-restore-machines-line="">
+				{rows !== undefined && rows.length <= 1 ? t("restoreOnlyThisDevice") : t("restoreOnMachine")}
+			</Text>
+			{machines.kind === "failed" ? <ErrorLine text={machines.error} /> : null}
+			{rows === undefined || rows.length === 0 ? null : (
+				<RowList>
+					{rows.map((machine) => (
+						<ValueRow
+							data={{ "data-backup-restore-machine": machine.machine }}
+							key={machine.machine}
+							label={machine.name}
+							value={machine.status === "ready" ? t("restoreMachineReady") : t("restoreMachineUnavailable")}
+						/>
+					))}
+				</RowList>
+			)}
+			<Stack align="start" direction="row">
+				<Button data-backup-restore-add-machine="" hierarchy="secondary" onClick={() => setAdding(true)}>
+					{t("restoreAddMachine")}
+				</Button>
+			</Stack>
+			{adding ? (
+				<AddThing
+					kind={MachineV1}
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					workspace={pi}
+				/>
+			) : null}
+		</Stack>
+	);
+}
 
 /**
  * "Restoring" until the server is back as the restored Pi: once the page's connection has dropped (the server
@@ -662,5 +449,5 @@ function ReloadWhenBack() {
 		if (connection !== "connected") setDropped(true);
 		else if (dropped) window.location.reload();
 	}, [connection, dropped]);
-	return <span data-backup-restored="">{t("restoreDone")}</span>;
+	return <Text data-backup-restored="">{t("restoreDone")}</Text>;
 }
