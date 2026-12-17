@@ -282,7 +282,8 @@ import Testing
 			at: dev.appending(path: "server", directoryHint: .isDirectory), withIntermediateDirectories: false)
 		_ = try data("never")
 		let held = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":51235,"version":"0.0.1","startedAt":1}"#,
+			status:
+				#"{"kind":"running","pid":4242,"workers":[],"port":51235,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: nil, in: try data("live"))
 		defer { held.close() }
 		let p4 = P4Command(.checkout(Checkout.root), home: home, environment: Self.environment)

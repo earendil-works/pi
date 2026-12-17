@@ -12,7 +12,8 @@ import Testing
 @Suite(.timeLimit(.minutes(1))) struct PiConnectionTests {
 	@Test func aSocketRouteAsksTheCommandChannelOfItsDataDirectoryForTheOriginAndTheOwnerLink() async throws {
 		let held = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
+			status:
+				#"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
 		defer { held.close() }
 		let (connection, _) = Pi.Route.socket(dataDirectory: held.directory).connection()

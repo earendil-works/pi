@@ -9,7 +9,8 @@ import Testing
 @testable import PiKit
 
 /// A running Pi's status, on port 8789.
-private let running = #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#
+private let running =
+	#"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1,"failing":[]}"#
 
 /// The origin of the running Pi.
 private let pi = URL(string: "http://127.0.0.1:8789")!

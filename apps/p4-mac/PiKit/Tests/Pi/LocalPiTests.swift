@@ -34,7 +34,8 @@ import Testing
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let held = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
+			status:
+				#"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: nil)
 		defer { held.close() }
 		let pi = fixture.localPi(held.directory)

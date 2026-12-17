@@ -82,7 +82,7 @@ final class TestPi: Sendable {
 				guard request != #"{"kind":"status"}"# else {
 					if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
 					return
-						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
+						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1,"failing":[]}"#
 				}
 				// A command asked while the plugins load is answered with the status, as p4 does.
 				if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
