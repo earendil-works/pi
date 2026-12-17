@@ -218,6 +218,19 @@ describe("the admin's installed sources", () => {
 		assert.ok((await rowOf(second, "acme.gittools")) !== undefined, "its earlier copy serves");
 	});
 
+	// Final review (Astra 1): `allowSources` gates the owner's sources, never the device policy's own.
+	it("installs the device policy's own source under allowSources: [], which gates only the owner's", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("locked", sourcePlugin("acme.locked"), temp);
+		await policy(at.admin, { sources: [repository.source], allowSources: [] });
+		const server = await started(t, at);
+		const [source] = (await readyListing(server)).sources;
+		assert.deepEqual([source?.layer, source?.case], ["admin", "current"]);
+		assert.ok((await rowOf(server, "acme.locked")) !== undefined);
+	});
+
 	it("puts back the earlier copy of a changed request whose plugins would break the set, before anything loads", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();

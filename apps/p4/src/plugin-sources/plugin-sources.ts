@@ -977,7 +977,10 @@ export class SourcesBase implements PluginSources {
 				.filter(({ name }) => name !== link && !name.startsWith(`${link}/`))
 				.map(({ dir }) => dir),
 			home,
-			admits: (source) => policy.admits(source),
+			// The device policy's gate binds the owner's sources only: one the device policy lists itself is admitted.
+			admits: (source) =>
+				this.#list.sources.some((each) => each.source === source && each.layer === "admin") ||
+				policy.admits(source),
 			against,
 			stateOf: this.#stateOf,
 			log: this.#log,
