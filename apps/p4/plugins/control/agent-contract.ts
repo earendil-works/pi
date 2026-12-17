@@ -87,8 +87,9 @@ export type AgentPluginList = Static<typeof AgentPluginList>;
  * the server's log, which says why. `apply()` builds the changed plugins and rolls them out (the server, the running
  * workers, this one too, the page) and answers the record; `restart()` answers, then the server closes and its
  * supervisor starts it again. Both refuse unless the session's agents hold Work on This device (`forbidden`);
- * `restart()` also on a server no supervisor runs (`unavailable`: it would only stop), and where the checkout would not
- * start (`unavailable`, each problem with what to run: `ServerRuntime.startCheck`). `config({ check? })` answers the
+ * `restart()` also on a server no supervisor runs (`unavailable`: it would only stop), and where the start would not
+ * serve (`unavailable`: the checkout, each problem with what to run, or the device policy's problems:
+ * `ServerRuntime.startCheck`). `config({ check? })` answers the
  * config files' report (`check`: read everything again and wait for the owners' reports), also only with Work on This
  * device. Version 2: `failedStarts`, `log`; version 3: `config`.
  */

@@ -62,6 +62,7 @@ import {
 	type FolderPath,
 	type PluginName,
 	type PluginPath,
+	type PluginsPolicy,
 	reportError,
 	Server,
 	type ServerBase,
@@ -137,7 +138,8 @@ import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
 import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./selection-store.ts";
-import { startCheck } from "./start-check.ts";
+import { admittedSources } from "./source-admission.ts";
+import { type StartCheck, startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
 
 /** What the server's start takes. */
@@ -368,7 +370,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		});
 		const { roots } = rootSet;
 		// The owner's plugin roots the device policy lets load: made when missing, checked before each apply.
-		const ownRoots = roots.flatMap(({ path, stack }) => (stack === "owner" ? [path] : []));
+		const ownRoots = ownRootsOf(policy, dirs.plugins);
 		for (const path of ownRoots) await madeRoot(path);
 		const storeFile = join(dataDir, "server", "store.sqlite");
 		// The plugin sources' links made to match the records before discovery (read below Chord: the store is closed).
@@ -502,8 +504,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The root set follows the owner's roots' targets as discovery does: resolved again before each judgement.
 		const judged = {
 			judge: async (discovery: PluginsDiscovery, ctx: Context) => {
-				await rootSet.resolve(ctx);
-				return selection.judge(discovery, ctx);
+				// The roots resolved once, for the root set and the selection alike.
+				return selection.judge(discovery, ctx, await rootSet.resolve(ctx));
 			},
 			adopt: (snapshot: SelectionSnapshot) => selection.adopt(snapshot),
 		};
@@ -515,6 +517,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				switches: stored.switches,
 			},
 			{
+				// An owner's source the device policy doesn't admit, and a folder named like a source's link, never load.
+				sources: async (snapshot) => admittedSources(snapshot, rootSet, policy),
 				required: async (snapshot, scope) => {
 					const verdict = requiredVerdict(required, snapshot, policy, scope);
 					if (verdict.kind === "refused") throw verdict.error;
@@ -702,12 +706,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			supervised: options.supervised,
 			stop: () => options.onStop({ kind: "stopped" }),
 			restart: () => options.onStop({ kind: "restart" }),
-			// The device policy's file as it is now first: a start it would refuse is no restart, whatever the checkout.
-			startCheck: (ctx) => {
-				const { change } = policyView.value;
-				return change.kind === "invalid"
-					? Promise.resolve({ kind: "policy", problems: change.problems })
-					: startCheck(CHECKOUT, ctx);
+			// The device policy's file first: a start it would refuse is no restart, whatever the checkout; and again once the
+			// checkout's check answered (seconds), with every state of the file since judged.
+			startCheck: async (ctx) => {
+				const before = policyCheck(policyView.value);
+				if (before !== undefined) return before;
+				const checkout = await startCheck(CHECKOUT, ctx);
+				return policyCheck(await policyView.settled()) ?? checkout;
 			},
 			failedStarts: options.failedStarts,
 			log: serverLog(dirs.state),
@@ -1098,6 +1103,11 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 			},
 		});
 	});
+}
+
+/** A restart's refusal for the device policy over plugins `policy`: its problems while the next start would refuse it. */
+function policyCheck(policy: PluginsPolicy): StartCheck | undefined {
+	return policy.change.kind === "invalid" ? { kind: "policy", problems: policy.change.problems } : undefined;
 }
 
 /** The real paths of those of `paths` that are there. */

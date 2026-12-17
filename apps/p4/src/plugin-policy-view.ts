@@ -39,8 +39,10 @@ export class PluginsPolicyView {
 	/** The newest state of pi.json, and the one whose compile is under way or ended last, with its change. */
 	#latest: PluginsConfigState | undefined;
 	#judged: { readonly state: PluginsConfigState; readonly change: PluginPolicyChange } | undefined;
-	#judging = false;
+	/** While a compile runs: resolved once the newest state taken is judged (`settled`). */
+	#judging: PromiseWithResolvers<void> | undefined;
 	#detach: (() => void) | undefined;
+	#closed = false;
 
 	constructor(options: PluginsPolicyViewOptions) {
 		this.#options = options;
@@ -72,13 +74,23 @@ export class PluginsPolicyView {
 		this.#changed(attached.value, context);
 	}
 
-	/** Reports the last judged generation again (an installed discovery may change which denied names match). */
-	discovered(): void {
-		if (this.#judged !== undefined) this.#report(this.#judged.state, this.#judged.change);
+	/**
+	 * The owner's plugin roots and the pending change once every state taken so far is judged: a restart reads it after
+	 * its own checks, so a file that went bad meanwhile still refuses it.
+	 */
+	async settled(): Promise<PluginsPolicy> {
+		await this.#judging?.promise;
+		return this.#value.value;
 	}
 
-	/** Stops following pi.json. */
+	/** Reports the last judged generation again (an installed discovery may change which denied names match). */
+	discovered(): void {
+		if (this.#judged !== undefined && !this.#closed) this.#report(this.#judged.state, this.#judged.change);
+	}
+
+	/** Stops following pi.json; a compile under way then publishes and reports nothing. */
 	close(): void {
+		this.#closed = true;
 		this.#detach?.();
 		this.#detach = undefined;
 	}
@@ -90,8 +102,8 @@ export class PluginsPolicyView {
 	#changed(state: PluginsConfigState, context: Context): void {
 		if (this.#latest !== undefined && state.generation <= this.#latest.generation) return;
 		this.#latest = state;
-		if (this.#judging) return;
-		this.#judging = true;
+		if (this.#judging !== undefined) return;
+		this.#judging = Promise.withResolvers();
 		void this.#judge(context);
 	}
 
@@ -104,6 +116,7 @@ export class PluginsPolicyView {
 		try {
 			for (let state = this.#latest; state !== undefined && state !== this.#judged?.state; state = this.#latest) {
 				const change = await policyChange(policy, state, places, home, context);
+				if (this.#closed) return;
 				if (this.#latest !== state) continue;
 				this.#judged = { state, change };
 				const shown = shownPolicy(policy, shownChange(change));
@@ -113,7 +126,8 @@ export class PluginsPolicyView {
 		} catch (error) {
 			reportError("p4: the device policy's pending change", error, context);
 		} finally {
-			this.#judging = false;
+			this.#judging?.resolve();
+			this.#judging = undefined;
 		}
 	}
 

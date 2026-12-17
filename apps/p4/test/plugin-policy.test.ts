@@ -264,6 +264,13 @@ describe("pluginPolicyOf", () => {
 		);
 	});
 
+	// Astra, final review: a pattern part npm's names can't have passed; a bad pattern's text was quoted back.
+	it("takes an npm pattern only in npm's name grammar, and refuses a bad pattern without its text", async () => {
+		assert.match((await refusal({ allowSources: [{ npm: "-team" }] }))[0]!, /^\/plugins\/allowSources\/0: /);
+		const [problem] = await refusal({ allowSources: [{ git: "https://example.test/not-for-display" }] });
+		assert.doesNotMatch(problem!, /not-for-display/);
+	});
+
 	it("refuses a name both required and denied", async () => {
 		assert.deepEqual(await refusal({ required: ["acme.tools"], deny: ["pi.ssh", "acme.tools"] }), [
 			"/plugins/deny/1: acme.tools is both required and denied",
@@ -293,7 +300,7 @@ describe("admitsSource", () => {
 		const policy = await policyWith({ allowSources: [{ npm: "@acme/*" }, { npm: "polls" }] });
 		assert.equal(admitsSource(policy, key("npm:@acme/tools")).kind, "admitted");
 		assert.equal(admitsSource(policy, key("npm:polls")).kind, "admitted");
-		assert.equal(admitsSource(policy, key("npm:@acme2/tools")).kind, "refused");
+		assert.equal(admitsSource(policy, key("npm:@acme2/tools")).kind, "refused", "@acme/* admits no other scope");
 		assert.equal(admitsSource(policy, key("npm:@x/polls")).kind, "refused");
 	});
 
@@ -343,11 +350,11 @@ describe("policyChange", () => {
 			{ source: file("pi.d/50-ports.json"), plugins: { deny: ["pi.ssh", "pi.ports"] } },
 		]);
 		const change = await policyChange(await running(), state, places, HOME, context);
-		assert.equal(change.kind, "changed");
-		assert.deepEqual(change.kind === "changed" && [change.fields, change.origins], [
-			["deny"],
-			[join(admin, "pi.d/50-ports.json")],
-		]);
+		assert.deepEqual(
+			change.kind === "changed" && [change.fields, change.origins],
+			[["deny"], [join(admin, "pi.d/50-ports.json")]],
+			"the changed field and the file that set it",
+		);
 	});
 
 	// Astra, W1 review: a pattern written twice hid a pattern added beside it.
@@ -466,6 +473,32 @@ describe("policyReport", () => {
 				text: "changed in the file: applies at the next start (now: any source)",
 			},
 		]);
+	});
+
+	// Astra, final review: "any source" was said of a policy that refuses the owner's folders.
+	it("says what no allowSources admits under ownFolder: false", async () => {
+		const running = await policyWith({ ownFolder: false });
+		const state = stateOf([{ source: file("pi.json"), plugins: { ownFolder: false, allowSources: [] } }], 8);
+		const report = policyReport(running, state, await policyChange(running, state, places, HOME, context), listed);
+		assert.equal(
+			report.entries.find(({ at }) => at === "/plugins/allowSources")?.text,
+			"changed in the file: applies at the next start (now: any source but the owner's folders)",
+		);
+	});
+
+	// Astra, final review: a pending edit of deny hid a denied name in force that matches no plugin.
+	it("reports a denied name in force that matches no plugin while deny's edit is pending, at its index now", async () => {
+		const running = await policyWith({ deny: ["acme.gone"] });
+		const state = stateOf([{ source: file("pi.json"), plugins: { deny: ["acme.added", "acme.gone"] } }], 9);
+		const report = policyReport(running, state, await policyChange(running, state, places, HOME, context), listed);
+		assert.deepEqual(
+			report.entries.map(({ at, status }) => [at, status]),
+			[
+				["/plugins/deny", "next-start"],
+				["/plugins/deny/1", "not-applied"],
+			],
+			"acme.added isn't in force yet: not judged",
+		);
 	});
 
 	// Astra, W1 review: an empty list lost the field, and its entry.

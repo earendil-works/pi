@@ -479,7 +479,9 @@ export type ServerRuntime = {
 	 * Whether a restart would start (base.md, "Apply and restart"): in a checkout, its packages installed as its
 	 * lockfile says, the built files its bases load not older than their sources, and the server's and the workers'
 	 * code loading in a child process; else not, each problem saying what to run (`npm ci --ignore-scripts`, `npm run
-	 * build`). A release is always ready. Takes seconds (two scans and two loads).
+	 * build`). Not either while the device policy over plugins has a problem the start would refuse (`policy`, each
+	 * problem with its file and place), also one that came while the checkout was checked. A release's checkout is always
+	 * ready. Takes seconds (two scans and two loads).
 	 */
 	startCheck(context: Context): Promise<StartCheck>;
 	/**
@@ -626,8 +628,9 @@ export type WorkerPluginsReport =
 // Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
 // config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
-// `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 15 });
+// `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`; version 16: `startCheck` may answer
+// `policy` (a reader of the older union would take it for ready and restart into a refused start).
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 16 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

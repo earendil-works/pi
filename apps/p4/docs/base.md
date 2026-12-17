@@ -239,6 +239,11 @@ restarts, the control plugin (and `p4 restart`) asks `ServerRuntime.startCheck`,
   newer main without a build, whose base imported a pi-ai `dist/` file only a build makes).
 
 Refused, the error lists each problem with what to run, and the server keeps running. A release is always ready.
+A restart is refused the same way while the device policy over plugins has a problem the start would refuse
+(`startCheck`'s `policy`: the server's live view of the file, read again once the checkout's check answered, so a file
+gone bad meanwhile still refuses it). `p4 restart` reads and compiles the config itself as a start does, so it also
+refuses a config the start would refuse for another reason (an unreadable device policy `pi.json`, an untrusted
+config folder): the running server can't see those through its reader, which keeps the last good file.
 What no check sees (a start step failing: a store, a migration, a port) the supervisor meets: once a start of it
 served, a start that dies before it serves is started again, the same command line (a checkout's files are what is on
 disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1); starting it

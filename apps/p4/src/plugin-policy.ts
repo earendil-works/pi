@@ -218,23 +218,28 @@ export function policyReport(
 		if (!fieldSet(field, policy) && !fieldSet(field, current)) continue;
 		const at = `/plugins/${field}`;
 		const effective = shownField(field, current);
+		// A denied name in force (running) and still in the file that matches no plugin, whatever else is pending.
+		const unmatched = field === "deny" ? unmatchedDenies(state, policy, listed) : [];
 		if (sameField(field, policy, current)) {
-			entries.push({ at, layer: "admin", status: "applied", ...shown({ effective }), text: "in force" });
-			if (field === "deny") entries.push(...unmatchedDenies(state, listed));
+			entries.push(
+				{ at, layer: "admin", status: "applied", ...shown({ effective }), text: "in force" },
+				...unmatched,
+			);
 			continue;
 		}
 		const running = shownField(field, policy);
-		// No `allowSources` admits every source, `[]` none: the side with no limit says so instead of a value.
+		// No `allowSources` admits every source (but the owner's folders under `ownFolder: false`), `[]` none: the side
+		// with no limit says so instead of a value.
 		const unlimited =
 			field !== "allowSources"
 				? ""
 				: policy.allowSources === undefined
-					? " (now: any source)"
+					? ` (now: ${anySource(policy)})`
 					: current.allowSources === undefined
-						? " (the file: any source)"
+						? ` (the file: ${anySource(current)})`
 						: "";
 		const text = `changed in the file: applies at the next start${unlimited}`;
-		entries.push({ at, layer: "admin", status: "next-start", ...shown({ effective, running }), text });
+		entries.push({ at, layer: "admin", status: "next-start", ...shown({ effective, running }), text }, ...unmatched);
 	}
 	return { generation: state.generation, reporter: PLUGIN_POLICY_REPORTER, entries };
 }
@@ -481,19 +486,28 @@ async function patterns(
 	problems: PluginPolicyProblem[],
 ): Promise<CompiledPattern[]> {
 	const compiled: CompiledPattern[] = [];
+	const seen = new Map<CompiledPattern["kind"], Set<string>>();
 	for (const [index, value] of values.entries()) {
 		const pattern = await compilePattern(value);
-		if (pattern.kind === "refused")
+		if (pattern.kind === "refused") {
 			problems.push({ at: `/plugins/allowSources/${index}`, source: origin, text: pattern.why });
-		// A pattern written twice is one: the patterns are a set, compared by kind and text.
-		else if (!compiled.some(({ kind, text }) => kind === pattern.kind && text === pattern.text))
-			compiled.push(pattern);
+			continue;
+		}
+		// A pattern written twice is one: the patterns are a set, by kind and text.
+		const texts = seen.get(pattern.kind) ?? new Set<string>();
+		seen.set(pattern.kind, texts);
+		if (texts.has(pattern.text)) continue;
+		texts.add(pattern.text);
+		compiled.push(pattern);
 	}
 	return compiled;
 }
 
-/** One npm name part with `*` for any run of characters: npm's characters for a scope or a package name. */
-const NPM_PART = /^[a-z0-9*~-][a-z0-9*._~-]*$/;
+/**
+ * One npm name part with `*` for any run of characters: npm's characters for a scope or a package name, its first a
+ * letter, digit, `~` or `*` (`parseSource`'s rule: never a leading `-`, `.` or `_`).
+ */
+const NPM_PART = /^[a-z0-9*~][a-z0-9*._~-]*$/;
 
 /** A host name with an optional port: `github.com`, `git.acme.internal:2222`. */
 const GIT_HOST = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/;
@@ -507,7 +521,7 @@ async function compilePattern(value: Static<typeof SourcePattern>): Promise<Comp
 		const [scope, name] =
 			text.startsWith("@") && slash !== -1 ? [text.slice(1, slash), text.slice(slash + 1)] : [undefined, text];
 		if ((scope !== undefined && !NPM_PART.test(scope)) || !NPM_PART.test(name)) {
-			return { kind: "refused", why: `"${text}" is no npm name pattern: write @scope/name, @scope/* or name` };
+			return { kind: "refused", why: "no npm name pattern: write @scope/name, @scope/* or name" };
 		}
 		return {
 			kind: "npm",
@@ -522,15 +536,15 @@ async function compilePattern(value: Static<typeof SourcePattern>): Promise<Comp
 		const host = GIT_HOST.exec(hostText.toLowerCase());
 		const port = host?.[2] === undefined ? undefined : Number(host[2]);
 		if (host === null || (port !== undefined && (port < 1 || port > 65535))) {
-			return { kind: "refused", why: `"${text}" names no host: write host/path, as github.com/acme/*` };
+			return { kind: "refused", why: "names no host: write host/path, as github.com/acme/*" };
 		}
 		if (segments.length === 0 || segments.some((segment) => segment === "")) {
-			return { kind: "refused", why: `"${text}" has an empty path segment: write host/path, as github.com/acme/*` };
+			return { kind: "refused", why: "has an empty path segment: write host/path, as github.com/acme/*" };
 		}
 		return { kind: "git", text, host: host[1]!, port, path: segments.map(partPattern) };
 	}
 	const text = value.folder;
-	if (!isAbsolute(text)) return { kind: "refused", why: `"${text}" is not a full path` };
+	if (!isAbsolute(text)) return { kind: "refused", why: "not a full path" };
 	const real = await realFolder(text);
 	return real.kind === "refused" ? real : { kind: "folder", text, path: real.path };
 }
@@ -596,17 +610,18 @@ function sameField(field: PolicyField, a: PluginPolicy, b: PluginPolicy): boolea
 		case "ownFolder":
 			return a.ownFolder.on === b.ownFolder.on;
 		case "sources":
-			return sameMembers(a.sources.specs, b.sources.specs, (x, y) => x.request === y.request);
-		case "allowSources":
-			if (a.allowSources === undefined || b.allowSources === undefined) return a.allowSources === b.allowSources;
-			return sameMembers(
-				a.allowSources.patterns,
-				b.allowSources.patterns,
-				(x, y) => x.kind === y.kind && x.text === y.text,
+			return sameSet(
+				new Set(a.sources.specs.map(({ request }) => request)),
+				new Set(b.sources.specs.map(({ request }) => request)),
 			);
+		case "allowSources": {
+			if (a.allowSources === undefined || b.allowSources === undefined) return a.allowSources === b.allowSources;
+			const [x, y] = [byKind(a.allowSources.patterns), byKind(b.allowSources.patterns)];
+			return x.size === y.size && [...x].every(([kind, texts]) => sameSet(texts, y.get(kind) ?? NO_TEXTS));
+		}
 		case "required":
 		case "deny":
-			return a[field].size === b[field].size && [...a[field].keys()].every((name) => b[field].has(name));
+			return sameSet(new Set(a[field].keys()), new Set(b[field].keys()));
 	}
 }
 
@@ -623,10 +638,23 @@ function sameOrigin(a: ConfigSource | undefined, b: ConfigSource | undefined): b
 	}
 }
 
-/** Whether two lists without repeats hold the same members, by `same` (a section's few entries: no index needed). */
-function sameMembers<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): boolean {
-	return a.length === b.length && a.every((x) => b.some((y) => same(x, y)));
+/** Whether two sets hold the same members. */
+function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
+	return a.size === b.size && [...a].every((member) => b.has(member));
 }
+
+/** Patterns by kind, each kind's texts a set (the patterns are deduplicated by kind and text at their compile). */
+function byKind(patterns: readonly CompiledPattern[]): Map<CompiledPattern["kind"], Set<string>> {
+	const kinds = new Map<CompiledPattern["kind"], Set<string>>();
+	for (const { kind, text } of patterns) {
+		const texts = kinds.get(kind) ?? new Set<string>();
+		kinds.set(kind, texts);
+		texts.add(text);
+	}
+	return kinds;
+}
+
+const NO_TEXTS: ReadonlySet<string> = new Set();
 
 /** The field's pointer's field, for a pointer inside the section. */
 function fieldOf(at: string): PolicyField | undefined {
@@ -672,12 +700,22 @@ function shown(values: { readonly effective?: ShownValue; readonly running?: Sho
 	};
 }
 
-/** The deny names in the file that match no plugin the installed discovery found. */
-function unmatchedDenies(state: PluginsConfigState, listed: SelectionLookup): ConfigEntryReport[] {
+/** What no `allowSources` admits under `policy`: every source, but the owner's folders while they aren't loaded. */
+function anySource(policy: PluginPolicy): string {
+	return policy.ownFolder.on ? "any source" : "any source but the owner's folders";
+}
+
+/** The deny names in the file and in force that match no plugin the installed discovery found. */
+function unmatchedDenies(
+	state: PluginsConfigState,
+	policy: PluginPolicy,
+	listed: SelectionLookup,
+): ConfigEntryReport[] {
 	const layer = state.layers.admin;
 	if (layer.kind !== "read") return [];
+	// Each name at its index in the file now, reported while it is in force: a name only the file has yet isn't.
 	return (layer.value.plugins?.deny ?? []).flatMap((name, index) =>
-		listed.has(name as PluginName)
+		listed.has(name as PluginName) || !policy.deny.has(name as PluginName)
 			? []
 			: [
 					{

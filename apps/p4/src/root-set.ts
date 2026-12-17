@@ -5,7 +5,7 @@
 import { realpath } from "node:fs/promises";
 import type { Context } from "@earendil-works/chord/context";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
-import type { ConfigSource, PluginOrigin, SourceLayer } from "@earendil-works/p4/v1";
+import type { ConfigSource, PluginOrigin, PluginSourceKey, SourceLayer } from "@earendil-works/p4/v1";
 import type { PluginPolicy } from "./plugin-policy.ts";
 import type { OwnerLayer } from "./plugin-selection.ts";
 
@@ -21,12 +21,17 @@ export type PluginSource =
 	/** A test server's own root (`testServer({ plugins: [dir] })`). */
 	| { readonly kind: "tested" };
 
-/** A source of the sources' list as the root set reads it: its link's name, label, layer and its plugins' origin. */
+/**
+ * A source of the sources' list as the root set reads it: its link's name, key, label, layer, its plugins' origin, and
+ * whether the device policy admits it (the admin's own always).
+ */
 export type LinkedSource = {
 	readonly link: string;
+	readonly source: PluginSourceKey;
 	readonly label: string;
 	readonly layer: SourceLayer;
 	readonly origin: "installed" | "yours";
+	readonly admitted: boolean;
 };
 
 /** The sources' list as the root set reads it: every source, and the one behind a link's name. */
@@ -61,6 +66,8 @@ export type RootSet = {
 	originOf(plugin: Plugin): PluginOrigin;
 	/** A plugin's source: by its root; in the sources root by its link (its Chord name's first segment), as listed now. */
 	sourceOf(plugin: Plugin): PluginSource;
+	/** The listed source behind a plugin of the sources root, by its link as listed now; none in any other root. */
+	linkedOf(plugin: Plugin): LinkedSource | undefined;
 	/**
 	 * A discovery problem's source, by the root that listed it and, in the sources root, the link it came from
 	 * (`entry`), never by its path; `undefined` for a problem at the sources root itself.
@@ -70,9 +77,10 @@ export type RootSet = {
 	expectedAdmin(): readonly { readonly entry: string; readonly source: string; readonly origin: ConfigSource }[];
 	/**
 	 * Resolves each root's path again, as discovery does at each listing (a plugin's `root` is the real path of its
-	 * root then): before each judgement, so an owner's root whose link now points elsewhere is still that root.
+	 * root then): before each judgement, so an owner's root whose link now points elsewhere is still that root. Answers
+	 * the roots' real paths, in `roots`' order (one that isn't there: its path).
 	 */
-	resolve(context: Context): Promise<void>;
+	resolve(context: Context): Promise<readonly string[]>;
 };
 
 /** What the root set is made of: every path real already but the owner's roots, as the Pi names them. */
@@ -151,6 +159,9 @@ export function rootSetOf(input: RootSetInput): RootSet {
 			if (kind.kind === "source") return kind.source;
 			return linked(linkOf(plugin));
 		},
+		linkedOf(plugin) {
+			return kindOf(plugin.root).kind === "sources" ? links().byLink(linkOf(plugin)) : undefined;
+		},
 		problemSource(problem) {
 			const kind = kinds.get(problem.root);
 			if (kind === undefined) return undefined;
@@ -164,6 +175,7 @@ export function rootSetOf(input: RootSetInput): RootSet {
 				given.map(async ({ path, kind }) => [await realpath(path).catch(() => path), kind] as const),
 			);
 			kinds = new Map(resolved);
+			return resolved.map(([path]) => path);
 		},
 		expectedAdmin() {
 			if (adminOrigin === undefined) return [];

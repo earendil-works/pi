@@ -11,7 +11,12 @@ import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 // `/v1` first: the base's modules import it, and it re-exports the things layer's (import order).
 import "@earendil-works/p4/v1";
-import { type ConfigSource, BACKGROUND_CONTEXT as context, type PluginName } from "@earendil-works/p4/v1";
+import {
+	type ConfigSource,
+	BACKGROUND_CONTEXT as context,
+	type PluginName,
+	type PluginSourceKey,
+} from "@earendil-works/p4/v1";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { type LinkedSource, type LinkedSources, type RootSetInput, rootSetOf } from "../src/root-set.ts";
 
@@ -49,7 +54,7 @@ function sourcesList(entries: LinkedSource[]): { list: () => LinkedSources; entr
 }
 
 function entry(link: string, layer: LinkedSource["layer"], origin: LinkedSource["origin"]): LinkedSource {
-	return { link, label: `label of ${link}`, layer, origin };
+	return { link, source: `npm:${link}` as PluginSourceKey, label: `label of ${link}`, layer, origin, admitted: true };
 }
 
 function input(policy: PluginPolicy, links: () => LinkedSources, overrides: Partial<RootSetInput> = {}): RootSetInput {

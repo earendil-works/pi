@@ -119,14 +119,21 @@ export class PluginSelection {
 
 	/**
 	 * Reads every plugin of `discovery` and every copy it shadowed (`READS_AT_ONCE` folders at a time, each one file at a
-	 * time, in discovery's order) and judges them all, each folder's last claim the adopted judgement's. Rejects when the process is out of
-	 * descriptors (nothing is judged then).
+	 * time, in discovery's order) and judges them all, each folder's last claim the adopted judgement's. `real`: the
+	 * configured roots' real paths now, in their order, when the caller resolved them already. Rejects when the process
+	 * is out of descriptors (nothing is judged then).
 	 */
-	async judge(discovery: Discovery, context: Context): Promise<SelectionSnapshot> {
+	async judge(discovery: Discovery, context: Context, real?: readonly string[]): Promise<SelectionSnapshot> {
 		// The configured roots' real paths, once per judgement: a root made since (an owner's first plugin) matches then.
-		const roots = await Promise.all(
-			this.#roots.map(async (root) => ({ ...root, path: await realpath(root.path).catch(() => root.path) })),
-		);
+		const roots =
+			real === undefined
+				? await Promise.all(
+						this.#roots.map(async (root) => ({
+							...root,
+							path: await realpath(root.path).catch(() => root.path),
+						})),
+					)
+				: this.#roots.map((root, at) => ({ ...root, path: real[at]! }));
 		const locations = new Map<Plugin, PluginLocation>();
 		const read = (plugin: Plugin) => this.#candidate(plugin, roots, locations, context);
 		const candidates = await inTurns(discovery.plugins, read);

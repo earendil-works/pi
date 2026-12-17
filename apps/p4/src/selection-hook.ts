@@ -125,10 +125,11 @@ export class SelectionHook {
 		const judged = await this.#selection.judge(found, context).catch((error: unknown) => {
 			throw unread(error);
 		});
-		// A root required as a whole runs every folder of it or none: a refused folder may hold no name the required set
-		// could name. Pi's own plugins are named: the required set (`required-plugins.ts`) judges a refused one by its name.
+		// A test's own root runs every folder of it or none: a refused folder may hold no name the required set could
+		// name. Pi's own plugins are named, and an admin's folder of repositories is named by its source: the required set
+		// (`required-plugins.ts`) judges a refused one, by its name or its source and the device policy's file.
 		const at = judged.rows.findIndex(
-			(row) => row.rootRequired && row.origin !== "earendil" && row.verdict.kind === "refused",
+			(row) => row.rootRequired && row.origin === "yours" && row.verdict.kind === "refused",
 		);
 		const refused = judged.rows[at];
 		// A refusal the start reports by name (`StartFailure` plugins): the name it claims, else its folder.

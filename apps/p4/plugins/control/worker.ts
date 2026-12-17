@@ -5,8 +5,8 @@
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
 // does not. `restart` restarts the session's worker with the server and the run goes on after; a rerun of the call
 // after it (replay safe) finds a server started later than the one it memoized before asking, and answers without
-// asking again. A restart onto a checkout the server would not start on (not installed or built as it is now) is
-// refused with each problem and what to run, and the server keeps running. A switch cut off (its worker reloaded or
+// asking again. A restart onto a checkout the server would not start on (not installed or built as it is now), or while
+// the device policy has a problem the start would refuse, is refused with each problem, and the server keeps running. A switch cut off (its worker reloaded or
 // stopped, as turning off a plugin the session runs on does) is never run again and claims nothing: the change goes on
 // in the server, and the list says where it stands.
 
@@ -187,7 +187,9 @@ function restartTool(session: SessionId) {
 			"checks that the server would start on the checkout as it is now: its packages installed as " +
 			"package-lock.json says, its built files (`dist/`) not older than their sources, its code loading. If not, " +
 			"the restart is refused, the server keeps running, and the error says each problem and what to run " +
-			"(`npm ci --ignore-scripts`, `npm run build` at the checkout's root); run it, then restart again. Else the " +
+			"(`npm ci --ignore-scripts`, `npm run build` at the checkout's root); run it, then restart again. It is " +
+			"refused too while the machine's device policy has a problem the start would refuse (its file and place " +
+			"said): only the machine's admin fixes that. Else the " +
 			"server stops and starts again at once, this session's worker with it; your run continues after the " +
 			"restart, and this call answers then (`{ restarted: true }`). Should a start still die before it serves, " +
 			"its supervisor starts it again a few times (about 30 s); the answer then says how many starts failed and " +

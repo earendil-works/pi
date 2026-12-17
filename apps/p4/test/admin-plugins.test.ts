@@ -7,8 +7,13 @@
 // has it. An admin's one-repository folder, and a git source into a copy, are installed and linked by the plugin
 // sources' start before discovery, required and recorded as the device policy's (a changed request it can't install
 // keeps the earlier copy serving); one the start can't install, with nothing earlier serving, refuses the start; its
-// folder gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted. None of
-// the built-ins is loaded: each case starts a server of its own, on its own files.
+// folder gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted. An owner's
+// source the device policy no longer admits keeps its link and record but runs nowhere, after a restart and an Apply; a
+// bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is refused
+// when the device policy goes bad during its checks. The Pi's own keys and a section that can't apply refuse the start,
+// as does a test's own folder that is no plugin; the last device policy file removed is reported as running until a
+// restart. None of the built-ins is loaded: each case starts a server of its
+// own, on its own files.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readlink, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
@@ -19,9 +24,21 @@ import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } fr
 import { type ListedState, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { sourceDirs } from "../src/files.ts";
+import { restartSupervised } from "../plugins/control/restart.ts";
+import { ConfigRefused } from "../src/config/config-reader.ts";
+import { PolicyRefused } from "../src/plugin-policy.ts";
 import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
 import { RequiredRefused } from "../src/required-plugins.ts";
-import { folders, gitRepository, plugin as sourcePlugin, staged } from "./plugin-sources/sources-server.ts";
+import {
+	folders,
+	followed,
+	gitRepository,
+	listing,
+	plugin as sourcePlugin,
+	sourcesOf,
+	staged,
+	write,
+} from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
 
@@ -131,6 +148,27 @@ describe("deny", () => {
 		await server.apply(context);
 		await eventually(entries, (now) => now?.some(([pointer]) => pointer === "/plugins/deny/0") === false);
 		assert.deepEqual(await entries(), [["/plugins/deny", "applied", "in force"]]);
+	});
+});
+
+describe("p4 config check", () => {
+	// Astra, final review: a pending edit of deny hid a denied name in force that matches no plugin; the check passed.
+	it("still reports a denied name that matches no plugin when another name is added", async (t) => {
+		const at = await pi(t);
+		await policy(at.admin, { deny: ["ana.missing"] });
+		const server = await started(t, at);
+		const { config } = await runtimeOf(server);
+		const unmatched = async () => {
+			const answer = await config.check(context);
+			assert.equal(answer.checked, true);
+			const file = answer.files.find(({ name }) => name === "pi.json");
+			return file?.entries.some(
+				({ at: pointer, status }) => pointer === "/plugins/deny/0" && status === "not-applied",
+			);
+		};
+		assert.equal(await unmatched(), true);
+		await policy(at.admin, { deny: ["ana.missing", "ana.added"] });
+		assert.equal(await unmatched(), true, "still, while the edit waits for a restart");
 	});
 });
 
@@ -495,3 +533,134 @@ async function readyListing(server: TestServer): Promise<Extract<SourcesListing,
 	assert.ok(listed?.kind === "ready");
 	return listed;
 }
+
+describe("the owner's sources", () => {
+	for (const rule of [{ ownFolder: false }, { allowSources: [] }]) {
+		// Astra, final review: the list said a source wasn't admitted while its plugins kept running.
+		it(`run while admitted and not once ${JSON.stringify(rule)} denies them, their source kept`, async (t) => {
+			const at = await pi(t);
+			const repository = await folder(t, "p4-ana-source-");
+			await write(repository, sourcePlugin("ana.plugin"));
+			const server = await started(t, at);
+			const sources = await sourcesOf(server);
+			await listing(sources);
+			const first = staged(await sources.stage(repository, undefined, context));
+			await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+			const running = async (on: TestServer) =>
+				(await followed((await runtimeOf(on)).plugins.applied, () => true)).kinds.server?.map(({ name }) => name);
+			assert.deepEqual(await running(server), ["ana.plugin"]);
+			await policy(at.admin, rule);
+			const again = await server.restart(context);
+			t.after(() => again.close(context));
+			const listed = await listing((await runtimeOf(again)).plugins.sources);
+			assert.equal(listed.sources[0]?.admitted, false, "listed, not admitted");
+			const row = (await runtimeOf(again)).plugins
+				.rows()
+				.all.find(({ manifest }) => manifest?.name === "ana.plugin");
+			assert.match(row?.verdict.kind === "refused" ? row.verdict.reason : "", /device policy/);
+			await again.apply(context);
+			assert.deepEqual(await running(again), [], "not after a restart, nor after Apply");
+		});
+	}
+});
+
+describe("a bad folder in an admin's folder of repositories", () => {
+	// Astra, final review: the start failed as "see the log", with neither the reason nor the device policy's file.
+	it("refuses the start naming the source and the device policy's file", async (t) => {
+		const at = await pi(t);
+		const acme = await folder(t, "p4-acme-plugins-");
+		await mkdir(join(acme, "mine"));
+		await writeFile(join(acme, "mine", "server.ts"), "export default {};\n");
+		await policy(at.admin, { sources: [acme] });
+		const [problem] = await refusedStart(t, at);
+		assert.match(problem!, new RegExp(`from ${acme} \\(${join(at.admin, "pi.json")}\\): no plugin\\.json`));
+	});
+});
+
+describe("a restart", () => {
+	// Astra, final review: a restart went on when the device policy went bad while the checkout's check ran.
+	it("is refused when the device policy goes bad while the checkout is checked", async (t) => {
+		const at = await pi(t);
+		const server = await started(t, at);
+		const runtime = await runtimeOf(server);
+		let restarted = false;
+		const checking = restartSupervised(
+			{
+				...runtime,
+				supervised: true,
+				restart: () => {
+					restarted = true;
+				},
+			},
+			"not supervised",
+			context,
+		).then(
+			() => "restarted",
+			(error: unknown) => String(error),
+		);
+		await policy(at.admin, { deny: ["pi.chrome"] });
+		await runtime.config.reconcile(context);
+		const result = await checking;
+		assert.equal(restarted, false, result);
+		assert.match(result, /the device policy has a problem the start would refuse/);
+	});
+});
+
+describe("the start's refusals", () => {
+	it("refuses the Pi's own keys in the device policy with a hint, as its published schema does", async (t) => {
+		const at = await pi(t);
+		await policy(at.admin, { off: ["pi.ssh"] });
+		await assert.rejects(started(t, at), (error: unknown) => {
+			assert.ok(error instanceof ConfigRefused, String(error));
+			assert.match(error.message, /\/plugins\/off: unknown key: use deny \(never loads\)/);
+			return true;
+		});
+	});
+
+	it("refuses a section whose meaning can't apply, each problem with its place", async (t) => {
+		const at = await pi(t);
+		await policy(at.admin, { required: ["acme.tools"], deny: ["acme.tools"] });
+		await assert.rejects(started(t, at), (error: unknown) => {
+			assert.ok(error instanceof PolicyRefused, String(error));
+			assert.deepEqual(
+				error.problems.map(({ at: pointer, text }) => `${pointer}: ${text}`),
+				["/plugins/deny/0: acme.tools is both required and denied"],
+			);
+			return true;
+		});
+	});
+
+	it("refuses a test's own folder that is no plugin: its root is required", async (t) => {
+		const dir = join(await folder(t, "p4-tested-"), "broken");
+		await mkdir(dir);
+		await writeFile(join(dir, "server.ts"), "export default {};\n");
+		const start = testServer({ plugins: [dir], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		await assert.rejects(
+			start.then(async (server) => {
+				await server.close(context);
+				return server;
+			}),
+			/is refused: no plugin\.json/,
+		);
+	});
+});
+
+describe("the last device policy file removed", () => {
+	it("reports ownFolder: false as running until a restart, and nothing after it", async (t) => {
+		const at = await pi(t);
+		await policy(at.admin, { ownFolder: false });
+		const server = await started(t, at);
+		await rm(join(at.admin, "pi.json"));
+		const entries = async (on: TestServer) => {
+			const answer = await (await runtimeOf(on)).config.check(context);
+			return answer.files
+				.find(({ name }) => name === "pi.json")
+				?.entries.filter(({ reporter }) => reporter === "pi.plugin-policy")
+				.map(({ at: pointer, status, running, effective }) => [pointer, status, running, effective]);
+		};
+		assert.deepEqual(await entries(server), [["/plugins/ownFolder", "next-start", false, true]]);
+		const again = await server.restart(context);
+		t.after(() => again.close(context));
+		assert.deepEqual(await entries(again), []);
+	});
+});
