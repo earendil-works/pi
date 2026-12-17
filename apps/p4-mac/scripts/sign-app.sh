@@ -112,7 +112,7 @@ found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Content
 [ "$found_id" = "$bundle_id" ] || fail "the app's bundle id is $found_id, not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
-[ "$(./scripts/pi-env-daemons.sh "$runtime/p4/node_modules/@earendil-works/pi-env")" = \
+[ "$(./scripts/pi-env-daemons.sh "$runtime/pi-roam/node_modules/@earendil-works/pi-env")" = \
 	"$(grep -v -e '^#' -e '^version ' scripts/pins/pi-env-daemons.txt)" ] ||
 	fail "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins"
 for entitlements in App/Pi.entitlements scripts/pins/node.entitlements; do

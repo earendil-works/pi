@@ -61,8 +61,8 @@ test_the_payloads_listed_code_signed_as_sign_app_signs_it_passes_the_signatures(
 }
 
 test_a_listed_file_missing_fails_named() {
-	payload_app "$scratch/Pi.app" p4/node_modules/@esbuild/darwin-arm64/bin/esbuild
-	expect_failure "smoke: p4/node_modules/@esbuild/darwin-arm64/bin/esbuild is missing" \
+	payload_app "$scratch/Pi.app" pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild
+	expect_failure "smoke: pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild is missing" \
 		scripts/smoke-app.sh "$scratch/Pi.app"
 }
 

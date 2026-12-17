@@ -4,6 +4,6 @@
 # payload is refused. pi-env's daemons for the other six systems (ELF, PE) are data to macOS: p4 sends them to the
 # machines it reaches. Also read by scripts/smoke-app.sh and contents.ts.
 node/bin/node	node	arm64
-p4/node_modules/@esbuild/darwin-arm64/bin/esbuild	esbuild	arm64
-p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env	pi-env-darwin-arm64	arm64
-p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env	pi-env-darwin-x64	x86_64
+pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild	esbuild	arm64
+pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env	pi-env-darwin-arm64	arm64
+pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env	pi-env-darwin-x64	x86_64

@@ -276,7 +276,7 @@ final class PackagedApp {
 		status.executableURL = node
 		// The root's Pi, as the app's p4 finds it.
 		status.arguments =
-			[copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/pi-roam.js").path, "status"]
+			[copy.appending(path: "pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js").path, "status"]
 			+ (name == "default" ? [] : ["--pi", name])
 		status.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 		let pipe = Pipe()

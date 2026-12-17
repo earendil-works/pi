@@ -133,7 +133,7 @@ test_a_release_with_another_key_fails() {
 # that Node and that daemon, after `$@` changed it (run in the app's folder).
 sign_payload() {
 	local runtime="$scratch/Pi.app/Contents/Resources/runtime" tree="$scratch/tree"
-	local pi_env="$runtime/p4/node_modules/@earendil-works/pi-env"
+	local pi_env="$runtime/pi-roam/node_modules/@earendil-works/pi-env"
 	sparkle_app "$scratch/Pi.app"
 	mkdir -p "$runtime/node/bin" "$pi_env/bin/pi-env-darwin-arm64" "$tree/App"
 	cp /usr/bin/true "$runtime/node/bin/node"
@@ -159,5 +159,5 @@ test_a_changed_node_fails() {
 
 test_a_changed_daemon_fails() {
 	expect_failure "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins" sign_payload bash -c \
-		"printf x >>Contents/Resources/runtime/p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
+		"printf x >>Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
 }

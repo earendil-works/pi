@@ -8,12 +8,12 @@
 # Never the test job's own summary; a repository of the tests' own.
 unset GITHUB_STEP_SUMMARY GITHUB_RUN_ID
 export GITHUB_REPOSITORY=test/pi
-modules=Contents/Resources/runtime/p4/node_modules
+modules=Contents/Resources/runtime/pi-roam/node_modules
 
 # A Pi.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds.
 contents_app() {
 	local runtime="$1/Contents/Resources/runtime"
-	mkdir -p "$1/Contents/MacOS" "$runtime/node/bin" "$runtime/p4/node_modules/a"
+	mkdir -p "$1/Contents/MacOS" "$runtime/node/bin" "$runtime/pi-roam/node_modules/a"
 	cp /usr/bin/true "$1/Contents/MacOS/Pi"
 	cp /usr/bin/true "$runtime/node/bin/node"
 	echo '{ "commit": "1111111111111111111111111111111111111111", "node": "v26.13.1" }' >"$runtime/build.json"
@@ -125,11 +125,11 @@ test_the_apps_text_stays_on_one_line_and_its_json_never_stops_the_report() {
 	local said runtime="$scratch/Pi.app/Contents/Resources/runtime"
 	contents_app "$scratch/Pi.app"
 	echo null >"$runtime/build.json"
-	mkdir -p "$runtime/p4/node_modules/b" "$runtime/p4/node_modules/c" "$runtime/p4/node_modules/d"
-	printf '%s\n' '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/p4/node_modules/b/package.json"
-	printf '\xef\xbb\xbf{ "name": "c", "version": "2.0.0" }' >"$runtime/p4/node_modules/c/package.json"
-	echo '{ "version": ' >"$runtime/p4/node_modules/d/package.json"
-	ln -s $'target\n::warning::injected' "$runtime/p4/node_modules/a/link"
+	mkdir -p "$runtime/pi-roam/node_modules/b" "$runtime/pi-roam/node_modules/c" "$runtime/pi-roam/node_modules/d"
+	printf '%s\n' '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/pi-roam/node_modules/b/package.json"
+	printf '\xef\xbb\xbf{ "name": "c", "version": "2.0.0" }' >"$runtime/pi-roam/node_modules/c/package.json"
+	echo '{ "version": ' >"$runtime/pi-roam/node_modules/d/package.json"
+	ln -s $'target\n::warning::injected' "$runtime/pi-roam/node_modules/a/link"
 	said="$(expect_success report "$scratch/Pi.app" "$scratch/out")"
 	! grep -q '^::warning::injected' <<<"$said" || fail "a line of the app's text was printed as a command"
 	grep -q '"commit": "-"' "$scratch/out/report.json" || fail "build.json's null gave a commit"
@@ -142,7 +142,7 @@ test_the_apps_text_stays_on_one_line_and_its_json_never_stops_the_report() {
 }
 
 test_a_path_with_a_line_break_fails() {
-	expect_failure 'a path holds a control character: "Contents/Resources/runtime/p4/node_modules/a/bad\nname"' \
+	expect_failure 'a path holds a control character: "Contents/Resources/runtime/pi-roam/node_modules/a/bad\nname"' \
 		report_after touch $'a/bad\nname'
 	[ "$(grep -c bad "$scratch/out/files.tsv")" = 0 ] || fail "the path got a row"
 }

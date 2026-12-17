@@ -25,7 +25,7 @@ import Foundation
 private let nodePath = "node/bin/node"
 
 /// The pi-roam command's path in a payload.
-private let p4Path = "p4/node_modules/@earendil-works/p4/dist/pi-roam.js"
+private let p4Path = "pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js"
 
 /// A copy of the payload, ready to run.
 struct RuntimeCopy: Sendable, Equatable {

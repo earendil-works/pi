@@ -180,7 +180,7 @@ copy="${copy%/}"
 	shasum -a 256 -c --quiet -)
 # Only a copy that passed every check runs, the cleanup's `pi-roam stop` included.
 node="$copy/node/bin/node"
-pi_roam_js="$copy/p4/node_modules/@earendil-works/p4/dist/pi-roam.js"
+pi_roam_js="$copy/pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js"
 echo "smoke: copied as the app copies in $(echo "$copied" | sed -n 3p) ms, every hash checked" \
 	"($(echo "$copied" | head -1))"
 
@@ -276,7 +276,7 @@ worker="$(ask probe.start | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')"
 [ -n "$worker" ] || fail "probe.start named no worker"
 [ "$(realpath "$(ps -o comm= -p "$worker")")" = "$(realpath "$node")" ] || fail "the worker ($worker) runs another Node"
 worker_args="$(ps -o args= -p "$worker")" || fail "the worker ($worker) is gone"
-grep -qF -- "$copy/p4/node_modules/@earendil-works/p4/dist/worker.js" <<<"$worker_args" ||
+grep -qF -- "$copy/pi-roam/node_modules/@earendil-works/p4/dist/worker.js" <<<"$worker_args" ||
 	fail "the worker ($worker) runs no worker bundle of the copy: $worker_args"
 ask probe.image '{"width":1,"height":1,"collected":true}' >/dev/null
 ask probe.script '{"ok":true,"text":"2,4,6"}' >/dev/null
@@ -295,7 +295,7 @@ echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted
 # - "`pi-roam plugin new --p4`" makes a plugin against a local release's tarballs and installs it with npm: none here
 #   either (`--p4` reads `install/package.json` of a `release:p4:local` folder).
 (cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" \
-	TMPDIR="$work/tmp" P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
+	TMPDIR="$work/tmp" P4_RELEASE="$copy/pi-roam" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
 	--test-concurrency=1 --test-timeout=900000 --test-force-exit \
 	--test-skip-pattern="forks a session's worker" --test-skip-pattern="under a nested install too" \
 	--test-skip-pattern="own \`pi-roam plugin new --p4\`" \

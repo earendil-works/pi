@@ -148,7 +148,7 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
 const RUNTIME = "Contents/Resources/runtime/";
 
-const NODE_MODULES = `${RUNTIME}p4/node_modules/`;
+const NODE_MODULES = `${RUNTIME}pi-roam/node_modules/`;
 
 const PI_ENV = `${NODE_MODULES}@earendil-works/pi-env/`;
 
