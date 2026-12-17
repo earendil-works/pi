@@ -5,10 +5,12 @@
 // also when only an owner's copy has it; a required plugin's requirement is turned on (its row says by whom), and
 // denied it refuses the start with the chain; a denied name no plugin has is reported, and reported again once a plugin
 // has it. An admin's one-repository folder, and a git source into a copy, are installed and linked by the plugin
-// sources' start before discovery, required and recorded as the device policy's (a changed request it can't install
+// sources' start before discovery, required and recorded as the device policy's, also under `ownFolder: false` or
+// `allowSources: []`, which gate only the owner's sources (a changed request it can't install
 // keeps the earlier copy serving); one the start can't install, with nothing earlier serving, refuses the start; its
 // folder gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted. An owner's
-// source the device policy no longer admits keeps its link and record but runs nowhere, after a restart and an Apply; a
+// source the device policy no longer admits keeps its link and record but runs nowhere, after a restart and an Apply,
+// and satisfies no requirement: an admin's update needing it is put back at the start and refused live; a
 // bad folder in an admin's folder of repositories refuses the start naming the source and file; a restart is refused
 // when the device policy goes bad during its checks. The Pi's own keys and a section that can't apply refuse the start,
 // as does a test's own folder that is no plugin; the last device policy file removed is reported as running until a
@@ -266,6 +268,18 @@ describe("the admin's installed sources", () => {
 		const [source] = (await readyListing(server)).sources;
 		assert.deepEqual([source?.layer, source?.case], ["admin", "current"]);
 		assert.ok((await rowOf(server, "acme.locked")) !== undefined);
+	});
+
+	// Final review (Opus 1): `ownFolder: false` gates the owner's folder sources, never the device policy's own.
+	it("installs the device policy's own folder source under ownFolder: false, which gates only the owner's", async (t) => {
+		const at = await pi(t);
+		const one = await folder(t, "p4-acme-one-");
+		await plugin(one, "acme.one");
+		await policy(at.admin, { sources: [one], ownFolder: false });
+		const server = await started(t, at);
+		const [source] = (await readyListing(server)).sources;
+		assert.deepEqual([source?.layer, source?.case], ["admin", "current"]);
+		assert.equal((await rowOf(server, "acme.one"))?.switch?.kind, "required");
 	});
 
 	it("puts back the earlier copy of a changed request whose plugins would break the set, before anything loads", async (t) => {
@@ -611,6 +625,64 @@ describe("the owner's sources", () => {
 			assert.deepEqual(await running(again), [], "not after a restart, nor after Apply");
 		});
 	}
+});
+
+describe("an owner's source the device policy doesn't admit", () => {
+	/**
+	 * A Pi running the admin's git source `acme.only` (v1, repository `name`: one per case, the addresses being the
+	 * process's) beside the owner's folder source `ana.helper`, then
+	 * `allowSources: []` with the admin's source at `request` (its head is v2, requiring `ana.helper`), restarted: the
+	 * server and v1's running copy.
+	 */
+	async function requiringRefused(t: TestContext, name: string, request: (source: string, head: string) => string) {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const admin = await gitRepository(name, sourcePlugin("acme.only"), temp);
+		await policy(at.admin, { sources: [admin.source] });
+		const first = await started(t, at);
+		const [v1] = (await readyListing(first)).sources;
+		const helper = await folder(t, "p4-ana-helper-");
+		await write(helper, sourcePlugin("ana.helper"));
+		const sources = await sourcesOf(first);
+		const added = staged(await sources.stage(helper, undefined, context));
+		await sources.submit([{ kind: "add", staged: added, turnOn: [] }], context);
+		await admin.commit({
+			"plugin.json": JSON.stringify({
+				name: "acme.only",
+				version: "2.0.0",
+				title: "Only",
+				description: "Only.",
+				requires: ["ana.helper"],
+			}),
+		});
+		await policy(at.admin, { sources: [request(admin.source, admin.head())], allowSources: [] });
+		const server = await first.restart(context);
+		t.after(() => server.close(context));
+		const [only, owner] = (await readyListing(server)).sources;
+		assert.equal(owner?.admitted, false, "the owner's source is listed, not admitted");
+		assert.deepEqual(only?.running, v1?.running, "the start puts back v1");
+		return { server, running: v1?.running };
+	}
+
+	// Astra, final recheck: the start's check counted the refused owner's plugin as there, and the start then failed.
+	it("satisfies no requirement in the start's check: a pinned update needing it is put back", async (t) => {
+		const { server } = await requiringRefused(t, "only-pinned", (source, head) => `${source}@${head}`);
+		assert.ok((await rowOf(server, "acme.only")) !== undefined, "v1 loads");
+	});
+
+	// Astra, final recheck: a publication's check counted it too; the next start then failed.
+	it("satisfies no requirement in a publication's check: an update needing it is refused", async (t) => {
+		const { server, running } = await requiringRefused(t, "only-tracking", (source) => source);
+		const sources = await sourcesOf(server);
+		const [only] = (await listing(sources)).sources;
+		const next = staged(await sources.stage(only!.request, undefined, context));
+		const { changes } = await sources.submit([{ kind: "update", staged: next }], context);
+		assert.equal(changes[0]?.outcome.kind, "refused", "the publication's check refuses the update before its commit");
+		const again = await server.restart(context);
+		t.after(() => again.close(context));
+		assert.deepEqual((await readyListing(again)).sources[0]?.running, running, "v1 still serves at the next start");
+	});
 });
 
 describe("a bad folder in an admin's folder of repositories", () => {

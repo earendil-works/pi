@@ -140,7 +140,7 @@ import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
 import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./selection-store.ts";
-import { admittedSources } from "./source-admission.ts";
+import { admittedSources, admittedVerdicts } from "./source-admission.ts";
 import { type StartCheck, startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
 
@@ -406,7 +406,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			for (const { candidate, verdict } of snapshot.verdicts)
 				if (candidate.plugin.root === realSources && verdict.kind === "refused")
 					refused.set(candidate.plugin.name.split("/")[0] ?? "", verdict.reason);
-			const judged = requiredVerdict(required, snapshot, policy, { kind: "all" });
+			// The required set over the plugins the selection would load: an owner's source the device policy doesn't admit
+			// satisfies no requirement. It is no refused link: it stays linked, refused by the selection, until admitted.
+			const judged = requiredVerdict(required, admittedSources(snapshot, rootSet, policy), policy, { kind: "all" });
 			return { refused, required: judged.kind === "refused" ? judged.error.problems : [] };
 		};
 		await sources.prepare(stored, options.config.boot, check, context);
@@ -751,15 +753,16 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					return [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];
 				},
 				candidates: () => plugins.snapshot.verdicts.map(({ candidate }) => candidate),
-				// The required set as the batch would leave it: the discovery's problems under a changed link no longer count.
+				// The required set as the batch would leave it, over the plugins the selection would load (an owner's source the
+				// device policy doesn't admit satisfies nothing): the discovery's problems under a changed link no longer count.
 				required: (verdicts, links) => {
 					const { discovery } = plugins.snapshot;
 					const problems = discovery.problems.filter(
 						({ root, entry }) => root !== realSources || entry === undefined || !links.has(entry),
 					);
-					const verdict = requiredVerdict(required, { discovery: { ...discovery, problems }, verdicts }, policy, {
-						kind: "all",
-					});
+					const admitted = admittedVerdicts(verdicts, rootSet, policy, links);
+					const projected = { discovery: { ...discovery, problems }, verdicts: admitted };
+					const verdict = requiredVerdict(required, projected, policy, { kind: "all" });
 					return verdict.kind === "refused" ? verdict.error.problems : [];
 				},
 				marks: plugins.marks,

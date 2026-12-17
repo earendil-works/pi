@@ -1132,6 +1132,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an owner's copy of an admin's required name counts as missing",
 	},
 	{
+		rule: "ERNDL-1843: in the start's candidate check an owner's source the device policy doesn't admit satisfies no requirement",
+		file: "src/server.ts",
+		find: 'const judged = requiredVerdict(required, admittedSources(snapshot, rootSet, policy), policy, { kind: "all" });',
+		replace: 'const judged = requiredVerdict(required, snapshot, policy, { kind: "all" });',
+		tests: ["test/admin-plugins.test.ts"],
+		fails: "requires ana.helper, which is refused",
+	},
+	{
+		rule: "ERNDL-1843: in a publication's candidate check an owner's source the device policy doesn't admit satisfies no requirement",
+		file: "src/server.ts",
+		find: "const admitted = admittedVerdicts(verdicts, rootSet, policy, links);",
+		replace: "const admitted = verdicts;",
+		tests: ["test/admin-plugins.test.ts"],
+		fails: "the publication's check refuses the update before its commit",
+	},
+	{
 		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
 		file: "src/root-set.ts",
 		find: "return policy.ownFolder.on ? plugins : [];",

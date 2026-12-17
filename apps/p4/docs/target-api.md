@@ -10213,7 +10213,9 @@ the device policy's files now would change at the next start: `same`, `changed` 
   <path>` by host, port when given, then segment by segment; `dir:<real path>` at or below the folder), never its
   version or ref; it binds the Pi's file and the app's sources, never the shipped plugins or the admin's own. A pattern
   written twice is one. Without `allowSources`, `ownFolder: false` refuses the owner's folder sources too (they are code
-  the owner's agents may edit, as the owner's plugin folders are); with it, its patterns alone decide (`[]`: none).
+  the owner's agents may edit, as the owner's plugin folders are); with it, its patterns alone decide (`[]`: none). A
+  source it refuses keeps its link, record and switch, but its plugins run nowhere and satisfy no requirement: the
+  start's check puts back the earlier copy of an admin's update needing one, and a publication's check refuses it.
 - `deny` excludes a plugin on every host, whatever the Pi's `pi.json` or the app's switch says: its row is locked off
   with the file that denies it (`SwitchLock` `denied`). `required` names and every plugin of an admin's source are
   required (ERNDL-1842's required set): a required name counts only from Pi Roam's shipped plugins or an admin's source,
