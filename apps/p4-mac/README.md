@@ -569,7 +569,7 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   the events does (`SideButtons.swift`).
 - **The page keeps clear** of the group and of Home as of the switcher (`ToolbarControl.swift`): the regions
   `back-forward` and `home`, the titlebar area after the last control.
-- No history menu on a long press yet: Pi Roam's documents are all titled "Pi", so a list of them would say nothing.
+- No history menu on a long press yet: Pi Roam's documents are all titled "Pi Roam", so a list of them would say nothing.
 
 ## Reload
 
