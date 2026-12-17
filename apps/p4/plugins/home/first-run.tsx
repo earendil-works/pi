@@ -26,7 +26,7 @@ import {
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { RestoreBackup, RestoreOffered } from "@earendil-works/p4/v1/web/backup";
+import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Act, type ActHead, slideDown } from "./act.tsx";
@@ -116,7 +116,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 	const parts = useParts();
 	const live = useLive({ narrow, providers });
 	const craftPath = useCraftPath();
-	const Offered = useComponent(RestoreOffered);
+	const Restore = useComponent(RestoreBackup);
 	// The models are read once a provider is in Pi (how many it brought, Session defaults' rows), never before.
 	const offered = useSessionModels(providers.length > 0 ? pi : undefined, "new");
 	const models =
@@ -387,16 +387,18 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 				)}
 				{narrow ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}
 			</div>
-			{view.offer && Offered !== undefined ? (
+			{view.offer && Restore !== undefined ? (
 				// Only while a restore can replace the Pi: its owner's, before any session (the backup plugin decides).
-				<Offered>
-					<p className={styles.offer} data-restore-offer="" ref={parts.offer}>
-						{t("restoreAsk")}{" "}
-						<Button className={styles.inline} hierarchy="tertiary" onClick={moments.restore}>
-							{t("restoreLink")}
-						</Button>
-					</p>
-				</Offered>
+				<Restore
+					entry={
+						<p className={styles.offer} data-restore-offer="" ref={parts.offer}>
+							{t("restoreAsk")}{" "}
+							<Button className={styles.inline} hierarchy="tertiary" onClick={moments.restore}>
+								{t("restoreLink")}
+							</Button>
+						</p>
+					}
+				/>
 			) : null}
 		</div>
 	);

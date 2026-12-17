@@ -1,5 +1,5 @@
-// Whether a restore is offered (`restore-offered.tsx`, `RestoreOffered`) on page stand-ins: its children to Pi's owner
-// while the backup says the Pi is new; nothing once the Pi is in use, nor to someone who isn't the owner.
+// The restore's entry (`restore-card.tsx`, `RestoreBackup` given `entry`) on page stand-ins: the entry, not the card,
+// to Pi's owner while the backup says the Pi is new; nothing once the Pi is in use, nor to someone who isn't the owner.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -8,7 +8,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { BackupKind } from "../contract.ts";
-import { RestoreOfferedView } from "../restore-offered.tsx";
+import { RestoreCard } from "../restore-card.tsx";
 
 /** The backup thing, answering whether the Pi is new with `isNew`; how often it was asked in `asked`. */
 function backup(isNew: boolean, asked: { count: number }) {
@@ -30,11 +30,11 @@ function backup(isNew: boolean, asked: { count: number }) {
 	}));
 }
 
-describe("the restore offer", () => {
+describe("the restore's entry", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	/** The offer's page, as the owner (`owner`) or not, on a Pi new or in use (`isNew`). */
+	/** The entry's page, as the owner (`owner`) or not, on a Pi new or in use (`isNew`). */
 	async function offered(isNew: boolean, owner: boolean, asked: { count: number }): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
@@ -51,17 +51,14 @@ describe("the restore offer", () => {
 			},
 			context,
 		);
-		page.render(
-			<RestoreOfferedView>
-				<p data-offer="">Restore it from a backup</p>
-			</RestoreOfferedView>,
-		);
+		page.render(<RestoreCard entry={<p data-offer="">Restore it from a backup</p>} />);
 		return page;
 	}
 
-	it("shows its children to the owner of a new Pi", async () => {
+	it("shows the entry, not the card, to the owner of a new Pi", async () => {
 		await offered(true, true, { count: 0 });
 		await waitFor(() => assert.ok(document.querySelector("[data-offer]") !== null));
+		assert.ok(document.querySelector("[data-backup-restore]") === null, "no card");
 	});
 
 	it("shows nothing once the Pi is in use", async () => {

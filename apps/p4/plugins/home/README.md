@@ -40,7 +40,7 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   settings' Preferences) is never replaced. If the default app's plugin is removed, home draws the first listed app.
 - The first run shows for the owner while no model provider reaches a new session in Pi; anyone else sees the
   returning Home. The intro plays only for the owner, once per device (`pi.home.intro-seen`).
-- Restore is offered only to the owner while the Pi is new (the backup plugin's `RestoreOffered`); Show me around and
+- Restore is offered only to the owner while the Pi is new (the backup plugin's `RestoreBackup` draws Home's entry only then); Show me around and
   the onboarding's first-tap rule only while the onboarding plugin is there, for the owner.
 
 ## More

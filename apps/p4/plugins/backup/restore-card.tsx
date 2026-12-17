@@ -3,7 +3,8 @@
 // the owner has it (optional, hidden as a credential's field is, with Show; forgotten when the owner leaves the step; a
 // key that opens none of the backup's logins refuses the restore). The Pis found are shown by the machine each ran on,
 // when it last backed up and how many sessions a restore takes: what a person tells two Pis of one machine apart by,
-// where a device id would be a random string.
+// where a device id would be a random string. Given an `entry` (the place's way into the restore), it draws that
+// instead of the card, under the same rule: the owner's, while the Pi is new; nothing while that is read or a read failed.
 //
 // The restore runs on the server whether or not the page stays. A stuck one (its mark couldn't be removed) says so: the
 // Pi's next start may become the restored Pi. Once staged, the card waits for the page's connection to go and come back
@@ -38,13 +39,16 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./restore-card.module.css";
 
-/** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
-export function RestoreCard() {
+/**
+ * The card, or `entry` instead, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed (the
+ * card only: an entry is just left out).
+ */
+export function RestoreCard({ entry }: { readonly entry?: ReactNode }) {
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	// Held for an owner only: anyone else holds nothing (a hold whose `info` is never read warns).
@@ -55,10 +59,10 @@ export function RestoreCard() {
 		case "unavailable":
 			return null;
 		case "failed":
-			return <Failed error={hold.error} />;
+			return entry === undefined ? <Failed error={hold.error} /> : null;
 		case "ready": {
 			const { info } = hold.held.data;
-			return info.present ? <RestoreIn pi={info.workspace} /> : null;
+			return info.present ? <RestoreIn entry={entry} pi={info.workspace} /> : null;
 		}
 	}
 }
@@ -80,18 +84,20 @@ type Step =
 	| { readonly kind: "where" }
 	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] };
 
-/** The backup thing in Pi `pi`, once listed; why when its listing failed. */
-function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
+/** The backup thing in Pi `pi`, once listed, with the card or `entry`; why when its listing failed (the card only). */
+function RestoreIn({ pi, entry }: { readonly pi: WorkspaceId; readonly entry: ReactNode | undefined }) {
 	const listed = useThings(pi, { kind: BackupKind });
 	switch (listed.kind) {
 		case "loading":
 		case "unavailable":
 			return null;
 		case "failed":
-			return <Failed error={listed.error} />;
+			return entry === undefined ? <Failed error={listed.error} /> : null;
 		case "ready": {
 			const row = listed.rows[0];
-			return row === undefined ? null : <Restore pi={pi} thing={idOf(BackupKind, row)} />;
+			if (row === undefined) return null;
+			const thing = idOf(BackupKind, row);
+			return entry === undefined ? <Restore pi={pi} thing={thing} /> : <Entry entry={entry} pi={pi} thing={thing} />;
 		}
 	}
 }
@@ -109,6 +115,25 @@ function Restore({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: Back
 			return <Steps held={hold.held} pi={pi} />;
 	}
 }
+
+/** `entry` while Pi `pi`'s backup thing `thing` says the Pi is new; nothing before, after or when that read fails. */
+function Entry({
+	pi,
+	thing,
+	entry,
+}: {
+	readonly pi: WorkspaceId;
+	readonly thing: BackupId | undefined;
+	readonly entry: ReactNode;
+}) {
+	const hold = useThing(BackupKind, pi, thing, NO_READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const isNew = useIsNew(held?.can.manage, useAction(held));
+	return isNew === true ? entry : null;
+}
+
+/** What the entry reads of the backup thing: nothing (`isNew` is a call). */
+const NO_READ = [] as const;
 
 /** The restore's steps over the held backup thing `held` in Pi `pi`, while the Pi is new. */
 function Steps({
@@ -263,7 +288,7 @@ function Steps({
  * are: its call ends at once, before the later one's answer, and its refusal is dropped, so only the latest read is
  * shown (its failure the caller's `ErrorLine` under `action`).
  */
-export function useIsNew(
+function useIsNew(
 	manage: Access<typeof BackupKind.contract, "manage"> | undefined,
 	action: { readonly overlap: ReturnType<typeof useAction>["overlap"] },
 ): boolean | undefined {
