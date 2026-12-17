@@ -110,7 +110,12 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.click(ENTRY);
 				const row = `[data-coding-inbox-row="${request}"]`;
 				await browser.wait(visible(row));
-				await browser.wait(`document.querySelector('${COUNT}[data-semantic=warning]')?.textContent === "1"`);
+				await browser.wait(`document.querySelector('${COUNT}')?.textContent === "1"`);
+				if (!phone) {
+					const fill = (selector: string) =>
+						browser.evaluate(`getComputedStyle(document.querySelector('${selector}')).backgroundColor`);
+					assert.equal(await fill(COUNT), await fill(BADGE), "Both Inbox counts use the same fill");
+				}
 				await moved(phone ? "replaceState" : "pushState");
 				// The question lasts one server hour. The phone's clock is two hours ahead.
 				if (phone) await browser.evaluate("void (Date.now = ((now) => () => now() + 7_200_000)(Date.now))");

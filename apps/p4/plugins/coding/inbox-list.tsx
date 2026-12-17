@@ -1,89 +1,53 @@
-// The Inbox's list and cursor. A new read generation replaces the page and its outstanding cursor.
+// Waiting groups requests by workspace. History keeps the Inbox’s original order.
 
 import { Button, Chip, Heading } from "@earendil-works/elanor-react";
-import type { RequestId, RequestInboxPage, RequestView, Static } from "@earendil-works/p4/v1";
+import type { RequestId, RequestView } from "@earendil-works/p4/v1";
 import { InboxIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import styles from "./inbox.module.css";
+import type { useInboxPage } from "./inbox-data.ts";
 import { InboxAsker, InboxEmpty, InboxError, inboxPlaceLabel, RequestAge } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 
-type InboxPage = Static<typeof RequestInboxPage>;
-
-type PageRead =
-	| { kind: "loading" }
-	| { kind: "failed" }
-	| { kind: "ready"; page: InboxPage; more: "idle" | "loading" | "failed" };
-
 export function InboxList({
-	load,
+	list: { tab, current, read },
 	renderDescription,
 	select,
-	count,
-	countFailed,
-	retryCount,
 }: {
-	readonly load: (after?: RequestId) => Promise<InboxPage | undefined>;
+	readonly list: ReturnType<typeof useInboxPage>;
 	readonly renderDescription: (row: RequestView) => ReactNode;
 	readonly select: (request: RequestId, button: HTMLButtonElement) => void;
-	readonly count: number | undefined;
-	readonly countFailed: boolean;
-	readonly retryCount: () => void;
 }) {
-	const { t, locale } = useMessages(messages);
-	const [shown, setShown] = useState<{ load: typeof load; value: PageRead }>();
-	const current = shown?.load === load ? shown.value : undefined;
-	const inFlight = useRef<object>(undefined);
-	const read = (after?: RequestId, previous?: InboxPage) => {
-		const token = {};
-		inFlight.current = token;
-		setShown({
-			load,
-			value: previous === undefined ? { kind: "loading" } : { kind: "ready", page: previous, more: "loading" },
-		});
-		void load(after).then((page) => {
-			if (inFlight.current !== token) return;
-			inFlight.current = undefined;
-			const value: PageRead =
-				page === undefined
-					? previous === undefined
-						? { kind: "failed" }
-						: { kind: "ready", page: previous, more: "failed" }
-					: {
-							kind: "ready",
-							more: "idle",
-							page: previous === undefined ? page : { ...page, rows: [...previous.rows, ...page.rows] },
-						};
-			setShown({ load, value });
-		});
-	};
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `load` identifies this generation. The initial read has no cursor.
-	useEffect(() => {
-		let active = true;
-		queueMicrotask(() => {
-			if (active) read();
-		});
-		return () => {
-			active = false;
-			inFlight.current = undefined;
-		};
-	}, [load]);
+	const { t } = useMessages(messages);
+	const item = (row: RequestView, group?: RequestView[]) => (
+		<li key={row.request}>
+			{group?.[0] === row && (
+				<Heading className={styles.place} level={3} size={6}>
+					{inboxPlaceLabel(row.place)}
+				</Heading>
+			)}
+			<button
+				aria-description={group && inboxPlaceLabel(row.place)}
+				className={styles.row}
+				data-coding-inbox-row={row.request}
+				onClick={(event) => select(row.request, event.currentTarget)}
+				type="button"
+			>
+				<InboxAsker request={row}>
+					{(name) => (
+						<>
+							<strong className={styles.summary}>{renderDescription(row)}</strong>
+							{row.outcome === null && row.why !== "" ? <span className={styles.preview}>{row.why}</span> : null}
+							<RowContext name={name} row={row} grouped={group !== undefined} />
+						</>
+					)}
+				</InboxAsker>
+				<RequestAge at={row.outcome?.at ?? row.raisedAt} className={styles.age} />
+			</button>
+		</li>
+	);
 	return (
 		<div className={styles.list} data-coding-inbox-list="">
-			<div className={styles.listHeader}>
-				{count === undefined ? null : (
-					<Chip.Root
-						data-coding-inbox-count=""
-						density="compact"
-						semantic={count === 0 ? "neutral" : "warning"}
-						variant="soft"
-					>
-						<Chip.Label>{new Intl.NumberFormat(locale).format(count)}</Chip.Label>
-					</Chip.Root>
-				)}
-				<h2 className={styles.listLabel}>{t("inboxWaiting")}</h2>
-			</div>
-			{countFailed ? <InboxError onRetry={retryCount}>{t("inboxCountFailed")}</InboxError> : null}
 			{current === undefined || current.kind === "loading" ? (
 				<output>{t("loading")}</output>
 			) : current.kind === "failed" ? (
@@ -97,40 +61,18 @@ export function InboxList({
 			) : (
 				<>
 					<ul className={styles.rows}>
-						{current.page.rows.map((row, at, rows) => {
-							const place = inboxPlaceLabel(row.place);
-							return (
-								<li key={row.request}>
-									{/* Keep the server's newest-first order, labelling each run of requests from the same place. */}
-									{rows[at - 1]?.workspace === row.workspace ? null : (
-										<Heading className={styles.place} level={3} size={6}>
-											{place}
-										</Heading>
-									)}
-									<button
-										aria-description={place}
-										className={styles.row}
-										data-coding-inbox-row={row.request}
-										onClick={(event) => select(row.request, event.currentTarget)}
-										type="button"
-									>
-										<InboxAsker request={row} summary={renderDescription(row)}>
-											{row.why === "" ? null : <span className={styles.preview}>{row.why}</span>}
-										</InboxAsker>
-										<RequestAge at={row.raisedAt} className={styles.age} />
-									</button>
-								</li>
-							);
-						})}
+						{tab === "history"
+							? current.page.rows.map((row) => item(row))
+							: Array.from(Map.groupBy(current.page.rows, (row) => row.workspace).values(), (group) =>
+									group.map((row) => item(row, group.length > 1 ? group : undefined)),
+								)}
 					</ul>
 					{current.more === "failed" ? <InboxError>{t("inboxLoadFailed")}</InboxError> : null}
-					{current.page.next === undefined ? null : (
+					{current.page.next === undefined || current.more === "preview" ? null : (
 						<Button
 							disabled={current.more === "loading"}
 							hierarchy="secondary"
-							onClick={() => {
-								if (inFlight.current === undefined) read(current.page.next, current.page);
-							}}
+							onClick={() => read(current.page)}
 						>
 							{t(
 								current.more === "loading" ? "loading" : current.more === "failed" ? "inboxRetry" : "inboxMore",
@@ -141,4 +83,61 @@ export function InboxList({
 			)}
 		</div>
 	);
+}
+
+function RowContext({
+	name,
+	row,
+	grouped,
+}: {
+	readonly name: string;
+	readonly row: RequestView;
+	readonly grouped: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const responses = row.answered + (row.declined ?? 0);
+	const progress =
+		row.outcome === null && row.rule.kind !== "first" && row.eligible > 1
+			? t("inboxResponses", responses, row.eligible)
+			: undefined;
+	return (
+		<span className={styles.contextLine}>
+			{row.outcome && (
+				<Chip.Root
+					density="compact"
+					variant="soft"
+					semantic={row.outcome.kind === "resolved" ? "positive" : "neutral"}
+				>
+					<Chip.Label>
+						<Decision row={row} />
+					</Chip.Label>
+				</Chip.Root>
+			)}
+			<span className={styles.requestContext}>
+				<span>{name}</span>
+				{!grouped && <span>{inboxPlaceLabel(row.place)}</span>}
+				{progress && <span>{progress}</span>}
+			</span>
+		</span>
+	);
+}
+
+// A resolved request need not be an approval. Use only the outcome's visible attribution, never an answer payload.
+function Decision({ row }: { readonly row: RequestView }) {
+	const { t } = useMessages(messages);
+	const outcome = row.outcome;
+	switch (outcome?.kind) {
+		case "resolved": {
+			if (row.youAnswered && !row.youDeclined) return t("inboxAnswered");
+			const name = outcome.answers?.length === 1 && outcome.answers[0]?.name;
+			return name ? t("inboxAnsweredBy", name) : t("inboxResolved");
+		}
+		case "declined":
+			if (row.youDeclined) return t("inboxYouDeclined");
+			return outcome.name ? t("inboxDeclinedBy", outcome.name) : t("inboxDeclined");
+		case "expired":
+			return t("inboxExpired");
+		case "closed":
+			return t(outcome.why === "withdrawn" ? "inboxWithdrawn" : "inboxClosed");
+	}
 }

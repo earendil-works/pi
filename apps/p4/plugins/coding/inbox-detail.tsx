@@ -56,10 +56,21 @@ export function InboxDetail({
 				view && (
 					<div className={styles.requester}>
 						<InboxAsker request={view}>
-							<Text className={styles.requestContext} render={<span />}>
-								{inboxPlaceLabel(view.place)} <span aria-hidden="true">{"·\u00a0"}</span>
-								<RequestAge at={view.raisedAt} />
-							</Text>
+							{(name) => (
+								<>
+									<strong>{name}</strong>
+									<Text className={styles.requestContext} render={<span />}>
+										{inboxPlaceLabel(view.place)} <span aria-hidden="true">{"·\u00a0"}</span>
+										{view.outcome === null ? (
+											<RequestAge at={view.raisedAt} />
+										) : (
+											<time dateTime={new Date(view.outcome.at).toISOString()}>
+												{t("inboxClosedAt", view.outcome.at)}
+											</time>
+										)}
+									</Text>
+								</>
+							)}
 						</InboxAsker>
 					</div>
 				)

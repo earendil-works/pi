@@ -5108,6 +5108,9 @@ offers Allow for `obj({})`, Yes and No for a single required boolean, or one but
 Decline. The sheet stays read-only for a missing page registration or an unsupported shape without a form.
 
 **Inbox and transcript.** Coding's **Waiting for me** list follows `actionablePage` and its badge follows `count`.
+**History** uses `page({ closed: true, … })` on the same hold. It lists closed requests in order of creation,
+newest first. Rows show the viewer's projected outcome and time since closure, omitting answer text. The full
+Question form can show the reader's own validated answer from `mine` on a fresh read of a resolved request.
 The list opens in Coding's main area. A request opens in a sheet on desktop and on its own page on a phone.
 **Open conversation** needs transcript Read and
 a committed entry in the current projection. Transcript draws one card for `pi.things.request`.

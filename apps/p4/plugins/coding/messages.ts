@@ -1,6 +1,9 @@
 // The coding plugin's texts people see: the project kind's titles, the app's screens and the refusals people cause.
 
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { codingPlugin } from "./plugin.ts";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The coding plugin's texts, by key. */
 export const messages = codingPlugin.messages({
@@ -68,6 +71,19 @@ export const messages = codingPlugin.messages({
 			single ? `Inbox, ${count} request waiting` : `Inbox, ${count} requests waiting`,
 		inboxBadgeOverflow: "99+",
 		inboxWaiting: "Waiting for me",
+		inboxHistory: "History",
+		inboxAnswered: "You answered",
+		inboxAnsweredBy: (name: string) => `Answered by ${name}`,
+		inboxResolved: "Resolved",
+		inboxDeclined: "Declined",
+		inboxYouDeclined: "You declined",
+		inboxDeclinedBy: (name: string) => `Declined by ${name}`,
+		inboxExpired: "Expired",
+		inboxWithdrawn: "Withdrawn",
+		inboxClosed: "Closed",
+		inboxTime: (at: number) => formatTime(at, WHEN),
+		inboxClosedAt: (at: number) => `Closed ${formatTime(at, WHEN)}`,
+		inboxResponses: (count: number, total: number) => `${formatNumber(count)} of ${formatNumber(total)} responded`,
 		inboxEmpty: "No requests are waiting for you.",
 		inboxUnavailable: "The Inbox is unavailable.",
 		inboxLoadFailed: "Couldn't load the Inbox.",

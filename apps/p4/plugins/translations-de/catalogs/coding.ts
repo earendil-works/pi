@@ -1,7 +1,9 @@
 // German catalog for pi.coding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/coding";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export const catalog = {
 	namespace: "pi.coding",
@@ -55,6 +57,19 @@ export const catalog = {
 			single ? `Posteingang, ${count} offene Anfrage` : `Posteingang, ${count} offene Anfragen`,
 		inboxBadgeOverflow: "99+",
 		inboxWaiting: "Warten auf mich",
+		inboxHistory: "Verlauf",
+		inboxAnswered: "Du hast geantwortet",
+		inboxAnsweredBy: (name: string) => `Beantwortet von ${name}`,
+		inboxResolved: "Erledigt",
+		inboxDeclined: "Abgelehnt",
+		inboxYouDeclined: "Du hast abgelehnt",
+		inboxDeclinedBy: (name: string) => `Abgelehnt von ${name}`,
+		inboxExpired: "Abgelaufen",
+		inboxWithdrawn: "Zurückgezogen",
+		inboxClosed: "Geschlossen",
+		inboxTime: (at: number) => formatTime(at, WHEN),
+		inboxClosedAt: (at: number) => `Abgeschlossen am ${formatTime(at, WHEN)}`,
+		inboxResponses: (count: number, total: number) => `${formatNumber(count)} von ${formatNumber(total)} Antworten`,
 		inboxEmpty: "Keine Anfrage wartet auf deine Antwort.",
 		inboxUnavailable: "Der Posteingang ist nicht verfügbar.",
 		inboxLoadFailed: "Der Posteingang konnte nicht geladen werden.",

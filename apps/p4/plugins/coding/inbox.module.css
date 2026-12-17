@@ -16,24 +16,37 @@
 	margin-block-end: var(--semantic-dimension-space-gap-large);
 }
 
+/* Keep the space between labels inside the tabs so Elanor’s hover and selection lines meet. */
+.tabs {
+	gap: 0;
+}
+
+.tabs [role="tab"],
+.tabs [role="tab"]:focus-visible {
+	margin-inline: 0;
+	padding-inline: calc(var(--semantic-dimension-space-control-gap-x-large) / 2);
+}
+
+.tabs [role="tab"]:first-child {
+	padding-inline-start: 0;
+}
+
 .list,
 .detail {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-.listHeader,
+.waiting,
 .requester {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.listLabel {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+.list {
+	min-inline-size: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-small);
 }
 
 .feedback {
@@ -71,9 +84,6 @@
 	font: var(--semantic-typography-ui-secondary);
 	margin: 0;
 	padding-inline: var(--semantic-dimension-space-padding-small);
-}
-
-.rows > li + li > .place {
 	padding-block-start: var(--semantic-dimension-space-padding-large);
 }
 
@@ -84,7 +94,7 @@
 	align-items: start;
 	inline-size: 100%;
 	min-block-size: var(--semantic-dimension-size-x-large);
-	padding: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
@@ -132,6 +142,22 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+.row .summary {
+	display: -webkit-box;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+.contextLine {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
 .preview,
 .requestContext,
 .age {
@@ -139,10 +165,19 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.preview {
+.preview,
+.row .requestContext {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.row .requestContext {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.row .requestContext > span + span::before {
+	content: " · ";
 }
 
 .age {

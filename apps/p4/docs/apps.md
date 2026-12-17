@@ -170,10 +170,17 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   Inbox opens in the main area at `~inbox`. Back returns to the previous Coding screen. On desktop, selecting
   a request opens a sheet over the list. Closing it returns focus to the row or, if it disappeared, the Inbox
   heading. On a phone the list takes the drawer's history entry and a request opens at `~inbox/<request>`.
-  The waiting list labels runs of requests from the same place in newest-first order. A row shows the requester,
-  summary, reason when provided, and age. The list and detail show agent requesters as Agent with a robot icon.
+  **Waiting for me** groups loaded requests by workspace. The workspace with the newest request comes first.
+  A shared heading replaces the inline path when a workspace has multiple requests. Rows lead with the plugin's summary
+  and show the reason, requester and age. Group decisions also show how many recipients have responded.
+  The list checks for one closed request and hides **History** when there are none. Opening History continues
+  from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
+  since closure. Only waiting requests contribute to the badge.
+  Each tab keeps its loaded pages across tab switches and phone details until the Inbox changes.
+  The list and detail show agent requesters as Agent with a robot icon.
   Both views show workspace paths from the first named place below Global, such as Studio › Personal. The detail
-  shows the request's status and context above its answer form.
+  shows the request's status and context above its answer form. Reopening a resolved Question shows your own
+  saved answer when it is available.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view

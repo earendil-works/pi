@@ -17,12 +17,10 @@ export function inboxPlaceLabel(place: string): string {
 
 export function InboxAsker({
 	request,
-	summary,
 	children,
 }: {
 	readonly request: Pick<RequestView, "asker" | "conversation">;
-	readonly summary?: ReactNode;
-	readonly children?: ReactNode;
+	readonly children: (name: string) => ReactNode;
 }) {
 	const { t } = useMessages(transcriptMessages);
 	const { asker, conversation } = request;
@@ -38,13 +36,7 @@ export function InboxAsker({
 			) : (
 				<PersonInitial name={asker} />
 			)}
-			<span className={styles.askerCopy}>
-				<span>
-					<strong>{agent ? t("anAgent") : asker}</strong>
-					{summary === undefined ? null : <> · {summary}</>}
-				</span>
-				{children}
-			</span>
+			<span className={styles.askerCopy}>{children(agent ? t("anAgent") : asker)}</span>
 		</>
 	);
 }
@@ -88,8 +80,9 @@ export function InboxEmpty({
 }
 
 export function RequestAge({ at, className }: { readonly at: EpochMs; readonly className?: string }) {
+	const { t } = useMessages(messages);
 	return (
-		<time className={className} dateTime={new Date(at).toISOString()}>
+		<time className={className} dateTime={new Date(at).toISOString()} title={t("inboxTime", at)}>
 			<TimeAgo at={at} />
 		</time>
 	);

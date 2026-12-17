@@ -1,8 +1,13 @@
 // The Coding frame's person-scoped Inbox hold, count and invalidation signal.
 
-import { type PersonId, type RequestId, RequestInbox } from "@earendil-works/p4/v1";
+import { type PersonId, type RequestId, RequestInbox, type RequestInboxPage, type Static } from "@earendil-works/p4/v1";
 import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+export type InboxData = ReturnType<typeof useInbox>;
+export type InboxTab = "waiting" | "history";
+
+const PAGE_SIZE = 25;
 
 export function useInbox(person: PersonId | undefined) {
 	const [retaking, setRetaking] = useState(false);
@@ -30,11 +35,14 @@ export function useInbox(person: PersonId | undefined) {
 	const countGeneration = useMemo(() => ({ generation, countRetries }), [generation, countRetries]);
 	const overlap = useAction(held).overlap;
 	const load = useCallback(
-		async (after?: RequestId) => {
+		async (tab: InboxTab, after: RequestId | undefined, limit: number) => {
 			const { held, connected } = generation.serverRevision;
 			if (held === undefined || !connected) return undefined;
+			const cursor = { limit, ...(after === undefined ? {} : { after }) };
 			const reply = await overlap((ctx) =>
-				held.plain.actionablePage({ limit: 25, ...(after === undefined ? {} : { after }) }, ctx),
+				tab === "history"
+					? held.plain.page({ ...cursor, closed: true }, ctx)
+					: held.plain.actionablePage(cursor, ctx),
 			);
 			return reply.kind === "done" ? reply.value : undefined;
 		},
@@ -67,4 +75,51 @@ export function useInbox(person: PersonId | undefined) {
 		retake: () => setRetaking(true),
 		load,
 	};
+}
+
+type InboxPage = Static<typeof RequestInboxPage>;
+
+type PageRead =
+	| { kind: "loading" }
+	| { kind: "failed" }
+	| { kind: "ready"; page: InboxPage; more: "preview" | "idle" | "loading" | "failed" };
+
+/** Keep loaded pages across tab switches and phone details. Check for History with just one row. */
+export function useInboxPage(load: InboxData["load"], tab: InboxTab, activeTab: InboxTab | undefined) {
+	const [shown, setShown] = useState<{ load: typeof load; value: PageRead }>();
+	const current = shown?.load === load ? shown.value : undefined;
+	const read = useCallback(
+		(previous?: InboxPage, limit = PAGE_SIZE) => {
+			const pending: PageRead = previous ? { kind: "ready", page: previous, more: "loading" } : { kind: "loading" };
+			setShown({ load, value: pending });
+			void load(tab, previous?.next, limit).then((page) => {
+				let value: PageRead;
+				if (page === undefined) {
+					value = previous ? { kind: "ready", page: previous, more: "failed" } : { kind: "failed" };
+				} else {
+					const rows = previous ? [...previous.rows, ...page.rows] : page.rows;
+					const more = limit === 1 && page.next !== undefined ? "preview" : "idle";
+					value = { kind: "ready", page: { ...page, rows }, more };
+				}
+				setShown((before) => (before?.value === pending ? { load, value } : before));
+			});
+		},
+		[load, tab],
+	);
+	useEffect(() => {
+		const checkOnly = tab !== activeTab;
+		if (activeTab === undefined || (checkOnly && tab !== "history")) return;
+		if (current && (checkOnly || current.kind !== "ready" || current.more !== "preview")) return;
+		let active = true;
+		queueMicrotask(() => {
+			if (!active) return;
+			// Continue from the check's cursor when History opens instead of reading its first row again.
+			if (current) read(current.page, PAGE_SIZE - current.page.rows.length);
+			else read(undefined, checkOnly ? 1 : PAGE_SIZE);
+		});
+		return () => {
+			active = false;
+		};
+	}, [activeTab, tab, current, read]);
+	return { tab, current, read };
 }

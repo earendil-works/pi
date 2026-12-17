@@ -112,11 +112,13 @@ function fixture(initial: RequestView[] = []) {
 	const behavior: {
 		count: () => number | Promise<number>;
 		page: (after: RequestId | undefined, limit: number) => InboxPage | Promise<InboxPage>;
+		history: (after: RequestId | undefined, limit: number) => InboxPage | Promise<InboxPage>;
 		read: (request: RequestId) => RequestView | Promise<RequestView>;
 		answer: (request: RequestId, args: unknown) => RequestOutcome | null | Promise<RequestOutcome | null>;
 	} = {
 		count: () => rows.length,
 		page: (_after, limit) => ({ rows: rows.slice(0, limit) }),
+		history: () => ({ rows: [...views.values()].filter((row) => row.outcome !== null) }),
 		read: (request) => {
 			const view = views.get(request);
 			if (view === undefined) throw forbidden("test: not given");
@@ -134,7 +136,11 @@ function fixture(initial: RequestView[] = []) {
 						calls.record({ contract: RequestInbox.name, params: {}, method: "count", args });
 						return behavior.count();
 					},
-					page: async () => assert.fail("Coding reads the actionable page"),
+					page: async (args) => {
+						calls.record({ contract: RequestInbox.name, params: {}, method: "page", args });
+						assert.ok(args.closed);
+						return behavior.history(args.after, args.limit);
+					},
 					actionablePage: async (args) => {
 						calls.record({ contract: RequestInbox.name, params: {}, method: "actionablePage", args });
 						return behavior.page(args.after, args.limit);
@@ -257,7 +263,7 @@ it("reads only the selected request, hides removed permissions and retries a tra
 	page = await world.open();
 	const shown = page;
 	await page.user.click(await present(ENTRY));
-	await page.screen.findByRole("heading", { name: /^Atlas$/ });
+	assert.ok(within(await present(rowSelector(FIRST))).getByText("Atlas"));
 	assert.deepEqual(
 		page.frames.holds().filter(({ contract }) => contract === Request.name),
 		[],
@@ -341,13 +347,29 @@ for (const choices of [false, true]) {
 		const outcome: RequestOutcome | null = choices
 			? { kind: "resolved", request: FIRST, at: epochNow(), result: null, answers: [] }
 			: null;
-		world.views.set(FIRST, { ...initial, canAnswer: outcome === null, youAnswered: true, outcome });
+		world.views.set(FIRST, {
+			...initial,
+			canAnswer: outcome === null,
+			youAnswered: true,
+			yourAnswer: { text },
+			outcome,
+		});
 		world.changed([]);
 		write.resolve(outcome);
 		await page.screen.findByText("You already answered");
 		await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
 		await page.screen.findByText("No requests are waiting for you.");
 		await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
+		if (choices) {
+			await page.user.click(await page.screen.findByRole("tab", { name: "History" }));
+			await page.screen.findByText("You answered");
+			const row = await present(rowSelector(FIRST));
+			assert.ok(!row.textContent?.includes(text.trim()));
+			await page.user.click(row);
+			const detail = within(await present("[data-coding-inbox-detail]"));
+			assert.equal((await detail.findByText(text.trim())).textContent, text);
+			assert.ok(detail.queryByRole("button", { name: "Submit" }) === null);
+		} else assert.ok(page.screen.queryByRole("tab", { name: "History" }) === null);
 		assert.deepEqual(shown.errors, []);
 	});
 }
@@ -384,8 +406,79 @@ it("drops old count and cursor replies after a revision and keeps unsupported ty
 	assert.ok(page.screen.queryByRole("button", { name: "Load more" }) === null);
 	await page.user.click(await present(rowSelector(SECOND)));
 	await page.screen.findByText("You can't answer this type of request from the Inbox yet.");
-	assert.ok(page.screen.getByText("Generic summary"));
+	assert.ok(within(await present("[data-coding-inbox-detail]")).getByText("Generic summary"));
 	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("pages closed requests on demand, keeps the phone's place and discards stale attribution on a revision", async () => {
+	const at = epochPlus(epochNow(), -120_000);
+	const first = question(FIRST, {
+		canAnswer: false,
+		raisedAt: epochPlus(at, -60_000),
+		outcome: {
+			kind: "resolved",
+			request: FIRST,
+			at,
+			answers: [{ person: ids.person("anna"), name: "Anna", answer: { text: "Private answer" } }],
+			result: "Private result",
+		},
+	});
+	const second = question(SECOND, {
+		canAnswer: false,
+		youAnswered: true,
+		youDeclined: true,
+		outcome: { kind: "declined", request: SECOND, at },
+	});
+	const world = fixture();
+	world.views.set(SECOND, second);
+	const third = question(requestId("expired"), {
+		canAnswer: false,
+		outcome: { kind: "expired", request: requestId("expired"), at },
+	});
+	world.behavior.history = (after) => {
+		if (after === undefined) return { rows: [first], next: FIRST };
+		if (after === FIRST) return { rows: [second], next: SECOND };
+		return { rows: [third] };
+	};
+	const shown = await world.open(PHONE, LIST);
+	page = shown;
+	const reads = () =>
+		shown.log.calls
+			.filter(({ contract, method }) => contract === RequestInbox.name && method === "page")
+			.map(({ args }) => args);
+	await shown.screen.findByText("No requests are waiting for you.");
+	const history = await shown.screen.findByRole("tab", { name: "History" });
+	assert.deepEqual(reads(), [{ closed: true, limit: 1 }]);
+	await shown.user.click(history);
+	const row = await present(rowSelector(FIRST));
+	assert.ok(within(row).getByText("Answered by Anna"));
+	assert.equal(row.querySelector("time")?.dateTime, new Date(at).toISOString());
+	assert.ok(!row.textContent?.includes("Private"));
+	await shown.screen.findByText("You declined");
+	await shown.user.click(shown.screen.getByRole("button", { name: "Load more" }));
+	await shown.screen.findByText("Expired");
+	await shown.user.click(await shown.screen.findByText("You declined"));
+	await shown.screen.findByText("Declined");
+	assert.ok(shown.screen.queryByRole("button", { name: "Submit" }) === null);
+	shown.back();
+	await shown.screen.findByText("You declined");
+	assert.deepEqual(reads(), [
+		{ closed: true, limit: 1 },
+		{ closed: true, after: FIRST, limit: 24 },
+		{ closed: true, after: SECOND, limit: 25 },
+	]);
+	world.behavior.history = () => ({ rows: [{ ...first, outcome: { kind: "resolved", request: FIRST, at } }] });
+	world.changed([]);
+	await shown.screen.findByText("Resolved");
+	assert.ok(shown.screen.queryByText("Answered by Anna") === null);
+	assert.ok(shown.screen.queryByText("You declined") === null);
+	assert.equal(document.querySelector("[data-coding-inbox-count]")?.textContent, "0");
+	world.behavior.history = () => ({ rows: [] });
+	world.changed([]);
+	await shown.screen.findByText("No requests are waiting for you.");
+	assert.ok(shown.screen.queryByRole("tab", { name: "History" }) === null);
+	assert.ok(shown.screen.getByRole("tab", { name: /Waiting for me/, selected: true }) === document.activeElement);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -393,26 +486,38 @@ it("updates the visible list and badge on raise, paging, settlement, expiry and 
 	const place = "Root › Studio › Personal";
 	const first = question(FIRST, { place });
 	const second = question(SECOND, { place });
+	const other = question(requestId("other-place"), {
+		place,
+		workspace: PI,
+		rule: { kind: "everyone" },
+		eligible: 4,
+		answered: 1,
+		declined: 1,
+	});
 	const world = fixture();
 	page = await world.open();
 	const shown = page;
 	const entry = await present(ENTRY);
 	await page.user.click(entry);
 	await page.screen.findByText("No requests are waiting for you.");
-	world.behavior.page = (after) => (after === undefined ? { rows: [first], next: FIRST } : { rows: [second] });
-	world.changed([first, second]);
+	world.behavior.page = (after) =>
+		after === undefined ? { rows: [first, other], next: other.request } : { rows: [second] };
+	world.changed([first, other, second]);
 	await page.user.click(await page.screen.findByRole("button", { name: "Load more" }));
 	await present(rowSelector(SECOND));
 	assert.deepEqual(
 		[...document.querySelectorAll<HTMLElement>("[data-coding-inbox-row]")].map((row) => row.dataset.codingInboxRow),
-		[FIRST, SECOND],
+		[FIRST, SECOND, other.request],
 	);
 	assert.equal(
 		page.screen.getAllByRole("heading", { name: /^Studio › Personal$/ }).length,
 		1,
-		"loading more continues the same place group",
+		"loading more joins requests by workspace even across intervening rows",
 	);
-	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 2 requests waiting"));
+	const separate = within(await present(rowSelector(other.request)));
+	assert.ok(separate.getByText("Studio › Personal"));
+	assert.ok(separate.getByText(/2 of 4 responded/));
+	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 3 requests waiting"));
 
 	await page.user.click(await present(rowSelector(FIRST)));
 	await page.screen.findByRole("button", { name: "Submit" });
@@ -469,12 +574,13 @@ it("keeps a correctable draft through a reread and drops late detail replies aft
 	assert.equal(page.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" }).disabled, true);
 	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
 	await page.user.click(await present(rowSelector(SECOND)));
-	await page.screen.findByText("Second question");
+	const detail = within(await present("[data-coding-inbox-detail]"));
+	await detail.findByText("Second question");
 	oldRead.resolve(question(FIRST, { input: { question: "Late confidential question" } }));
 	await new Promise<void>((done) => requestAnimationFrame(() => done()));
 	assert.equal(page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" }).value, "");
 	assert.ok(page.screen.queryByText("Late confidential question") === null);
-	assert.ok(page.screen.getByText("Second question"));
+	assert.ok(detail.getByText("Second question"));
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -578,7 +684,9 @@ it("rereads after a write races settlement and drops a successful write after di
 	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
 	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
 	await page.user.click(await present(rowSelector(SECOND)));
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Your answer" }), "Second reply");
+	const next = await page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+	await page.user.type(next, "Second reply");
+	assert.equal(next.value, "Second reply");
 	await page.user.click(page.screen.getByRole("button", { name: "Submit" }));
 	await page.screen.findByRole("button", { name: "Submitting…" });
 	await page.user.keyboard("{Escape}");

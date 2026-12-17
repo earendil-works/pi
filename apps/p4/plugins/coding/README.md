@@ -66,9 +66,9 @@ return workspace;
   opens a view; the layers button brings back a thing not shown.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **Inbox** opens in the main area. It lists requests waiting for you, newest first, grouping consecutive
-  requests from the same place. Select a request to answer it in a sheet on desktop or on its own page on a
-  phone. Open conversation takes you to the card in the conversation that asked.
+- **Inbox** opens in the main area. **Waiting for me** groups requests by workspace. **History** appears when
+  you have closed requests and shows who responded when available. Select a request to open it in a sheet on
+  desktop or on its own page on a phone. Open conversation takes you to the card in the conversation that asked.
 
 ## Rules
 - A project's start folder and machine are checked when it is made: the maker must pass the machine rule there (a
