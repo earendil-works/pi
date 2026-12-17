@@ -196,12 +196,12 @@ export class Scrollers {
 			const element = elementAt(this.#main, kept[0]);
 			if (element === undefined) return true;
 			this.#note(element);
-			// Left at its end, a list that follows its end itself (`data-follows-end`: the transcript) is put there once
-			// and left to it: followed by the restore as its content grows, a running turn (never quiet) kept it restoring,
-			// and the restore checked the layout at every change.
+			// Left at its end, a list that follows its end itself (`data-follows-end`: the transcript) is told so for a
+			// frame (`"end"`) and puts itself there: it owns its position (a message it reveals for this visit wins over
+			// the end). Followed by the restore as its content grows, a running turn (never quiet) kept it restoring, and
+			// the restore checked the layout at every change.
 			if (kept[3] && element.dataset.followsEnd !== undefined) {
 				element.dataset.restoring = "end";
-				element.scrollTop = element.scrollHeight;
 				this.#unmarkAtFrame(element);
 				return false;
 			}

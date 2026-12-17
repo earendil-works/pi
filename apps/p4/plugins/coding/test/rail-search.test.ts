@@ -230,12 +230,6 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// The re-pick, open: the tab's transcript gets the message and mounts with it, but the list steers back to its end
-	// (its scroll control is being reworked; the list review's "one owner for the scroll position").
-	it.todo(
-		"re-picks an old named subagent hit in its open tab: the tab reveals the message again, in the same history entry",
-	);
-
 	it("an old subagent hit from the phone drawer keeps its exact address and reload reveals the same message", async () => {
 		const w = await codingWorld({ ...PHONE, width: 375, height: 480 }, "dark", "owner", [ANSWER]);
 		try {
@@ -365,6 +359,14 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				copied,
 				pathTo([w.pi, w.p3, w.deployFix], `/-/~c/${branch}/~entry/${hit.entry}?app=${CodingApp}`),
 			);
+			// Picked again with the tab at its end: the tab reveals the message again, in the same history entry (on a phone
+			// the tab's list mounts anew, and the chrome's say-so to put it at its end doesn't take the visit's place).
+			await backToTheEnd(browser);
+			await openDrawer();
+			await pick(browser, hit, answer);
+			await browser.wait(drawerClosed);
+			assert.equal(await browser.evaluate(HERE), copied);
+			assert.equal((await browser.history()).index, before + 1, "re-picking uses the existing history entry");
 
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)} && ${drawerClosed}`);

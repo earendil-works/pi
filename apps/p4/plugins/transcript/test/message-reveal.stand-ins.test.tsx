@@ -243,7 +243,9 @@ it("a saved streaming anchor resolves to the committed row without fetching hist
 	}
 });
 
-it("Back resumes a pending reveal after Chrome restores the temporary scroller position", async () => {
+// The chrome's say-so to put the list at its end (`restoring: "end"`) doesn't take a revealed message's place: the list
+// follows its end anyway, and a Back to the message's address is a visit to the message.
+it("Back resumes a pending reveal over the chrome's restore to the end", async () => {
 	const pending = Promise.withResolvers<void>();
 	let target: EntryId | undefined;
 	const w = await fixture(async (query) => {
@@ -271,13 +273,11 @@ it("Back resumes a pending reveal after Chrome restores the temporary scroller p
 		element.dataset.restoring = "end";
 		element.scrollTop = 1600;
 		pending.resolve();
-		await waitFor(() => assert.ok(!w.page.screen.queryByText("Finding message…")));
-		assert.equal(element.scrollTop, 1600);
-		delete element.dataset.restoring;
 		await waitFor(() => {
 			assert.ok(document.querySelector(`[data-reveal-entry="${target}"]`));
 			assert.equal(element.scrollTop, 0);
 		});
+		assert.equal(element.dataset.restoring, "end", "placed while the chrome still restores to the end");
 	} finally {
 		pending.resolve();
 		await w.close(context);

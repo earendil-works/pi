@@ -134,6 +134,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		/** The rows that entered the DOM since the last layout effect: it measures them. */
 		entered: new Set<HTMLElement>(),
 		visit: undefined as Reveal["visit"] | undefined,
+		/** The visit this list placed its message for: a restore to the end coming after it doesn't take its place. */
+		placedHere: undefined as Reveal["visit"] | undefined,
 		repeating: false,
 		revealReady: false,
 		revealFrame: 0,
@@ -324,7 +326,11 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			const restoring = element.dataset.restoring;
 			if (s.repeating && placed && restoring === undefined) s.repeating = false;
 			const putBack = !s.repeating && puttingBack(element);
-			const restoreEnd = !s.repeating && restoring === "end";
+			// The end, which the list follows anyway, is no place a message revealed for this visit (being steered to, or
+			// placed by this list) gives up: the chrome's say-so comes after the visit's own placing when the list mounts
+			// anew for it (a phone's tab shown again).
+			const revealOwns = visit !== undefined && (ready || s.placedHere === visit);
+			const restoreEnd = !s.repeating && restoring === "end" && !revealOwns;
 			if (putBack || restoreEnd) {
 				// A visit that was interrupted before its message arrived still owes a jump after Back restores.
 				if (ready && !reveal.visit.resume && (fromChrome || s.revealReady)) reveal.visit.placed();
@@ -359,6 +365,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				const away = element.scrollHeight - view - element.scrollTop > AT_END;
 				if (target >= s.range[0] && target < s.range[1]) {
 					visit?.placed();
+					s.placedHere = visit;
 					s.following = !away;
 				}
 				setAway(away);
