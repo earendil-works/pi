@@ -809,8 +809,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's mark shows in its time's place, an idle one's time where the marks end",
 		file: `${C}/rail.module.css`,
-		find: ".cell:has(> .status:not(:empty)) > .meta {",
-		replace: ".cell:has(> .status) > .meta {",
+		find: ".status:not(:empty) + .meta {",
+		replace: ".status + .meta {",
 		tests: [`${C}/test/rail-view.test.ts`],
 		fails: "data-coding-session-time",
 	},
