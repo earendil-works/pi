@@ -20,7 +20,7 @@ import { homeWeb } from "./web-plugin.ts";
 export type { ActHead, ActProps, SheetKind } from "./act.tsx";
 export type { MiniKind, MiniProps } from "./act-mini.tsx";
 export type { BuildingLogoProps } from "./building-logo.tsx";
-/** Craft an app's destination (a placeholder: the coding app until the app builder exists). */
+/** Craft an app's destination (TBD: a placeholder, the coding app, until the app builder exists; it may move or go). */
 export { CRAFT_PATH } from "./destinations.ts";
 export type {
 	GlobalThing,

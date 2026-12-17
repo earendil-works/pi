@@ -4,5 +4,8 @@
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { homePath } from "@earendil-works/p4/v1/web";
 
-/** Where Craft an app goes: a placeholder (the coding app's start screen) until Craft an app has its own start. */
+/**
+ * Where Craft an app goes: a placeholder (the coding app's start screen) until Craft an app has its own start. TBD:
+ * it may move or go once Craft an app (the app builder) exists.
+ */
 export const CRAFT_PATH = homePath([], CodingApp);
