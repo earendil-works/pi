@@ -3353,7 +3353,7 @@ await family.moveWorkspace({ workspace: kids, to: work }, ctx);                 
   destination, ready only with both, so A, B, A never shows A's earlier offers).
 - **The page:** `MoveDialog` (a token; `moving: "workspace"`, a thing's is above; a destination picked level by level
   from the parent's level, the level shown held (`useWorkspace(level, ["info", "children"])`, its rows the ready
-  `held.data.children`), a row enabled where it holds workspaces (its `leaf`), the reader is present there, and it
+  `held.data.children`; a leaf, one holding no workspaces such as a session, not listed), a row enabled where the reader is present there, and it
   isn't where the workspace is now nor the moved workspace or below it, nothing held per row; Move at the destination read once one is
   chosen, through the move's report, refused as the move would be; the report; the kinds' options; Move). An app offers
   it from a row's Move to where the reader has Move on the parent, on a desktop and a phone alike; there is no

@@ -1,6 +1,6 @@
 // `MoveDialog` (`move-dialog.tsx`; target §8 "Moving a workspace"), in a browser on the move probe, over the real
 // things store, on rows: the destination picked level by level and the move stored (the desktop's run; the phone's, the
-// destination rule and a leaf drawn with no hold: `move-dialog.stand-ins.test.tsx`); the report read for the
+// destination rule and a leaf not listed: `move-dialog.stand-ins.test.tsx`); the report read for the
 // destination (nothing lost, a thing that stops coming named); the kinds' options as checkboxes on at first as they
 // say, run after the move; Back closes the sheet first; another level entered drops the destination chosen. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
