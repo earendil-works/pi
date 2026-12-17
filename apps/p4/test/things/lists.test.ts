@@ -237,7 +237,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 6, "10a232f0cf86535b"],
 			["pi.things.workspace", 6, "7ae539bd24f52d10"],
-			["pi.things.store", 29, "60c6e0689ba44b31"],
+			["pi.things.store", 30, "f2e7b9b16ebd0d4e"],
 			["pi.things.things", 10, "8babf0e131086fde"],
 			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
 			["pi.things.request-inbox", 1, "ed7deabb9ad9f234"],

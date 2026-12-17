@@ -792,6 +792,7 @@ describe("the entry points", () => {
 				"useLinkHref",
 				"useLinks",
 				"useLocate",
+				"useLockedFields",
 				"useMakeIn",
 				"useMakeState",
 				"useManagedThings",

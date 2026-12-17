@@ -136,7 +136,8 @@ describe("the agents' identity and docs", () => {
 		const recipes = await doc("recipes");
 		const read = await returned<{ key: string; text: string }>(
 			"const outline = await tools.docs__read({ doc: 'pi:recipes', outline: true });\n" +
-				"const heading = outline.headings.find((h) => h.level === 2);\n" +
+				// The shortest second-level section: a long one passes the script answer's limit.
+				"const heading = outline.headings.filter((h) => h.level === 2).sort((a, b) => a.span - b.span)[0];\n" +
 				"const { text } = await tools.docs__read({ doc: 'pi:recipes', section: heading.key });\n" +
 				"return { key: heading.key, text };",
 		);

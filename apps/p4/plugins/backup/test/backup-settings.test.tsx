@@ -302,7 +302,7 @@ describe("the backup thing's Settings part under a lock from the config files", 
 	it("offers no change of a target a lock fixes", async () => {
 		page = await settingsFor(true, true, false, ["target"]);
 		await waitFor(() => assert.ok(document.querySelector("[data-backup-locked]") !== null, "the lock's words"));
-		assert.equal(document.querySelector("[data-backup-clear]"), null, "no Clear");
+		assert.ok(document.querySelector("[data-backup-clear]") === null, "no Clear");
 		assert.equal(document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled"), false);
 		assert.deepEqual(page.errors, []);
 	});
