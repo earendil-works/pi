@@ -160,12 +160,14 @@ export function usePinSource(): PinSource {
 /** Report membership before paint. Neither a row's facts nor a new order changes where any session shows. */
 export function useShownPins(rows: readonly PinnedRow[] | undefined): void {
 	const report = useContext(PinData)?.report;
-	const shown = useContext(RailPins);
-	useLayoutEffect(() => {
-		if (rows === undefined && shown === undefined) return;
-		if (rows !== undefined && shown?.size === rows.length && rows.every(({ row }) => shown.has(row))) return;
-		report?.(rows === undefined ? undefined : new Set(rows.map(({ row }) => row)));
-	}, [report, rows, shown]);
+	const [kept, setKept] = useState<ShownPins>();
+	let set = kept;
+	if (rows === undefined) set = undefined;
+	else if (kept?.size !== rows.length || !rows.every(({ row }) => kept.has(row))) {
+		set = new Set(rows.map(({ row }) => row));
+	}
+	if (set !== kept) setKept(set);
+	useLayoutEffect(() => report?.(set), [report, set]);
 	useLayoutEffect(() => () => report?.(undefined), [report]);
 }
 

@@ -116,6 +116,8 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("${pin}") !== null`);
 			await browser.click(pin);
 			await browser.wait(`document.querySelector("[data-coding-pinned] ${row}") !== null`);
+			// Pinned and the level's children come through separate holds. Let both settle before counting.
+			await frames(browser, 4);
 			assert.deepEqual(Object.keys(await rendersOf(w, "level-view")), [w.pi], "Pin renders only its level");
 			assert.deepEqual(
 				Object.keys(await rendersOf(w, "data-coding-pinned-item")),
@@ -141,6 +143,7 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-coding-pinned-item='${w.loose}'] [data-session-mark='working']") !== null`,
 			);
+			await frames(browser, 4);
 			assert.deepEqual(await rendersOf(w, "level-view"), {}, "a pinned row's facts render no level");
 			assert.deepEqual(await rendersOf(w, "data-coding-app"), {}, "a pinned row's facts render no frame");
 			assert.deepEqual(Object.keys(await rendersOf(w, "data-coding-row")), [w.loose], "only the pinned row draws");

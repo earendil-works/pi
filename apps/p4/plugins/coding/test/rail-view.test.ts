@@ -155,7 +155,13 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 const itemsAt = (level: string) =>
 	`[...document.querySelectorAll("[data-coding-level='${level}'] [data-coding-item]")].filter((e) => e.parentElement.closest("[data-coding-level]").dataset.codingLevel === "${level}").map((e) => e.dataset.codingItem)`;
 
-/** Whether the page shows `selector`. */
+/** Whether the element itself is visible, including its ancestors' visibility and opacity. */
+const seen = (selector: string) =>
+	`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({
+		visibilityProperty: true, opacityProperty: true
+	}) === true`;
+
+/** Whether the page contains `selector`. */
 const shows = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
 /** Whether the page shows none of `selector`. */
@@ -193,8 +199,6 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 	const REASON = "The model refused the request.";
 	const status = (session: string) => `[data-coding-item='${session}'] [data-coding-status]`;
 	const time = (session: string) => `[data-coding-item='${session}'] [data-coding-session-time]`;
-	const seen = (selector: string) =>
-		`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ opacityProperty: true }) === true`;
 	/** An element's box edge (`left`, `right`) or centre, by its selector. */
 	const at = (selector: string, edge: "left" | "right" | "centre") =>
 		`(() => { const b = document.querySelector("${selector}").getBoundingClientRect(); return ${edge === "centre" ? "b.left + b.width / 2" : `b.${edge}`}; })()`;
@@ -352,10 +356,10 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows("[data-coding-rail]"));
 			}
 			await page.open("/?view=rail&fixture=pinned");
-			await browser.wait(shows(`[data-coding-row='${RAIL.rateLimit}']`));
+			await browser.wait(seen(`[data-coding-row='${RAIL.rateLimit}']`));
 			for (const id of [RAIL.loose, RAIL.fixDeploy]) {
 				const row = `[data-coding-row='${id}']`;
-				await browser.wait(shows(`[data-coding-pinned] ${row}`));
+				await browser.wait(seen(`[data-coding-pinned] ${row}`));
 				assert.equal(await browser.evaluate(none(`[data-coding-places] ${row}`)), true, "only in Pinned");
 			}
 			await browser.click(`[data-coding-pinned-item='${RAIL.fixDeploy}'] [data-coding-more]`);
@@ -635,12 +639,12 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			const focused = (selector: string) => browser.evaluate(`document.activeElement?.matches("${selector}")`);
 			await browser.wait(shows(`[data-coding-session='${w.deployFix}'] [data-composer]`));
 			await act("pin");
-			await browser.wait(shows(inPinned));
+			await browser.wait(seen(inPinned));
 			await act("unpin");
-			await browser.wait(shows(inLevel));
+			await browser.wait(seen(inLevel));
 			assert.equal(await focused(inLevel), true, "Unpin focuses the session back in its level");
 			await act("pin");
-			await browser.wait(shows(inPinned));
+			await browser.wait(seen(inPinned));
 			await browser.click(fold);
 			await browser.wait(shows(`${fold}[aria-expanded=false]`));
 			await act("unpin");
