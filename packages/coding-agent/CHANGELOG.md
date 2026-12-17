@@ -15,6 +15,7 @@
 - `@` file completion in the editor inserts selected files and folders as plain paths, without the `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
 - The `powershell` tool sets `POWERSHELL_TELEMETRY_OPTOUT=1` unless the environment already sets it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - Extension and resource paths (settings, `--extension`, package manifests) no longer have their Unicode spaces replaced with ASCII spaces, so `my　extension.ts` (U+3000) loads; leading and trailing whitespace is still trimmed as before. The `normalizeUnicodeSpaces` option of the internal path helpers is removed
+- The `read` tool names the file in an image result (`Read image file shots/a.png [image/png]` instead of `Read image file [image/png]`), so after several image reads the model can tell which image came from which file
 - While `codemode` is active, the model's direct call of a tool only scripts reach (an MCP tool behind code mode, a `codemode` or `deferred` tool not loaded) fails with "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" instead of "Tool X not found"
 - pi's `User-Agent`, to providers and in its own requests, ends in `pi-coding-agent`: `pi/<version> (<platform>; <runtime>; <arch>) pi-coding-agent`
 
