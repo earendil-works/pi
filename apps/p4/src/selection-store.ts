@@ -352,7 +352,7 @@ export function checkRecorded(definition: TableDefinition, recorded: RecordedTab
 	if (recorded.version > definition.version) {
 		throw new StoredTableError(
 			what,
-			`the store has version ${recorded.version}, newer than this Pi's ${definition.version}`,
+			`the store has version ${recorded.version}, newer than the code's ${definition.version}`,
 		);
 	}
 	const at = historyOf(definition).find((each) => each.version === recorded.version);
