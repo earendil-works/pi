@@ -414,7 +414,8 @@ describe("the installed release", () => {
 	});
 
 	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, p4 and its
-	// workspace packages from the release's tarballs.
+	// workspace packages from the release's tarballs: `P4_RELEASE` is `release:p4:local`'s `install/`, its folder the
+	// release `--p4` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
 	it("makes a plugin with the release's own `p4 plugin new --p4`, which installs, formats, checks and tests as after a publish", async (t) => {
 		const dir = join(root, "scaffolded");
 		await mkdir(dir);
@@ -522,6 +523,14 @@ describe("the installed release", () => {
 /** A third-party plugin as its author writes it, with nothing but the installed release to resolve. */
 const HELLO = {
 	"package.json": JSON.stringify({ name: "@someone/hello", private: true, type: "module" }),
+	// Every plugin folder needs its manifest: without it the tests' required root fails to start, the user root leaves
+	// it out.
+	"plugin.json": JSON.stringify({
+		name: "someone.hello",
+		version: "0.1.0",
+		title: "Hello",
+		description: "Greets a person, and the agent greets from a tool.",
+	}),
 	"tsconfig.json": JSON.stringify({
 		compilerOptions: {
 			strict: true,
