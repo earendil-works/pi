@@ -1,0 +1,61 @@
+// Editing a text item's words together (`board-view.tsx`): the item's shared text (`BoardTextView`, keyed by the
+// item's id) in the base's editor over the item, everyone's typing merged live and their cursors shown, a reader's
+// read only. Escape or a press on the board closes it; what was typed is already the text's (and its row's).
+
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { TextEditor, useCollabText, useHeld, useMessages } from "@earendil-works/p4/v1/web";
+import { useEffect, useMemo, useRef } from "react";
+import styles from "./board.module.css";
+import type { Camera } from "./camera.ts";
+import { type BoardId, BoardText, BoardTextView, type Item } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** What the view's hold reads: nothing (the text follows its own log). */
+const NOTHING = [] as const;
+
+/** Text item `item`'s words in the shared editor over it, at `camera`; `onClose` as it closes. */
+export function SharedTextEditor(props: {
+	readonly workspace: WorkspaceId;
+	readonly board: BoardId;
+	readonly item: Item;
+	readonly camera: Camera;
+	readonly writable: boolean;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const { workspace, board, item, camera, writable, onClose } = props;
+	const params = useMemo(() => ({ workspace, board, item: item.id }), [workspace, board, item.id]);
+	const hold = useHeld(BoardTextView, params, NOTHING);
+	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
+	const text = useCollabText(BoardText, plain, writable ? plain : undefined);
+	const box = useRef<HTMLDivElement>(null);
+	// Escape closes it, wherever the focus is in it.
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			onClose();
+		};
+		const element = box.current;
+		element?.addEventListener("keydown", onKey);
+		return () => element?.removeEventListener("keydown", onKey);
+	}, [onClose]);
+	if (item.body.kind !== "text") return null;
+	const size = item.body.size * camera.zoom;
+	return (
+		<div
+			className={styles.shared}
+			data-canvas-shared-text={item.id}
+			ref={box}
+			style={{
+				left: (item.x - camera.x) * camera.zoom,
+				top: (item.y - camera.y) * camera.zoom,
+				minInlineSize: Math.max(item.w * camera.zoom, 4 * size),
+				color: `var(--canvas-${item.style.color})`,
+				fontSize: size,
+			}}
+		>
+			{text.kind === "open" ? <TextEditor label={t("toolText")} language="plain" text={text} /> : null}
+		</div>
+	);
+}

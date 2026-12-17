@@ -487,3 +487,25 @@ export const BoardViewer = canvasPlugin.remote("viewer", {
 		leave: method(),
 	},
 });
+
+/**
+ * The words of a board's text items, live: each text item's words are a shared text of the board's own, keyed by the
+ * item's id (`BoardTextView`), merged as people and agents type at once, each with their cursor. The item's row keeps
+ * a copy of the words, written after each edit, for what draws and reads the board without the text open.
+ */
+export const BoardText = canvasPlugin.text("text");
+
+/**
+ * One text item's words as a page edits them (`BoardText`'s members for the item's key): held by the editor while it
+ * is open. Admitted for a person or a session's agents who may look at the board where they see it; their edits only
+ * with Draw.
+ */
+export const BoardTextView = canvasPlugin.remote("text-view", {
+	version: 1,
+	params: { workspace: WorkspaceId, board: BoardId, item: ItemId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { ...BoardText.state },
+	methods: { ...BoardText.methods },
+	events: { ...BoardText.events },
+});

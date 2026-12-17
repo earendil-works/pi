@@ -24,7 +24,8 @@ import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { collected, eventually } from "../../../test/until.ts";
-import { type BoardId, BoardKind, type ItemId, type Motion, type NewItem } from "../contract.ts";
+import { BoardTexts } from "../board-texts.ts";
+import { type BoardId, BoardKind, BoardTextView, type ItemId, type Motion, type NewItem } from "../contract.ts";
 import canvasServer from "../server.ts";
 import { CanvasStore } from "../store.ts";
 
@@ -314,6 +315,66 @@ describe("a board's snapshots", () => {
 				await until(theirs.snapshots!, ({ rows }) => rows.length === 0, within("removed", lctx));
 				await refused(theirs.readSnapshot!({ snapshot }, lctx), "invalid", "noSnapshot");
 			});
+		});
+	});
+});
+
+describe("a text item's words, shared", () => {
+	/** A text item `id` saying `words`. */
+	const text = (id: string, words: string): NewItem => ({
+		...rect(id),
+		body: { kind: "text", text: words, size: 24 },
+	});
+
+	it("opens with the row's words, takes a change through the shared text, and copies it into the row", async () => {
+		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
+		const board = await n.thingIn(n.pi);
+		await n.role(n.pi, board, { kind: "person", person: leo.person }, "viewer");
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			await mine.add!({ items: [text("t", "Kickoff")] }, ctx);
+			const view = await ctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			assert.equal((await view.textOpen({}, ctx)).snapshot.text, "Kickoff", "its first state, the row's words");
+			await mine.change!({ changes: [{ item: item("t"), text: "Launch" }] }, ctx);
+			assert.equal((await view.textOpen({}, ctx)).snapshot.text, "Launch", "the change went through the text");
+			const store = await n.host.get(CanvasStore, {}, context);
+			assert.equal(await store.textOf({ board, item: item("t") }, context), "Launch", "and into the row");
+			view.release();
+		});
+		await n.holding(leo, n.pi, board, async (_theirs, lctx) => {
+			const view = await lctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			const opened = await view.textOpen({}, lctx);
+			await refused(
+				view.textEdit(
+					{
+						lineage: opened.snapshot.lineage,
+						client: opened.client,
+						seq: 1,
+						mutations: [[2, null, 0, `${opened.client.toString(36)}.0`, 0, "x"]],
+					},
+					lctx,
+				),
+				"forbidden",
+			);
+			view.release();
+		});
+	});
+
+	it("goes with its item: an erase retires the text, a restore opens it from the row again", async () => {
+		const ann = await n.person("Ann");
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			await mine.add!({ items: [text("t", "Kickoff")] }, ctx);
+			const view = await ctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			await view.textOpen({}, ctx);
+			view.release();
+			const logs = (await n.host.get(BoardTexts["~owner"].store.Store, {}, context)).logs;
+			assert.notEqual(await logs.get(`${board}/t`, context), undefined);
+			await mine.erase!({ items: [item("t")] }, ctx);
+			await eventually(async () => (await logs.get(`${board}/t`, context)) === undefined, Boolean);
+			await mine.restore!({ items: [item("t")] }, ctx);
+			const again = await ctx.get(BoardTextView, { workspace: n.pi, board, item: item("t") });
+			assert.equal((await again.textOpen({}, ctx)).snapshot.text, "Kickoff");
+			again.release();
 		});
 	});
 });
