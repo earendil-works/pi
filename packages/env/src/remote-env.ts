@@ -28,8 +28,8 @@ import {
 	type TextLineReader,
 	type WatchTarget,
 } from "@earendil-works/pi-durable/env";
-import { DaemonCommands } from "./commands.ts";
 import { type Connection, type Json, nodePlatform, RemoteError, type RemoteInfo } from "./connection.ts";
+import { DaemonCommands } from "./daemon-commands.ts";
 import { abortResult, toFileError } from "./errors.ts";
 import { openFileSearchOver } from "./file-search.ts";
 import { listFilesOver } from "./list-files.ts";

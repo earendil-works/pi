@@ -16,8 +16,8 @@ import {
 	type ShellExecResult,
 } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import { DaemonCommands } from "./commands.ts";
 import type { Connection } from "./connection.ts";
+import { DaemonCommands } from "./daemon-commands.ts";
 import { abortResult, toFileError } from "./errors.ts";
 import { openFileSearchOver } from "./file-search.ts";
 
