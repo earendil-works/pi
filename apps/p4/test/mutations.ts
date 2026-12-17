@@ -1127,8 +1127,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1843: an admin's required name counts only from a shipped plugin or an admin's source",
 		file: "src/required-plugins.ts",
-		find: 'const counts = source !== undefined && (why.kind !== "admin" || source === "shipped" || source === "admin");',
-		replace: "const counts = source !== undefined;",
+		find: 'if (holder === undefined || (why.kind === "admin" && source !== "shipped" && source !== "admin")) {',
+		replace: "if (holder === undefined) {",
 		tests: ["test/required-plugins.test.ts"],
 		fails: "an owner's copy of an admin's required name counts as missing",
 	},
