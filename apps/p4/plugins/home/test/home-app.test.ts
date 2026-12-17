@@ -212,11 +212,11 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const choice = `${present("[data-stage] [data-floor]")} && ${present(`[data-act="choose"] [data-provider="radius"]`)}`;
 				await browser.wait(`${choice} && ${present(`${tile("coding")}[data-state="asking"]`)}`);
 				await browser.wait(present(`[data-floor="named"]`));
-				// No square alone on the floor's last row (a Pi's twelve things and the slot: seven across, then six).
+				// The floor ends on a whole row (a Pi's twelve things and the slot: seven across, one empty square).
 				const lastRow = await browser.evaluate<number>(
 					`(() => { const floor = document.querySelector("[data-stage] [data-floor]"); return floor.children.length % getComputedStyle(floor).gridTemplateColumns.split(" ").length; })()`,
 				);
-				assert.notEqual(lastRow, 1, "no square alone on the last row");
+				assert.equal(lastRow, 0, "the last row is full");
 				assert.equal(await browser.evaluate(present(`${tile("craft")}[data-state="aside"]`)), true);
 				await browser.wait(present("[data-restore-offer] button"));
 				await browser.wait(`document.querySelector('[data-act="choose"]')?.getAnimations().length === 0`);
