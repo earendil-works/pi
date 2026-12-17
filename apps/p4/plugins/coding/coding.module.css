@@ -488,6 +488,12 @@
 	box-sizing: border-box;
 }
 
+/* A view that keeps its own room (a conversation, a subagent's tab: its column pads its sides, its dock its foot,
+ * `data-main-foot`) takes none of the area's inset, so it stands as the Chat tab's conversation does. */
+.areaView:has([data-main-foot]) {
+	padding: 0;
+}
+
 /* A phone's session: the same flat band as layout's tab bar, with Chat pinned and full touch targets. */
 .stripForm {
 	flex: 1;
@@ -691,6 +697,11 @@
 /* Only side entries and things need the screen inset. Chat's rows and dock share their own column. */
 .stripView {
 	margin-inline: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* A side entry that is a conversation (a subagent's tab: it keeps its own room, `data-main-foot`) stands as Chat. */
+.stripView:has([data-main-foot]) {
+	margin-inline: 0;
 }
 
 /* The shown view scrolls inside the strip's form; its look follows its own width. */
