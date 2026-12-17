@@ -7,10 +7,10 @@
 // conversation, at every width as Elanor's model picker opens its list: as wide as the composer and above it, at most
 // about nine rows high (it scrolls past them); Escape, a press outside or Back close it (`usePopup`), the focus back on
 // the chip; a row's press closes it and opens its subagent in a tab of the session's area, beside what it shows
-// (`SubagentPane`; in full view where the host has no area), its "Open in full view" and Main in full view. With every
-// subagent archived it stays, saying so ("Subagents · all archived"), the way to them and their Restore; nothing at all
-// in a session that never had one. It reads A's subagents lists and which conversation is main alone, so the main
-// conversation's activity renders none of it. All of it is A's, read on the server: the summary never wakes the
+// (`SubagentPane`; in full view where the host has no area), its "Open in full view" and Main in full view. Nothing
+// while no subagent is left unarchived (Mario: "all archived" told nothing), but "Main" in an archived subagent's
+// view, the way back. It reads A's subagents and which conversation is main alone, so the main conversation's activity
+// renders none of it. All of it is A's, read on the server: the summary never wakes the
 // session's worker.
 
 import { Chip } from "@earendil-works/elanor-react";
@@ -36,23 +36,19 @@ export function SubagentsBarView({
 }) {
 	const hold = useSessionAgent(session, BAR_READ);
 	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), has no main
-	// conversation yet, or has no subagents, archived ones neither.
+	// conversation yet, or no subagent left unarchived, but in a subagent's view (its Main, the way back).
 	if (hold.kind !== "ready") return null;
-	const { subagents, archivedSubagents, main } = hold.held.data;
-	if (main === null || (subagents.rows.length === 0 && archivedSubagents.rows.length === 0)) return null;
+	const { subagents, main } = hold.held.data;
+	if (main === null || (subagents.rows.length === 0 && conversation === main)) return null;
 	return <Bar main={main} rows={subagents.rows} session={session} shown={conversation} />;
 }
 
-/**
- * What the summary reads of A: its subagents, archived ones too (the summary stays while any is), and which
- * conversation is main. The archived list is held here, not in a child drawn only once none is left unarchived: the
- * summary and its open list stay mounted as the last one is archived (`page.md` "Holds" would remount them).
- */
-const BAR_READ = ["subagents", "archivedSubagents", "main"] as const;
+/** What the summary reads of A: its subagents not archived, and which conversation is main. */
+const BAR_READ = ["subagents", "main"] as const;
 
 /**
- * The summary of a session with subagents, and its list while open; `rows` the ones not archived (none: every one is
- * archived); `shown` the one shown. In a subagent's view "Main" before it, the way back in one press.
+ * The summary of a session with subagents, and its list while open; `rows` the ones not archived (none: no summary,
+ * only Main in a subagent's view); `shown` the one shown. In a subagent's view "Main" before it, the way back in one press.
  */
 function Bar({
 	session,
@@ -124,33 +120,35 @@ function Bar({
 					<Chip.Label>{t("main")}</Chip.Label>
 				</Chip.Root>
 			)}
-			<Popover.Root popup={popup}>
-				<SummaryChip counts={settled} name={only} />
-				<Popover.Portal>
-					{/* Above the chip, never flipped over the composer: its height is the room above (the list scrolls); as far
+			{rows.length === 0 ? null : (
+				<Popover.Root popup={popup}>
+					<SummaryChip counts={settled} name={only} />
+					<Popover.Portal>
+						{/* Above the chip, never flipped over the composer: its height is the room above (the list scrolls); as far
 					from the chip as the chip is from the composer (`trayPlace`). */}
-					<Popover.Positioner
-						align="start"
-						anchor={line}
-						className={styles.trayPlace}
-						collisionAvoidance={{ side: "none" }}
-						side="top"
-					>
-						{/* The popup itself takes the focus as it opens: no row looks chosen before the reader chose one. */}
-						<Popover.Popup
-							className={styles.tray}
-							data-subagents-list=""
-							finalFocus={finalFocus}
-							initialFocus={focus}
-							ref={focus}
+						<Popover.Positioner
+							align="start"
+							anchor={line}
+							className={styles.trayPlace}
+							collisionAvoidance={{ side: "none" }}
+							side="top"
 						>
-							{/* The list's name alone: the chip under it says the counts, the groups say them again. */}
-							<Popover.Title className={styles.trayTitle}>{t("listTitle")}</Popover.Title>
-							<AgentList opens={opens} session={session} shown={shown} />
-						</Popover.Popup>
-					</Popover.Positioner>
-				</Popover.Portal>
-			</Popover.Root>
+							{/* The popup itself takes the focus as it opens: no row looks chosen before the reader chose one. */}
+							<Popover.Popup
+								className={styles.tray}
+								data-subagents-list=""
+								finalFocus={finalFocus}
+								initialFocus={focus}
+								ref={focus}
+							>
+								{/* The list's name alone: the chip under it says the counts, the groups say them again. */}
+								<Popover.Title className={styles.trayTitle}>{t("listTitle")}</Popover.Title>
+								<AgentList opens={opens} session={session} shown={shown} />
+							</Popover.Popup>
+						</Popover.Positioner>
+					</Popover.Portal>
+				</Popover.Root>
+			)}
 		</div>
 	);
 }
@@ -199,11 +197,11 @@ function useSettled(counts: Counts): Counts {
 }
 
 /** One of the summary's words: its key, its text, and whether it counts failures (the negative colour). */
-type SummaryWord = { readonly key: "running" | "all" | "archived" | "failed"; readonly text: string };
+type SummaryWord = { readonly key: "running" | "all" | "failed"; readonly text: string };
 
 /**
- * What the summary says after its title: while any runs, how many run; at rest, how many there are (none: every one is
- * archived, as the summary shows only then); then how many failed, if any.
+ * What the summary says after its title: while any runs, how many run; at rest, how many there are; then how many
+ * failed, if any.
  */
 function useSummaryWords(counts: Counts): readonly SummaryWord[] {
 	const { t } = useMessages(messages);
@@ -211,9 +209,7 @@ function useSummaryWords(counts: Counts): readonly SummaryWord[] {
 	const first: SummaryWord =
 		counts.running > 0
 			? { key: "running", text: t("runningCount", counts.running) }
-			: all === 0
-				? { key: "archived", text: t("allArchived") }
-				: { key: "all", text: String(all) };
+			: { key: "all", text: String(all) };
 	return counts.failed > 0 ? [first, { key: "failed", text: t("failedCount", counts.failed) }] : [first];
 }
 
