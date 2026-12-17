@@ -20,9 +20,9 @@ export const page = thingsPlugin.messages(
 			requestRoleBeneficiaryHidden: "Role recipient: Agent (session name unavailable)",
 			requestGiveRole: "Give role",
 			requestRoleElectorate: "Who may answer: Admins of the requested workspace (or the owner if there are none).",
-			requestRoleGranted: (role: string, place: string, name: string, at: number) => {
+			requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 				const grant = place ? `${role} at ${place}` : role;
-				return `${name ? `${name} granted ${grant}` : `Granted ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
+				return `${name ? `${name} approved ${grant}` : `Approved ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
 			},
 			requestReviewMake: "Make…",
 			requestMakeTitle: (name: string) => (name ? `Make ${name}` : "Make a thing"),

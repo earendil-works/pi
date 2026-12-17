@@ -1099,14 +1099,14 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 			answers,
 		},
 	]);
-	await card.findByText(/Anna granted Viewer/);
+	await card.findByText(/Anna approved Viewer/);
 	await sheet.findByText("Settled");
 	assert.ok(card.getByText("Editor access for an agent"));
 	// An Admin of the asked workspace may lack Share at the granted workspace.
 	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at } }]);
 	await waitFor(() => {
 		assert.ok(card.getByText("Answered"));
-		assert.ok(card.queryByText(/granted Viewer/) === null);
+		assert.ok(card.queryByText(/approved Viewer/) === null);
 	});
 	assert.deepEqual(shown.errors, []);
 });

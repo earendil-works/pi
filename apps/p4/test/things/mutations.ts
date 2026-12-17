@@ -8751,6 +8751,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "The request type is unavailable.",
 	},
 	{
+		rule: "Approving a Role request for the same direct rung leaves the grant untouched",
+		file: "src/things/request-store.ts",
+		find: "\t\tif (current?.role === role) return;\n",
+		replace: "",
+		tests: ["test/things/request-role.test.ts"],
+		fails: "identical approval keeps the old grant and its author",
+	},
+	{
 		rule: "An exact replay retrieves the settled Role request instead of looking for a pending one",
 		file: "src/things/request-store.ts",
 		find: "if (match !== undefined) {\n\t\t\t\tconst { request, status } = await this.readSession(tx, session, match.request);",

@@ -69,7 +69,7 @@ import {
 import { REQUEST_RETENTION_MS, type RequestDeadline } from "./request-deadlines.ts";
 import type { RequestDeliveries } from "./request-delivery.ts";
 import { Question } from "./request-question.ts";
-import { AskRole, checkRoleRequestRung, RoleRequestAnswer, RoleRequestWhy, roleRequestPath } from "./request-role.ts";
+import { AskRole, RoleRequestAnswer, RoleRequestWhy, roleRequestPath } from "./request-role.ts";
 import type { RequestDecision, RequestResponse, RequestTally } from "./request-rules.ts";
 import {
 	RequestAddressees,
@@ -299,10 +299,7 @@ export class RequestStore {
 				const { request, status } = await this.readSession(tx, session, match.request);
 				return { request, status };
 			}
-			const check = (asks: Asks) => {
-				roleRequestPath(asks, by, workspace);
-				checkRoleRequestRung(asks, by, { workspace, role });
-			};
+			const check = (asks: Asks) => roleRequestPath(asks, by, workspace);
 			check(this.#reads().rules);
 			this.#roleRequests.checks.put(tx, { structure: check });
 			// Only new invocations join by the coarser pending key, even from different conversations.
@@ -527,18 +524,19 @@ export class RequestStore {
 				if (workspace !== row.workspace) roleRequestPath(asks, agents, workspace);
 				const offer = offerCheck({ workspace, caller, party: agents });
 				if (!offer.allowed(asks)) throw offer.refusal();
-				checkRoleRequestRung(asks, agents, grant);
 			},
 		});
 		if (grant === undefined) return;
 		const { workspace, role } = grant;
-		// A role ask only changes the rung, not the plugin roles a Share holder already gave this party.
-		const extras = this.#reads().c.roles.get({ at: workspace, partyKey: partyKey(agents) })?.extras ?? [];
+		// Approving an identical direct grant settles the request without changing its attribution or Privacy.
+		const current = this.#reads().c.roles.get({ at: workspace, partyKey: partyKey(agents) });
+		if (current?.role === role) return;
+		// Change the rung, not the plugin roles a Share holder already gave this party.
 		await this.#roleRequests.roles.put(tx, {
 			at: workspace,
 			party: agents,
 			role,
-			extras,
+			extras: current?.extras ?? [],
 			source: MANUAL,
 			by: caller,
 		});

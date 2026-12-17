@@ -284,7 +284,7 @@ it("asks for a thing by kind and leaves Make input to the responder", async () =
 
 it("asks Admins at a strict ancestor and reuses a pending Role request", async () => {
 	const workspace = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const args = JSON.stringify({ workspace, role: "viewer", why: "Read the plan in Global." });
+	const args = JSON.stringify({ workspace, role: "editor", why: "Set up the workspace in Global." });
 	const code = `return await tools.pi__things__workspace__ask_role(${args});`;
 	const first = parsed(await script(code));
 	assert.deepEqual(first, { request: first.request, status: "open" });
@@ -296,9 +296,9 @@ it("asks Admins at a strict ancestor and reuses a pending Role request", async (
 			assert.partialDeepStrictEqual(await held.read({}, ctx), {
 				type: AskRole.name,
 				workspace,
-				input: { role: "viewer" },
+				input: { role: "editor" },
 			});
-			assert.equal((await held.answer({ answer: { workspace, role: "viewer" } }, ctx))?.kind, "resolved");
+			assert.equal((await held.answer({ answer: { workspace, role: "editor" } }, ctx))?.kind, "resolved");
 		},
 		context,
 		{ principal: await owner(server, context) },
@@ -309,6 +309,6 @@ it("asks Admins at a strict ancestor and reuses a pending Role request", async (
 		return await tools.pi__things__workspace__withdraw({ request });
 	`),
 	);
-	assert.equal(canceled.status, "closed");
+	assert.equal(canceled.status, "closed", "the agent can request a lower role and withdraw the pending change");
 	assert.notEqual(canceled.request, first.request);
 });

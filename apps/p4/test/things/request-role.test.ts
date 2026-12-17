@@ -172,7 +172,7 @@ test("only the worker can hold role raises, and its authenticated session suppli
 	);
 });
 
-test("a role raise requires a live strict ancestor and a rung not already inherited there", async (t) => {
+test("a role raise requires a live strict ancestor, regardless of the role already held", async (t) => {
 	const { w, store, session, workspace, parent, agents, place, raise } = await setup(t);
 	const unrelated = await place("Elsewhere");
 	await store.setRole({ workspace: unrelated, party: agents, role: "participant", source: BY, by: BY }, context);
@@ -183,10 +183,10 @@ test("a role raise requires a live strict ancestor and a rung not already inheri
 	);
 	await assert.rejects(raise(session, "admin"), invalid, "the asking session cannot be the target");
 	await assert.rejects(raise(workspace, "editor", ids.session("missing")), denied);
-	await store.setRole({ workspace: parent, party: agents, role: "editor", source: BY, by: BY }, context);
-	await assert.rejects(raise(workspace, "participant"), invalid, "an inherited rung satisfies a lower ask");
 	assert.deepEqual(w.rows("requests"), []);
-	assert.equal((await raise(workspace, "admin")).status, "open");
+	await store.setRole({ workspace: parent, party: agents, role: "editor", source: BY, by: BY }, context);
+	for (const role of ["participant", "editor", "admin"] as const)
+		assert.equal((await raise(workspace, role)).status, "open", `can request ${role} while inheriting Editor`);
 });
 
 test("role raises do not take explicit recipients", async (t) => {
@@ -266,8 +266,10 @@ test("an exact Role retry returns the approval even when the agents now hold the
 	const { request } = await raiseRole(w, session, workspace, "editor", attempt);
 	assert.equal((await answer(owner, request))?.kind, "resolved");
 	assert.deepEqual(await raiseRole(w, session, workspace, "editor", attempt), { request, status: "resolved" });
-	await assert.rejects(raiseRole(w, session, workspace, "editor", { ...attempt, invocation: "12" }), invalid);
-	assert.equal(w.rows("requests").length, 1);
+	const fresh = await raiseRole(w, session, workspace, "editor", { ...attempt, invocation: "12" });
+	assert.equal(fresh.status, "open");
+	assert.notEqual(fresh.request, request, "a new invocation can ask for the same direct role");
+	assert.equal(w.rows("requests").length, 2);
 });
 
 test("Role invocation receipts are purged with the request", async (t) => {
@@ -444,13 +446,51 @@ test("an answer won't grant after the session moves off the asked path", async (
 	assert.equal((await status(request)).status, "open");
 });
 
-test("an answer cannot replace a stronger grant that landed after the raise", async (t) => {
-	const { store, workspace, agents, owner, raise, answer, grants, status } = await setup(t);
-	const { request } = await raise();
+test("approval sets the requested direct role even if a stronger grant landed while the request was open", async (t) => {
+	const { store, session, workspace, agents, owner, raise, answer, grants, status } = await setup(t);
+	await store.setRole({ workspace, party: agents, role: "editor", source: BY, by: BY }, context);
+	const { request } = await raise(workspace, "viewer");
 	await store.setRole({ workspace, party: agents, role: "admin", source: BY, by: BY }, context);
-	await assert.rejects(answer(owner, request), invalid, "the already-held rung is checked again for the grant");
-	assert.partialDeepStrictEqual(await grants(), [{ at: workspace, role: "admin", source: BY, by: BY }]);
-	assert.equal((await status(request)).status, "open");
+	assert.partialDeepStrictEqual(await answer(owner, request, workspace, "viewer"), {
+		kind: "resolved",
+		result: { workspace, role: "viewer" },
+	});
+	assert.partialDeepStrictEqual(await grants(), [
+		{ at: workspace, role: "viewer", source: { kind: "manual" }, by: { kind: "person", person: owner.person } },
+	]);
+	assert.equal((await status(request)).status, "resolved");
+	assert.equal(
+		(await store.workspace(session, context))?.private,
+		true,
+		"changing a role does not reopen the session",
+	);
+});
+
+test("approving the same direct role settles without rewriting the existing grant", async (t) => {
+	const { store, session, workspace, agents, owner, raise, answer, grants, status } = await setup(t);
+	await store.setRole({ workspace, party: agents, role: "editor", source: BY, by: BY }, context);
+	const before = await grants();
+	const wasPrivate = (await store.workspace(session, context))?.private;
+	const { request } = await raise(workspace, "editor");
+	assert.equal((await answer(owner, request))?.kind, "resolved");
+	assert.equal((await status(request)).status, "resolved");
+	assert.deepEqual(await grants(), before, "identical approval keeps the old grant and its author");
+	assert.equal((await store.workspace(session, context))?.private, wasPrivate);
+});
+
+test("approving an inherited role sets a direct row at the chosen ancestor", async (t) => {
+	const { store, parent, workspace, agents, owner, raise, answer, grants } = await setup(t);
+	await store.setRole({ workspace: parent, party: agents, role: "editor", source: BY, by: BY }, context);
+	const { request } = await raise(workspace, "editor");
+	assert.equal((await answer(owner, request))?.kind, "resolved");
+	assert.partialDeepStrictEqual(
+		(await grants()).find(({ at }) => at === workspace),
+		{
+			at: workspace,
+			role: "editor",
+			source: { kind: "manual" },
+		},
+	);
 });
 
 test("racing answers can commit only one grant at one of their chosen ancestors", async (t) => {

@@ -5037,8 +5037,9 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   holders, mapping their raises to Question in their own session and keeping `withdraw` unchanged. The target
   defaults to the live session; an explicit target normally requires Participant there. An exact invocation retry,
   for the same type and target, returns the original request id and current status while the request is retained.
-  New Role asks require a live strict ancestor and use that place's eligible Admins (no `to`). A new invocation
-  coalesces with a pending ask for the same session, place and rung. The store remembers each invocation that joined,
+  New Role asks require a live strict ancestor and use that place's eligible Admins (no `to`). The desired rung
+  can be the same as, higher than, or lower than the session's current role. A new invocation coalesces with a
+  pending ask for the same session, place and rung. The store remembers each invocation that joined,
   so its retry still returns that request after a decline or approval. `AskRole` and its `RoleRequestWhy` schema
   are in `/v1/worker`. The worker's `ThingRequest` takes `{ kind, prefill? }`. The store freezes whether that is an exact
   kind or an interface, and who can make it. The tools are
@@ -5120,18 +5121,20 @@ A refused or missing read leaves a neutral card. Question accepts an exact choic
 `pi.things.reply` shows its checked answer text or status; other worker requests use the status-only
 `pi.things.request-status`. Delivery comes from the admitted worker raise, not the form registration.
 
-**Role settlement.** The target must be a live strict ancestor where the agents don't already hold the
-requested rung. The store uses the ordinary owner fallback when freezing the Admins. A new invocation after the
-deadline can close and replace the old request without waiting for the deadline loop.
+**Role settlement.** The target must be a live strict ancestor. The store uses the ordinary owner fallback when
+freezing the Admins. A new invocation after the deadline can close and replace the old request without waiting for
+the deadline loop.
 The card and approval sheet identify the session's agent as the beneficiary when its name is readable. They do not
 use **Where** as the beneficiary: it is the target of the grant. The sheet defaults to the requested place and role.
 **Where** lists places above the session where the responder is an Admin. Without the session path, the list is
 limited to the requested place and its known ancestors.
 At approval the server checks the responder's original eligibility, current authority at the asked place, and Share at
-the chosen strict ancestor. `RoleWrites.put` records the grant as that person and makes the session Private in the
-same transaction that resolves the request. Declining or expiring grants nothing. An addressee without Share at the
-chosen place sees the settlement status, not the grant. The worker's history remains status-only. A responder with
-Share where the grant is given can see the granted rung and place, separately from the original ask.
+the chosen strict ancestor. A new or changed direct rung is recorded as that person by `RoleWrites.put`, which makes
+the session Private in the same transaction that resolves the request. An identical direct rung resolves without
+rewriting the role or changing Privacy. A matching inherited rung is not a direct grant: approval sets the direct
+row. Declining or expiring changes no role. An addressee without Share at the chosen place sees only settlement
+status. The worker's history remains status-only. A responder with Share can see the approved rung and place,
+separately from the original ask.
 
 **Make settlement.** `pi.things.thing` is raised by the worker tool; people and trusted server raises do not accept
 this type. All response paths require current Make authority;

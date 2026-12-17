@@ -17,9 +17,9 @@ export const catalog = {
 		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
 		requestGiveRole: "Rolle vergeben",
 		requestRoleElectorate: "Wer darf antworten: Admins des angefragten Arbeitsbereichs (sonst der Pi-Inhaber).",
-		requestRoleGranted: (role: string, place: string, name: string, at: number) => {
+		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${role} in ${place}` : role;
-			return `${name ? `${name} hat ${grant} vergeben` : `Vergeben: ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
+			return `${name ? `${name} hat ${grant} bestätigt` : `Bestätigt: ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
 		},
 		requestReviewMake: "Erstellen…",
 		requestMakeTitle: (name: string) => (name ? `${name} erstellen` : "Etwas erstellen"),

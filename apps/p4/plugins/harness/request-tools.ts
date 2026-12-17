@@ -71,13 +71,13 @@ function askRoleTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "ask_role"),
 		description:
-			"Asks the Admins of a workspace above this session to give its agents a role there. Returns immediately; " +
-			"no authority changes until a person approves. Approval makes the session Private. " +
-			"A pending ask for the same workspace and role is reused.",
+			"Asks the Admins of a workspace above this session to set its agents' role there, even if they already hold " +
+			"that role or a higher one. Returns immediately; no authority changes until a person approves. A new or changed " +
+			"grant makes the session Private. A pending ask for the same workspace and role is reused.",
 		parameters: obj({
 			workspace: described(WorkspaceId, "An ancestor's `workspace` from `workspaces`, strictly above this session."),
-			role: described(Rung, "The role you need. Ask for the least privilege required."),
-			why: described(RoleRequestWhy, "What you need the role for, so a person can judge the grant."),
+			role: described(Rung, "The role the session's agents should have there."),
+			why: described(RoleRequestWhy, "Why the session's agents should have that role there."),
 		}),
 		structuredOutputSchema: SessionRequestReceipt,
 		execute: async ({ workspace, role, why }, _api, context) =>

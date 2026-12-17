@@ -174,12 +174,12 @@ function RoleDecision({ view }: { readonly view: RequestView }) {
 	// The server only projects the actual grant to readers with Share where it was given.
 	const grant = view.outcome.result as Static<typeof AskRole.answer>;
 	const respondent = view.answers?.find(({ answer }) => answer !== null)?.name;
-	return <RoleGranted grant={grant} respondent={respondent} at={view.outcome.at} />;
+	return <RoleApproved grant={grant} respondent={respondent} at={view.outcome.at} />;
 }
 
 const INFO = ["info"] as const;
 
-function RoleGranted({
+function RoleApproved({
 	grant,
 	respondent,
 	at,
@@ -194,7 +194,7 @@ function RoleGranted({
 	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	const role = t(RUNG_WORD[grant.role]);
 	const place = info?.present ? names.place(info.kind, info.name) : "";
-	return <Text className={styles.reason}>{t("requestRoleGranted", role, place, respondent ?? "", at)}</Text>;
+	return <Text className={styles.reason}>{t("requestRoleApproved", role, place, respondent ?? "", at)}</Text>;
 }
 
 export function RequestActions({
