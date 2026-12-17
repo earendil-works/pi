@@ -4977,6 +4977,18 @@ approvals and requests that complete a Make flow are later work in [ERNDL-1280](
 A Make request must bind completion to the stored workspace and type, check Make authority again at the committing
 turn, and allow only one completion.
 
+**Internal role settlement.** The server's `raiseRoleRequestFromWorker` takes the asking session from the authenticated
+worker. The target must be a live strict ancestor where the agents don't already hold the requested rung. The store
+freezes the Admins there, with the ordinary owner fallback, and keeps one pending request per session, workspace and
+rung. Raising again after the deadline can close and replace the old request without waiting for the deadline loop.
+At approval it checks the responder's original eligibility, current authority at the asked place, and Share at
+the chosen strict ancestor. `RoleWrites.put` records the grant as that person and makes the session Private in the
+same transaction that resolves the request. Declining or expiring grants nothing. An addressee without Share at the
+chosen place sees the settlement status, not the grant. The worker's history remains status-only. No tool or published
+raise method creates these requests. Joining conversations to one request and
+sending each a status-only settlement are separate from the grant: the current delivery state tracks only one
+conversation per request.
+
 ---
 
 ## 14. Lists: finding things

@@ -474,6 +474,9 @@ const PUSH_MEMBERS = {
 export type RestoreId = Brand<string, "pi.things.restore">;
 export const RestoreId = str<RestoreId>();
 
+/** The internal role raise has no caller-supplied beneficiary or conversation. */
+export const RoleRequestRaise = obj({ workspace: WorkspaceId, role: Rung, why: str({ min: 1, max: 500 }) });
+
 /** The things layer's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
@@ -486,8 +489,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
 	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
 	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
-	// 26: the actionable Inbox page. 27: the worker's request reads and writes.
-	version: 27,
+	// 26: the actionable Inbox page. 27: the worker's request reads and writes. 28: the internal role raise.
+	version: 28,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -828,6 +831,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		sessionRequestPage: method(obj({ session: SessionId, page: SessionRequestPageArgs }), SessionRequestPage),
 		readSessionRequest: method(obj({ session: SessionId, request: RequestId }), SessionRequestRow),
 		raiseSessionRequest: method(obj({ session: SessionId, ask: SessionRequestRaise }), SessionRequestReceipt),
+		raiseRoleRequest: method(obj({ session: SessionId, ask: RoleRequestRaise }), SessionRequestReceipt),
 		withdrawSessionRequest: method(obj({ session: SessionId, request: RequestId }), SessionRequestReceipt),
 		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
 		requestAccessRevision: str(),

@@ -152,6 +152,7 @@ import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { runRequestDeadlines } from "./request-deadlines.ts";
 import { serveRequestDeliveries } from "./request-delivery.ts";
+import { AskRole } from "./request-role.ts";
 import { RequestTypes } from "./request-server.ts";
 import { mayAnswer, RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
@@ -873,6 +874,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			() => world!.listReads(),
 			() => requestTypes.value,
 			deliveries,
+			{ checks, roles },
 		);
 		const runsFacts = new RunsFacts(t, caches, () => kinds.value);
 		const runsPass = new RunsPass({
@@ -965,6 +967,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(requestTypes, async (_change, ctx) => {
 			await self.tx(async (tx) => {
 				for (const { value: type } of requestTypes.value.values()) {
+					// The internal declaration's raise, not the plugin registry, owns its recorded form.
+					if (type.name === AskRole.name) continue;
 					const recorded = await tx.get(requestForms, { type: type.name });
 					if (recorded === undefined || type.version > recorded.version) {
 						tx.put(requestForms, { type: type.name, version: type.version, fingerprint: type.fingerprint });
@@ -1039,6 +1043,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				};
 				return writeRequest((tx) => requests.raiseSession(tx, session, ask), ctx, permission);
 			},
+			raiseRoleRequest: ({ session, ask }, ctx) => writeRequest((tx) => requests.raiseRole(tx, session, ask), ctx),
 			withdrawSessionRequest: ({ session, request }, ctx) =>
 				writeRequest((tx) => requests.withdrawSession(tx, session, request), ctx),
 			raise: async ({ caller, ...args }, ctx) => {

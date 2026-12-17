@@ -33,7 +33,11 @@ import {
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NO_PERSON, NO_WORKSPACE, sourceKey } from "./contract.ts";
+import type { Asks } from "./access-rules.ts";
+import { MANUAL } from "./callers.ts";
+import { type Checks, offerCheck, shareCheck } from "./checks.ts";
+import type { RoleRequestRaise } from "./contract.server.ts";
+import { NO_PERSON, NO_WORKSPACE, type Party, partyKey, sourceKey } from "./contract.ts";
 import type { ListReads } from "./list-rows.ts";
 import { messages } from "./messages.ts";
 import {
@@ -59,10 +63,18 @@ import {
 import { REQUEST_RETENTION_MS, type RequestDeadline } from "./request-deadlines.ts";
 import type { RequestDeliveries } from "./request-delivery.ts";
 import { Question } from "./request-question.ts";
+import {
+	AskRole,
+	checkRoleRequestRaise,
+	checkRoleRequestRung,
+	RoleRequestAnswer,
+	roleRequestPath,
+} from "./request-role.ts";
 import type { RequestDecision, RequestResponse, RequestTally } from "./request-rules.ts";
 import { RequestAddressees, type RequestForms, Requests } from "./request-tables.ts";
 import type { RequestType } from "./request-type.ts";
 import { roleAt, type WalkStep } from "./role-at.ts";
+import type { RoleWrites } from "./role-rows.ts";
 import { type Rung, reaches } from "./rungs.ts";
 
 type RequestRow = RowOf<ColumnsOf<typeof Requests>>;
@@ -87,6 +99,7 @@ export class RequestStore {
 	readonly #reads;
 	readonly #types;
 	readonly #deliveries;
+	readonly #roleRequests;
 
 	constructor(
 		self: StoreSelf<P4Principal>,
@@ -94,6 +107,7 @@ export class RequestStore {
 		reads: () => ListReads,
 		types: () => ReadonlyMap<string, TableItem<RequestType>>,
 		deliveries: RequestDeliveries,
+		roleRequests: { readonly checks: Checks; readonly roles: RoleWrites },
 	) {
 		this.#rows = self.table(Requests);
 		this.#addressees = self.table(RequestAddressees);
@@ -101,10 +115,28 @@ export class RequestStore {
 		this.#reads = reads;
 		this.#types = types;
 		this.#deliveries = deliveries;
+		this.#roleRequests = roleRequests;
 	}
 
-	/** Raises a request, freezing its recipients and any worker origin in the same commit. */
-	async raise(
+	/** Raises a registered request. Only the internal worker path can raise the built-in role request. */
+	async raise(tx: Tx, args: RaiseArgs, origin?: RequestOrigin): Promise<RaisedRequest> {
+		if (args.type === AskRole.name) throw requestNotGiven();
+		return this.#raise(tx, args, origin);
+	}
+
+	/** Coalesces only pending role asks, independent of any worker conversation or tool invocation. */
+	async raiseRole(tx: Tx, session: SessionId, ask: Static<typeof RoleRequestRaise>): Promise<SessionRequestReceipt> {
+		const { workspace, role, why } = ask;
+		const by = { kind: "agent", session } as const;
+		const check = (asks: Asks) => checkRoleRequestRaise(asks, by, ask);
+		check(this.#reads().rules);
+		this.#roleRequests.checks.put(tx, { structure: check });
+		const { request } = await this.#raise(tx, { workspace, by, type: AskRole.name, input: { role }, key: role, why });
+		return { request, status: "open" };
+	}
+
+	/** Freezes recipients and any worker origin in the same commit. */
+	async #raise(
 		tx: Tx,
 		{ workspace, by, key, why, ...args }: RaiseArgs,
 		origin?: RequestOrigin,
@@ -119,7 +151,7 @@ export class RequestStore {
 			throw invalid("args", `things: the asker ${by.person} is no longer a person here`, {
 				message: messages.message("requestAskerUnavailable"),
 			});
-		const type = this.#types().get(args.type)?.value;
+		const type = this.#declaration(args.type);
 		const recorded = await tx.get(this.#forms, { type: args.type });
 		if (type === undefined || !requestFormAllows(type, recorded)) throw unavailableType();
 		if ((type.raisedBy === "people" && by.kind !== "person") || (type.raisedBy === "agents" && by.kind !== "agent"))
@@ -131,16 +163,30 @@ export class RequestStore {
 			});
 		const byKey = sourceKey(by);
 		if (key !== undefined) {
-			const matching = query(Requests)
-				.where((r) => and(eq(r.byKey, byKey), eq(r.type, type.name), eq(r.key, key), eq(r.workspace, workspace)))
-				.orderBy((r) => r.request, "desc");
+			const keyed = query(Requests).where((r) =>
+				and(eq(r.byKey, byKey), eq(r.type, type.name), eq(r.key, key), eq(r.workspace, workspace)),
+			);
+			const matching = (type === AskRole ? keyed.where((r) => eq(r.closedAt, NO_TIME)) : keyed).orderBy(
+				(r) => r.request,
+				"desc",
+			);
 			for await (const existing of tx.rows(this.#rows, matching)) {
 				const sameOrigin =
 					origin === undefined
 						? existing.origin === undefined
 						: existing.origin?.conversation === origin.conversation &&
 							existing.origin.toolCall === origin.toolCall;
-				if (sameOrigin) return { request: existing.request, status: existing.outcome ?? "open" };
+				if (!sameOrigin) continue;
+				if (type === AskRole) {
+					const at = epochNow();
+					if (existing.expiresAt <= at) {
+						// Close the old ask and start its replacement together, even if the deadline loop hasn't run.
+						const members = await this.#members(tx, existing.request);
+						this.#record(tx, existing, members, { request: existing.request, at, kind: "expired", answers: [] });
+						break;
+					}
+				}
+				return { request: existing.request, status: existing.outcome ?? "open" };
 			}
 		}
 		const input = type.inputAt(args.input);
@@ -313,9 +359,51 @@ export class RequestStore {
 		const tally = tallyOf(row, members, type, false);
 		const decision = decideRequest(type, row, input, tally);
 		const outcome = decision === undefined ? null : outcomeOf(request, at, decision, members, tally, this.#reads());
+		if (type === AskRole && row.by.kind === "agent") {
+			// The built-in declaration's answerAt checked this value against its role answer schema.
+			const grant = reply.kind === "answer" ? (reply.value as RoleRequestAnswer) : undefined;
+			await this.#respondToRole(tx, row, row.by, person, grant);
+		}
 		tx.update(this.#addressees, { request, person }, { reply, respondedAt: at });
 		this.#record(tx, row, members, outcome);
 		return outcome;
+	}
+
+	async #respondToRole(
+		tx: Tx,
+		row: RequestRow,
+		agents: Extract<Party, { kind: "agent" }>,
+		person: PersonId,
+		grant: RoleRequestAnswer | undefined,
+	): Promise<void> {
+		const caller = { kind: "person", person } as const;
+		this.#roleRequests.checks.put(tx, {
+			structure: (asks) => {
+				if (!mayAnswer({ rules: asks }, row, person)) throw requestNotGiven();
+				if (row.expiresAt <= epochNow()) throw expiredRequest();
+				if (grant === undefined) return;
+				const { workspace } = grant;
+				const share = shareCheck({ workspace }, caller);
+				if (!share.allowed(asks)) throw share.refusal();
+				roleRequestPath(asks, agents, row.workspace);
+				if (workspace !== row.workspace) roleRequestPath(asks, agents, workspace);
+				const offer = offerCheck({ workspace, caller, party: agents });
+				if (!offer.allowed(asks)) throw offer.refusal();
+				checkRoleRequestRung(asks, agents, grant);
+			},
+		});
+		if (grant === undefined) return;
+		const { workspace, role } = grant;
+		// A role ask only changes the rung, not the plugin roles a Share holder already gave this party.
+		const extras = this.#reads().c.roles.get({ at: workspace, partyKey: partyKey(agents) })?.extras ?? [];
+		await this.#roleRequests.roles.put(tx, {
+			at: workspace,
+			party: agents,
+			role,
+			extras,
+			source: MANUAL,
+			by: caller,
+		});
 	}
 
 	/** The person who asked may withdraw an open request, or recover its existing outcome. */
@@ -555,8 +643,12 @@ export class RequestStore {
 		return form === undefined ? undefined : { row, type, form };
 	}
 
+	#declaration(name: string): RequestType | undefined {
+		return name === AskRole.name ? AskRole : this.#types().get(name)?.value;
+	}
+
 	async #type(tx: Tx, name: string): Promise<RequestType | undefined> {
-		const type = this.#types().get(name)?.value;
+		const type = this.#declaration(name);
 		if (type === undefined) return undefined;
 		return requestFormAllows(type, await tx.get(this.#forms, { type: name })) ? type : undefined;
 	}
@@ -591,10 +683,19 @@ export class RequestStore {
 		const available = form !== undefined;
 		const answers = answersOf(reads, members, form?.answers);
 		const youAnswered = member.reply !== null;
-		const publicTally =
+		let publicTally =
 			requester ||
 			(member.eligible &&
 				(row.closedAt !== NO_TIME || row.tally === "always" || (row.tally === "after-answer" && youAnswered)));
+		if (row.type === AskRole.name && row.outcome?.kind === "resolved") {
+			const { result } = row.outcome;
+			// An Admin of the asked place need not have Share where another Admin granted the role.
+			publicTally &&=
+				checkValue(RoleRequestAnswer, result) === undefined &&
+				shareCheck({ workspace: (result as RoleRequestAnswer).workspace }, { kind: "person", person }).allowed(
+					reads.rules,
+				);
+		}
 		const open = row.outcome === null && row.expiresAt > now;
 		const outcome =
 			row.outcome === null
@@ -651,7 +752,9 @@ export class RequestStore {
 			available,
 			youAnswered,
 			youDeclined: member.reply?.kind === "decline",
-			...(own === undefined || member.reply?.kind !== "answer" ? {} : { yourAnswer: own.answer }),
+			...(own === undefined || member.reply?.kind !== "answer" || (row.type === AskRole.name && !publicTally)
+				? {}
+				: { yourAnswer: own.answer }),
 			...(publicTally ? { answers } : {}),
 			...(session === undefined || sessionLine === undefined ? {} : { askingSession: session }),
 			...(session === undefined || sessionLine === undefined || row.origin === undefined
@@ -858,8 +961,12 @@ function expiredRequest() {
 }
 
 /** Whether a frozen rung is still held by a person at the workspace. */
-export function mayAnswer(reads: ListReads, row: Pick<RequestRow, "workspace" | "atLeast">, person: PersonId): boolean {
-	const role = reads.rules.roleAt(reads.rules.who({ kind: "person", person }), row.workspace).role;
+export function mayAnswer(
+	{ rules }: { readonly rules: Pick<Asks, "roleAt" | "who"> },
+	row: Pick<RequestRow, "workspace" | "atLeast">,
+	person: PersonId,
+): boolean {
+	const role = rules.roleAt(rules.who({ kind: "person", person }), row.workspace).role;
 	return role !== "none" && reaches(role, row.atLeast);
 }
 

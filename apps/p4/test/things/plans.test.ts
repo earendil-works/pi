@@ -282,6 +282,17 @@ describe("the plans of the things store's queries", () => {
 				),
 				retryPlans.flat().join(" | "),
 			);
+			const roleAsk = { session: askingSession, ask: { workspace: team, role: "editor", why: "Review" } } as const;
+			await things.raiseRoleRequest(roleAsk, context);
+			const rolePlans = await plansOf(() => things.raiseRoleRequest(roleAsk, context));
+			assert.ok(
+				rolePlans.some(
+					(steps) =>
+						steps.some((step) => step.includes(`${T}.requests:by_open_key`)) &&
+						!steps.some((step) => step.includes("TEMP B-TREE")),
+				),
+				rolePlans.flat().join(" | "),
+			);
 			// The activation pass's page of a kind's rows not settled (`runs-pass.ts`), read as the store went live:
 			// index `pending_runs` (the state and the kind equalities, then the id in its order), never a sort.
 			const passRead = await eventually(
