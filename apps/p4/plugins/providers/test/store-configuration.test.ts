@@ -751,3 +751,44 @@ describe("a queued request", () => {
 		assert.equal(outcome, "pi.providers.stale");
 	});
 });
+
+describe("a configured key's request budget", () => {
+	// A reviewer's reproduction: an owner's key value's resolver held the provider's turn past the budget.
+	it("frees the turn at its end while the provider's resolver is still busy", async (t) => {
+		const provider = await login();
+		await setKeyValue(provider, "!echo configured");
+		const start = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const method = KINDS.key.provider.auth.apiKey!;
+		const original = method.resolve!;
+		t.mock.method(method, "resolve", async (args: Parameters<typeof original>[0]) => {
+			start.resolve();
+			await finish.promise;
+			return original(args);
+		});
+		const real = AbortSignal.timeout.bind(AbortSignal);
+		const end = new AbortController();
+		t.mock.method(AbortSignal, "timeout", (ms: number) => (ms === REQUEST_BUDGET_MS ? end.signal : real(ms)));
+		let settled = "waiting";
+		const pending = keyOf(provider).then(
+			() => {
+				settled = "answered";
+			},
+			(error: { readonly code?: unknown }) => {
+				settled = String(error.code);
+			},
+		);
+		try {
+			await start.promise;
+			end.abort();
+			await eventually(
+				async () => settled,
+				(now) => now !== "waiting",
+			);
+			assert.equal(settled, "pi.providers.key-slow");
+		} finally {
+			finish.resolve();
+			await pending;
+		}
+	});
+});
