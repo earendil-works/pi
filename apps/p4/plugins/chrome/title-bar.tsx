@@ -1,16 +1,19 @@
 // The window's title bar (target §21 "The chrome"): the chrome's one row at the window's top, desktop and phone.
 // No app or view draws a bar of its own: they may put items and a title in this one (`title-bar-items.tsx`). The row:
 // the page's items in tree order with ⋯ for those that don't fit (`title-bar-fold.ts`, `title-bar-more.tsx`), the
-// page's title where it gives one (the latest mounted, taking only the room the items leave), then the chrome's end items (the statuses
-// and the account, never folded). The chrome names nothing itself: no app, no title of its own. In the row's form (an app
-// sharing the window's top row) the same bar lies over the app's top, its slots alone at the row's end, and tells the
-// frame how wide they are (`--title-row-items`), so the app keeps clear of them.
+// page's title where it gives one (the latest mounted, taking only the room the items leave), then the chrome's end
+// items (the statuses and the account, never folded). The chrome names nothing itself: no app, no title of its own. In
+// the row's form (an app sharing the window's top row) the same bar lies over the app's top across the titlebar area's
+// span, its slots alone at the row's right end: it places itself on the row (`SharedRow`) and its slots, the title's
+// too, are the chrome's region there (`useTitleRowRegion`), so the app keeps out of them.
 
 import { Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+import type { SharedRow } from "./shared-row.ts";
 import styles from "./title-bar.module.css";
 import { type BarItem, useFold } from "./title-bar-fold.ts";
 import { MoreItems } from "./title-bar-more.tsx";
+import { useTitleRowRegion } from "./title-row.ts";
 
 /** The title bar as its items and titles see it: where they go, the items mounted, and which title shows. */
 type TitleBarState = {
@@ -75,22 +78,30 @@ export function useTitleBar(): TitleBarState {
 
 /**
  * The bar's form: a phone's; a desktop's own row; or `"row"`, a desktop's bar sharing the window's top row with an app
- * (`frame: "shared"`), its slots over the app's top.
+ * (`chrome: "shared"`), its slots over the app's top.
  */
 export type BarForm = "desktop" | "phone" | "row";
 
 /**
- * The bar in its `form`, with the chrome's own items at its `end`. On a desktop the end keeps to half the bar (a
- * phone's are few, icons).
+ * The bar in its `form`, with the chrome's own items at its `end`; in the row's form laid over `row`. On a desktop the
+ * end keeps to half the bar (a phone's are few, icons).
  */
-export function TitleBar({ form, end }: { readonly form: BarForm; readonly end: ReactNode }) {
-	const { items, setRow, setTitlePlace } = useTitleBar();
+export function TitleBar({
+	form,
+	end,
+	row,
+}: {
+	readonly form: BarForm;
+	readonly end: ReactNode;
+	readonly row: SharedRow | null;
+}) {
+	const { items, setRow, titlePlace, setTitlePlace } = useTitleBar();
 	const [header, setHeader] = useState<HTMLElement | null>(null);
 	const [holder, setHolder] = useState<HTMLElement | null>(null);
 	const [itemsSlot, setItemsSlot] = useState<HTMLElement | null>(null);
 	const [ending, setEnding] = useState<HTMLElement | null>(null);
 	const [panel, setPanel] = useState<HTMLElement | null>(null);
-	const [row, setOwnRow] = useState<HTMLElement | null>(null);
+	const [ownRow, setOwnRow] = useState<HTMLElement | null>(null);
 	// The row told to the items' state and kept for the fold.
 	const rowRef = useCallback(
 		(element: HTMLElement | null) => {
@@ -99,19 +110,12 @@ export function TitleBar({ form, end }: { readonly form: BarForm; readonly end: 
 		},
 		[setRow],
 	);
-	// In the row's form, the slots' width for the frame after each of the fold's layouts (`writeRowItems`), removed as
-	// the form ends.
-	const laid =
-		form === "row" && header !== null && itemsSlot !== null && ending !== null
-			? () => writeRowItems(header, [itemsSlot, ending])
-			: undefined;
-	const folded = useFold({ elements: { header, row, holder, end: ending, panel }, items, laid });
-	useLayoutEffect(() => {
-		const root = form === "row" ? (header?.parentElement ?? null) : null;
-		return () => {
-			root?.style.removeProperty("--title-row-items");
-		};
-	}, [form, header]);
+	const folded = useFold({ elements: { header, row: ownRow, holder, end: ending, panel }, items });
+	useLayoutEffect(() => (row === null || header === null ? undefined : row.place(header)), [row, header]);
+	// The chrome's region in the shared row: its items, the page's title and its end items, each where it shows.
+	useTitleRowRegion(itemsSlot);
+	useTitleRowRegion(titlePlace);
+	useTitleRowRegion(ending);
 	return (
 		<Layout.Header
 			data-title-bar=""
@@ -134,26 +138,4 @@ export function TitleBar({ form, end }: { readonly form: BarForm; readonly end: 
 			</div>
 		</Layout.Header>
 	);
-}
-
-/**
- * Writes the width the bar's shown `slots` take, from the leftmost left edge to the rightmost right edge (in either
- * writing direction), as `--title-row-items` on the frame's root, the `header`'s parent (`frame.tsx`), so the frame's
- * `--title-row-end` follows it; only when its text changes: no render, the style alone. A slot nothing shows in takes
- * no room (`display: none`).
- */
-function writeRowItems(header: HTMLElement, slots: readonly HTMLElement[]): void {
-	const root = header.parentElement;
-	if (root === null) return;
-	let left = Number.POSITIVE_INFINITY;
-	let right = Number.NEGATIVE_INFINITY;
-	for (const slot of slots) {
-		if (slot.getClientRects().length === 0) continue;
-		const rect = slot.getBoundingClientRect();
-		left = Math.min(left, rect.left);
-		right = Math.max(right, rect.right);
-	}
-	// No slot shown: the bounds stay infinite, and the slots take no width.
-	const text = `${right > left ? Math.ceil(right - left) : 0}px`;
-	if (root.style.getPropertyValue("--title-row-items") !== text) root.style.setProperty("--title-row-items", text);
 }

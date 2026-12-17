@@ -7151,8 +7151,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   below them a step quieter than a row living here (a local mix of Elanor's secondary text toward the canvas, still
   4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
   bar, as in every app; the title bar holds nothing of the app's on a desktop. On a desktop (from 48rem of the viewport)
-  it is a resizable sidebar from the main area's top, below the window's title bar (18rem by default, Elanor's
-  `Sidebar`); its collapse control (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while
+  it is a resizable sidebar (18rem by default, Elanor's `Sidebar`) from the main area's top, under the window's top row
+  the app shares (its part of the row empty and dragging the window, Pi's mark there in a browser only; its content
+  below the row); its collapse control (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while
   collapsed) starts its foot, the same element in both states; ⌘K's Show sidebar and Hide sidebar do the same.
   Collapsed, it is a narrow rail keeping the open sidebar's inset: ⚙ above the expand control, which stays where it was
   at the foot's bottom start, each named in a tooltip at its inline end (no things switch: no list to fill); the list
@@ -7285,8 +7286,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     back: a menu of the things living in the session but its fixed parts (as Things · N lists them), each by its kind's
     icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
     pane, focused. Nothing to offer, no button. Closing the last view gives the
-    transcript the whole area. The window's title bar, the rail and the views are on the page's canvas, the bands of
-    tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
+    transcript the whole area. On a desktop the area's grid shares the window's top row (section 21, "The pane grid",
+    `titleRow`): its top bands of tabs go up into the row while the row's free space over the grid is at least 200 px,
+    all of them, else all stay down below an empty row. The window's title bar, the rail and the views are on the page's
+    canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
     start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways, followed by
@@ -7768,10 +7771,11 @@ chrome"). **`chrome`** says who decides whether the chrome shows with the app. *
 chrome shows around it (the bar with its statuses and account, the corner button): it calls `useChrome(visible)`
 (`/v1/web/chrome`) while it renders, and the frame follows each call at once; until the first call the chrome stays
 hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the robot alone, `useChrome(editor
-&& !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome. **`frame:
+&& !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome. **`chrome:
 "shared"`**: on a desktop, while the app's view has not failed, the bar shares the window's top row with the app's top:
-the chrome draws no row of its own, only its items at the row's end, and the app draws the row's background and keeps
-clear of the items and the host's controls by the row's measures ("The chrome", "In an app's window"); on a phone the
+the chrome draws no row of its own, only its slots at the row's right end, and the app draws the row's background and
+keeps its controls in the row's free space, the row less its regions (the host's controls, the chrome's slots, a
+control of the app's shell), which it reads with `useTitleRow()` ("The chrome", "In an app's window"); on a phone the
 bar as always (the coding app shares the row, a session's top bands of tabs in it). While the page's
 first address loads (nothing decided yet), the frame draws no chrome for anyone, so it can't show before such an app; a
 later address keeps the page drawn before it, chrome and all, until it is decided. Every app is **global**: it draws
@@ -8467,16 +8471,24 @@ other side of its split closed, a split made around it) stays mounted, its view'
 first drawing) stays mounted while another tab of its group shows (on a phone, another chip), hidden and left in place in
 the document (a frame moved there would load anew), until it closes: for a view whose state lives only in the page (an
 HTML widget's frame keeps its document), at the cost of what it costs while hidden. Its header mounts only while it shows.
-A host whose grid is the page's top view's, at the window's top, in an app sharing the row (`frame: "shared"`) passes
-`titleRow`: on a desktop the bands of its top groups (at the grid's top edge: the first shown child of every stacked
-split on the way from the root, every child of a side-by-side one, or the zoomed group) draw in the window's top row:
-the row's height, the tabs standing on the band's foot with their icon, title and × on the row's midline (the window
-buttons' centre line), as the band's "+", "+n" and ⋯ are, the tabs and controls kept in the row's free span (after the
-host's controls, before the chrome's items), the window dragging from the band's empty parts, never from a tab. A
-band whose group leaves too little of the free span for a tab and its controls draws below the row instead, under an
-empty strip of the row's height; a stacked split's first child keeps at least a band's room, so the next band never
-starts in the row. The chips ignore it. A pane's body takes the row's measures away, so nothing in a pane, a nested
-grid included, reads the row (the coding app's own session screen passes it, a session frame another app places never).
+A host whose grid is the page's top view's, at the window's top, in an app sharing the row (`chrome: "shared"`) passes
+`titleRow`. On a desktop the grid's composition (its splits and groups) then lies below the row, the row above it
+empty and dragging the window, and one decision holds for the whole composition: its tabs go **up** or stay **down**.
+Up iff the row's free space (`useTitleRow`, "The chrome") over the composition's horizontal span is at least 200 CSS
+px; the decision reads only geometry (the window, the splits, the rail, the row's regions), never the tabs, so a tab
+added never moves the bands down. Up, the bands of its top groups (at the composition's top edge: the first shown
+child of every stacked split on the way from the root, every child of a side-by-side one, or the zoomed group) fill
+the row over their groups, their background from the row's top to its bottom edge, where every top group's content
+starts; their tabs and controls keep the same shape and height as anywhere and stand at the band's bottom. The tabs
+and controls keep in the widest free span over the band's group, the window dragging from the band's empty parts,
+never from a tab. A narrow top group goes up with the others: its tabs scroll in the free span over it, down to
+none in sight ("+n" lists them all), and only where that span is narrower than its controls (about 8rem) do they
+squeeze and clip in it; a group with no free span over it (under the chrome's items) keeps an empty span at its right
+edge. Down, every band stays in its group as in any grid. Never one band up and another down: the top edges stay
+aligned. A divider between two top groups reaches up through the row between their bands while they are up; a
+stacked split's first child keeps at least a band's room. The chips ignore it. A pane's body takes the row's height
+away, so nothing in a pane, a nested grid included, reads the row (the coding app's own session screen passes it, a
+session frame another app places never).
 
 **Edits by ids.** The host hands the grid its whole tree, also where it doesn't give a pane the tree names (a view
 whose plugin is away): the grid draws no tab or chip for such a pane, a group none of whose panes it is given takes no
@@ -8958,9 +8970,15 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   as it opens, so they keep their state, and a press of a button or link there closes ⋯ first, but for one opening a
   popup of its own (`aria-haspopup`). One rule at both widths: no slot, order or priority; an app gives the same items
   at both. Only the page's top view fills the bar: an item in a hosted view renders nothing. A whole-page view and an
-  app hiding the chrome get no bar. An app sharing the row (`appView`'s `frame: "shared"`, on a desktop, its view not
-  failed) gets the bar over its top: no canvas, no hairline, no drag region of its own, its items, then the chrome's,
-  packed at the row's end and taking presses, the rest of the row the app's ("In an app's window" below). Open
+  app hiding the chrome get no bar. An app sharing the row (`appView`'s `chrome: "shared"`, on a desktop, its view not
+  failed) gets the bar over its top across the titlebar area's span: no canvas, no hairline, no drag region of its own,
+  its items, its title (as wide as its words, up to a bound), then the chrome's, packed at the row's right end and
+  taking presses, the rest of the row the app's ("In an app's window" below). What is taken in the row is the union of
+  its regions: the host's (everything outside the titlebar area's span), the bar's slots, and a control an app's shell
+  puts in the row (`useTitleRowRegion(element)`, `/v1/web/chrome`); the row's free space, the row less its regions, is
+  where the app's controls go: `useTitleRow()` answers the row (`free()`, its free spans now in the viewport's pixels,
+  left to right; `watch(changed)`; `take(element)`), `null` where no app shares it (a phone, a bar of the chrome's own,
+  a failed view). Open
   ([ERNDL-1749 p4 title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749), planned): the
   Radius shell's own switcher takes the area's left 180 px (an app's items at the row's start go right of it, or Radius
   gets a design of its own); in macOS full screen
@@ -9013,12 +9031,12 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   area moves only the bar's content; a whole-page view draws to the window's edges). An app gets the main area below
   the bar to the window's edges, no padding, and insets what it draws itself (the coding app: its screens as the chrome
   would, a session's tabs to the edges on a desktop; the home app with Elanor's `Container`). An app sharing the row
-  gets it from the titlebar area's top, under the bar's items (the coding app: its rail and screens below an empty
-  room of the row's height, a session's top bands of tabs in the row).
+  gets it from the row's top, under the bar's slots (the coding app: its rail's and screens' content below an empty
+  room of the row's height, a session's top bands of tabs in the row where it has room, else below it too).
 - **Scrolling:** the document stays at the window's height and never scrolls; the main area below the bar does, so its
   scrollbar starts at the bar's end and never runs under an app's window controls (a document's scrollbar runs the
   window's whole height, and no CSS moves it), the same in a browser and in the apps, on a desktop and on a phone. An
-  app sharing the row is the exception: its main area starts at the titlebar area's top, under the bar's items, and
+  app sharing the row is the exception: its main area starts at the row's top, under the bar's slots, and
   still scrolls, so the app keeps its content from scrolling under the host's controls and the chrome's items by
   filling the main area and scrolling its own parts (the coding app: the rail, each screen, each pane). The
   main area is a flex column of that height: a view's root fills it with `flex: 1; min-block-size: 0`. In a short window
@@ -9069,12 +9087,14 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   buttons, before the Windows caption buttons), so an app's top row, its items, lies beside the window's controls. A
   whole-page view's area starts at the area's
   top, the corner button keeps to its top and end, and a sheet's phone drawer (`SheetFrame`, the chrome's sheets among
-  them) keeps out of the top inset and the area. In an app sharing the row the frame publishes the row's measures on its
-  root, in that form only (each read with a fallback giving the look below a bar): `--title-row-block-size`, the row's
-  height (the area's, at least 44 px and a control's, Elanor's `size-large`); `--title-row-start`, where its free span
-  starts, from the window's left edge (the area's left); `--title-row-end`, where it ends, from the window's right edge
-  (the bar's right padding, its items' width and a gap); physical sides, as the area's. The window drags only where the page marks it, `--app-region: drag`
-  (the bar marks itself, but over an app sharing the row, which marks its own), `no-drag` taking a part out again;
+  them) keeps out of the top inset and the area. An app sharing the row gets the titlebar area where it has a height,
+  else (a browser; macOS full screen with an opaque bar, the area's height 0 below the native bar) the bar's own row at
+  the area's top, the bar's usual height (the top navigation's, at least 44 px); the frame publishes that height on its
+  root, in that form only (read with a fallback giving the look below a bar), `--title-row-block-size`, and the row's
+  free space through `useTitleRow` ("The title bar" above). Open: in macOS full screen with the bar away the area's x
+  follows the window buttons as they fade, so a band at the window's left edge (a collapsed rail) moves with them;
+  reserving the buttons' full width is the alternative. The window drags only where the page marks it,
+  `--app-region: drag` (the bar marks itself, but over an app sharing the row, which marks its own), `no-drag` taking a part out again;
   inside a marked region a control (a link, a button, a field, an element with a role a person clicks, anything
   editable) stays the page's. A view's own CSS reads a
   property with its fallback, never `env()` alone: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.

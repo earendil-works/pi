@@ -9,6 +9,25 @@
 	min-width: 0;
 }
 
+/* A layout drawing in the window's top row an app shares (`data-title-row`, the layout's `titleRow`; pane-splits.tsx):
+   its composition lies below the row, the row's room above it its padding, empty, the window dragging from it
+   (`--app-region`, the host bridge's, inherited: taken back off the composition, whose top bands mark their own).
+   `up`, the top bands fill that room over their groups (tab-bar.module.css), and so does each divider between two of
+   their groups. */
+.root[data-title-row] {
+	--app-region: drag;
+
+	padding-block-start: var(--title-row-block-size, 0px);
+}
+
+.root[data-title-row] > * {
+	--app-region: initial;
+}
+
+.root[data-title-row="up"] .divider[data-top-band] {
+	margin-block-start: calc(-1 * var(--title-row-block-size, 0px));
+}
+
 .split {
 	display: flex;
 	flex: 1;
@@ -27,12 +46,10 @@
 	min-width: 0;
 }
 
-/* A stacked split's first child holding top bands in the window's title row (`data-top-band`, the layout's `titleRow`)
-   is never shorter than such a band, so the next band never starts in the row: twice the row's height, a top band's
-   in either place (in the row, the row's; below it, the row's and its own, never taller than the row, which is at least
-   a control's height). Outside the row's form: no least height, as any. */
+/* A stacked split's first child along a shared row's composition's top (`data-top-band`) keeps its band's room (its
+   scroller's step and a tab, tab-bar.module.css), down in it or up in the row above it: never squeezed under it. */
 .split[data-direction="column"] > .cell[data-top-band] {
-	min-height: calc(2 * var(--title-row-block-size, 0px));
+	min-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 }
 
 .divider {
@@ -112,12 +129,10 @@
 }
 
 /* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. It takes
-   the window's title row's measures away (the chrome's, in its row form; `initial`: every reader's fallback), so
-   nothing in a pane reads the row: a layout or an app's screen placed there lies below it. */
+   the window's top row's height away (the chrome's, in its row form; `initial`: every reader's fallback), so nothing in
+   a pane keeps room for the row: a layout or an app's screen placed there lies below it. */
 .body {
 	--title-row-block-size: initial;
-	--title-row-end: initial;
-	--title-row-start: initial;
 
 	container-type: inline-size;
 	flex: 1;

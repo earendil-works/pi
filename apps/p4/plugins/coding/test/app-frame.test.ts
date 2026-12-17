@@ -5,7 +5,9 @@
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
 // only ☰ on a phone, a touch target opening the drawer, whose head holds the command menu's button alone; a desktop's bar
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
-// the phone's drawer starts its content below them.
+// the phone's drawer starts its content below them. A desktop's app shares the window's top row (`chrome: "shared"`):
+// the bar lies over the app's top across the titlebar area's span, the area's height where it has one, else its own,
+// and the rail's and the session's content start at its bottom (the up or down rule: `title-row.test.ts`).
 // The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
 // the choice is kept per person on the device; the collapsed rail keeps Pi's ⚙ over its expand control, the control
 // staying where it was, ⚙ named in a tooltip (the things switch left out), the list hidden with its scroll position and folds kept, the start screen's
@@ -20,7 +22,7 @@ import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { pluginFile } from "../../../test/support.ts";
-import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
+import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
 
 /** A page expression: whether `selector` matches an element that is drawn and visible. */
@@ -45,6 +47,9 @@ const COLLAPSE = `${SIDEBAR} [data-coding-rail-foot] [data-coding-rail-collapse]
 const RAIL = `${SIDEBAR} [data-coding-rail]`;
 const SCROLL = `${SIDEBAR} [data-coding-rail-scroll]`;
 const MAIN = "[data-coding-app] > main";
+
+/** The bar's usual height: the row's where the titlebar area has none. */
+const TOP_NAVIGATION = "--semantic-dimension-size-top-navigation";
 
 /** A page expression: the collapse control's action name and disclosure state, not a pressed toggle. */
 const CONTROL = `["aria-label", "aria-expanded", "aria-pressed"].map(name => document.querySelector(${JSON.stringify(COLLAPSE)}).getAttribute(name))`;
@@ -535,7 +540,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`holds no item of the app in a desktop's bar, the sidebar and the main area right below it (desktop, ${colorScheme})`, async () => {
+		it(`holds no item of the app in a desktop's bar, the sidebar and the main area under it, their content below it (desktop, ${colorScheme})`, async () => {
 			const w = await codingWorld(DESKTOP, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -554,9 +559,17 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				// Views are added from the area's "+", after its tabs, not from the bar.
 				await browser.wait(shown("[data-coding-area] [data-pane-tabs] [data-coding-add]"));
 				assert.equal(await browser.evaluate(none(`${BAR} [data-coding-add]`)), true, "no + in the bar");
-				// The sidebar and the main area start right below the bar.
+				// The app shares the window's top row: the sidebar and the main area start at the bar's top, under it; the
+				// rail's room in the row and the session's composition below it start at its bottom.
 				const bar = await browser.box(BAR);
-				for (const below of [SIDEBAR, MAIN]) assert.equal((await browser.box(below)).y, bar.y + bar.height, below);
+				for (const under of [SIDEBAR, MAIN]) assert.equal((await browser.box(under)).y, bar.y, under);
+				const room = await browser.box(`${SIDEBAR} [data-coding-title-row]`);
+				assert.deepEqual([room.y, room.height], [bar.y, bar.height], "the rail's room in the row");
+				assert.equal(
+					(await browser.box("[data-coding-area] [data-title-row] > *")).y,
+					bar.y + bar.height,
+					"the composition below the row",
+				);
 				// Where the session works is the composer footer's, not the bar's.
 				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
 				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the bar");
@@ -639,7 +652,23 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 						items.x + items.width <= area.x + area.width,
 						`its last control before the window's: ${where}`,
 					);
-					assert.equal((await browser.box("[data-coding-app]")).y, bar.y + bar.height, `the app below: ${where}`);
+					if (viewport.phone) {
+						assert.equal(
+							(await browser.box("[data-coding-app]")).y,
+							bar.y + bar.height,
+							`the app below: ${where}`,
+						);
+						continue;
+					}
+					// A desktop shares the row: the bar across the area's span at its top, the area's height where it has
+					// one, else the bar's own; the app under it from its top.
+					const height = area.height > 0 ? area.height : Math.max(await token(browser, TOP_NAVIGATION), 44);
+					assert.deepEqual(
+						[bar.x, bar.y, bar.width, bar.height],
+						[area.x, area.y, area.width, height],
+						`the row: ${where}`,
+					);
+					assert.equal((await browser.box("[data-coding-app]")).y, bar.y, `the app under it: ${where}`);
 				}
 				assert.deepEqual(browser.errors, []);
 			} finally {

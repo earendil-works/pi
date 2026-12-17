@@ -63,8 +63,8 @@ export default defineFacet((host, self) => {
 		route: codingRoute,
 		// A Settings face opened in the app (a link or a move to a target's Settings from it) shows in its main area.
 		settingsPiece: SETTINGS,
-		// On a desktop the window's title row is the app's top too: a session's top bands of tabs rise into it, beside the
-		// chrome's items at its end (app-frame.tsx).
+		// On a desktop the window's title row is the app's top too: a session's top bands of tabs go up into it where it
+		// has room, keeping out of the chrome's items at its end (app-frame.tsx).
 		chrome: "shared",
 	});
 	self.contribute(CodingRailSections, [

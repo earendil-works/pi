@@ -18,18 +18,25 @@
 // element stays in the group's body, hidden and never moved there, so its view keeps its state (an iframe its
 // document). The divider, the preview and the ghost's placement are design tokens over plain elements (not in Elanor).
 //
-// With `titleRow` the top groups' bands draw in the window's title row (`TabBar`'s `topBand`). A top group is one at
-// the layout's top edge: the first shown child of every stacked split on its way from the root (a zoomed group, shown
-// alone, is one too). A top band's padding keeps it clear of the window's controls and the chrome's items, from its
-// group's edges in the viewport (never the band's own, which its padding would move), which one observer per layout
-// writes on the band as the layout or a top group resizes; the same observer watches each band's probe, the row's free
-// span over its group less the least a band needs there, and draws the band below the row where it is empty. The row's
-// own measures (`--title-row-*`, the chrome's) change through CSS alone, and the probe with them. A stacked split's
-// first child keeps a top band's room (pane-splits.module.css), so the next band never starts in the row. A pane's
-// body takes the row's measures away, so nothing in a pane, a nested layout included, reads the row.
+// With `titleRow` the layout draws in the window's top row an app shares (the chrome's `TitleRow`; none on a phone or
+// under a bar of the chrome's own). Its composition, the splits and groups, lies below the row; the row above it is its
+// root's padding, empty, and the window drags from it. One decision for the whole composition: its tabs go up or stay
+// down. A top group is one along the composition's top edge: the first shown child of every stacked split on its way
+// from the root, every child of one side by side (a zoomed group, shown alone, is one too). Up, the bands of the top
+// groups fill the row above their groups, their tabs of their own height standing on its bottom edge
+// (tab-bar.module.css), every top group's content starting at the row's bottom, each band's tabs and controls kept in the widest free span of the row over its group (padding from the
+// group's edges, `--band-clear-left`, `--band-clear-right`): a narrow group's tabs scroll there, down to none in sight
+// ("+n" then lists them all), and its controls squeeze and clip in it where even they don't fit (a group wholly under
+// the host's controls or the chrome's items: an empty span at its edge), never reaching under a region. Up iff the
+// row's free space over the composition's whole span is at least `LEAST_FREE`; else every band stays down, in its group
+// as any, so the top edges stay aligned. The decision reads only geometry (the composition's span, the row's regions),
+// never the tabs: a tab added never moves the bands down. One observer per layout follows the root and the top groups; the row tells of its
+// own changes (`TitleRow.watch`). A pane's body takes the row's height away (pane-splits.module.css), so nothing in a
+// pane, a nested layout included, reads it.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
+import { freeWithin, type RowSpan, type TitleRow, useTitleRow, widestFree } from "@earendil-works/p4/v1/web/chrome";
 import {
 	CommandScopeProvider,
 	type ElementCommandScope,
@@ -96,7 +103,7 @@ type Shared = {
 	readonly follow: typeof followDrag;
 	/** The zoomed group, where it shows: drawn alone, the others kept mounted out of sight. */
 	readonly zoomed: PaneGroupId | undefined;
-	/** With the layout's `titleRow`, the ref of a top band's probe (`useTopBands`); without it, `undefined`. */
+	/** With the layout's `titleRow` in the shared row, the ref of a top band (`useTopBands`); else `undefined`. */
 	readonly topBand: RefCallback<HTMLElement> | undefined;
 };
 
@@ -115,7 +122,8 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const [resized, setResized] = useState<ResizeEdit | undefined>(undefined);
 	const follow = useFollow();
 	const splits = useRef<HTMLDivElement>(null);
-	const topBand = useTopBands(splits, props.titleRow === true);
+	const row = useTitleRow();
+	const topBand = useTopBands(splits, props.titleRow === true ? row : null);
 	const { root } = props;
 	const accepts = props.onExternalDrop !== undefined;
 	useEffect(() => {
@@ -236,82 +244,91 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 
 const NONE = { target: undefined, ghost: undefined } as const;
 
-/** A top band's elements: its probe (tab-bar.tsx), the band, its parent, and its group, the band's parent. */
-type TopBand = { readonly probe: HTMLElement; readonly band: HTMLElement; readonly group: HTMLElement };
+/** The least free space of the row over the composition's span for its tabs to go up: fixed CSS pixels. */
+const LEAST_FREE = 200;
+
+/** A top band and its group, the band's parent. */
+type TopBand = { readonly band: HTMLElement; readonly group: HTMLElement };
 
 /**
- * With `titleRow`, the ref of each top band's probe (else `undefined`): for as long as the band is one, its group's
- * edges in the viewport (`--band-left` from the viewport's left, `--band-right` from its right), which its clearance in
- * the title row reads (tab-bar.module.css), and its place (`data-title-row`: `in` the row where its probe has a width,
- * else `below` it) are written on it whenever the layout (`splits`, its root), a top group or a probe resizes; gone
- * once it is no longer one. One observer for all of them, made once the layout is laid out; a band met before then is
- * observed as it is made.
+ * In `row` (`null`: none), the ref of each top band (else `undefined`): the composition's decision (`data-title-row`,
+ * `up` or `down`, on `splits`, its root) and each band's clearances, written whenever the layout, a top group or the
+ * row changes, and as a band joins or leaves. One observer for the layout, made once it is laid out; a band met before
+ * then is observed as it is made.
  */
 function useTopBands(
 	splits: RefObject<HTMLDivElement | null>,
-	titleRow: boolean,
+	row: TitleRow | null,
 ): RefCallback<HTMLElement> | undefined {
 	const [bands] = useState(() => new Set<TopBand>());
-	const observer = useRef<ResizeObserver | undefined>(undefined);
-	// A layout effect: the observer's first measure lands before the first paint, so no band is drawn once under the
-	// window's controls. The splits' own root, not the layout's: a parent's ref is not set yet when this runs.
+	const placing = useRef<{ readonly observer: ResizeObserver; readonly place: () => void } | undefined>(undefined);
+	// A layout effect: the first decision lands before the first paint, so no band is drawn once in the wrong place. The
+	// splits' own root, not the layout's: a parent's ref is not set yet when this runs.
 	useLayoutEffect(() => {
-		if (!titleRow) return;
-		const resized = new ResizeObserver(() => placeBands(bands));
-		resized.observe(splits.current!);
-		for (const top of bands) observeBand(resized, top);
-		observer.current = resized;
+		const root = splits.current;
+		if (row === null || root === null) return;
+		const place = () => placeBands(root, bands, row.free());
+		const observer = new ResizeObserver(place);
+		observer.observe(root);
+		for (const top of bands) observer.observe(top.group);
+		const unwatch = row.watch(place);
+		placing.current = { observer, place };
+		place();
 		return () => {
-			resized.disconnect();
-			observer.current = undefined;
+			unwatch();
+			observer.disconnect();
+			placing.current = undefined;
+			root.removeAttribute("data-title-row");
+			for (const top of bands) clearBand(top.band);
 		};
-	}, [splits, titleRow, bands]);
-	// One function for the layout's life: a probe's ref that changed would leave and join again at every render. It
+	}, [splits, row, bands]);
+	// One function for the layout's life: a band's ref that changed would leave and join again at every render. It
 	// answers its cleanup, so React never calls it with `null`.
-	const [join] = useState(() => (probe: HTMLElement) => {
-		const band = probe.parentElement!;
-		const top: TopBand = { probe, band, group: band.parentElement! };
+	const [join] = useState(() => (band: HTMLElement) => {
+		const top: TopBand = { band, group: band.parentElement! };
 		bands.add(top);
-		if (observer.current !== undefined) observeBand(observer.current, top);
+		placing.current?.observer.observe(top.group);
+		placing.current?.place();
 		return () => {
 			bands.delete(top);
-			observer.current?.unobserve(top.group);
-			observer.current?.unobserve(probe);
-			band.style.removeProperty("--band-left");
-			band.style.removeProperty("--band-right");
-			band.removeAttribute("data-title-row");
+			placing.current?.observer.unobserve(top.group);
+			clearBand(band);
+			placing.current?.place();
 		};
 	});
-	return titleRow ? join : undefined;
+	return row === null ? undefined : join;
 }
 
 /**
- * Observes a top band's group and probe. Neither one's size follows what is written on the band: the group's is its
- * split's share, and the probe's the row's free span over the group, the same in and below the row.
+ * Decides the composition at `root` (`useTopBands`) from the row's `free` spans and writes it: all measured first, then
+ * written where changed. Up iff the row's free space over the composition is at least `LEAST_FREE`; up, each band's
+ * clearances keep its tabs and controls in the widest free span over its group, an empty one at the group's right edge
+ * where none lies over it. Its writes change no size an observer watches: a band's padding and place are inside its
+ * group, whose size is its split's share.
  */
-function observeBand(observer: ResizeObserver, top: TopBand): void {
-	observer.observe(top.group);
-	observer.observe(top.probe);
-}
-
-/**
- * Writes each of `bands`' group's edges in the viewport and its place (`useTopBands`), all measured first, then written
- * where changed. A probe may be measured before the edges it follows are written: its resize then calls the observer
- * again in the same frame (it lies deeper than a group and the layout), so the place is right before the band paints.
- */
-function placeBands(bands: ReadonlySet<TopBand>): void {
-	const width = document.documentElement.clientWidth;
-	const measured = [...bands].map((top) => ({
-		top,
-		group: top.group.getBoundingClientRect(),
-		fits: top.probe.getBoundingClientRect().width > 0,
-	}));
-	for (const { top, group, fits } of measured) {
-		setLength(top.band, "--band-left", group.left);
-		setLength(top.band, "--band-right", width - group.right);
-		const place = fits ? "in" : "below";
-		if (top.band.getAttribute("data-title-row") !== place) top.band.setAttribute("data-title-row", place);
+function placeBands(root: HTMLElement, bands: ReadonlySet<TopBand>, free: readonly RowSpan[]): void {
+	const composition = root.getBoundingClientRect();
+	const up = freeWithin(free, composition.left, composition.right) >= LEAST_FREE;
+	const measured = [...bands].map((top) => {
+		const group = top.group.getBoundingClientRect();
+		return { top, group, span: widestFree(free, group.left, group.right) };
+	});
+	const place = up ? "up" : "down";
+	if (root.getAttribute("data-title-row") !== place) root.setAttribute("data-title-row", place);
+	for (const { top, group, span } of measured) {
+		if (!up) clearBand(top.band);
+		else {
+			const { left, right } = span ?? { left: group.right, right: group.right };
+			setLength(top.band, "--band-clear-left", left - group.left);
+			setLength(top.band, "--band-clear-right", group.right - right);
+		}
 	}
+}
+
+/** Takes a band's clearances off: down, or no longer a top band. */
+function clearBand(band: HTMLElement): void {
+	band.style.removeProperty("--band-clear-left");
+	band.style.removeProperty("--band-clear-right");
 }
 
 /** Sets `element`'s custom property `name` to `px` pixels where its text changes: each write restyles the band. */
@@ -462,7 +479,8 @@ function SplitView(props: {
 				// The split's top edge is every child's side by side, the first shown child's stacked, and zoomed the one
 				// shown alone.
 				const top = props.top && !out && (split.direction === "row" || zoomed !== undefined || at === 0);
-				// A top child keeps a top band's room where the layout draws them in the row (pane-splits.module.css).
+				// In the shared row, a top child keeps its band's room, and a divider between two top children reaches up
+				// through the row between their bands where they are up (pane-splits.module.css).
 				const keepsBand = top && shared.topBand !== undefined;
 				return (
 					// A child keeps its identity by its first group while the tree around it changes.
@@ -475,6 +493,7 @@ function SplitView(props: {
 								room={room}
 								shared={shared}
 								split={split}
+								top={keepsBand}
 							/>
 						)}
 						<div
@@ -504,7 +523,7 @@ const KEY_STEP = 0.05;
 /**
  * The divider between children `first` and `second` of `split` (at `path`; `room` the shown children's shares
  * together), dragged or stepped with the arrow keys: each hands the host a resize naming the two children by a group of
- * each.
+ * each; `top`: between two top children in the shared row (`useTopBands`).
  */
 function Divider(props: {
 	readonly split: PaneSplit;
@@ -513,6 +532,7 @@ function Divider(props: {
 	readonly second: number;
 	readonly room: number;
 	readonly shared: Shared;
+	readonly top: boolean;
 }) {
 	const { split, path, first, second, room, shared } = props;
 	const { t } = useMessages(messages);
@@ -562,6 +582,7 @@ function Divider(props: {
 			className={styles.divider}
 			data-direction={split.direction}
 			data-pane-divider={[...path, first].join(".")}
+			data-top-band={props.top ? "" : undefined}
 			onKeyDown={(event) => {
 				const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
 				if (step === undefined) return;

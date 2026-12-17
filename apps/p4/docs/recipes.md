@@ -3074,6 +3074,28 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
   is out of view, the screen's title.
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
   and desktop"): it shows after the app's and the screen's items and folds first.
+- An app sharing the window's top row (`appView`'s `chrome: "shared"`, [`apps.md`](apps.md) "The chrome around an
+  app") may draw a control of its shell in the row itself, not as an item: place it in the row's free space, which
+  `useTitleRow()` gives (`free()`, the spans left by the host's controls and the chrome's slots; `watch(changed)`; `null`
+  on a phone), and make it a region while it is mounted, `useTitleRowRegion(element)`, so what else is drawn in the row
+  (a session's tabs) keeps out of it. Mark it `--app-region: no-drag` where it isn't a button or link itself: the row
+  around it drags the window.
+
+  ```tsx
+  import { useTitleRowRegion } from "@earendil-works/p4/v1/web/chrome";
+  import { type ReactNode, useState } from "react";
+
+  // Your shell's controls in the row, where its free space lies (your CSS places them).
+  function RowControls({ children }: { readonly children: ReactNode }) {
+  	const [element, setElement] = useState<HTMLDivElement | null>(null);
+  	useTitleRowRegion(element);
+  	return (
+  		<div className={styles.rowControls} ref={setElement}>
+  			{children}
+  		</div>
+  	);
+  }
+  ```
 
 Test your items where they show: `[data-title-bar] <your hook>` (folded ones are under `[data-title-bar-panel]` while
 ⋯ is open; a title under `[data-title-bar-title]`). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).

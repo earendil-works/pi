@@ -6,8 +6,9 @@
 // rail is out of view (a phone, a collapsed sidebar) the main area's screens name themselves in the title bar
 // (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing then.
 // On a desktop the app shares the window's title row with the chrome (`chrome: "shared"`): the chrome lays only its
-// items over the row's end, a session's top bands of tabs rise into it, and the rail and every other screen keep its
-// room empty, the window dragging from it (`TitleRowSpacer`).
+// items over the row's end, a session's top bands of tabs go up into it where its free space allows (the layout's
+// `titleRow`), and the rail's part and every other screen keep its room empty, the window dragging from it
+// (`TitleRowSpacer`). The app puts no control of its own in the row, so it takes no region there.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";

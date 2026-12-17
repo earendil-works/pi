@@ -8,7 +8,8 @@
    shows on the tab in use without a dot and on hover or focus, the dot in its place otherwise. The host's end (a "+")
    right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging. Elanor has only
    underlined tabs and no view tabs: this draws them over Elanor's `Tabs` (its tablist and keyboard kept, its underline
-   and spacing replaced), with semantic tokens only, until Elanor has a view-tabs component, where it moves. */
+   and spacing replaced), with semantic tokens only, until Elanor has a view-tabs component, where it moves. A top band
+   in the window's top row: below, `.band[data-top-band]`; tabs cut at the band's edges fade: `.scroller[data-cut]`. */
 .band {
 	/* A large control's height less an x-small padding. */
 	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
@@ -24,6 +25,47 @@
 	isolation: isolate;
 	min-inline-size: 0;
 	position: relative;
+}
+
+/* A top band (`data-top-band`: its group along the top of a layout drawing in the window's top row, the layout's
+   `titleRow`) where its layout's tabs go up (`data-title-row="up"` on the layout's root, pane-splits.tsx): it fills the
+   row over its group, its background from the row's top to its foot hairline on the row's bottom edge, which is the
+   composition's top (the composition starts at the row's bottom; `--title-row-block-size`, the chrome's). Its tabs and
+   controls keep their own height and shape and stand at its bottom: its top padding is the rest of the row, its own
+   background empty, so its content box is a band's as anywhere and its controls centre on its tabs. They keep inside
+   the row's free span over its group, however narrow (its tabs scroll down to none in sight, its controls give way,
+   below): the layout writes the padding from the group's edges to that span (`--band-clear-left`,
+   `--band-clear-right`; physical sides, as the host's area is the window's). The window drags from the band's empty
+   parts (`--app-region`, the host bridge's), never from a tab. Down, it is a band as any. */
+[data-title-row="up"] .band[data-top-band] {
+	--app-region: drag;
+
+	block-size: var(--title-row-block-size, auto);
+	box-sizing: border-box;
+	margin-block-start: calc(-1 * var(--title-row-block-size, 0px));
+	padding-block-start: max(0px, var(--title-row-block-size, 0px) - var(--tab-height));
+	padding-left: var(--band-clear-left, 0px);
+	padding-right: var(--band-clear-right, 0px);
+}
+
+/* Up, the band is a container (its content box is the free span over its group): the tabs give way first, scrolling
+   down to none in sight; only where the span is narrower than the controls themselves (the host's "+", "+n" and ⋯:
+   about 8rem) do they give way too, cut at the span's edge, never reaching under what the row's regions hold. */
+[data-title-row="up"] .band[data-top-band] {
+	container: top-band / inline-size;
+}
+
+@container top-band (width < 8rem) {
+	.band > :is(.end, .more, .menu) {
+		flex-shrink: 1;
+		min-inline-size: 0;
+		overflow: clip;
+	}
+
+	/* The tabs still first: their share of the shrinking outweighs the controls' many times. */
+	.band > .tabs {
+		flex-shrink: 1000;
+	}
 }
 
 .band::after {
@@ -44,8 +86,15 @@
 	min-inline-size: 0;
 }
 
-/* The tabs scroll sideways when there are more than fit; the first starts at the group's edge, as an editor's do. */
+/* The tabs scroll sideways when there are more than fit; the first starts at the group's edge, as an editor's do.
+   Where a tab is cut (`data-cut`, tab-bar.tsx: at the start, the end or both, in the reading direction) the scroller
+   fades out over a control's height at that edge: a mask, only its alpha counts. */
 .scroller {
+	--fade-start: 0px;
+	--fade-end: 0px;
+	--fade-left: var(--fade-start);
+	--fade-right: var(--fade-end);
+
 	display: flex;
 	flex: 0 1 auto;
 	min-inline-size: 0;
@@ -57,6 +106,29 @@
 	display: none;
 }
 
+.scroller:dir(rtl) {
+	--fade-left: var(--fade-end);
+	--fade-right: var(--fade-start);
+}
+
+.scroller[data-cut~="start"] {
+	--fade-start: var(--semantic-dimension-size-large);
+}
+
+.scroller[data-cut~="end"] {
+	--fade-end: var(--semantic-dimension-size-large);
+}
+
+.scroller[data-cut] {
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		black var(--fade-left),
+		black calc(100% - var(--fade-right)),
+		transparent
+	);
+}
+
 /* Elanor's list without its underline or gap: the tabs stand side by side. */
 .list {
 	border-block-end: 0;
@@ -64,15 +136,18 @@
 	gap: 0;
 }
 
-/* A tab grows with its title up to six control heights (15rem: about 25 characters), then cuts it with an ellipsis;
-   Elanor has no width token for a tab. */
+/* A tab is at least 60 px wide and grows with its title up to six control heights (15rem: about 25 characters), then
+   cuts it with an ellipsis; Elanor has no width token for a tab. The whole tab is a control to the host
+   (`--app-region`), its dot too, not only its button: in the row the band around it drags the window. */
 .tab {
+	--app-region: no-drag;
 	align-items: center;
 	block-size: var(--tab-height);
 	color: var(--semantic-color-text-secondary);
 	display: inline-flex;
 	flex: none;
 	max-inline-size: calc(6 * var(--semantic-dimension-size-large));
+	min-inline-size: 60px;
 	position: relative;
 	touch-action: none;
 	transition: color var(--semantic-transition-feedback);

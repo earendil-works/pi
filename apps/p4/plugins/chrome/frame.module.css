@@ -27,15 +27,15 @@
  * a hairline at its foot, as Elanor's top navigation: the lines below the bar (the rail's edge, the dividers between
  * panes) start from it.
  *
- * An app sharing the window's top row (`frame: "shared"`, on a desktop, its view not failed: `data-bar="row"`) gets the
+ * An app sharing the window's top row (`chrome: "shared"`, on a desktop, its view not failed: `data-bar="row"`) gets the
  * row: the bar draws no row of its own, no canvas and no hairline, and does not drag the window; it lies over the app's
- * top, its slots alone at the row's end taking presses (title-bar.module.css), and the main area starts at the area's
- * top. The app draws the row's background and its own drag zones, and keeps clear of the host's controls and the
- * chrome's slots by what the frame publishes, only in this form (absent otherwise, so each reader's fallback gives the
- * look below a bar): `--title-row-block-size`, the row's height; `--title-row-start`, where its free span starts, from
- * the window's left edge; `--title-row-end`, where it ends, from the window's right edge: the bar's right padding, the
- * slots' width (`--title-row-items`, which the bar writes on the frame's root as it changes: title-bar.tsx) and a gap.
- * Physical sides, as the area's. */
+ * top across the titlebar area's span (the window's in a browser), its slots alone at the row's right end taking
+ * presses (title-bar.module.css), and the main area starts at the row's top. The row is the titlebar area where it has
+ * a height (an app's window), else the chrome's own bar row at the area's top (a browser; macOS full screen with an
+ * opaque bar): the frame publishes its height, `--title-row-block-size`, in this form only (absent otherwise, so each
+ * reader's fallback gives the look below a bar). The app draws the row's background and its own drag zones; where its
+ * controls may go, the row's free space, is the chrome's `TitleRow` (title-row.ts): the bar's box less the regions
+ * taken in it (the chrome's slots among them). */
 
 /* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; p4 runs from 102); as a
  * length for the main area's padding (below), `vh` there. */
@@ -51,21 +51,18 @@
 	}
 }
 
-/* The row an app shares (see the file's head): at least the bar's least height (the touch target below) and a
- * control's (Elanor's large size, growing with the text size, so a tab of the row always fits), the area's height where
- * it is more. */
+/* The row an app shares (see the file's head): the titlebar area's height where it has one, else the bar's usual
+ * height (the top navigation's, at least the touch target below). The clamp picks the second where the area has no
+ * height: `1px - height` is positive only there, and a large factor makes it reach the bar's height. */
 .frame[data-bar="row"] {
-	--title-row-block-size: max(var(--titlebar-area-height, 0px), 44px, var(--semantic-dimension-size-large));
-	--title-row-start: var(--titlebar-area-x, 0px);
-	--title-row-end: calc(
-		max(
-			var(--semantic-dimension-space-padding-x-large),
-			100vw -
-			var(--titlebar-area-x, 0px) -
-			var(--titlebar-area-width, 100vw)
-		) +
-		var(--title-row-items, 0px) +
-		var(--semantic-dimension-space-gap-medium)
+	--title-row-block-size: max(
+		var(--titlebar-area-height, 0px),
+		clamp(
+			0px,
+			(1px - var(--titlebar-area-height, 0px)) *
+			1000,
+			max(var(--semantic-dimension-size-top-navigation), 44px)
+		)
 	);
 }
 
@@ -101,16 +98,27 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-/* The bar over the row an app shares: out of the flow at the area's top, the row's height, nothing of its own drawn;
- * presses pass through it to the app's top but on its slots. No drag of its own (`initial`: no value to inherit): the
- * app marks where the window drags. */
+/* The bar over the row an app shares: out of the flow at the row's place, across the titlebar area's span (the
+ * window's in a browser, `100%` of the window), the row's height, nothing of its own drawn; presses pass through it to
+ * the app's top but on its slots. Its end keeps the bar's padding from the window's edge, none from a host's controls
+ * beside the area (the hosts leave their own gap). No drag of its own (`initial`: no value to inherit): the app marks
+ * where the window drags. */
 .frame > header[data-top-bar="row"] {
 	--app-region: initial;
 	position: absolute;
 	inset-block-start: var(--titlebar-area-y, 0px);
-	inset-inline: 0;
+	left: var(--titlebar-area-x, 0px);
+	width: var(--titlebar-area-width, 100%);
 	block-size: var(--title-row-block-size);
+	min-block-size: 0;
 	margin-block-start: 0;
+	padding-left: 0;
+	padding-right: clamp(
+		0px,
+		var(--semantic-dimension-space-padding-x-large) -
+		(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%)),
+		var(--semantic-dimension-space-padding-x-large)
+	);
 	border-block-end: none;
 	background: none;
 	pointer-events: none;

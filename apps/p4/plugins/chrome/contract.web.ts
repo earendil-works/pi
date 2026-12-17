@@ -1,6 +1,7 @@
 // The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, its
 // Plugins app (its id, so another plugin links to it), the person's own modal route (its id and its piece's shape, so
-// another plugin links to one of its sections), and whether the page's host keeps its sign-in (`HostKeepsSignIn`). The
+// another plugin links to one of its sections), whether the page's host keeps its sign-in (`HostKeepsSignIn`), and the
+// window's top row an app shares (`useTitleRow`: its free space, the regions taken in it). The
 // components are tokens; their implementations come with the chrome's web facet (`Components`), as the modal route's
 // does (`modalRouteView`).
 
@@ -12,6 +13,7 @@ import { ChromeChoice } from "./chrome-choice.ts";
 export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";
+export { freeWithin, type RowSpan, type TitleRow, useTitleRow, useTitleRowRegion, widestFree } from "./title-row.ts";
 
 /** The plugin's names on the page: its component tokens, its modal route. */
 const chromeWeb = plugin("pi.chrome");

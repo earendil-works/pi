@@ -51,9 +51,10 @@ anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewA
 alone, its parent the chrome around it.
 
 An app whose top belongs in the window's top row (the coding app: a session's tabs there) registers with
-`frame: "shared"`: on a desktop, while its view has not failed, the bar draws no row of its own and lays its items over
-the app's top at the row's end, and the app draws the row ("The chrome around an app"). On a phone the bar is as for
-any app. ⌘K and the page's other commands stay on.
+`chrome: "shared"`: on a desktop, while its view has not failed, the bar draws no row of its own and lays its items over
+the app's top at the row's end, and the app draws the row, keeping its controls in the row's free space
+(`useTitleRow`, "The chrome around an app"). On a phone the bar is as for any app. ⌘K and the page's other commands
+stay on.
 
 An install's default home app (`DefaultApp`) that isn't registered (its plugin removed) is passed over: home
 draws the first listed app (`pickHomeApp`); nothing to migrate.
@@ -169,15 +170,15 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view and its piece in the app's piece (`~side/<part>/…`,
   `~thing/<thing>/…`); on a phone one view under a strip of chips, Back from a view landing on Chat (target §20, "The
-  session's area"). In the coding app's own session screen, on a desktop, the grid's top bands of tabs rise into the
-  window's top row (`PaneLayout`'s `titleRow`); a session frame another app places never does. The area hands the grid
-  its whole stored tree (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid
-  hands to it by id (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays
-  mounted, hidden, while another view shows, in the grid and on the strip alike, from its first drawing on: its view,
-  once the order picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted:
-  true`. Another app keeps its own grids the same way: a stored page slot of its own, a part per what it shows (read
-  back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it, removing a part whose
-  target it meets denied.
+  session's area"). In the coding app's own session screen, on a desktop, the grid's top bands of tabs go up into the
+  window's top row, all of them or none (`PaneLayout`'s `titleRow`); a session frame another app places never does. The
+  area hands the grid its whole stored tree (a view whose entry's plugin is away keeps its place, hidden) and applies
+  each edit the grid hands to it by id (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted`
+  ([page.md](page.md)) stays mounted, hidden, while another view shows, in the grid and on the strip alike, from its
+  first drawing on: its view, once the order picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands
+  its pane `keepMounted: true`. Another app keeps its own grids the same way: a stored page slot of its own, a part per
+  what it shows (read back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it,
+  removing a part whose target it meets denied.
 
 ### Where a move goes
 
@@ -223,18 +224,27 @@ app's sidebar and screens; home's `Container`). A view and an app whose view fai
 `appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
 
-`appView`'s `frame: "shared"` gives the app the window's top row on a desktop, while its view has not failed: its main
-area starts at the titlebar area's top, the bar lies over it with no canvas, hairline or drag region of its own, and
-only the bar's items (the app's `TitleBarItem`s, then the chrome's) take presses, packed at the row's end. The app draws
-the row's background, keeps its controls in the row's free span, from `--title-row-start` (after the host's controls)
-to `--title-row-end` (before the bar's items), each from the window's edge, and marks where the window drags
-(`--app-region`); the row's height is `--title-row-block-size`. The frame sets these on its root in this form only, so
+`appView`'s `chrome: "shared"` gives the app the window's top row on a desktop, while its view has not failed. The row
+is the host's titlebar area where it has a height (52 px in the macOS app, 48 px in the Windows app and the Radius
+shell), else the chrome's own bar row at the area's top, the bar's usual height (a browser; macOS full screen with an
+opaque bar). The app's main area starts at the row's top; the bar lies over it across the area's span with no canvas,
+hairline or drag region of its own, and only its slots take presses, packed at the row's right end: the page's items
+(`TitleBarItem`), its title (`TitleBarTitle`, as wide as its words up to a bound) and the chrome's statuses and
+account. What is taken in the row is the union of its regions: the host's (everything outside the area's span), the
+chrome's slots, and a control the app's shell puts in the row (`useTitleRowRegion(element)`); the row's free space is
+the row less its regions, and the app reads it with `useTitleRow()` (`/v1/web/chrome`; `null` where no app shares the
+row). The app draws the row's background, keeps its controls in the free space and marks where the window drags
+(`--app-region`); the row's height is `--title-row-block-size`, which the frame sets on its root in this form only, so
 a fallback in each read gives the look below a bar, on a phone and for a failed view ([page.md "Phone and
-desktop"](page.md#phone-and-desktop), "The row an app shares"). The coding app shares the row: a session's top bands of
-tabs rise into it (`PaneLayout`'s `titleRow`) and drag the window from their empty parts; the rail and every other
-screen (`Inset`: the start, Settings, the Plugins page, a hosted view) start with an empty room of the row's height
-that the window drags from (`TitleRowSpacer`, `coding/app-frame.tsx`), and so does a session loading, refused or
-failed and Pi refused or failed at home, each keeping its look below it (`BelowTitleRow`); while the app's root is
+desktop"](page.md#phone-and-desktop), "The row an app shares"). Three kinds of app: one that fills its view with one
+component (a game) gets nothing new and keeps `useChrome(visible)`; one of components and a pane composition (the
+coding app: the rail and a session's grid) and one of a composition alone decide what lies under the row. The coding
+app shares the row: a session's top bands of tabs go up into it while the row's free space over the grid is at least
+200 px, all of them or none (`PaneLayout`'s `titleRow`), and drag the window from their empty parts; the rail's part
+of the row is empty and drags the window (Pi's mark there in a browser only), and every other screen (`Inset`: the
+start, Settings, the Plugins page, a hosted view) starts with an empty room of the row's height that the window drags
+from (`TitleRowSpacer`, `coding/app-frame.tsx`), and so does a session loading, refused or failed and Pi refused or
+failed at home, each keeping its look below it (`BelowTitleRow`); while the app's root is
 unknown (Pi loading at home) it draws nothing. The main area still scrolls in this form, from the row's top: an app
 sharing the row keeps its content from scrolling under the host's controls and the bar's items by filling the main area
 and scrolling its own parts (the coding app: the rail, each screen, each pane).

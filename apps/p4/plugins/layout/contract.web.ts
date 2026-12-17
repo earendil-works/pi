@@ -100,8 +100,8 @@ export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneE
  * person chose another pane, by its tab or by a press in it, `PaneFocus`), the panes the person closes (`onClose`: by
  * ×, middle click or the close menu; the host closes them with `closePanes` and replaces its address when the focus
  * moved), where the host accepts them, drops from outside the layout (`onExternalDrop`, a payload
- * `startPaneDrag` began), what the host shows at a group's end (`groupEnd`), and whether its top bands draw in the
- * window's title row (`titleRow`).
+ * `startPaneDrag` began), what the host shows at a group's end (`groupEnd`), and whether it draws in the window's top
+ * row (`titleRow`).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
@@ -117,12 +117,14 @@ export type PaneLayoutProps = {
 	 */
 	readonly groupEnd?: (paneGroup: PaneGroupId) => ReactNode;
 	/**
-	 * Its top bands draw in the window's title row: only the page's top view's layout, in an app with `frame: "shared"`
-	 * (`appView`). A top band is the band of a group at the layout's top edge (the first shown child of every stacked
-	 * split on its way from the root, or the zoomed group); it takes the row's height, keeps clear of the window's
-	 * controls and the chrome's items, and the window drags from its empty parts. Where that leaves its group too little
-	 * room, the band draws below the row instead, under an empty strip of the row's height. From 48rem only: the chips
-	 * ignore it.
+	 * It draws in the window's top row: only the page's top view's layout, at the main area's top, in an app with
+	 * `chrome: "shared"` (`appView`), where the chrome gives the row (`useTitleRow`, `/v1/web/chrome`). Its composition
+	 * lies below the row, which drags the window, and its tabs go up into the row or stay down, all at once: up, the
+	 * band of each top group (along the composition's top edge: the first shown child of every stacked split on its way
+	 * from the root, every child of one side by side, or the zoomed group) fills the row above its group, its tabs of
+	 * their own height standing on the row's bottom edge, kept in the row's free span over it however narrow (its tabs scroll, its controls give way), where the row's free space over the whole composition is at least
+	 * 200 px; else every band stays in its group. Only the composition's and the row's geometry decide, never the tabs.
+	 * From 48rem only: the chips ignore it.
 	 */
 	readonly titleRow?: true;
 };

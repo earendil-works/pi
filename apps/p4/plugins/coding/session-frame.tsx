@@ -161,7 +161,7 @@ export function RoutedSessionFrame({
 
 /**
  * What the frame draws in place of its session (loading, refused, failed), as it is: in the coding app below the
- * window's title row (only a session's bands of tabs rise into it); placed, in the placing app's pane alone.
+ * window's title row (only a session's bands of tabs go up into it); placed, in the placing app's pane alone.
  */
 function FrameState({ children }: { readonly children: ReactNode }) {
 	return useContext(FramePlace) === "placed" ? children : <BelowTitleRow>{children}</BelowTitleRow>;

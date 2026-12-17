@@ -2,8 +2,9 @@
  * items and ⋯ at its start, the page's title taking the room left (it gives way first, truncated), the chrome's end
  * items at its end; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts) before anything
  * is cut but the title. On a desktop the chrome's end items keep to half the bar, the statuses whole, the account's name (capped
- * itself) truncating. In the row's form (an app sharing the window's top row) the slots sit at the row's right end
- * whatever the writing direction, the rest of the row the app's.
+ * itself) truncating. In the row's form (an app sharing the window's top row) the slots and the title sit at the row's
+ * right end whatever the writing direction, the title as wide as its words up to a bound, the rest of the row the
+ * app's.
  * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
  * type, at both widths. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
@@ -31,7 +32,7 @@
 	margin-inline-start: auto;
 }
 
-/* In the row's form, the end items keep to the end, the items packed beside them. */
+/* In the row's form, the end items keep to the end, the items and the title packed beside them. */
 .bar[data-top-bar="row"] {
 	justify-content: flex-end;
 }
@@ -40,8 +41,7 @@
 	margin-inline-start: 0;
 }
 
-/* Right to left too, the slots keep to the window's right edge in the same order: the room the app keeps clear for them
- * is on the right (`--title-row-end`, physical as the titlebar area). */
+/* Right to left too, the slots keep to the window's right edge in the same order, as the host's area is the window's. */
 .bar[data-top-bar="row"]:dir(rtl) {
 	flex-direction: row-reverse;
 }
@@ -94,6 +94,15 @@
 
 .title:empty {
 	display: none;
+}
+
+/* In the row's form the title takes only its words' width, up to eight control heights (20rem), never the row's rest:
+ * what it takes is the chrome's (a region of the row, title-row.ts), and the app's tabs keep the rest. Sized by its
+ * words, it is no container: its steps below don't apply, it truncates. */
+.bar[data-top-bar="row"] > .title {
+	flex: 0 1 auto;
+	max-inline-size: calc(8 * var(--semantic-dimension-size-large));
+	container-type: normal;
 }
 
 /*
