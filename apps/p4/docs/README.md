@@ -10,6 +10,9 @@ maker `plugin("<name>")` repeats the name; the built-ins `pi.<plugin>`); a repos
 (`src/things`, in the base) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a
 thing; the World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
+"p4" was Pi Roam's development name. It stays only where it can't change yet (the command until it is renamed, paths,
+the package name, wire and stored values) and in decision logs.
+
 **How we work** ([process.md](process.md)): small commits on main, seen running first in a Pi served from your own
 checkout whose agent edits it ([developing.md](developing.md)). Chord and Durable change only with Mario's yes, the API
 and names are his; the base, the things layer and the harness are reviewed before a push.

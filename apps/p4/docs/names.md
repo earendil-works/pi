@@ -8,7 +8,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 
 | Name | Means | Not |
 | --- | --- | --- |
-| Pi | one installation of p4, with its owners | instance |
+| Pi | one installation of Pi Roam, with its owners | instance |
 | owner | a person with the owner flag: owners have every power on the Pi and install its plugins; the machine's owner (whom the owner link signs in as) is always one | admin |
 | person | anyone who signs in, the owners among them | user, guest |
 | group | persons put together (a family, a team) | role, team |
@@ -76,7 +76,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | compatible endpoint | a model provider for any server speaking an API pi-ai knows at an address (`pi.providers.compatible`: a local Ollama, a company gateway), its models its configuration's | custom provider, OpenAI-compatible |
 | key value | a provider's key or header given as pi's `models.json` writes it, `"$NAME"` (a variable of the login shell) or `"!command"` (its output), resolved per request; an owner's in the app, or a file's | reference (a thing's in another place), secret, env key |
 | machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
-| This device | the machine p4's server runs on | local machine, localhost |
+| This device | the machine Pi Roam's server runs on | local machine, localhost |
 | Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |
 | machine rule | who may use a machine: a person needs Use, an agent Work (`checkMachine`) | access check |
 | environment | where the agent's tools run: Durable's `ExecutionEnv`, from `MachineEnvs` | env, hands |
@@ -138,7 +138,7 @@ identity, and its maker in `plugin.ts` repeats it, `markdownDocumentsPlugin = pl
 dot-separated parts, at most 128 characters (a view id is at most 256), its author's to make unique (`acme.polls`; dots
 namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no plugin is named `pi`.
 **`pi.` and `earendil.` are reserved for Pi's shipped plugins** (the base, the built-in plugins and Durable, whose own
-are `pi.user`, `pi.generation`, ...). This is checked: p4 judges every plugin folder at each discovery, before
+are `pi.user`, `pi.generation`, ...). This is checked: Pi Roam judges every plugin folder at each discovery, before
 anything of it is built, and refuses one with no `plugin.json` or a bad name, one under `pi` or `earendil` outside the
 shipped plugins, every folder of a name two folders claim, and one whose maker names another plugin than its manifest
 (plugins.md §1). What is not checked: at registration, that a plugin declares only names under its own; a clash there
@@ -204,7 +204,7 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 
 - A field holding a key is `<noun>Key` where a `<noun>` field would hold the object itself (`partyKey`: `party`
   holds a `Party`); a key that is its noun's only identifier is named after the noun (`conversation:
-  ConversationKey`: p4 holds no conversation object). Internal code names its variables the same way.
+  ConversationKey`: Pi Roam holds no conversation object). Internal code names its variables the same way.
 - A plugin's own brand is named `<name>.<noun>` (`Brand<string, "acme.polls.vote">`), as kinds are:
   brands are told apart by name only, so two plugins' `"device"` ids would pass for each other. A convention: a brand
   is type-only and `plugin()` makes none.
@@ -225,6 +225,6 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 - The coding tools keep Durable's tool names: `read`, `write`, `edit`, `bash`.
 - A kind with many actions may have one tool with a tagged action.
 - A value that is an external library's own object, used as it is (Elanor's chip, also in stored drafts; Durable's
-  inbox item; pi-ai's tool call), keeps its field names (`id`); a type p4 declares follows the rule, also for a value
-  from Durable or pi-ai (a transcript's `ToolCall.toolCall`, a queued row's `item`).
+  inbox item; pi-ai's tool call), keeps its field names (`id`); a type Pi Roam declares follows the rule, also for a
+  value from Durable or pi-ai (a transcript's `ToolCall.toolCall`, a queued row's `item`).
 - The host bridge's region `id` is a wire format the native hosts share, kept as it is.

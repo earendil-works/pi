@@ -9304,7 +9304,7 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   Radius does; prose keeps the serif (`--semantic-font-family-prose`, Niphra Serif), code the mono (Niphra Mono). A
   plugin's text set in the UI token, Elanor's components among it, is in Niphra Sans.
 - **Installable, and starting offline:** the base makes the page an app a phone or a desktop adds to its home screen: a
-  web manifest (`/manifest.webmanifest`: "Pi", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
+  web manifest (`/manifest.webmanifest`: "Pi Roam", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
   and iOS's touch icon, served to anyone (a home screen fetches them without the page's sign-in), named in the page's
   head with the bar's colours (the brand's canvas, light and dark). The page registers a service worker (`/sw.js`)
   that keeps the app itself, never data: the page at an app address (`/`, `/-/…`, `/w/<id>/…`, an arrival address
