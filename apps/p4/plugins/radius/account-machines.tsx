@@ -20,14 +20,25 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useRef, useState } from "react";
 import type { Managed } from "./account-settings.tsx";
-import type { Enrollment, RadiusMachineRow } from "./contract.ts";
+import type { AccountSwitch, Enrollment, RadiusMachineRow } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
-/** The machines: see the file's head. `owner`: the reader is an owner. */
-export function AccountMachines({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
+/**
+ * The machines: see the file's head. `owner`: the reader is an owner; `fixed`: whether a lock from the config files
+ * fixes a switch (then read only).
+ */
+export function AccountMachines({
+	manage,
+	owner,
+	fixed,
+}: {
+	readonly manage: Managed;
+	readonly owner: boolean;
+	readonly fixed: (field: AccountSwitch) => boolean;
+}) {
 	const { t } = useMessages(messages);
 	const sync = useWatch(manage.sync);
 	const listing = useWatch(manage.listing);
@@ -67,7 +78,9 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 					description={t("syncHint")}
 					disabled={switching.pending}
 					label={t("syncSwitch")}
-					onChange={owner ? (on) => switching.run((ctx) => manage.setSync({ on }, ctx)) : undefined}
+					onChange={
+						owner && !fixed("sync") ? (on) => switching.run((ctx) => manage.setSync({ on }, ctx)) : undefined
+					}
 				/>
 				{owner ? (
 					<ActionRow

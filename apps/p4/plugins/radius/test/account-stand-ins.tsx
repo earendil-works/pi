@@ -44,10 +44,12 @@ export type AccountOptions = {
 	readonly account?: AccountState;
 	readonly machines?: StandInList<typeof RadiusMachineRow>;
 	readonly answers?: StandInAnswers;
+	/** The account's fields a lock from the config files fixes, by device policy (none by default). */
+	readonly locked?: readonly string[];
 };
 
 /** The page over the Radius thing (see the file's head); remote access starts off. */
-export function accountPage({ owner, account: state = SIGNED_IN, machines, answers }: AccountOptions) {
+export function accountPage({ owner, account: state = SIGNED_IN, machines, answers, locked }: AccountOptions) {
 	remote.set(false);
 	remoteStatus.set({ status: "off" });
 	const listed = machines ?? standInRows("machines", Rows, []);
@@ -67,6 +69,18 @@ export function accountPage({ owner, account: state = SIGNED_IN, machines, answe
 			facets: [{ name: "radius", facet: radiusWeb }],
 			// Its kind as the server views it: the face from above names where it lives.
 			kinds: [RadiusAccount],
+			...(locked === undefined
+				? {}
+				: {
+						filePolicy: [
+							{
+								kind: RadiusAccount.name,
+								seed: account,
+								lock: { by: "admin", fields: [...locked], state: "inForce" },
+								defaults: [],
+							},
+						],
+					}),
 			...(answers === undefined ? {} : { answers }),
 			serve: [
 				listed,

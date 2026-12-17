@@ -3,15 +3,17 @@
 // Nothing without Manage: the part's reads are Manage's (its registration's `read`), so the page host draws a failed
 // hold and leaves out a refused one.
 // While backups are on, for Pi's owner, a note to keep the recovery key, with the secrets plugin's row showing it
-// (`RecoveryKeyRow`).
+// (`RecoveryKeyRow`). A field a lock from the config files fixes (`useLockedFields`) is read only, the lock's words
+// below: the switch, or the target with its Radius and Clear rows; nothing either while what the files fix loads.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
+import { type FolderPath, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ActionRow,
 	ErrorLine,
+	LockIcon,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -21,6 +23,7 @@ import {
 	useAction,
 	useComponent,
 	useHeld,
+	useLockedFields,
 	useMe,
 	useMessages,
 	useMessageText,
@@ -33,7 +36,15 @@ import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useRef, useState } from "react";
 import styles from "./backup.module.css";
-import type { BackupId, BackupKind, BackupNow, BackupState, BackupTargetId, ChosenTarget, Counts } from "./contract.ts";
+import {
+	type BackupId,
+	BackupKind,
+	type BackupNow,
+	type BackupState,
+	type BackupTargetId,
+	type ChosenTarget,
+	type Counts,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BackupsList, type SessionBackupRow, type StateKind } from "./own.ts";
 
@@ -56,12 +67,15 @@ export function BackupSettings({
 	const { enabled, target, counts } = held.data;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
+	const words = useMessages(thingsMessages);
 	// The newest pick of where backups go: an older one's refusal (the store refuses a pick a newer one overtook) is no
 	// one's to read.
 	const latestPick = useRef(0);
 	const manage = held.can.manage;
+	const locks = useLockedFields(BackupKind.name, thing);
 	// The reads are Manage's: a holder without it has no part (its hold is refused before it draws).
 	if (manage === undefined) return null;
+	const fixed = (field: string) => readOnly || locks === "loading" || locks?.fields.has(field) === true;
 	const folder = folderOf(target);
 	// A pick while the one before is out goes too (`overlap`); the latest wins: the store orders the saves, the part drops
 	// an overtaken pick's answer.
@@ -87,7 +101,7 @@ export function BackupSettings({
 					data={{ "data-backup-enabled": "" }}
 					disabled={action.pending}
 					label={t("enabled")}
-					onChange={readOnly ? undefined : (on) => action.run((ctx) => manage.setEnabled(on, ctx))}
+					onChange={fixed("enabled") ? undefined : (on) => action.run((ctx) => manage.setEnabled(on, ctx))}
 				/>
 				<ValueRow
 					control={
@@ -100,7 +114,7 @@ export function BackupSettings({
 										: messages.message("otherTarget", target.type)
 							}
 							look="row"
-							onChange={readOnly ? undefined : choose}
+							onChange={fixed("target") ? undefined : choose}
 							value={folder ?? null}
 							workspace={workspace}
 						/>
@@ -108,7 +122,7 @@ export function BackupSettings({
 					data={{ "data-backup-target": "" }}
 					label={t("where")}
 				/>
-				{readOnly || target?.type === "radius" ? null : (
+				{fixed("target") || target?.type === "radius" ? null : (
 					<ActionRow
 						data={{ "data-backup-radius": "" }}
 						disabled={action.pending}
@@ -116,7 +130,7 @@ export function BackupSettings({
 						onChoose={() => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))}
 					/>
 				)}
-				{readOnly || target === null ? null : (
+				{fixed("target") || target === null ? null : (
 					<ActionRow
 						data={{ "data-backup-clear": "" }}
 						disabled={action.pending}
@@ -125,7 +139,12 @@ export function BackupSettings({
 					/>
 				)}
 			</RowList>
-			{readOnly ? null : <RowNote>{t("newPlace")}</RowNote>}
+			{locks === null || locks === "loading" ? null : (
+				<RowNote data={{ "data-backup-locked": locks.by }} Icon={LockIcon}>
+					{words.t("policyLocked", locks.by)}
+				</RowNote>
+			)}
+			{fixed("target") ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
 			{enabled && !readOnly ? <SaveRecoveryKey /> : null}
 			{target === null ? null : (

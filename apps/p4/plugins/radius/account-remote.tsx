@@ -14,12 +14,23 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import type { Managed } from "./account-settings.tsx";
-import type { RemoteStatus } from "./contract.ts";
+import type { AccountSwitch, RemoteStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 
-/** The remote access rows: see the file's head. `owner`: the reader is an owner. */
-export function AccountRemote({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
+/**
+ * The remote access rows: see the file's head. `owner`: the reader is an owner; `fixed`: whether a lock from the config
+ * files fixes a switch (then read only).
+ */
+export function AccountRemote({
+	manage,
+	owner,
+	fixed,
+}: {
+	readonly manage: Managed;
+	readonly owner: boolean;
+	readonly fixed: (field: AccountSwitch) => boolean;
+}) {
 	const { t } = useMessages(messages);
 	const on = useWatch(manage.remote);
 	const status = useWatch(manage.remoteStatus);
@@ -35,7 +46,11 @@ export function AccountRemote({ manage, owner }: { readonly manage: Managed; rea
 					description={t("remoteHint")}
 					disabled={action.pending}
 					label={t("remoteSwitch")}
-					onChange={owner ? (next) => action.run((ctx) => manage.setRemote({ on: next }, ctx)) : undefined}
+					onChange={
+						owner && !fixed("remote")
+							? (next) => action.run((ctx) => manage.setRemote({ on: next }, ctx))
+							: undefined
+					}
 				/>
 				<ValueRow
 					data={{ "data-radius-remote-status": status.status }}

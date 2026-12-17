@@ -1215,7 +1215,10 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   the text.
 - **What pages read:** `FilePolicy` (`/v1`, anyone signed in): per seeded kind its seed, its lock (layer, fields,
   `applying`, `inForce` or `heldClosed`) and the unlocked fields a file sets, by layer; no value, no reason.
-  `useFilePolicy(kind)` (`/v1/web`) answers one kind's row, `null`, or `"loading"` (never read as "no lock").
+  `useFilePolicy(kind)` (`/v1/web`) answers one kind's row, `null`, or `"loading"` (never read as "no lock");
+  `useLockedFields(kind, thing)` the fields a lock fixes on that thing when it is the seed, with the lock's layer: a
+  plugin's part draws each one's control read only with the lock's words (backup's switch and target, the Radius
+  account's switches), and offers none while loading.
   Owners read the states and shown values themselves in `PolicyValuesView` (`/v1`, `admitOwner`).
 - **On the page:** a locked kind's seed has the 🔒 line on its Settings face ("Set in pi.json", "Set by device
   policy", by the lock's layer; "Being applied" or "can't be applied" while gated) and no Hide switch, nor Hide in its
