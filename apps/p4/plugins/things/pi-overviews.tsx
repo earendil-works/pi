@@ -40,7 +40,7 @@ import { pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
-export function AllPeopleRow({ onOpen }: { readonly onOpen?: () => void } = {}) {
+export function AllPeopleRow() {
 	const { t } = useMessages(page);
 	const [open, setOpen] = useState(false);
 	return (
@@ -49,7 +49,7 @@ export function AllPeopleRow({ onOpen }: { readonly onOpen?: () => void } = {}) 
 				data={{ "data-things-all-people-open": "" }}
 				Icon={PersonIcon}
 				label={t("allPeople")}
-				onChoose={onOpen ?? (() => setOpen(true))}
+				onChoose={() => setOpen(true)}
 			/>
 			{open ? <AllPeopleSheet onClose={() => setOpen(false)} /> : null}
 		</>
@@ -60,24 +60,15 @@ export function AllPeopleRow({ onOpen }: { readonly onOpen?: () => void } = {}) 
 function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	if (!open) return null;
-	return (
-		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
-			<AllPeople />
-		</SheetFrame>
-	);
-}
-
-export function AllPeople() {
-	const { t } = useMessages(page);
 	const listed = useAllPeople();
 	const signIns = useSignInsByPerson();
 	const rows = useMemo(() => (listed.kind === "ready" ? [...listed.rows].sort(compareNames) : undefined), [listed]);
 	// The person whose sheet is open, by id (their row read live from the list).
 	const [shown, setShown] = useState<PersonId | undefined>(undefined);
+	if (!open) return null;
 	const row = rows?.find((each) => each.person === shown);
 	return (
-		<>
+		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
 			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
@@ -101,7 +92,7 @@ export function AllPeople() {
 					signIns={row === undefined ? undefined : signInsOf(signIns, row.person)}
 				/>
 			)}
-		</>
+		</SheetFrame>
 	);
 }
 
@@ -218,7 +209,7 @@ function PersonSheetFrame({
 }
 
 /** "All groups ›": every group in the Pi, in a sheet. */
-export function AllGroupsRow({ pi, onOpen }: { readonly pi: WorkspaceId; readonly onOpen?: () => void }) {
+export function AllGroupsRow({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const [open, setOpen] = useState(false);
 	return (
@@ -227,7 +218,7 @@ export function AllGroupsRow({ pi, onOpen }: { readonly pi: WorkspaceId; readonl
 				data={{ "data-things-all-groups-open": "" }}
 				Icon={GroupIcon}
 				label={t("allGroups")}
-				onChoose={onOpen ?? (() => setOpen(true))}
+				onChoose={() => setOpen(true)}
 			/>
 			{open ? <AllGroupsSheet onClose={() => setOpen(false)} pi={pi} /> : null}
 		</>
@@ -237,18 +228,8 @@ export function AllGroupsRow({ pi, onOpen }: { readonly pi: WorkspaceId; readonl
 /** The groups by name, each with the place that manages it; a row opens the group's page there. */
 function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
-	const { sheet, open } = useDialog(onClose);
-	if (!open) return null;
-	return (
-		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
-			<AllGroups pi={pi} />
-		</SheetFrame>
-	);
-}
-
-export function AllGroups({ pi }: { readonly pi: WorkspaceId }) {
-	const { t } = useMessages(page);
 	const links = useLinks();
+	const { sheet, open } = useDialog(onClose);
 	const listed = useAllGroups();
 	const placeAt = usePlaceAt();
 	const rows = useMemo(
@@ -265,6 +246,7 @@ export function AllGroups({ pi }: { readonly pi: WorkspaceId }) {
 			[rows],
 		),
 	);
+	if (!open) return null;
 	const manager = (row: PiGroupRow) => {
 		const { managedBy } = row;
 		if (managedBy.kind === "workspace") return placeAt(managedBy.workspace, row.place);
@@ -272,7 +254,7 @@ export function AllGroups({ pi }: { readonly pi: WorkspaceId }) {
 	};
 	const at = (row: PiGroupRow): WorkspaceId => (row.managedBy.kind === "workspace" ? row.managedBy.workspace : pi);
 	return (
-		<>
+		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
 			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
@@ -288,12 +270,12 @@ export function AllGroups({ pi }: { readonly pi: WorkspaceId }) {
 					/>
 				))}
 			</RowList>
-		</>
+		</SheetFrame>
 	);
 }
 
 /** "All invite links ›": every open link in the Pi, in a sheet. */
-export function AllLinksRow({ onOpen }: { readonly onOpen?: () => void } = {}) {
+export function AllLinksRow() {
 	const { t } = useMessages(page);
 	const [open, setOpen] = useState(false);
 	return (
@@ -302,7 +284,7 @@ export function AllLinksRow({ onOpen }: { readonly onOpen?: () => void } = {}) {
 				data={{ "data-things-all-links-open": "" }}
 				Icon={LinkIcon}
 				label={t("allLinks")}
-				onChoose={onOpen ?? (() => setOpen(true))}
+				onChoose={() => setOpen(true)}
 			/>
 			{open ? <AllLinksSheet onClose={() => setOpen(false)} /> : null}
 		</>
@@ -313,25 +295,16 @@ export function AllLinksRow({ onOpen }: { readonly onOpen?: () => void } = {}) {
 function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	if (!open) return null;
-	return (
-		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
-			<AllLinks />
-		</SheetFrame>
-	);
-}
-
-export function AllLinks() {
-	const { t } = useMessages(page);
 	const listed = useAllInviteLinks();
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	const placeAt = usePlaceAt();
 	const places = useMemo(() => byPlace(rows ?? [], placeAt), [rows, placeAt]);
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [shown, setShown] = useState<PiLinkRow["invite"] | undefined>(undefined);
+	if (!open) return null;
 	const row = rows?.find((each) => each.invite === shown);
 	return (
-		<>
+		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
 			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
@@ -354,7 +327,7 @@ export function AllLinks() {
 					workspace={row?.workspace}
 				/>
 			)}
-		</>
+		</SheetFrame>
 	);
 }
 

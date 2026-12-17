@@ -15,7 +15,6 @@ import type {
 } from "@earendil-works/p4/v1";
 import { type Links, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import type { LoadoutPage } from "./loadout-route.ts";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
 
@@ -146,12 +145,6 @@ export const CodingRailActions = codingPlugin.registry<readonly RailAction[], re
 
 /** The coding app's web maker: its component tokens. */
 const codingWeb = plugin("pi.coding");
-
-/** Session Settings in the session frame's side views. */
-export const SessionSettingsPart = codingWeb.sidePart<LoadoutPage>("loadout");
-
-/** Documents and other content in the session frame. */
-export const ShelfPart = codingWeb.sidePart<undefined>("shelf");
 
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");

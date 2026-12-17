@@ -26,9 +26,8 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { memo, useCallback, useContext, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
-import { McpToolsNavigation } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
@@ -68,7 +67,6 @@ export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
 export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
-	const openTools = useContext(McpToolsNavigation);
 	const read = held.can.read;
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
@@ -90,7 +88,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 				<ValueRow
 					data={{ "data-mcp-tools-open": "" }}
 					label={t("tools")}
-					onChoose={openTools ?? (() => sheet.open(TOOLS_SHEET))}
+					onChoose={() => sheet.open(TOOLS_SHEET)}
 					value={String(tools.length)}
 				/>
 			</RowList>
@@ -115,7 +113,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
 				<Editing alias={alias} edit={edit} kept={kept} signIn={signIn} thing={thing} transport={transport} />
 			)}
-			{openTools === undefined && sheet.isOpen(TOOLS_SHEET) ? (
+			{sheet.isOpen(TOOLS_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("tools")}>
 					<ToolList tools={tools} />
 				</SheetFrame>

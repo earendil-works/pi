@@ -11,7 +11,7 @@
 // draws nothing; More's rows stay across navigation; Unpin needs no answer from Locate; failed lists and marks
 // say so without hiding sessions or the other menu items;
 // archiving the shown session opens the one below it in place; a plugin's section, its rows open and
-// have their menus, a session row menu's Settings opens its pane and Back returns; a plugin's thing rows and sessions
+// have their menus, a row menu's Settings opens the Settings face and Back returns; a plugin's thing rows and sessions
 // below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
 // session linked as the rail knows it; a folded session renamed from its menu; a redesign replacing `RailView` with
 // `replaces`. The rest in a browser on the real server: `rail-view.test.ts` (ERNDL-1768).
@@ -27,16 +27,7 @@ import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { agentOf } from "../../../test/agent-stand-in.ts";
-import {
-	at,
-	codingStandIns,
-	DEPLOY_FIX,
-	LOOSE,
-	P3,
-	PI,
-	sessionModels,
-	sessionPlace,
-} from "../../../test/coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { dragData } from "../../../test/drag-data.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingDeepPins from "../../../test/plugins/coding-deep-pins/web.tsx";
@@ -716,12 +707,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 	describe(`a plugin's section in the rail (${form})`, () => {
 		it(`draws its rows: they open and have menus; a menu's Settings opens Settings, Back returns (${form})`, async () => {
 			page = await codingStandIns(
-				{
-					address: at([PI, P3]),
-					viewport,
-					facets: [{ name: "coding-pins", facet: codingPins }],
-					serve: [sessionModels()],
-				},
+				{ address: at([PI, P3]), viewport, facets: [{ name: "coding-pins", facet: codingPins }] },
 				context,
 			);
 			const rail = viewport.phone ? "[data-coding-drawer]" : "[data-coding-sidebar]";
@@ -744,16 +730,15 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() => assert.ok(document.querySelector("[data-coding-action]") === null, "the menu closed"));
 			if (viewport.phone)
 				await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer] [data-coding-rail]") === null));
-			// Its row menu's Settings opens the session's Settings pane.
+			// Its row menu's Settings opens its Settings face; Back returns.
 			const here = page.history.url;
 			await openRail(page, viewport);
 			await page.user.click(await present(`${rail} [data-test-root-sessions] [data-coding-more]`));
 			await page.user.click(await present("[data-coding-action='pi.coding.settings']"));
-			await present(`[data-coding-session="${LOOSE}"] [data-coding-loadout="overview"]`);
-			const settings = pathTo([PI, LOOSE], "/-/~side/pi.coding.loadout?app=pi.coding.app");
-			await waitFor(() => assert.equal(page!.history.url, settings));
+			await present('[data-things-settings="workspace"]');
 			page.back();
-			await waitFor(() => assert.equal(page!.history.url, here));
+			await waitFor(() => assert.ok(document.querySelector("[data-things-settings]") === null, "Back returns"));
+			assert.equal(page.history.url, here);
 			assert.deepEqual(page.errors, []);
 		});
 	});

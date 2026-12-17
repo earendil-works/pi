@@ -7,7 +7,6 @@ import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
 import type { Route } from "@earendil-works/p4/v1/web/kit";
 import type { EntryId } from "@earendil-works/pi-durable";
-import { type GlobalSettingsPage, globalSettingsAt, globalSettingsPiece } from "./global-settings-route.ts";
 import { CodingApp } from "./plugin.ts";
 
 /**
@@ -17,7 +16,7 @@ import { CodingApp } from "./plugin.ts";
  */
 export type CodingRoute =
 	| { readonly kind: "main" }
-	| { readonly kind: "settings"; readonly global?: GlobalSettingsPage }
+	| { readonly kind: "settings" }
 	| { readonly kind: "inbox"; readonly request?: RequestId }
 	| { readonly kind: "start"; readonly place: WorkspaceId }
 	| { readonly kind: "side"; readonly part: string; readonly conversation: ConversationKey | null }
@@ -57,11 +56,7 @@ const START_SEGMENT = "~new";
 export const codingRoute: RouteShape<CodingRoute> = {
 	parse: (segments) => {
 		const [first, part, ...inner] = segments;
-		if (first === SETTINGS_SEGMENT) {
-			if (segments.length === 1) return { value: SETTINGS, inner: [] };
-			const global = globalSettingsAt(segments.slice(1));
-			return global === undefined ? undefined : { value: { kind: "settings", global }, inner: [] };
-		}
+		if (first === SETTINGS_SEGMENT) return segments.length === 1 ? { value: SETTINGS, inner: [] } : undefined;
 		if (first === INBOX_SEGMENT) {
 			if (segments.length === 1) return { value: INBOX, inner: [] };
 			if (segments.length !== 2 || !part) return undefined;
@@ -96,7 +91,7 @@ export const codingRoute: RouteShape<CodingRoute> = {
 			case "main":
 				return [];
 			case "settings":
-				return [SETTINGS_SEGMENT, ...(value.global === undefined ? [] : globalSettingsPiece(value.global))];
+				return [SETTINGS_SEGMENT];
 			case "inbox":
 				return value.request === undefined ? [INBOX_SEGMENT] : [INBOX_SEGMENT, value.request];
 			case "start":

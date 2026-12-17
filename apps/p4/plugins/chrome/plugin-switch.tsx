@@ -35,7 +35,8 @@ import { type ChromeWords, messages } from "./messages.ts";
 export type Switching = Owned & { readonly plain: PlainAccess<typeof ControlPlugins> };
 
 /**
- * One plugin folder as the list shows it: its row, state, title, description, icon and its view's link.
+ * One plugin folder as the list shows it: its row, state, title, description, icon and its view's address (a page path,
+ * and as a link).
  */
 export type Listed = {
 	readonly row: PluginEntry;
@@ -43,6 +44,7 @@ export type Listed = {
 	readonly title: string;
 	readonly description: string;
 	readonly Icon: ComponentType;
+	readonly path: string;
 	readonly href: string;
 };
 

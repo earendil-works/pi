@@ -31,7 +31,6 @@ import {
 	type PromptCache,
 	type PromptCacheTier,
 } from "../contract.ts";
-import { ModelProviderPane, type ModelProviderSection } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
@@ -170,30 +169,6 @@ describe("a Radius model provider", () => {
 		await page.screen.findByText("Signed in · subscription");
 		await page.screen.findByText("Sign in again (Finish)");
 		await page.screen.findByText("Models");
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("keeps a provider overview short while routing to models and account controls", async () => {
-		const props = { kept: false, kind: Radius, readOnly: false, thing: personal, workspace: pi };
-		const chosen: ModelProviderSection[] = [];
-		page.render(<ModelProviderPane {...props} onSection={(section) => chosen.push(section)} section="overview" />);
-		await page.screen.findByText("Models");
-		await page.screen.findByText("Account");
-		assert.ok(page.screen.queryByText("Sign in again (Finish)") === null);
-		assert.ok(page.screen.queryByText("Signed in · subscription") === null);
-		await page.user.click(await page.screen.findByText("Account"));
-		assert.deepEqual(chosen, ["account"]);
-		info.set({
-			...info.value,
-			catalog: { kind: "failed", message: messages.message("modelsUnlisted"), details: "its module won't load" },
-		});
-		await page.screen.findByText("Its models can't be listed right now.");
-		page.render(<ModelProviderPane {...props} section="account" />);
-		await page.screen.findByText("Sign in again (Finish)");
-		assert.ok(page.screen.queryByText("Models") === null);
-		page.render(<ModelProviderPane {...props} section="models" />);
-		await page.screen.findByText("a");
-		assert.ok(document.querySelector("[data-sheet-frame]") === null);
 		assert.deepEqual(page.errors, []);
 	});
 

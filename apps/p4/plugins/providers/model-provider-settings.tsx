@@ -8,46 +8,31 @@
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
-import { type AttemptId, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
+import type { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ErrorLine,
 	RefreshIcon,
 	RowList,
-	RowNote,
 	SheetFrame,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
 	useMessageText,
 	useSheet,
-	useThing,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import type { ComponentType } from "react";
 import { ConfigRows } from "./config-sheets.tsx";
-import {
-	CompatibleKind,
-	type KeyProblem,
-	type ModelProviderInfo,
-	NO_CONFIG,
-	type ProviderConfigView,
-} from "./contract.ts";
-import type {
-	ConfigurableProviderKind,
-	ModelProviderPanePage,
-	ModelProviderPaneProps,
-	ModelProviderSection,
-	ModelsRefreshedRowProps,
-	ModelsRowProps,
-} from "./contract.web.ts";
+import { type CompatibleKind, NO_CONFIG, type ProviderConfigView } from "./contract.ts";
+import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
 import { KeyRow } from "./key-sheet.tsx";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { ConfiguredModelsRow, ModelList } from "./model-sheet.tsx";
-import { problemMessage } from "./own.ts";
-import { PromptCacheSettingsView, usePromptCacheTiers } from "./prompt-cache-settings.tsx";
+import { type BuiltInModelProvider, problemMessage } from "./own.ts";
+import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
 
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
@@ -60,33 +45,9 @@ export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCach
 
 /** The status line shows its sign-in status and how it signed in, and the last request's problem. */
 export const STATUS_READ = ["info", "problem"] as const;
-const PANE_READ = [...SETTINGS_READ, "problem"] as const;
 
 /** A configurable model provider kind: a built-in kind, or the compatible kind. */
-type ConfigurableKind = ConfigurableProviderKind;
-
-/** A provider's own settings in a host with separate page routes for its sections. */
-export function ModelProviderPaneView(props: ModelProviderPaneProps) {
-	const { t } = useMessages(messages);
-	const { kind, workspace, thing, readOnly, kept } = props;
-	const hold = useThing<ConfigurableProviderKind, typeof PANE_READ>(kind, workspace, thing, PANE_READ);
-	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind === "loading") return null;
-	if (hold.kind !== "ready") return <RowNote>{t("notAvailable")}</RowNote>;
-	return (
-		<ModelProviderSettings
-			compatible={kind.name === CompatibleKind.name}
-			flow={flowOf(kind)}
-			held={hold.held}
-			kept={kept}
-			pane={props}
-			problem={hold.held.data.problem}
-			readOnly={readOnly || kept}
-			thing={thing}
-			writeOff={readOnly}
-		/>
-	);
-}
+type ConfigurableKind = BuiltInModelProvider | typeof CompatibleKind;
 
 /** The Settings part of the configurable kind whose flow is `flow` (its kind's name); `compatible`: the compatible kind. */
 export function modelProviderSettings(
@@ -147,8 +108,6 @@ function ModelProviderSettings({
 	readOnly,
 	writeOff,
 	kept,
-	pane,
-	problem,
 }: {
 	readonly flow: FlowName;
 	readonly compatible: boolean;
@@ -157,11 +116,9 @@ function ModelProviderSettings({
 	readonly readOnly: boolean;
 	readonly writeOff: boolean;
 	readonly kept: boolean;
-	readonly pane?: ModelProviderPanePage;
-	readonly problem?: KeyProblem | null;
 }) {
 	const { t } = useMessages(messages);
-	const { info, models, modelsRefreshedAt: refreshed, promptCache, source } = held.data;
+	const { info, models, modelsRefreshedAt: refreshed } = held.data;
 	const text = useMessageText();
 	const action = useAction(held);
 	const manage = writeOff ? undefined : held.can.manage;
@@ -172,162 +129,61 @@ function ModelProviderSettings({
 	const refreshing = useAction(manage);
 	// `none`: models without a live catalog: nothing refreshed, nothing to refresh.
 	const refresh = refreshed.kind === "none" ? undefined : manage?.refreshModels;
-	if (pane?.section === "overview") {
-		return (
-			<ProviderOverview
-				onSection={pane.onSection}
-				count={models.rows.length}
-				hasConfiguration={config !== undefined}
-				info={info}
-				problem={problem}
-				thing={thing}
-			/>
-		);
-	}
-	const modelList =
-		held.can.configure === undefined ? (
-			pane?.section === "models" ? (
-				<ModelList models={models.rows} providerName={info.providerName} />
-			) : (
-				<ModelsRowView models={models.rows} providerName={info.providerName} />
-			)
-		) : (
-			<ConfiguredModelsRow
-				change={configure}
-				compatible={compatible}
-				inPage={pane?.section === "models"}
-				inspect={held.can.configure}
-				models={models.rows}
-				providerName={info.providerName}
-			/>
-		);
-	const refreshedRow = (
-		<ModelsRefreshedRowView
-			refresh={
-				refresh === undefined
-					? undefined
-					: { run: () => void refreshing.run((ctx) => refresh({}, ctx)), pending: refreshing.pending }
-			}
-			refreshedAt={refreshed}
-		/>
-	);
-	const signInForm =
-		signIn === undefined ? null : (
-			// Keyed by the configuration's revision, so every attempt is for the address seen when it began.
-			<div data-providers-sign-in-again="">
-				<SignInForm
-					flow={flow}
-					Icon={RefreshIcon}
-					key={signIn.revision}
-					label={t("signInAgain")}
-					name={info.providerName}
-					onDone={(attempt) => void action.run((ctx) => signIn.run(attempt, ctx))}
-					press="row"
-				/>
-				<ErrorLine text={action.error} />
-			</div>
-		);
-	const keyRow =
-		config === undefined ? null : (
-			<RowList>
-				<KeyRow provider={thing} revision={configure === undefined ? undefined : config.revision} source={source} />
-			</RowList>
-		);
-	const configRows =
-		config === undefined ? null : <ConfigRows compatible={compatible} config={config} configure={configure} />;
-	const cache = <PromptCacheSettingsView promptCache={promptCache} provider={thing} set={manage?.setPromptCache} />;
-	const catalogError = info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null;
-	if (pane?.section === "models") {
-		return (
-			<Stack gap="small">
-				{refreshed.kind === "none" ? null : <RowList>{refreshedRow}</RowList>}
-				{catalogError}
-				<ErrorLine text={refreshing.error} />
-				{modelList}
-			</Stack>
-		);
-	}
-	if (pane?.section === "account")
-		return (
-			<>
-				{keyRow}
-				{signInForm}
-			</>
-		);
-	if (pane?.section === "advanced")
-		return (
-			<>
-				{cache}
-				{configRows}
-			</>
-		);
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
-				{modelList}
-				{refreshedRow}
-			</RowList>
-			{signInForm}
-			{catalogError}
-			{cache}
-			<ErrorLine text={refreshing.error} />
-			{keyRow}
-			{configRows}
-		</Stack>
-	);
-}
-
-/** The provider's short overview: the model count, account method, and link to any advanced controls. */
-function ProviderOverview({
-	onSection,
-	count,
-	hasConfiguration,
-	info,
-	problem,
-	thing,
-}: {
-	readonly onSection: (section: ModelProviderSection) => void;
-	readonly count: number;
-	readonly hasConfiguration: boolean;
-	readonly info: ModelProviderInfo;
-	readonly problem: KeyProblem | null | undefined;
-	readonly thing: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["thing"];
-}) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const tiers = usePromptCacheTiers(thing);
-	return (
-		<>
-			{problem == null ? null : <ErrorLine text={text(problemMessage(problem))} />}
-			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
-			<RowList data={{ "data-providers-overview": "" }}>
-				<ValueRow
-					data={{ "data-providers-section": "models" }}
-					label={t("models")}
-					onChoose={() => onSection("models")}
-					value={String(count)}
-				/>
-				<ValueRow
-					data={{ "data-providers-section": "account" }}
-					label={t("providerAccount")}
-					onChoose={() => onSection("account")}
-					value={t(
-						info.status === "signInAgain"
-							? "signInAgain"
-							: info.method === "oauth"
-								? "methodSubscription"
-								: "methodApiKey",
-					)}
-				/>
-				{hasConfiguration || (tiers?.length ?? 0) > 0 ? (
-					<ValueRow
-						data={{ "data-providers-section": "advanced" }}
-						label={t("providerAdvanced")}
-						onChoose={() => onSection("advanced")}
+				{held.can.configure === undefined ? (
+					<ModelsRowView models={models.rows} providerName={info.providerName} />
+				) : (
+					<ConfiguredModelsRow
+						change={configure}
+						compatible={compatible}
+						inspect={held.can.configure}
+						models={models.rows}
+						providerName={info.providerName}
 					/>
-				) : null}
+				)}
+				<ModelsRefreshedRowView
+					refresh={
+						refresh === undefined
+							? undefined
+							: { run: () => void refreshing.run((ctx) => refresh({}, ctx)), pending: refreshing.pending }
+					}
+					refreshedAt={refreshed}
+				/>
 			</RowList>
-		</>
+			{signIn === undefined ? null : (
+				// Sign in again in place: its press is the row, its steps show under it. Keyed by the configuration's
+				// revision: a change of it starts the sign-in over, for the address now (an attempt is for what was seen).
+				<div data-providers-sign-in-again="">
+					<SignInForm
+						flow={flow}
+						Icon={RefreshIcon}
+						key={signIn.revision}
+						label={t("signInAgain")}
+						name={info.providerName}
+						onDone={(attempt) => void action.run((ctx) => signIn.run(attempt, ctx))}
+						press="row"
+					/>
+					<ErrorLine text={action.error} />
+				</div>
+			)}
+			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
+			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
+			<ErrorLine text={refreshing.error} />
+			{config === undefined ? null : (
+				<>
+					<RowList>
+						<KeyRow
+							provider={thing}
+							revision={configure === undefined ? undefined : config.revision}
+							source={held.data.source}
+						/>
+					</RowList>
+					<ConfigRows compatible={compatible} config={config} configure={configure} />
+				</>
+			)}
+		</Stack>
 	);
 }
 

@@ -28,8 +28,6 @@ import { CodingApp } from "../contract.ts";
 
 const NOTES = "p4-test-coding-side.notes";
 const OTHER = "p4-test-coding-side.other";
-const SETTINGS = "pi.coding.loadout";
-const SHELF = "pi.coding.shelf";
 /** The transcript's pane id. */
 const CHAT = "transcript";
 /** A card in Deploy fix, named Plan: a thing with views. */
@@ -131,10 +129,13 @@ describe("a session's area on a phone, on stand-ins", () => {
 		);
 		await page.user.click(await present("[data-coding-strip] [data-coding-add]"));
 		await present(`[data-coding-add-menu] [data-coding-add-item='${OTHER}']`);
-		const offered = [...document.querySelectorAll<HTMLElement>("[data-coding-add-menu] [data-coding-add-item]")].map(
-			(item) => item.dataset.codingAddItem,
+		assert.deepEqual(
+			[...document.querySelectorAll<HTMLElement>("[data-coding-add-menu] [data-coding-add-item]")].map(
+				(item) => item.dataset.codingAddItem,
+			),
+			[OTHER],
+			"an entry with one tab is offered only while it isn't open",
 		);
-		assert.ok(!offered.includes(NOTES), "an entry with one tab is offered only while it isn't open");
 		await page.user.keyboard("{Escape}");
 		await gone("[data-coding-add-menu]");
 		seen = page.log.moves.length;
@@ -216,25 +217,21 @@ describe("a session's area on a phone, on stand-ins", () => {
 		assert.equal(chat.getAttribute("aria-selected"), "true");
 	});
 
-	it("offers only the active view's close and hides + once every entry is open", async () => {
+	it("offers only the active view's close and hides + once both entries are open", async () => {
 		page = await opened(false);
 		await addView(page, NOTES);
 		await landed(address(["~side", NOTES]));
-		await addView(page, SETTINGS);
-		await landed(address(["~side", SETTINGS]));
-		await addView(page, SHELF);
-		await landed(address(["~side", SHELF]));
 		await addView(page, OTHER);
 		await landed(address(["~side", OTHER]));
 		await gone("[data-coding-add]");
 		await gone("[data-coding-add-menu]");
-		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`, `side:${SETTINGS}`, `side:${SHELF}`, `side:${OTHER}`]);
+		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`, `side:${OTHER}`]);
 		assert.equal(document.querySelectorAll("[data-coding-chip-close]").length, 1);
 		await page.user.click(await present(`[data-coding-chip-close='side:${OTHER}']`));
 		await landed(address());
 		await gone("[data-coding-chip-close]");
 		await present("[data-coding-add]");
-		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`, `side:${SETTINGS}`, `side:${SHELF}`]);
+		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`]);
 	});
 
 	it("adds the agent's open as a tab with a dot, switching nothing; a tap shows it and the dot goes; × on it shows Chat in place", async () => {

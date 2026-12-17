@@ -75,10 +75,6 @@ function Words({ workspace, said, look }: Pick<LocationPickerProps, "workspace" 
 	// This device is where p4 runs: on a header's line, and in a phrase, its folder alone says where (a phrase names no
 	// machine before This device is known: most Pis have one).
 	const here = at === null || at === device;
-	if (look === "summary") {
-		const name = said.kind === "folder" ? folder.name : folder.short;
-		return <>{here || machine === "" ? name : t("machineFolder", name, machine)}</>;
-	}
 	if (look === "phrase")
 		return <>{phraseOf(said.kind, folder, here || device === undefined ? undefined : machine, t("atJoiner"))}</>;
 	return <>{look === "line" && here ? folder.short : t("machineFolder", machine, folder.short)}</>;

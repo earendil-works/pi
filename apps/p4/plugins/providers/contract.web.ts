@@ -3,7 +3,7 @@
 // holds each provider's `ModelProviderModels` once for the page, shared across sessions and components, and answers a
 // hold's states, so a reader says a refusal or a failure instead of waiting for good.
 
-import type { Context, IdOf, KindName, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import {
 	type CommandResult,
@@ -15,8 +15,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useMemo, useState } from "react";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
-	CompatibleKind,
 	type ListedProvider,
 	type ModelInfo,
 	type ModelsRefreshedAt,
@@ -134,37 +132,6 @@ export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly p
  * list in a sheet (searched by name when it is long). A row: placed in a `RowList`; any model provider kind's.
  */
 export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
-
-/** A provider's model list, shown inline when its host owns the Models screen. */
-export const ProviderModelsList = providersWeb.component<ModelsRowProps>("provider-models-list");
-
-/** The built-in and compatible model provider kinds that share a settings implementation. */
-export type ConfigurableProviderKind = (typeof BUILT_IN_MODEL_PROVIDERS)[number] | typeof CompatibleKind;
-
-/** The configurable model provider kind for `name`, if this plugin supplies its settings. */
-export function configurableProviderKind(name: KindName): ConfigurableProviderKind | undefined {
-	return name === CompatibleKind.name ? CompatibleKind : BUILT_IN_MODEL_PROVIDERS.find((kind) => kind.name === name);
-}
-
-/** One settings section of a configurable model provider. */
-export type ModelProviderSection = "models" | "account" | "advanced";
-
-/** Which screen of a provider the host is drawing. */
-export type ModelProviderPanePage =
-	| { readonly section: "overview"; readonly onSection: (section: ModelProviderSection) => void }
-	| { readonly section: ModelProviderSection };
-
-/** The provider's overview rows or the section its host has routed to. The host supplies the heading and Back. */
-export type ModelProviderPaneProps = {
-	readonly kind: ConfigurableProviderKind;
-	readonly workspace: WorkspaceId;
-	readonly thing: IdOf<ConfigurableProviderKind>;
-	readonly readOnly: boolean;
-	readonly kept: boolean;
-} & ModelProviderPanePage;
-
-/** The configurable provider's Settings split into an overview and routable sections. */
-export const ModelProviderPane = providersWeb.component<ModelProviderPaneProps>("model-provider-pane");
 
 /**
  * What `ModelsRefreshedRow` takes: when a model provider's models were last refreshed (its `modelsRefreshedAt`), and

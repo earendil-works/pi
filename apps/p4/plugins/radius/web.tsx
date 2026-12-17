@@ -36,7 +36,6 @@ export default defineFacet((_host, self) => {
 		title: messages.message("modelsTitle"),
 		icon: NeurologyIcon,
 		views: [],
-		configuration: true,
 		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});

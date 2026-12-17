@@ -31,7 +31,6 @@ import { type CodingRoute, INBOX, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
-import { GlobalSettings } from "./global-settings.tsx";
 import { useInbox } from "./inbox-data.ts";
 import { InboxView } from "./inbox-view.tsx";
 import {
@@ -213,9 +212,8 @@ function useMainArea(
 		const target = focus ?? { kind: "workspace", workspace: root };
 		// At home the path is empty and the app's root is Pi.
 		const global = target.kind === "workspace" && (path.length === 0 || path.at(-1)?.kind === Pi.name);
-		if (global) return { closeGlobal: close, content: <GlobalSettings route={route} workspace={target.workspace} /> };
 		return {
-			closeGlobal: undefined,
+			closeGlobal: global ? close : undefined,
 			content: (
 				<Inset>
 					<div

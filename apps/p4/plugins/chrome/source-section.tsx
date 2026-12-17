@@ -26,6 +26,7 @@ import {
 import {
 	ConfirmSheet,
 	ErrorLine,
+	navigate,
 	type PlainAccess,
 	plugin,
 	RowHeading,
@@ -40,7 +41,7 @@ import { usePluginInfo } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { type ChromeWords, messages } from "./messages.ts";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
-import { usePluginsOpen } from "./plugins-route.ts";
+import { pluginsPath } from "./plugins-route.ts";
 import styles from "./source-section.module.css";
 
 /** The owner's plugins as a source's acts call them: `update`, `retrySource` and `removeSource`. */
@@ -70,7 +71,6 @@ export function PluginSource({
 	readonly changelog: PluginText | undefined;
 }) {
 	const plugins = useOwnerPlugins(SOURCES);
-	const open = usePluginsOpen();
 	if (plugins.kind !== "ready") return null;
 	const row = plugins.held.data.sources.rows.find((each) => each.plugins.includes(name));
 	if (row === undefined) return null;
@@ -78,10 +78,15 @@ export function PluginSource({
 	return (
 		<>
 			<SourceNoticeLine />
-			<SourceSection onRemoved={() => open({ kind: "list" })} plugin={name} plugins={plugins.held.plain} row={row} />
+			<SourceSection onRemoved={toList} plugin={name} plugins={plugins.held.plain} row={row} />
 			{from === undefined ? null : <WhatsNew changelog={changelog} from={from} />}
 		</>
 	);
+}
+
+/** Back to the Plugins list, where the removed source's notice shows. */
+function toList(): void {
+	navigate(pluginsPath({ kind: "list" }));
 }
 
 /** What's new since `from` (the version an update replaced): the CHANGELOG's entries above its heading. */

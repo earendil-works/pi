@@ -32,67 +32,51 @@ export function ForwardSheet({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const action = useAction(manage);
+	const { forward } = row;
 	return (
 		<RowSheet
-			data={{ "data-ports-sheet": row.forward }}
+			data={{ "data-ports-sheet": forward }}
 			Icon={SettingsEthernetIcon}
 			line={t("portOf", row.port)}
 			onClose={onClose}
 			title={row.name === "" ? t("portOf", row.port) : row.name}
 		>
-			{({ close }) => <ForwardSettings machine={machine} manage={manage} onClosed={close} row={row} />}
+			{({ close }) => (
+				<>
+					<RowList>
+						<Address label={t("address")} url={row.url} which="owner" />
+						{row.public ? <Address label={t("publicAddress")} url={row.publicUrl} which="public" /> : null}
+						<ValueRow label={<OpenedBy opened={row.opened} />} value="" />
+						<SwitchRow
+							checked={row.public}
+							data={{ "data-ports-public-switch": forward }}
+							description={t("publicHint")}
+							disabled={action.pending}
+							label={t("publicLabel")}
+							onChange={
+								manage === undefined
+									? undefined
+									: (on) => action.run((ctx) => manage.setPublic({ machine, forward, public: on }, ctx))
+							}
+						/>
+						{manage === undefined ? null : (
+							<ActionRow
+								danger
+								data={{ "data-ports-close": forward }}
+								disabled={action.pending}
+								label={t("closeForward")}
+								onChoose={async () => {
+									const closed = await action.run((ctx) => manage.close({ machine, forward }, ctx));
+									if (closed.kind === "done") close();
+								}}
+							/>
+						)}
+					</RowList>
+					<ErrorLine text={action.error} />
+				</>
+			)}
 		</RowSheet>
-	);
-}
-
-/** The controls shared by the standalone forward detail and the place Settings sheet. */
-export function ForwardSettings({
-	row,
-	machine,
-	manage,
-	onClosed,
-}: {
-	readonly row: Forward;
-	readonly machine: MachineId;
-	readonly manage: Managed | undefined;
-	readonly onClosed: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const action = useAction(manage);
-	const { forward } = row;
-	return (
-		<>
-			<RowList>
-				<Address label={t("address")} url={row.url} which="owner" />
-				{row.public ? <Address label={t("publicAddress")} url={row.publicUrl} which="public" /> : null}
-				<ValueRow label={<OpenedBy opened={row.opened} />} value="" />
-				<SwitchRow
-					checked={row.public}
-					data={{ "data-ports-public-switch": forward }}
-					description={t("publicHint")}
-					disabled={action.pending}
-					label={t("publicLabel")}
-					onChange={
-						manage === undefined
-							? undefined
-							: (on) => action.run((ctx) => manage.setPublic({ machine, forward, public: on }, ctx))
-					}
-				/>
-				{manage === undefined ? null : (
-					<ActionRow
-						danger
-						data={{ "data-ports-close": forward }}
-						disabled={action.pending}
-						label={t("closeForward")}
-						onChoose={async () => {
-							const closed = await action.run((ctx) => manage.close({ machine, forward }, ctx));
-							if (closed.kind === "done") onClosed();
-						}}
-					/>
-				)}
-			</RowList>
-			<ErrorLine text={action.error} />
-		</>
 	);
 }
 

@@ -6,7 +6,6 @@ import { secretsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
-export { VaultSettingsKind } from "./vault-settings.ts";
 
 /** Implemented by each vault kind; Secrets stores its encrypted values separately. */
 export const VaultV1 = secretsPlugin.interface("vault", {

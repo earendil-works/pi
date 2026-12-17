@@ -23,17 +23,12 @@ const RETENTIONS: readonly PromptCacheRetention[] = ["short", "long"];
 /** What the hold reads: the tiers. */
 const TIERS = ["tiers"] as const;
 
-/** The cache retention tiers the provider's models offer. */
-export function usePromptCacheTiers(provider: PromptCacheSettingsProps["provider"]) {
-	const hold = useHeld(ModelProviderPromptCache, { provider }, TIERS);
-	return hold.kind === "ready" ? hold.held.data.tiers : undefined;
-}
-
 /** The prompt cache settings: see the file's head. */
 export function PromptCacheSettingsView({ provider, promptCache, set }: PromptCacheSettingsProps) {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const tiers = usePromptCacheTiers(provider);
+	const hold = useHeld(ModelProviderPromptCache, { provider }, TIERS);
+	const tiers = hold.kind === "ready" ? hold.held.data.tiers : undefined;
 	if (tiers === undefined || tiers.length === 0) return null;
 	/** `retention`'s name, with the lifetimes the models give it ("Short (5 minutes)"; the name alone when none does). */
 	const label = (retention: PromptCacheRetention) => {

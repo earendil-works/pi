@@ -32,8 +32,6 @@ export const messages = providersPlugin.messages({
 		providerText: (text: string) => text,
 		// The Settings part.
 		provider: "Provider",
-		providerAccount: "Account",
-		providerAdvanced: "Advanced",
 		status: "Status",
 		signedIn: "Signed in",
 		signedInHow: (how: string) => `Signed in · ${how}`,

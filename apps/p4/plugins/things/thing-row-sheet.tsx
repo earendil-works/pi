@@ -22,20 +22,14 @@ import {
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import { ThingPages, useOpenThing, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentProps, useMemo, useState } from "react";
-import type { ThingRowActions } from "./contract.web.ts";
+import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { type LockedSeeds, useLockedSeeds } from "./file-policy-lines.tsx";
+import type { LockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
 import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { INFO } from "./workspace-info.ts";
-
-export function ThingRowActionsView(props: ComponentProps<typeof ThingRowActions>) {
-	const locked = useLockedSeeds();
-	return <ThingRowSheet {...props} destination="view" locked={locked} />;
-}
 
 /**
  * `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). `destination`, where the
@@ -49,7 +43,6 @@ export function ThingRowSheet({
 	destination,
 	from,
 	onClose,
-	onOpen,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly row: ManagedRow;
@@ -57,7 +50,6 @@ export function ThingRowSheet({
 	readonly destination: "settings" | "view";
 	readonly from: string;
 	readonly onClose: () => void;
-	readonly onOpen?: () => void;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
@@ -131,13 +123,7 @@ export function ThingRowSheet({
 								Icon={ChevronRightIcon}
 								label={t("open")}
 								// In the view its row's facts pick, named by the address: one wave, no `Locate` first.
-								onChoose={() => {
-									if (onOpen === undefined) openThing(workspace, row.thing, row);
-									else {
-										close();
-										onOpen();
-									}
-								}}
+								onChoose={() => openThing(workspace, row.thing, row)}
 								plain
 							/>
 						) : null}

@@ -21,13 +21,14 @@ import {
 	RowList,
 	RowNote,
 	useHeld,
+	useLinkHref,
 	useMessages,
 	useMessageText,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ChromeWords, messages } from "./messages.ts";
 import styles from "./plugins-page.module.css";
-import { pluginsPath, usePluginsHref } from "./plugins-route.ts";
+import { pluginsPath } from "./plugins-route.ts";
 
 /** The page (see the file's head), once both reports are held; nothing for anyone but an owner. */
 export function PolicyPage() {
@@ -260,7 +261,7 @@ export const POLICY_PAGE = pluginsPath({ kind: "policy" });
  */
 export function PolicySettingRow() {
 	const { t } = useMessages(messages);
-	const href = usePluginsHref();
+	const href = useLinkHref();
 	const values = usePolicyValues();
 	const report = usePolicyReport();
 	if (values === null || report === null) return null;
@@ -268,7 +269,7 @@ export function PolicySettingRow() {
 	return (
 		<ValueRow
 			data={{ "data-chrome-policy-row": "" }}
-			href={href({ kind: "policy" })}
+			href={href(POLICY_PAGE)}
 			Icon={LockIcon}
 			label={t("policyTitle")}
 			value={notApplied === 0 ? undefined : t("policyNotApplied", notApplied)}

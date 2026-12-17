@@ -20,7 +20,7 @@ import { frames, leaveTheEnd, loadAll, rest } from "../../../test/transcript-pag
 const ANSWER = "test/plugins/transcript-answer";
 
 /** Global Settings' scroller in the main area, its Plugins row; a session's transcript scroller. */
-const SETTINGS = '[data-global-overview="this-pi"]';
+const SETTINGS = "[data-coding-hosted-settings]";
 const PLUGINS_ROW = "[data-chrome-plugins-row]";
 const TRANSCRIPT = "[data-transcript-scroller]";
 
@@ -161,17 +161,17 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				const w = await codingWorld({ ...viewport, height: 400 });
 				try {
 					const { browser } = w.page;
-					await w.page.open("/-/~settings/this-pi?app=pi.coding.app");
+					await w.page.open("/-/~settings?app=pi.coding.app");
 					await browser.wait(drawn(PLUGINS_ROW));
 					await browser.wait(
-						`(() => { const s = document.querySelector('${SETTINGS}'); return s.scrollHeight - s.clientHeight > 80; })()`,
+						`(() => { const s = document.querySelector("${SETTINGS}"); return s.scrollHeight - s.clientHeight > 300; })()`,
 					);
-					const top = await scrollTo(browser, SETTINGS, 60);
-					assert.equal(top, 60);
+					const top = await scrollTo(browser, SETTINGS, 200);
+					assert.equal(top, 200);
 					// Pressed by script: a driven click would scroll the row into view first.
 					await browser.evaluate(`document.querySelector("${PLUGINS_ROW}").click()`);
-					await browser.wait(drawn('[data-global-detail="plugins"] [data-chrome-plugins-list]'));
-					heldAt(await back(browser, SETTINGS, `element.checkVisibility() ? ${SCROLL_TOP} : null`, how), top);
+					await browser.wait(`!(${drawn(PLUGINS_ROW)})`);
+					heldAt(await back(browser, SETTINGS, SCROLL_TOP, how), top);
 					assert.deepEqual(browser.errors, []);
 				} finally {
 					await w.close();
