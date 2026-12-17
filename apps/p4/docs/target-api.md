@@ -3022,8 +3022,9 @@ reload) interrupts its running attempt and drops its unadopted result. Another p
 and `press` its press: a button, the methods as choice rows above it, or a row among rows with its `Icon`, a Settings
 part's sign-in in place, whose press with several methods shows them, each starting its own; `forThing` starts it
 through the thing). `SignInPress` (`/v1/web/auth`) is the same attempt with a press the caller draws (Home's
-provider cards): its child is given the press's state (loading, none, rest with `start`, waiting with `cancel`, done)
-and Auth draws the attempt's steps and "Doesn't work?" under it. Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
+provider cards): its child is given the press's state (loading, none, rest with `start`, choosing with `cancel`,
+waiting with `cancel`, done) and Auth draws under it the methods to pick from (with several, `start` shows them, as
+the form's row press does), the attempt's steps and "Doesn't work?". Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
 (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click, pointed at the address when
 it comes, closed when the flow shows anything else first; the address's link row stays for a browser that refuses the
 tab). The flow's choice of way (pi-ai's `select` prompt, its `default` a browser login over a headless one) is answered on

@@ -23,6 +23,7 @@ import { AttemptSteps } from "./attempt-steps.tsx";
 import type { SignInFormProps } from "./contract.web.ts";
 import { DoesntWork, DoesntWorkButton, useDoesntWork } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
+import { MethodRows } from "./method-rows.tsx";
 import { useSignInAttempt } from "./sign-in-attempt.ts";
 import styles from "./sign-in-form.module.css";
 
@@ -96,20 +97,16 @@ export function SignInFormView({
 							label={words}
 							onChoose={() => (methods.length > 1 ? setPicking(!picking) : signIn(chosen))}
 						/>
-						{picking
-							? methods.map(({ method: id, label: name }) => (
-									<ActionRow
-										data={{ "data-providers-method-start": id }}
-										disabled={action.pending}
-										key={id}
-										label={text(name)}
-										onChoose={() => {
-											setPicking(false);
-											signIn(id);
-										}}
-									/>
-								))
-							: null}
+						{picking ? (
+							<MethodRows
+								methods={methods}
+								onPick={(id) => {
+									setPicking(false);
+									signIn(id);
+								}}
+								pending={action.pending}
+							/>
+						) : null}
 					</RowList>
 					{secondary === undefined ? null : <div className={styles.actions}>{secondary}</div>}
 				</>

@@ -4,7 +4,9 @@
 // `onDone`; no steps under the card while the wait is on the provider's page, the flow's paste-back fallback where the
 // browser comes back by itself under the form's "Doesn't work?" instead; the paste asked under the card where it can't.
 // "Doesn't work?" under the card unfolds in place, takes the address the browser ended on (folding once taken) and
-// starts the attempt again by the choice's other way.
+// starts the attempt again by the choice's other way. With several methods the card's press shows them under the card
+// instead (the first focused; Escape or the card's Cancel folds them), and the pick starts one: a key's method asks
+// for the key under the card.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -17,7 +19,14 @@ import {
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, type PromptId } from "../contract.ts";
+import {
+	type Attempt,
+	type AttemptId,
+	CredentialSignIn,
+	type FlowChoice,
+	type FlowName,
+	type PromptId,
+} from "../contract.ts";
 import type { SignInPressState } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import { SignInPressView } from "../sign-in-press.tsx";
@@ -67,23 +76,52 @@ function choosing(): Attempt {
 	};
 }
 
-/** The person's sign-ins offering the flow; a start sets the attempt `started`, a cancel clears it. */
-function signIns(attempt: StandInValue<Attempt | null>, started: Attempt): StandIn {
+/** The flow's one method: a sign-in in the browser. */
+const BROWSER_ONLY: FlowChoice["methods"] = [
+	{ method: "oauth", label: messages.message("withBrowser"), browser: true as const },
+];
+
+/** The flow's two methods: a sign-in in the browser, and a key typed in (its label any of Auth's texts). */
+const BROWSER_OR_KEY: FlowChoice["methods"] = [
+	...BROWSER_ONLY,
+	{ method: "key", label: messages.message("pasteCode") },
+];
+
+/** The attempt by the key method, asking for the key. */
+function askingKey(): Attempt {
+	return {
+		status: "working",
+		attempt: ATTEMPT,
+		flow: FLOW,
+		method: "key",
+		thing: null,
+		target: "",
+		chose: null,
+		// SAFETY: a prompt id the stand-in server answers with, as the server's would be.
+		prompt: { prompt: "prompt-1" as PromptId, type: "secret", said: { kind: "theirs", text: "Enter your key" } },
+		notices: [],
+	};
+}
+
+/**
+ * The person's sign-ins offering the flow by `methods` (omitted: the browser's alone); a start sets the attempt
+ * `started` (by the method started), a cancel clears it.
+ */
+function signIns(
+	attempt: StandInValue<Attempt | null>,
+	started: Attempt | ((method: string) => Attempt),
+	methods: FlowChoice["methods"] = BROWSER_ONLY,
+): StandIn {
 	return {
 		serve: (host, calls) =>
 			host.serve(
 				CredentialSignIn,
 				(_params, _principal, _admitted, self) => ({
-					flows: constant([
-						{
-							flow: FLOW,
-							methods: [{ method: "oauth", label: messages.message("withBrowser"), browser: true as const }],
-						},
-					]),
+					flows: constant([{ flow: FLOW, methods }]),
 					attempt: attempt.watch(self),
 					start: async (args) => {
 						calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
-						attempt.set(started);
+						attempt.set(typeof started === "function" ? started(args.method) : started);
 						return ATTEMPT;
 					},
 					answer: async (args) => {
@@ -113,6 +151,7 @@ function card(press: SignInPressState) {
 					Sign in with OpenRouter
 				</button>
 			);
+		case "choosing":
 		case "waiting":
 			return (
 				<button data-press="waiting" onClick={press.cancel} type="button">
@@ -229,6 +268,75 @@ describe(`the press's "Doesn't work?"`, () => {
 			{ flow: FLOW, method: "oauth", way: { kind: "default" } },
 			{ flow: FLOW, method: "oauth", way: { kind: "option", option: "device" } },
 		]);
+		assert.deepEqual(opened.errors, []);
+	});
+});
+
+describe("the press with several methods", () => {
+	/** The press over the browser's and the key's methods, rendered with the caller's card; the started attempts. */
+	async function offered(): Promise<PageStandIns> {
+		const attempt = standInValue<Attempt | null>(null);
+		const served = signIns(
+			attempt,
+			(method) => (method === "key" ? askingKey() : attemptOf("working")),
+			BROWSER_OR_KEY,
+		);
+		// Auth's own facet, so the methods' labels (its messages here) render.
+		const opened = await pageStandIns({ builtIns: ["things", "auth"], serve: [served] }, context);
+		page = opened;
+		window.open = () => null;
+		opened.render(
+			<SignInPressView flow={FLOW} name="OpenRouter" onDone={() => {}}>
+				{card}
+			</SignInPressView>,
+		);
+		return opened;
+	}
+
+	/** The method rows under the card, by method. */
+	const methodRows = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-providers-method-start]")].map(
+			(row) => row.dataset.providersMethodStart,
+		);
+
+	it("shows the methods under the card, the first focused, and Escape or Cancel folds them, starting nothing", async () => {
+		const opened = await offered();
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
+		await opened.screen.findByRole("button", { name: "Sign in with your browser" });
+		assert.deepEqual(methodRows(), ["oauth", "key"]);
+		assert.equal(document.activeElement, opened.screen.getByRole("button", { name: "Sign in with your browser" }));
+		await opened.user.keyboard("{Escape}");
+		await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" });
+		assert.deepEqual(methodRows(), []);
+		await opened.user.click(opened.screen.getByRole("button", { name: "Sign in with OpenRouter" }));
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Cancel" }));
+		await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" });
+		assert.deepEqual(methodRows(), []);
+		assert.deepEqual(
+			opened.log.calls.filter(({ method }) => method === "start"),
+			[],
+		);
+		assert.deepEqual(opened.errors, []);
+	});
+
+	it("starts the method picked: the key's asks for the key under the card", async () => {
+		const opened = await offered();
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Paste a code instead" }));
+		await waitFor(() => assert.ok(document.querySelector(`[data-providers-prompt="secret"]`) !== null));
+		assert.ok(document.querySelector(`[data-press="waiting"]`) !== null, "the card waits");
+		assert.deepEqual(methodRows(), []);
+		const field = opened.screen.getByLabelText("Enter your key");
+		await opened.user.type(field, "sk-test");
+		await opened.user.click(opened.screen.getByRole("button", { name: "Continue" }));
+		const calls = opened.log.calls.filter(({ method }) => method === "start" || method === "answer");
+		assert.deepEqual(
+			calls.map(({ method, args }) => ({ method, args })),
+			[
+				{ method: "start", args: { flow: FLOW, method: "key", way: { kind: "default" } } },
+				{ method: "answer", args: { prompt: "prompt-1", value: "sk-test" } },
+			],
+		);
 		assert.deepEqual(opened.errors, []);
 	});
 });

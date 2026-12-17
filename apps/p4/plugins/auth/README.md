@@ -7,7 +7,9 @@ carries the sign-in (no kinds, no agent tools): the plugin that asked for it kee
 ## What it adds
 - **The sign-in form** (component `SignInForm`, `/v1/web/auth`): one flow's sign-in, drawn where another plugin puts
   it: a model provider's Make and Settings (`pi.providers`), an MCP server's sign-in row (`pi.mcp`), Settings →
-  Radius and Home (`pi.radius`). Any signed-in person may use it; what the finished sign-in is for checks its own role.
+  Radius and Home (`pi.radius`). **The sign-in press** (component `SignInPress`) is the same sign-in on a card the
+  other plugin draws (Home's provider cards, `pi.home`); with several methods, pressing the card shows them under it
+  as the form's row press does, and the one picked starts. Any signed-in person may use it; what the finished sign-in is for checks its own role.
   A Make request uses `SignInResume` with `started-here`: the sign-in must start in that open form, even when a
   previous sign-in for the same provider finished without being used.
 - **Sign-in flows** (registry `CredentialFlows`, `/v1/server/auth`): each flow is named as the kind it signs in for
@@ -23,7 +25,8 @@ carries the sign-in (no kinds, no agent tools): the plugin that asked for it kee
 ## For people
 The form shows where the plugin using it puts it. Nothing starts until you press **Sign in**:
 
-- Pick **How to sign in** when the flow offers several methods. A browser method opens the provider's page in a new
+- Pick **How to sign in** when the flow offers several methods (on a provider's card, they show under it once you
+  press it; Cancel or Escape folds them). A browser method opens the provider's page in a new
   tab ("Open <provider> to sign in" stays as a link for a browser that refuses the tab); a device code shows **Your
   code** with **Copy**; a key or a question is a field (a secret one with **Show** and **Hide**).
 - Where the browser comes back to Pi by itself, the sign-in finishes on its own ("Waiting for you to sign in…"). Where
