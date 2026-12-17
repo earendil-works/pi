@@ -74,7 +74,11 @@ function served(rows: readonly Row[], options: { readonly homes?: false; readonl
 						home: constant(
 							options.homes === false
 								? { kind: "failed", details: "the machine's home can't be read" }
-								: { kind: "found", home: `/home/${rows.find((row) => row.machine === machine)?.name}` },
+								: {
+										kind: "found",
+										home: `/home/${rows.find((row) => row.machine === machine)?.name}`,
+										scratch: `/data/${rows.find((row) => row.machine === machine)?.name}/scratch`,
+									},
 						),
 					}) as never,
 				{ admit: () => constant(allow({})) },

@@ -20,8 +20,13 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
-import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
-import { MachineConnections, type MachineHost, machineDenial } from "@earendil-works/p4/v1/server/environments";
+import { callerOfPrincipal, givesTo, placedFolder, Things } from "@earendil-works/p4/v1/server";
+import {
+	MachineConnections,
+	type MachineHost,
+	machineDenial,
+	scratchRootOf,
+} from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { attachTarget } from "./attachments.ts";
 import { completeIn } from "./complete.ts";
@@ -134,16 +139,27 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 	serveFolderListing(host, admitUser);
 }
 
-/** The machine's home folder, as its host gives it, placed; or why not. */
+/** The machine's home folder, as its host gives it, placed, with its scratch root; or why not. */
 async function homeOf(reach: (ctx: Context) => Promise<MachineHost>, context: Context): Promise<HomeRead> {
 	try {
+		const at = await reach(context);
 		// The machine's home as its host gives it, placed at its connect (`MachineHost.home`: This device's is the server
 		// option `home`, where a session with no folder starts), so it is the keeper's home too.
-		return { kind: "found", home: (await reach(context)).home };
+		return { kind: "found", home: at.home, scratch: await scratchRootOn(at, context) };
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
 		return failureOf(error);
 	}
+}
+
+/**
+ * The folder `at`'s scratch folders go in (`scratchRootOf`), placed as the keeper places each one it makes; as the host
+ * gives it while none was made (nothing there to place).
+ */
+async function scratchRootOn(at: MachineHost, context: Context): Promise<string> {
+	const root = scratchRootOf(at);
+	const placed = await placedFolder(at.env, root, context);
+	return placed.ok ? placed.value : root;
 }
 
 /** An entry as a machine lists it. */

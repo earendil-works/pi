@@ -506,12 +506,16 @@ a session's move pick folders only. A move's dialog offers no folder where the d
 folder (`follow-folder.ts`). A press opens the command menu (the commands plugin's `useOpenCommandMenu`) on
 the location page, the one Change location… and Change default location… answer: the machine a chip in the menu's
 field (`useCommandMenuChip`; Backspace in the empty field takes it away and the page lists the machines), its home,
-Recent, Browse… and the other machines below an empty query; words search the machine's folders below its home
-(`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full one) lists that folder's subfolders
-(`Files.complete`) under "Use <path>", and Tab on a folder (`onContinue`) types its path to go into it, as Browse…
-does for the current folder. A path typed or found is placed by the machine at the pick (`Files.folder`). It reads the
+Recent, Browse… and the other machines below an empty query; words search the machine's folders below the base
+folder (`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full one, a relative one read in the base)
+lists that folder's subfolders (`Files.complete`) under "Use <path>", and Tab on a folder (`onContinue`) types its
+path to go into it, as Browse… does for the current folder. The base is the folder the location works in on the
+machine shown (a worktree, a folder picked at Global), or the preset's folder where it lies below that or is a scratch
+folder (below the machine's scratch root, `Files`' `home` read's `scratch`); a second chip after the machine's
+(Backspace takes it away first), the folders below it said by their path there (`apps/p4`); none at the home, or once
+taken away: the home. A search of a whole home is cut by its bounds and misses a repository's subfolders. A path typed or found is placed by the machine at the pick (`Files.folder`). It reads the
 machines through `useMachines` (`Machines`, the rows' `status`: an offline one shown, not picked), the home through a
-held `Files { workspace, machine }` (its `home()`, asked once per reference and shared by every caller on the page),
+held `Files { workspace, machine }` (its `home()` with the scratch root, asked once per reference and shared by every caller on the page),
 Recent through `RecentFolders { machine }` (held only while the page shows). `SessionLocation` reads the session's
 location as the composer's hold of A gives it and draws it in the same words.
 

@@ -98,8 +98,11 @@ export const ReadFailure = obj({ kind: lit("failed"), message: opt(MessageSchema
 /** Why a followed read failed (see `ReadFailure`). */
 export type ReadFailure = Static<typeof ReadFailure>;
 
-/** The machine's home folder as `Files` follows it: found (resolved), or why not. */
-export const HomeRead = union([obj({ kind: lit("found"), home: FolderPath }), ReadFailure]);
+/**
+ * The machine's home folder as `Files` follows it: found (resolved), with the folder its scratch folders go in
+ * (`scratch`, resolved once one was made: a location picker tells a scratch folder by it), or why not.
+ */
+export const HomeRead = union([obj({ kind: lit("found"), home: FolderPath, scratch: TypedPath }), ReadFailure]);
 
 /** The machine's home folder as `Files` follows it (see `HomeRead`). */
 export type HomeRead = Static<typeof HomeRead>;
@@ -197,9 +200,9 @@ export const FILES_PAGE = 200;
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
 	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
-	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search). An older holder gets
-	// `contract_mismatch` (a page from before reloads).
-	version: 8,
+	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search); 9: `home`'s
+	// `scratch`. An older holder gets `contract_mismatch` (a page from before reloads).
+	version: 9,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.

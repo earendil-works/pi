@@ -27,6 +27,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	isChordError,
+	lastName,
 	type P4Principal,
 	type Reference,
 	type SignInId,
@@ -195,7 +196,13 @@ describe("the machine rule", () => {
 		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/pi\.files\/download\//);
 		// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
 		const home = await until(files.home, (value) => value !== undefined, within("the home", context));
-		assert.deepEqual(home, { kind: "found", home: await realpath(server.home) }, "the home is the server's home");
+		assert.deepEqual(
+			home?.kind === "found" ? home.home : home,
+			await realpath(server.home),
+			"the home is the server's home",
+		);
+		// Its scratch root beside its uploads folder (`scratchRootOf`), as the keeper makes scratch folders in it.
+		assert.equal(home?.kind === "found" ? lastName(home.scratch) : home, "scratch");
 	});
 
 	it("refuses a person whose Use is withheld with the rule's message", async () => {

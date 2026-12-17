@@ -142,10 +142,13 @@ export function useThisDevice(workspace: WorkspaceId): MachineId | undefined {
 /** How a home folder reads. */
 export const HOME = "~";
 
-/** A machine's home as the page has it: being asked, known, or not to be had (its words, where the failure gave some). */
+/**
+ * A machine's home as the page has it: being asked, known (with the folder its scratch folders go in), or not to be
+ * had (its words, where the failure gave some).
+ */
 export type Home =
 	| { readonly kind: "asking" }
-	| { readonly kind: "known"; readonly home: FolderPath }
+	| { readonly kind: "known"; readonly home: FolderPath; readonly scratch: string }
 	| { readonly kind: "failed"; readonly error: string | undefined };
 
 /** `folder` as `~` or `~/…` when it is the known home or below it, else as it is. */
@@ -163,6 +166,7 @@ export function useHome(workspace: WorkspaceId, machine: MachineId | undefined):
 	const text = useMessageText();
 	const read = hold.kind === "ready" ? hold.held.data.home : undefined;
 	const known = read?.kind === "found" ? read.home : undefined;
+	const scratch = read?.kind === "found" ? read.scratch : undefined;
 	// The hold refused, the reader kept out, or the home's read failed: its words (Files' message, else its own).
 	const refused =
 		hold.kind === "failed"
@@ -177,8 +181,8 @@ export function useHome(workspace: WorkspaceId, machine: MachineId | undefined):
 	const failed = hold.kind === "failed" || hold.kind === "unavailable" || read?.kind === "failed";
 	return useMemo((): Home => {
 		if (failed) return { kind: "failed", error: refused };
-		return known === undefined ? ASKING : { kind: "known", home: known };
-	}, [failed, refused, known]);
+		return known === undefined || scratch === undefined ? ASKING : { kind: "known", home: known, scratch };
+	}, [failed, refused, known, scratch]);
 }
 
 const ASKING = { kind: "asking" } as const;

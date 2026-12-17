@@ -67,7 +67,7 @@ function served(m: Machine): readonly StandIn[] {
 						...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
 						home: self.follow(async () => {
 							asked.push("home");
-							return { value: { kind: "found", home: "/h" }, detach: () => {} };
+							return { value: { kind: "found", home: "/h", scratch: "/h/.scratch" }, detach: () => {} };
 						}),
 						info: ({ path }: { readonly path: string }) => {
 							asked.push(`info ${path}`);

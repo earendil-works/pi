@@ -960,7 +960,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the folder picker's words read the machine's home from Files",
 		file: `${S}/location-words.tsx`,
-		find: 'return known === undefined ? ASKING : { kind: "known", home: known };',
+		find: 'return known === undefined || scratch === undefined ? ASKING : { kind: "known", home: known, scratch };',
 		replace: "return ASKING;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "Home with the home's full path",

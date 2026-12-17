@@ -6,17 +6,31 @@
 // - nothing typed: for a holder of a location choice (`takes: "choice"`) a new scratch folder there first; the location's
 //   own folder there (marked current; the home row when it is the home), its home, the person's recent folders there,
 //   Browse… (the current folder's subfolders, as a path typed), then the other machines;
-// - words: the recent folders, Home and the machine's folders below its home matching them (`Files.search`, folders
-//   alone), then the machines matching them;
+// - words: the recent folders, Home and the machine's folders below the base folder matching them (`Files.search`,
+//   folders alone), then the machines matching them;
 // - a path (`~/…`, a full one, one holding a separator: `location-query.ts`): "Use <path>", then the subfolders of the
 //   folder it names starting with the name after its last separator (`Files.complete`).
+// The base folder is where the location works on the machine shown: its own folder (a worktree, a folder picked at
+// Global), unless that is a scratch folder (below the machine's scratch root, `Files`' `home`) or lies below the
+// place's own folder (the preset's, a project's: a subfolder picked there keeps the project's folder the base), else
+// the place's own; a chip after the machine's that Backspace takes away; none at the home, or once taken away: the
+// home. A search runs below it, a relative path is read in it, and the folders below it are said by their path there
+// (`apps/p4`), a path typed from `~` or in full by its home's or full words: in a repository the person points the
+// session at its subfolders, and a search of the whole home, cut by its bounds, would miss them.
 // A pick changes the location and closes the menu; Tab on a folder (or a press on Browse… or a machine) goes on into it
 // instead: its path typed with a separator after it, listing its subfolders. A path a person typed or a search found
 // is placed by the machine first (`Files.folder`: a location stores the machine's spelling; one missing or no folder is
 // refused there, shown as the pick's failure). A search runs after a pause in typing; a changed query cancels the one
 // out, whose answer is dropped.
 
-import { appendedPath, type FolderPath, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
+import {
+	appendedPath,
+	type FolderPath,
+	lastName,
+	pathBelow,
+	type WorkspaceId,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
@@ -47,8 +61,8 @@ import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { LocationChoice, LocationChoiceOrNull } from "./contract.ts";
 import type { LocationPreset } from "./contract.web.ts";
-import { continuedQuery, type LocationAsk, locationAsk } from "./location-query.ts";
-import { shortened, useChoiceText, useHome, useThisDevice } from "./location-words.tsx";
+import { continuedQuery, type LocationAsk, locationAsk, spokenFolder } from "./location-query.ts";
+import { type Home, useChoiceText, useHome, useThisDevice } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { RecentFolders } from "./own.ts";
 
@@ -326,9 +340,13 @@ function Folders({
 	const refused =
 		filesHold.kind === "failed" ? filesHold.error : filesHold.kind === "unavailable" ? filesHold.why : undefined;
 	const action = useAction(filesHold.kind === "ready" ? filesHold.held : undefined);
-	const ask = locationAsk(query, homeFolder);
-	const found = useFound(files, ask, homeFolder, action.overlap);
 	const at = machine.machine;
+	const [widened, setWidened] = useState(false);
+	const scope = widened ? undefined : baseOf(at, value, listed, home);
+	useCommandMenuChip(scope === undefined ? undefined : { label: lastName(scope), onRemove: () => setWidened(true) });
+	const base = scope ?? homeFolder;
+	const ask = locationAsk(query, homeFolder, base);
+	const found = useFound(files, ask, base, action.overlap);
 	const current = (folder: string) =>
 		value === null
 			? holder.nullIsHome && at === device && folder === homeFolder
@@ -340,9 +358,11 @@ function Folders({
 		const placed = await action.overlap((ctx) => files.folder({ path }, ctx));
 		return placed.kind === "done" ? holder.pick({ machine: at, folder: placed.value }) : placed;
 	};
-	const goInto = (folder: string) => () => input.setQuery(continuedQuery(folder, homeFolder));
+	// A path typed from `~` or in full keeps its words: its folders said from the home, or in full.
+	const saidIn = ask.kind === "path" && !ask.relative ? undefined : scope;
+	const goInto = (folder: string) => () => input.setQuery(continuedQuery(folder, homeFolder, saidIn));
 	const title = messages.message("folderOnMachine", machine.name);
-	const said = (folder: string) => shortened(folder, home);
+	const said = (folder: string) => spokenFolder(folder, homeFolder, saidIn);
 	const icon = (folder: string, otherwise: typeof FolderIcon) => (current(folder) ? CheckIcon : otherwise);
 	if (refused !== undefined)
 		return (
@@ -447,6 +467,22 @@ function Folders({
 	);
 }
 
+/**
+ * The base folder on machine `at` (see the file's head) for location `value` and the preset's folder `listed`: none at
+ * the home, and none while the home is asked (which scratch folder is, isn't known yet).
+ */
+function baseOf(at: MachineId, value: Location | null, listed: Location | undefined, home: Home): string | undefined {
+	if (home.kind === "asking") return undefined;
+	const preset = listed?.machine === at ? listed.folder : undefined;
+	const scratch = home.kind === "known" ? home.scratch : undefined;
+	const own =
+		value?.machine === at && (scratch === undefined || pathBelow(scratch, value.folder) === undefined)
+			? value.folder
+			: undefined;
+	const chosen = own === undefined || (preset !== undefined && pathBelow(preset, own) !== undefined) ? preset : own;
+	return home.kind === "known" && chosen === home.home ? undefined : chosen;
+}
+
 const NO_PATHS: readonly string[] = [];
 
 /** What a search or a listing found for one ask: its folders (full paths), or why it failed. */
@@ -459,21 +495,21 @@ type FilesCalls = Pick<PlainAccess<typeof Files>, "search" | "complete" | "folde
 const PAUSE_MS = 10;
 
 /**
- * What `ask` found through `files` (folders below `home` matching its words, or the subfolders of the folder its path
+ * What `ask` found through `files` (folders below `base` matching its words, or the subfolders of the folder its path
  * names), run after a pause in typing through `overlap` (a new ask never waits on the old one); a changed ask cancels
  * the one out and drops its answer. `undefined` until the current ask answered, and for nothing to ask.
  */
 function useFound(
 	files: FilesCalls | undefined,
 	ask: LocationAsk,
-	home: string | undefined,
+	base: string | undefined,
 	overlap: ReturnType<typeof useAction>["overlap"],
 ): Found | undefined {
 	const [found, setFound] = useState<Found | undefined>(undefined);
 	// The ask as one text: what the effect runs again for, and what an answer is kept with.
 	const asked =
 		ask.kind === "search"
-			? `search\n${home ?? ""}\n${ask.words}`
+			? `search\n${base ?? ""}\n${ask.words}`
 			: ask.kind === "path"
 				? `path\n${ask.folder}\n${ask.prefix}`
 				: "";
@@ -486,9 +522,9 @@ function useFound(
 		const timer = setTimeout(async () => {
 			const result = await overlap(async (context) => {
 				const signalled = withAbortSignal(abort.signal, context);
-				if (words !== undefined && home !== undefined) {
-					const searched = await files.search({ folder: home, query: words, only: "folders" }, signalled);
-					return searched.files.flatMap(({ path }) => appendedPath(home, path) ?? []);
+				if (words !== undefined && base !== undefined) {
+					const searched = await files.search({ folder: base, query: words, only: "folders" }, signalled);
+					return searched.files.flatMap(({ path }) => appendedPath(base, path) ?? []);
 				}
 				if (folder === undefined || prefix === undefined) return NO_PATHS;
 				const completed = await files.complete({ folder, prefix }, signalled);
@@ -507,6 +543,6 @@ function useFound(
 			clearTimeout(timer);
 			abort.abort();
 		};
-	}, [files, asked, words, home, folder, prefix, overlap]);
+	}, [files, asked, words, base, folder, prefix, overlap]);
 	return found?.asked === asked ? found : undefined;
 }
