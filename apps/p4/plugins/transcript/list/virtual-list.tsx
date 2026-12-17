@@ -15,7 +15,9 @@
 // Content changing above the reader keeps the first visible row in place: the browser's `overflow-anchor` (the spacers
 // and the first row are never anchors), else by hand (Safari; Chromium at the first pixel, where it keeps none): a
 // transform of the rows while a finger is down, a fling runs or a wheel scrolls (its momentum too), written to
-// `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no oscillation at
+// `scrollTop` at rest: a finger lifted without a scroll writes it at once, one that scrolled once the list is quiet
+// (`scrollend`, or a wheel's rest without a scroll where no `scrollend` comes). The reader moving the list up (a wheel, a
+// finger) stops following the end at once, so no layout pins the end back under their move. A range change that would drop exactly the rows the last one added keeps them (no oscillation at
 // an edge). A hidden list measures nothing.
 //
 // A restore at Back, Forward or a reload (page.md, "Back keeps your own scrollers too") away from the end is the
@@ -112,6 +114,12 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		pending: 0,
 		origin: 0,
 		touching: false,
+		/** The finger's height as it went down: a finger moving down scrolls the list up, away from the end. */
+		touchY: 0,
+		/** The list scrolled since the finger went down: a lift without one writes its correction at once. */
+		scrolledSinceTouch: false,
+		/** Writes a correction held as a transform once the list is quiet after a gesture (`scrollend` may not come). */
+		quiet: 0 as ReturnType<typeof setTimeout> | 0,
 		/** A wheel's scroll goes on (Safari: its momentum too): the anchor is kept as a transform until it rests. */
 		wheeling: false,
 		wheelRest: 0 as ReturnType<typeof setTimeout> | 0,
@@ -333,6 +341,11 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				s.glide?.stop();
 				s.glide = undefined;
 				s.user = false;
+				// A correction held as a transform belongs to the place left: the reveal writes its own position.
+				if (s.pending !== 0) {
+					s.pending = 0;
+					if (content.current !== null) content.current.style.transform = "";
+				}
 				const view = element.clientHeight;
 				const top = Math.max(
 					0,
@@ -402,6 +415,15 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				afterLayout();
 			});
 	});
+
+	/** Calls `then` once the list had no scroll for a wheel's rest, unless a finger or a wheel moves it then. */
+	const quietThen = useCallback((then: () => void) => {
+		const s = state.current;
+		clearTimeout(s.quiet);
+		s.quiet = setTimeout(() => {
+			if (!s.touching && !s.wheeling) then();
+		}, WHEEL_REST);
+	}, []);
 
 	/** Writes a transform held while a finger was down to the scroll position. */
 	const settle = useCallback(() => {
@@ -503,16 +525,28 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				clearTimeout(s.stay);
 				setStaying(false);
 			};
-			// A finger lifted, or its gesture taken by the browser (`touchcancel`): the move held by hand is written.
+			// The reader moving the list up, away from the end: it stops following at once, before a layout could pin the
+			// end back under their move (the scroll event, which says so too, comes after it).
+			const leaving = () => {
+				if (!s.following || s.glide !== undefined) return;
+				if (element.scrollHeight - element.clientHeight <= AT_END) return;
+				s.following = false;
+				setAway(true);
+			};
+			// A finger lifted, or its gesture taken by the browser (`touchcancel`): the move held by hand is written, at
+			// once when the finger scrolled nothing (no scroll, so no `scrollend`, would come), else once the list is
+			// quiet (its momentum done), also where `scrollend` never comes.
 			const lifted = () => {
 				s.touching = false;
-				if (!("onscrollend" in window)) settle();
+				if (!s.scrolledSinceTouch || !("onscrollend" in window)) settle();
+				else quietThen(settle);
 			};
 			// A wheel's scroll rests once no wheel event came for a while (Safari sends its momentum's as wheel events
 			// too). Not at `scrollend`: Safari's comes between a finger's lift and its momentum, whose next step undoes
 			// a write then.
-			const wheeled = () => {
+			const wheeled = (event: Event) => {
 				reading();
+				if ((event as WheelEvent).deltaY < 0) leaving();
 				if (!byHand) return;
 				s.wheeling = true;
 				clearTimeout(s.wheelRest);
@@ -521,15 +555,24 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					settle();
 				}, WHEEL_REST);
 			};
-			const listeners: [string, () => void][] = [
+			const listeners: [string, (event: Event) => void][] = [
 				["wheel", wheeled],
 				["pointerdown", reading],
 				["keydown", reading],
 				[
 					"touchstart",
-					() => {
+					(event: Event) => {
 						s.touching = true;
+						s.scrolledSinceTouch = false;
+						s.touchY = fingerY(event) ?? 0;
 						reading();
+					},
+				],
+				[
+					"touchmove",
+					(event: Event) => {
+						const y = fingerY(event);
+						if (y !== undefined && y > s.touchY + AT_END) leaving();
 					},
 				],
 				["touchend", lifted],
@@ -554,6 +597,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				cancelAnimationFrame(s.frame);
 				cancelAnimationFrame(s.revealFrame);
 				clearTimeout(s.wheelRest);
+				clearTimeout(s.quiet);
 				s.wheeling = false;
 				s.visit = undefined;
 				s.seeking?.abort.abort();
@@ -564,7 +608,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				scroller.current = null;
 			};
 		},
-		[observer, settle, afterLayout, byHand],
+		[observer, settle, quietThen, afterLayout, byHand],
 	);
 
 	const onScroll = () => {
@@ -575,6 +619,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		// ours (a glide's too), and the browser's anchoring as rows grow, don't.
 		s.ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
 		s.programmatic = undefined;
+		if (s.touching) s.scrolledSinceTouch = true;
+		// A correction still held once the finger lifted waits for the list to be quiet (its momentum done).
+		else if (s.pending !== 0 && !s.wheeling) quietThen(settle);
 		// A wheel's scroll held as a transform that reached an edge is written now, before the end is read: at the top, the
 		// rows the transform moved above it can't be scrolled to until it is (the edge stops the scroll anyway); at the end
 		// of the rows, which the transform moved up by the rows grown above, the scroll would go on past them into blank
@@ -639,6 +686,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			<div
 				className={styles.scroller}
 				data-transcript-scroller=""
+				data-follows-end=""
 				ref={attach}
 				tabIndex={-1}
 				onScroll={onScroll}
@@ -723,4 +771,10 @@ function remap(range: readonly [number, number], from: Layout, to: Layout): read
 function clampRange(range: readonly [number, number], length: number): readonly [number, number] {
 	const end = Math.min(range[1], length);
 	return [Math.min(range[0], end), end];
+}
+
+/** The first finger's height of a touch event; none for an event without fingers (a synthetic one carries none). */
+function fingerY(event: Event): number | undefined {
+	// Feature detection: an event dispatched as a plain `Event` has no `touches`.
+	return "touches" in event ? (event as TouchEvent).touches[0]?.clientY : undefined;
 }
