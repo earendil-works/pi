@@ -1,17 +1,17 @@
 # pi-env http
 
-`pi-env http` makes HTTP requests from the machine it runs on, for a client on another machine. A client (p4) reaches
-a machine through a pi-env connection, but some servers are reachable only from that machine: a server on its
+`pi-env http` makes HTTP requests from the machine it runs on, for a client on another machine. A client (Pi Roam)
+reaches a machine through a pi-env connection, but some servers are reachable only from that machine: a server on its
 `localhost`, or one inside a VPN the machine is on. Through `pi-env http`, the client's requests leave from the machine
 and reach those servers as a program running there would.
 
-Example: p4 runs on a laptop; the machine `gpu` is inside a company VPN; an MCP server is at
-`https://mcp.corp.internal/mcp`. The laptop can't resolve that name. p4 starts `pi-env http` on `gpu` through its
+Example: Pi Roam runs on a laptop; the machine `gpu` is inside a company VPN; an MCP server is at
+`https://mcp.corp.internal/mcp`. The laptop can't resolve that name. Pi Roam starts `pi-env http` on `gpu` through its
 existing pi-env connection and sends `POST https://mcp.corp.internal/mcp` to it; the request leaves from `gpu`, inside
 the VPN, and the response comes back over the same connection.
 
-It is a generic carrier: it knows HTTP, not MCP or any other protocol on top of it. p4's first user is MCP servers named
-by URL in `mcp.json` files, with their OAuth sign-in; others (model providers only the machine reaches, fetching
+It is a generic carrier: it knows HTTP, not MCP or any other protocol on top of it. Pi Roam's first user is MCP servers
+named by URL in `mcp.json` files, with their OAuth sign-in; others (model providers only the machine reaches, fetching
 internal documents) can use the same.
 
 ## Why a mode, not an operation

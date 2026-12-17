@@ -1,22 +1,22 @@
 # Where Pi's tools keep their files
 
-Every Pi tool (p4, pi-env, the Mac app) puts each kind of file where its platform expects it: Apple's folders on
+Every Pi tool (Pi Roam, pi-env, the Mac app) puts each kind of file where its platform expects it: Apple's folders on
 macOS, the XDG base directories on Linux, `%LOCALAPPDATA%` on Windows; on macOS and Windows the config is in
 `~/.config/pi`, the XDG default. Going against a platform's conventions costs in ways the tools can't control (backups of caches and logs,
 cleaners and uninstallers that miss the files, logs missing from Console); handling the differences is code the tools
 own.
 
-This table is the one statement of the layout. p4 (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
+This table is the one statement of the layout. Pi Roam (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
 `src/paths.ts`) implement it, and their tests check them against the shared fixture
 [`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
 scripts and agents ask the tool (`p4 paths`, `pi-env paths`). Three rows are outside the fixture: the agents' files
-(p4's prompt and mcp plugins, read on the machine the agents work on), the Mac app's own files (the app) and the
+(Pi Roam's prompt and mcp plugins, read on the machine the agents work on), the Mac app's own files (the app) and the
 command-line install (pi.dev's installer, `apps/p4/docs/install.md`). The uploads are in the fixture, computed by
-pi-env's client alone (`src/paths.ts`, for p4's machine kinds); the daemon only reports what places them.
+pi-env's client alone (`src/paths.ts`, for Pi Roam's machine kinds); the daemon only reports what places them.
 
 ## The layout
 
-A Pi is one person's p4 server; `<name>` is its name, `default` unless chosen. A folder named after a Pi uses the
+A Pi is one person's Pi Roam server; `<name>` is its name, `default` unless chosen. A folder named after a Pi uses the
 name exactly (Pi names are lower case). Only the family folders follow the platform's spelling (`Pi` in Apple's
 folders and in `%LOCALAPPDATA%`, `pi` in the XDG ones and in `~/.config`); every folder the tools name below them is
 lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows' `logs` and `cache`, the Mac app's
@@ -36,7 +36,7 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
 | The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\tools` |
 | The uploads (files the composer attaches, images the agents make), one folder per session, on every machine the agents work on | `~/Library/Application Support/Pi/uploads/<session>` | `~/.local/share/pi/uploads/<session>` | `%LOCALAPPDATA%\Pi\uploads\<session>` |
 | The Mac app's own files | `~/Library/Application Support/Pi/runtime`, `…/backups` | no app | no app yet |
-| The command-line install (Node, pi-env, p4's builds) | `~/Library/Application Support/Pi/install` | `$XDG_DATA_HOME/pi/install` (none on Android) | none yet |
+| The command-line install (Node, pi-env, Pi Roam's builds) | `~/Library/Application Support/Pi/install` | `$XDG_DATA_HOME/pi/install` (none on Android) | none yet |
 
 - **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
   relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same
@@ -80,7 +80,7 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
   `env` or `tools`.
 - **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
   the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
-- **The uploads** are written by p4 through the environment of the machine the agents work on, so they follow
+- **The uploads** are written by Pi Roam through the environment of the machine the agents work on, so they follow
   pi-env's rule: no `XDG_*` variable moves them, and on Windows `LOCALAPPDATA` comes from that machine (its daemon's
   `hello`, [protocol.md](protocol.md)). They belong to no one Pi: a session's id names its folder (a start screen's
   files, its workspace's id), and every Pi working on the machine shares the uploads folder.
@@ -94,7 +94,7 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
 
 A Pi's server and its supervisor are reached through socket files in its data folder (`server.sock`,
 `supervisor.sock`). A socket's path may be at most 103 bytes on macOS and 108 on Linux, and Application Support paths
-are long. When a socket path is longer, p4 binds and connects through a short link: a symbolic link to the data
+are long. When a socket path is longer, Pi Roam binds and connects through a short link: a symbolic link to the data
 folder, named by the first 16 hex digits of the SHA-256 of the data folder's real path, in a folder `pi` of
 
 - macOS: the per-user temporary folder (`getconf DARWIN_USER_TEMP_DIR`, private to the user, emptied at boot, its
@@ -109,7 +109,7 @@ path itself.
 
 The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder), `~/.pi/env` (pi-env) and `~/.pi/p4/uploads` (the
 uploads, not moved: a transcript's mention of an older upload names its old path, which stays readable there). A Pi of
-the old layout is moved by hand (p4's README). A machine enrolled with pi-env in `~/.pi/env` keeps it
+the old layout is moved by hand (Pi Roam's README). A machine enrolled with pi-env in `~/.pi/env` keeps it
 ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
 next one in the Tools folder. The agents' files in `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move by
 hand to `~/.config/pi` on each machine, and a Pi's config on Windows from `%APPDATA%\Pi` to `%USERPROFILE%\.config\pi`,
