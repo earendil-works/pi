@@ -20,9 +20,8 @@ import {
 import { useState } from "react";
 import { attemptNeeds } from "./attempt-needs.ts";
 import { AttemptSteps } from "./attempt-steps.tsx";
-import type { AttemptId, PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
-import { DoesntWork } from "./doesnt-work.tsx";
+import { DoesntWork, DoesntWorkButton, useDoesntWork } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
 import { useSignInAttempt } from "./sign-in-attempt.ts";
 import styles from "./sign-in-form.module.css";
@@ -42,25 +41,17 @@ export function SignInFormView({
 }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const { hold, methods, chosen, shown, action, cancelling, choose, signIn, retry, startOther, cancel, answer } =
-		useSignInAttempt({ flow, methods: only, onDone, onUndone, forThing });
+	const attempt = useSignInAttempt({ flow, methods: only, onDone, onUndone, forThing });
+	const { hold, methods, chosen, shown, action, cancelling, choose, signIn, retry, cancel, answer } = attempt;
 	const flows = hold.kind === "ready" ? hold.held.data.flows : undefined;
 	// The row press's methods shown, to pick one (a row press with several methods).
 	const [picking, setPicking] = useState(false);
-	// The attempt whose "Doesn't work?" is unfolded: another attempt (Try again, another way) shows it folded.
-	const [helpFor, setHelpFor] = useState<AttemptId | undefined>(undefined);
-	// "Doesn't work?"'s paste: taken, the ways fold while the flow finishes with it.
-	const answerFolding = async (prompt: PromptId, value: string) => {
-		const sent = await answer(prompt, value);
-		if (sent.kind === "done") setHelpFor(undefined);
-		return sent;
-	};
+	const { asking, unreachable, paste, others, offersHelp } = attemptNeeds(shown, location.origin);
+	const help = useDoesntWork(attempt, offersHelp);
 	// The person's sign-ins can't be held (refused, failed): said so, never "Signing in…" for good.
 	if (hold.kind === "unavailable") return <NotAvailable />;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
-	const { asking, unreachable, paste, others, offersHelp } = attemptNeeds(shown, location.origin);
-	const helping = offersHelp && helpFor === shown?.attempt;
 	const words = label ?? t("signIn");
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
@@ -141,14 +132,10 @@ export function SignInFormView({
 					</Stack>
 				</Stack>
 			)}
-			{helping && shown !== undefined ? (
+			{help.unfolded ? (
 				<DoesntWork
-					onAnswer={answerFolding}
-					onOther={(other) => {
-						// Folded at once: the ended attempt's paste is no longer the step.
-						setHelpFor(undefined);
-						startOther(shown.method, other);
-					}}
+					onAnswer={help.onAnswer}
+					onOther={help.onOther}
 					others={others}
 					paste={paste}
 					pending={action.pending}
@@ -157,17 +144,7 @@ export function SignInFormView({
 			) : null}
 			{shown?.status !== "working" ? null : (
 				<div className={styles.actions}>
-					{offersHelp && !helping ? (
-						<Button
-							data-providers-doesnt-work=""
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => setHelpFor(shown.attempt)}
-							type="button"
-						>
-							{t("doesntWork")}
-						</Button>
-					) : null}
+					{offersHelp && !help.unfolded ? <DoesntWorkButton onUnfold={help.unfold} /> : null}
 					<Button
 						data-providers-cancel=""
 						density="compact"

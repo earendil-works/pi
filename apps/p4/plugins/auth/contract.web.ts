@@ -92,6 +92,7 @@ export type SignInPressProps = {
  * at rest, its waiting state with Cancel, its done state), as the sign-in form's attempt (`useSignInAttempt`): nothing
  * starts until `start`; leaving it while the attempt runs cancels it. Under the card Auth draws the attempt's steps
  * when it needs the person there (a question such as a key, a device code, a failure with Try again); a sign-in waiting
- * on the provider's page in the tab it opened shows none.
+ * on the provider's page in the tab it opened shows none, only the sign-in form's "Doesn't work?" where the flow leaves
+ * a way out (the address the browser ended on, pasted; another way).
  */
 export const SignInPress = authWeb.component<SignInPressProps>("sign-in-press");

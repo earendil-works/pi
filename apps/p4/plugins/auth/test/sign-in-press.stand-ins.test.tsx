@@ -1,8 +1,10 @@
 // The sign-in press (`sign-in-press.tsx`, `SignInPress` from `/v1/web/auth`) on page stand-ins, over a browser flow
 // that waits on the provider's page: the caller's card at rest starts the sign-in, waiting while the attempt works
 // (its Cancel cancels the attempt and the card is at rest again), done once the attempt is, the attempt handed to
-// `onDone`; nothing under the card while the wait is on the provider's page, nor for the flow's paste-back fallback
-// where the browser comes back by itself; the paste asked under the card where it can't.
+// `onDone`; no steps under the card while the wait is on the provider's page, the flow's paste-back fallback where the
+// browser comes back by itself under the form's "Doesn't work?" instead; the paste asked under the card where it can't.
+// "Doesn't work?" under the card unfolds in place, takes the address the browser ended on (folding once taken) and
+// starts the attempt again by the choice's other way.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -52,6 +54,19 @@ function pasteBack(back: string): Attempt {
 	};
 }
 
+/** The attempt waiting on the provider's page by the choice's default way, a code on another device its other way. */
+function choosing(): Attempt {
+	return {
+		...attemptOf("working"),
+		chose: {
+			option: "browser",
+			default: "browser",
+			others: [{ option: "device", label: { kind: "known", key: "codeElsewhere" } }],
+		},
+		notices: [{ type: "auth_url", url: "https://openrouter.ai/auth" }],
+	};
+}
+
 /** The person's sign-ins offering the flow; a start sets the attempt `started`, a cancel clears it. */
 function signIns(attempt: StandInValue<Attempt | null>, started: Attempt): StandIn {
 	return {
@@ -71,7 +86,10 @@ function signIns(attempt: StandInValue<Attempt | null>, started: Attempt): Stand
 						attempt.set(started);
 						return ATTEMPT;
 					},
-					answer: async () => null,
+					answer: async (args) => {
+						calls.record({ contract: CredentialSignIn.name, params: {}, method: "answer", args });
+						return null;
+					},
 					cancel: async (args) => {
 						calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
 						attempt.set(null);
@@ -159,7 +177,58 @@ describe("the sign-in press", () => {
 			await page.screen.findByRole("button", { name: "Cancel" });
 			if (steps)
 				await waitFor(() => assert.ok(document.querySelector(`[data-providers-prompt="manual_code"]`) !== null));
-			else assert.ok(document.querySelector("[data-providers-prompt]") === null, "no prompt");
+			else {
+				await page.screen.findByRole("button", { name: "Doesn't work?" });
+				assert.ok(document.querySelector("[data-providers-prompt]") === null, "no prompt");
+			}
+			assert.equal(document.querySelector("[data-providers-doesnt-work]") !== null, !steps, "Doesn't work? offered");
 			assert.deepEqual(page.errors, []);
 		});
+});
+
+describe(`the press's "Doesn't work?"`, () => {
+	/** The press on a page at Pi's public address, started, its attempt `started`; the started attempt's source. */
+	async function started(attempt: Attempt): Promise<PageStandIns> {
+		const source = standInValue<Attempt | null>(null);
+		const opened = await pageStandIns(
+			{ builtIns: ["things"], address: "https://pi.example.com/", serve: [signIns(source, attempt)] },
+			context,
+		);
+		page = opened;
+		window.open = () => null;
+		opened.render(
+			<SignInPressView flow={FLOW} name="OpenRouter" onDone={() => {}}>
+				{card}
+			</SignInPressView>,
+		);
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
+		await opened.screen.findByRole("button", { name: "Cancel" });
+		return opened;
+	}
+
+	it("unfolds under the card and takes the address the browser ended on, folding once taken", async () => {
+		const back = "https://pi.example.com/_p4/sign-in/callback";
+		const opened = await started(pasteBack(back));
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Doesn't work?" }));
+		const field = await opened.screen.findByRole("textbox", { name: "Paste the address you ended up on" });
+		await opened.user.type(field, `${back}?code=pasted`);
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Continue" }));
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-doesnt-work-ways]") === null, "folded"));
+		const answers = opened.log.calls.filter(({ method }) => method === "answer").map(({ args }) => args);
+		assert.deepEqual(answers, [{ prompt: "prompt-1", value: `${back}?code=pasted` }]);
+		assert.deepEqual(opened.errors, []);
+	});
+
+	it("starts the sign-in again by the choice's other way", async () => {
+		const opened = await started(choosing());
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Doesn't work?" }));
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Use a code on another device" }));
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-doesnt-work-ways]") === null, "folded"));
+		const starts = opened.log.calls.filter(({ method }) => method === "start").map(({ args }) => args);
+		assert.deepEqual(starts, [
+			{ flow: FLOW, method: "oauth", way: { kind: "default" } },
+			{ flow: FLOW, method: "oauth", way: { kind: "option", option: "device" } },
+		]);
+		assert.deepEqual(opened.errors, []);
+	});
 });
