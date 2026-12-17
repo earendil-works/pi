@@ -742,10 +742,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the results after the answer have their heading; one in place has none",
 		file: `${T}/rows/results-row.tsx`,
-		find: "{inline ? null : <Heading results={results} />}",
-		replace: "<Heading results={results} />",
+		find: "if (inline)",
+		replace: "if (false)",
 		tests: [`${T}/test/results-row.test.tsx`],
 		fails: "no heading in place",
+	},
+	{
+		rule: "a few results stay open, more fold under their heading",
+		file: `${T}/rows/results-row.tsx`,
+		find: "const FOLDED_FROM = 4;",
+		replace: "const FOLDED_FROM = 3;",
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "three results stay open",
 	},
 	{
 		rule: "the results' heading is their cards' summaries, joined",

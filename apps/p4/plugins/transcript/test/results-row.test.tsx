@@ -1,7 +1,8 @@
 // What a turn's calls made for the reader (`rows/results-row.tsx`) and `PathChip` (`answer-chips.tsx`) on page
 // stand-ins: the results after the answer under one quiet heading in their cards' summary words, in order, a mix of
-// tools joined; a settled script's call's result at its place, by its tool's card, with its subject, its script's list
-// read once for all its results; a result in place with no heading; `PathChip` the chip of what the path reader found the path names,
+// tools joined; four or more folded under their heading, a button opening them, no card mounted while closed; a
+// settled script's call's result at its place, by its tool's card, with its subject, its script's list read once for
+// all its results; a result in place with no heading; `PathChip` the chip of what the path reader found the path names,
 // opening it as an answer's chip does (the session's side), its words as plain text until then and outside a
 // transcript. The written file's result in a browser: `plugins/files/test/pane.test.ts`.
 
@@ -117,14 +118,19 @@ describe("a turn's results", () => {
 				<ResultsRow results={calls.map((call) => ({ kind: "call", call }))} inline={false} />
 			</TranscriptContext>,
 		);
+		const heading = await waitFor(() => {
+			const found = document.querySelector("[data-transcript-results-heading]");
+			assert.ok(found !== null);
+			return found;
+		});
+		assert.equal(heading.tagName, "P", "three results stay open: the heading is no button");
 		await waitFor(() =>
 			assert.deepEqual(
 				[...document.querySelectorAll("[data-made]")].map((each) => each.textContent),
 				["c1", "c2", "c3"],
 			),
 		);
-		const heading = document.querySelector("[data-transcript-results-heading]");
-		assert.equal(heading?.textContent, "Made 2 charts, noted 1 thing", "each tool's summary, in first-call order");
+		assert.equal(heading.textContent, "Made 2 charts, noted 1 thing", "each tool's summary, in first-call order");
 		assert.ok(heading === document.querySelector("[data-transcript-results]")?.firstElementChild, "above them");
 		assert.deepEqual(shown.errors, []);
 	});
@@ -197,8 +203,44 @@ describe("a turn's results", () => {
 				<ResultsRow results={results} inline={false} />
 			</TranscriptContext>,
 		);
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, count));
+		const heading = await waitFor(() => {
+			const button = document.querySelector<HTMLElement>("button[data-transcript-results-heading]");
+			assert.ok(button !== null);
+			return button;
+		});
 		assert.equal(reads, count, "each listed call read once, when its result is placed");
+		await shown.user.click(heading);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, count));
+		assert.equal(reads, count, "opened, never read again");
+		assert.deepEqual(shown.errors, []);
+	});
+
+	it("folds many results under their heading, which opens and closes them", async () => {
+		const shown = await opened();
+		const many = ["c1", "c2", "c3", "c4"].map((id) => ({ kind: "call" as const, call: settled(id, "chart") }));
+		shown.render(
+			<TranscriptContext value={shared}>
+				<ResultsRow results={many} inline={false} />
+			</TranscriptContext>,
+		);
+		const heading = await waitFor(() => {
+			const button = document.querySelector<HTMLElement>("button[data-transcript-results-heading]");
+			assert.ok(button !== null);
+			return button;
+		});
+		assert.equal(heading.textContent, "Made 4 charts");
+		assert.equal(heading.getAttribute("aria-expanded"), "false");
+		assert.equal(document.querySelectorAll("[data-made]").length, 0, "closed: no card mounted");
+		await shown.user.click(heading);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll("[data-made]")].map((each) => each.textContent),
+				["c1", "c2", "c3", "c4"],
+			),
+		);
+		assert.equal(heading.getAttribute("aria-expanded"), "true");
+		await shown.user.click(heading);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, 0));
 		assert.deepEqual(shown.errors, []);
 	});
 

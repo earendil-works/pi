@@ -312,6 +312,40 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
+/* Many results folded: the heading is their button, its chevron after the words, down while closed. */
+.resultsToggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.resultsToggle:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.resultsToggle:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.resultsToggle > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+/* The folded results while open: laid out as the open ones are. */
+.resultsPanel {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 /* A drawn input's body (a page's send): the renderer's own content inside the bubble, as wide as the bubble lets it. */
 .drawnBody {
 	min-inline-size: 0;

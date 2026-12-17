@@ -6718,7 +6718,8 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `result` after
   its turn's answer (once the turn is over), the turn's results one below the other under a quiet heading in their
-  cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"); `inline`
+  cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"), folded
+  under it from four results on (the heading opens them); `inline`
   right after the call, the run's line split around it, no heading. A card with a `result` and no `hasResult` is
   `after`. Never inside the run's line. A settled script's calls show theirs too, at the script's place in the turn's
   results, in its calls' order, counted under their own tools in the heading: each call whose tool's card has a
