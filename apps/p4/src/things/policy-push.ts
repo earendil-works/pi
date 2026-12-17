@@ -21,7 +21,6 @@ import {
 	type Context,
 	type Ctx,
 	type FacetHost,
-	isChordError,
 	type JsonValue,
 	KindName,
 	type MessageData,
@@ -363,7 +362,7 @@ class Pusher {
 					else if (!input.recorded) equal.push({ field, file: input.value });
 				} else if (!input.recorded) s.due.set(field, { file: input.value, stored });
 			}
-			for (const { field, file } of equal) await this.#record(field, file, s.generation, ctx);
+			await this.#record(equal, s.generation, ctx);
 			if (s.due.size === 0) return true;
 			await store.clearPushed({ kind: this.#kind, fields: [...s.due.keys()] }, ctx);
 			// The live input again before the push: a restore begun or a newer wake meanwhile pushes nothing now.
@@ -371,11 +370,12 @@ class Pusher {
 			const values = Object.fromEntries([...s.due].map(([field, { stored }]) => [field, stored]));
 			// Never cancelled: once `apply` started, its answer is recorded.
 			s.results = await this.#s.root((scoped) => s.hook.apply(s.seed, values, scoped), ctx);
-			for (const [field, { file }] of s.due) {
+			// Every field the push answered kept at once, before any record is written.
+			const answered = [...s.due].flatMap(([field, { file }]) => {
 				const answer = s.results[field];
-				if (answer?.kind === "written" || answer?.kind === "overtaken")
-					await this.#record(field, file, s.generation, ctx);
-			}
+				return answer?.kind === "written" || answer?.kind === "overtaken" ? [{ field, file }] : [];
+			});
+			await this.#record(answered, s.generation, ctx);
 		} catch (error) {
 			if (context.abortSignal?.aborted === true && s.results === NO_RESULTS) throw error;
 			s.failure = { error };
@@ -548,15 +548,18 @@ class Pusher {
 	}
 
 	/**
-	 * Records `file` as pushed to `field` at `generation`: kept at once by the store (a write a restore's gate refuses is
-	 * written at the next step); one refused past the field's removal (an answer from before a re-add) is dropped.
+	 * Records each of `pushed` (a field and the file value pushed to it) at `generation`, all kept at once by the store
+	 * before any is written (a write that fails is written at the next step, never answered by pushing again); one past
+	 * its field's removal (an answer from before a re-add) is dropped.
 	 */
-	async #record(field: string, file: JsonValue, generation: number, ctx: Ctx<P4Principal>): Promise<void> {
-		try {
-			await this.#s.store.setPushed({ kind: this.#kind, field, value: file, generation }, ctx);
-		} catch (error) {
-			if (!isChordError(error, "invalid")) throw error;
-		}
+	async #record(
+		pushed: readonly { readonly field: string; readonly file: JsonValue }[],
+		generation: number,
+		ctx: Ctx<P4Principal>,
+	): Promise<void> {
+		if (pushed.length === 0) return;
+		const values = Object.fromEntries(pushed.map(({ field, file }) => [field, file]));
+		await this.#s.store.setPushed({ kind: this.#kind, values, generation }, ctx);
 	}
 
 	/**

@@ -448,10 +448,10 @@ const PUSH_MEMBERS = {
 	/** Clears kind `kind`'s records of `fields` (before their push). */
 	clearPushed: method(obj({ kind: KindName, fields: arr(str()) })),
 	/**
-	 * Records `value` pushed to kind `kind`'s `field` by a step of `generation`, kept at once and written then (a failed
-	 * write is written at the next step); refused past the field's removal.
+	 * Records `values` (by field) pushed to kind `kind` by a step of `generation`: all kept at once, then each written (a
+	 * failed write is written at the next step); a field removed after the step dropped, its siblings kept.
 	 */
-	setPushed: method(obj({ kind: KindName, field: str(), value: unknown(), generation: int() })),
+	setPushed: method(obj({ kind: KindName, values: map(unknown()), generation: int() })),
 	/**
 	 * Binds kind `kind`'s lock request `serial` to its seed and the converted values of its locked fields, gating it again
 	 * first when it was released or held closed.
@@ -510,7 +510,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 29: the internal Make request raise and the Make target in request heads. 30: a push step's begin and end, a
 	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
 	// and the two internal Role and Make raises (no stored changes).
-	version: 31,
+	// 32: `setPushed` takes every field a step answered at once.
+	version: 32,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,

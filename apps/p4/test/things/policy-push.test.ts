@@ -736,7 +736,7 @@ describe("records and removals", () => {
 		}
 	});
 
-	it("keeps an answered push whose record fails to write: written at the next step, the push never repeated", async (t) => {
+	it("keeps every field of an answered push when the first record fails to write: written at the next step, the push never repeated", async (t) => {
 		const failed = Promise.withResolvers<void>();
 		const retry = Promise.withResolvers<void>();
 		const write_ = PushRecords.prototype.write;
@@ -754,20 +754,22 @@ describe("records and removals", () => {
 				return write_.apply(this, args);
 			},
 		);
+		const both = { "acme.lights.switch": { value: { on: true, mode: "manual" } } };
 		try {
-			await file({ "acme.lights.switch": { value: { on: true } } });
+			await file(both);
 			await failed.promise;
-			assert.equal((await stored()).on, true);
-			assert.equal(await write({ on: false }), undefined);
+			assert.deepEqual(await stored(), { on: true, mode: "manual" });
+			assert.equal(await write({ on: false, mode: "auto" }), undefined);
 			retry.resolve();
 			await eventually(
 				async () => w.errors.length,
 				(n) => n > 0,
 			);
-			await file({ "acme.lights.switch": { value: { on: true } }, "acme.other": { value: { x: 1 } } });
-			await reported("on", "pushed");
-			assert.deepEqual(pushes, [{ on: true }]);
-			assert.equal((await stored()).on, false, "the person's change after the push stands");
+			// A new generation (another key changed), so the step read here is the next one, not the failed one's report.
+			await file({ ...both, "acme.other": { value: { x: 1 } } });
+			await reported("mode", "pushed");
+			assert.deepEqual(pushes, [{ on: true, mode: "manual" }], "neither field pushed again");
+			assert.deepEqual(await stored(), { on: false, mode: "auto" }, "the person's changes after the push stand");
 		} finally {
 			retry.resolve();
 		}

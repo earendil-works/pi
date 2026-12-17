@@ -14,15 +14,7 @@
 // step older than its field's removal is refused (an answer from before a re-add). A removal is forgotten once nothing
 // older than it is left: no row, no receipt and no step of that kind from before it.
 
-import {
-	type Context,
-	invalid,
-	type JsonValue,
-	type KindName,
-	query,
-	type TableOf,
-	type Tx,
-} from "@earendil-works/p4/v1";
+import { type Context, type JsonValue, type KindName, query, type TableOf, type Tx } from "@earendil-works/p4/v1";
 import { isRestoreRefusal } from "./restores.ts";
 import { PolicyPushed } from "./tables.ts";
 
@@ -181,36 +173,45 @@ export class PushRecords {
 	}
 
 	/**
-	 * Records `value` as pushed to kind `kind`'s field `field` by a step of generation `generation`: a receipt at once,
-	 * then its row in a transaction of its own. Refused (`invalid`) when the field was removed at a later generation (an
-	 * answer from before a re-add). A write a restore's gate refuses keeps the receipt (written at the next step); any
-	 * other failure keeps it too and rejects (the step runs again, writing it).
+	 * Records `values` (by field) as pushed to kind `kind` by a step of generation `generation`: every field's receipt at
+	 * once, before any write, then each field's row in a transaction of its own. A field removed at a later generation
+	 * (an answer from before a re-add) is dropped, its siblings kept. A write a restore's gate refuses keeps its receipt
+	 * (written at the next step); any other failure keeps it too, the other fields still written, and rejects (the step
+	 * runs again, writing it).
 	 */
-	set(kind: KindName, field: string, value: JsonValue, generation: number, ctx: Context): Promise<void> {
-		const removed = this.#removed.get(kind)?.get(field);
-		if (removed !== undefined && removed > generation) return Promise.reject(removedSince(kind, field));
-		const receipt: Receipt = { value, generation };
-		rowsOf(this.#receipts, kind).set(field, receipt);
-		return this.write(kind, field, receipt, ctx);
+	async set(kind: KindName, values: ReadonlyMap<string, JsonValue>, generation: number, ctx: Context): Promise<void> {
+		const kept: [string, Receipt][] = [];
+		for (const [field, value] of values) {
+			const removed = this.#removed.get(kind)?.get(field);
+			if (removed !== undefined && removed > generation) continue;
+			const receipt: Receipt = { value, generation };
+			rowsOf(this.#receipts, kind).set(field, receipt);
+			kept.push([field, receipt]);
+		}
+		let failure: { readonly error: unknown } | undefined;
+		for (const [field, receipt] of kept) {
+			try {
+				await this.write(kind, field, receipt, ctx);
+			} catch (error) {
+				failure ??= { error };
+			}
+		}
+		if (failure !== undefined) throw failure.error;
 	}
 
 	/**
 	 * Writes receipt `receipt` of kind `kind`'s field `field` in a transaction of its own (`set`'s and `flush`'s write):
-	 * done, its receipt is dropped; refused past the field's removal, too; a restore's refusal keeps it and resolves;
-	 * any other failure keeps it and rejects.
+	 * done, its receipt is dropped; one past the field's removal is dropped unwritten; a restore's refusal keeps it and
+	 * resolves; any other failure keeps it and rejects.
 	 */
 	async write(kind: KindName, field: string, receipt: Receipt, ctx: Context): Promise<void> {
 		const wrote: Pushed = { value: receipt.value, stamped: receipt.generation };
 		let before: Pushed | undefined;
-		let refused = false;
 		try {
 			await this.#transact(async (tx) => {
-				// A removal noted while the write waited for its turn.
+				// A removal noted while the write waited for its turn: an answer from before a re-add, never written.
 				const removed = this.#removed.get(kind)?.get(field);
-				if (removed !== undefined && removed > receipt.generation) {
-					refused = true;
-					throw removedSince(kind, field);
-				}
+				if (removed !== undefined && removed > receipt.generation) return;
 				// A newer receipt replaced this one meanwhile: it is the one to write.
 				if (this.#receipts.get(kind)?.get(field) !== receipt) return;
 				tx.put(this.#table, { kind, field, value: receipt.value });
@@ -227,7 +228,6 @@ export class PushRecords {
 				else rows.set(field, before);
 			}
 			if (isRestoreRefusal(error)) return;
-			if (refused) this.#forget(kind, field, receipt);
 			throw error;
 		}
 		this.#forget(kind, field, receipt);
@@ -271,11 +271,6 @@ export class PushRecords {
 const NO_ROWS: ReadonlyMap<string, Pushed> = new Map();
 const NO_RECEIPTS: ReadonlyMap<string, Receipt> = new Map();
 const NO_REMOVALS: ReadonlyMap<string, number> = new Map();
-
-/** The refusal of a receipt older than its field's removal. */
-function removedSince(kind: KindName, field: string): Error {
-	return invalid("args", `things: ${kind}'s ${field} was removed from the files after this push`);
-}
 
 /** `map`'s entry for `kind`, made when missing. */
 function rowsOf<K, V>(map: Map<KindName, Map<K, V>>, kind: KindName): Map<K, V> {

@@ -1272,9 +1272,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				await pushRecords.clear(kind, fields, ctx);
 				return null;
 			},
-			setPushed: async ({ kind, field, value, generation }, ctx) => {
+			setPushed: async ({ kind, values, generation }, ctx) => {
 				// The schema's `unknown()` is any JSON value: wire input is JSON.
-				await pushRecords.set(kind, field, value as JsonValue, generation, ctx);
+				await pushRecords.set(kind, new Map(Object.entries(values as Record<string, JsonValue>)), generation, ctx);
 				return null;
 			},
 			bindLock: async ({ kind, serial, seed, values }) => {
