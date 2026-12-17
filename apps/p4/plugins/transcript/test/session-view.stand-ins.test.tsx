@@ -1,7 +1,7 @@
 // The session's own view (`session-view.tsx`, `SessionScreen`) on page stand-ins: it reads only A's `main` of the
 // session's agent thing (`useMainConversation`), so a change of A's `conversations` it doesn't show (a subagent's
-// activity, a run starting) renders it not, while a reader of `conversations` on the same page sees the change; its
-// conversation opener moves with the route the page shows, never with one of a render React dropped; showing it holds
+// activity, a run starting) renders it not, while a reader of `conversations` on the same page sees the change; it
+// provides no conversation opener (it has no area for a subagent's tab); showing it holds
 // the session's presence (its reader is here). Over its conversation (`transcript-stand-ins.tsx`), on a phone: its
 // transcript above its composer, an answer's Quote quoting it into the composer. A second plugin's card for a tool name
 // and renderer for an entry kind are reported, the first by plugin name kept. Its rows, composer and bar are their own
@@ -33,7 +33,7 @@ import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil
 import { componentOf, useHeld, useWorkspace, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
-import { type ReactNode, Suspense, startTransition, use } from "react";
+import type { ReactNode } from "react";
 import probeSecond from "../../../test/plugins/transcript-probe-second/web.tsx";
 import { AttachDrop, Transcript, type TranscriptProps, useOpenConversation } from "../contract.web.ts";
 import { SessionScreen } from "../session-view.tsx";
@@ -63,8 +63,8 @@ function report(conversation: ConversationKey, at: number): ConversationInfo {
 	};
 }
 
-/** The view's route with no piece: the main conversation. */
-const ROUTE: ViewRoute<ConversationKey | undefined> = { value: undefined, inner: [], go: () => {}, replace: () => {} };
+/** The view's route: no piece. */
+const ROUTE: ViewRoute<undefined> = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
 /** The drop zone's stand-in: its children. */
 function Around({ children }: { readonly children: ReactNode }) {
@@ -82,23 +82,16 @@ function Shown({ session: of, conversation }: TranscriptProps) {
 	return (
 		<>
 			<output data-shown="">{`${conversation ?? ""} ${feed.kind}`}</output>
-			<button type="button" data-open-reviewer="" onClick={() => open?.(reviewer)} />
+			<output data-opener="">{open === undefined ? "none" : "some"}</output>
 		</>
 	);
 }
-
-/** A part that never finishes loading: a render that reaches it in a transition is dropped. */
-function Never() {
-	return use(NEVER);
-}
-
-const NEVER = new Promise<never>(() => {});
 
 /** What reads A's conversations on the page: the reviewer's last activity. */
 const CONVERSATIONS = ["conversations"] as const;
 
 /** The session's view as its host draws it: the session held (reading nothing), the view once that is ready. */
-function Screen({ route }: { readonly route: ViewRoute<ConversationKey | undefined> }) {
+function Screen({ route }: { readonly route: ViewRoute<undefined> }) {
 	const hold = useWorkspace(session, NO_READ);
 	return hold.kind === "ready" ? <SessionScreen held={hold.held} route={route} workspace={session} /> : null;
 }
@@ -206,33 +199,10 @@ describe("the session's own view", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("opens a conversation through the route the page shows, not one of a dropped render", async () => {
-		const went: string[] = [];
-		const route = (name: string): ViewRoute<ConversationKey | undefined> => ({
-			value: undefined,
-			inner: [],
-			go: () => went.push(name),
-			replace: () => {},
-		});
-		const shown = route("shown");
-		page.render(
-			<Suspense fallback={null}>
-				<Screen route={shown} />
-			</Suspense>,
-		);
-		await waitFor(() => assert.equal(document.querySelector("[data-shown]")?.textContent, `${main} failed`));
-		// Another route, in a render that suspends: React keeps the page as it was and never commits it.
-		startTransition(() =>
-			page.render(
-				<Suspense fallback={null}>
-					<Screen route={route("dropped")} />
-					<Never />
-				</Suspense>,
-			),
-		);
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		await page.user.click(document.querySelector("[data-open-reviewer]")!);
-		assert.deepEqual(went, ["shown"]);
+	it("provides no conversation opener: a subagent opens only in a tab of the coding app's area", async () => {
+		page.render(<Screen route={ROUTE} />);
+		await waitFor(() => assert.equal(document.querySelector("[data-opener]")?.textContent, "none"));
+		assert.deepEqual(page.errors, []);
 	});
 });
 

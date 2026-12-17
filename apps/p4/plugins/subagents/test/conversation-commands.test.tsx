@@ -1,11 +1,9 @@
-// The subagents' conversation commands (`conversation-commands.tsx`) on page stand-ins, two views of two sessions on
-// one page (each session's agent thing the shared stand-in's, `test/agent-stand-in.ts`), each placing
-// `ConversationCommands` inside its own conversation opener and command scope: Switch conversation… lists the session's
-// conversations (Main first, the one shown checked, a working one saying so), ranked by the query, and a pick shows it
-// through the opener of the view around the focus; with the focus in a view whose session has no subagents it isn't
-// offered for the other one's; Back to main conversation and Archive subagent apply while a subagent's is shown, the
-// archive the agent thing's `archiveAgent`, and not without the reader's Archive. The platform is Windows here, so
-// `mod` is Ctrl.
+// The subagents' command (`conversation-commands.tsx`) on page stand-ins, two views of two sessions on one page (each
+// session's agent thing the shared stand-in's, `test/agent-stand-in.ts`), each placing `ConversationCommands` inside
+// its own conversation opener and command scope: Open subagent… lists the session's subagents (a working one saying
+// so), ranked by the query, and a pick opens it through the opener of the view around the focus; with the focus in a
+// view whose session has no subagents it isn't offered for the other one's. The platform is Windows here, so `mod` is
+// Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -47,14 +45,14 @@ const treeOf = (ticks: readonly string[]) => ({
 /** The conversations each view's opener was asked to show, by session. */
 const opened: { readonly session: WorkspaceId; readonly conversation: ConversationKey }[] = [];
 
-/** A host of `session`'s conversations showing `shown`: its opener records, a button puts the focus inside. */
-function View({ session, shown }: { readonly session: WorkspaceId; readonly shown: ConversationKey | undefined }) {
+/** A host of `session`: its opener records, a button puts the focus inside. */
+function View({ session }: { readonly session: WorkspaceId }) {
 	const [open] = useState(() => (conversation: ConversationKey) => void opened.push({ session, conversation }));
 	return (
 		<OpenConversationProvider value={open}>
 			<CommandScope>
 				<button data-in={session} type="button" />
-				<ConversationCommandsView conversation={shown} session={sessionOf(session)} />
+				<ConversationCommandsView session={sessionOf(session)} />
 			</CommandScope>
 		</OpenConversationProvider>
 	);
@@ -110,12 +108,12 @@ async function offeredIn(page: PageStandIns, session: WorkspaceId, title: string
 	});
 }
 
-/** The page's rows' texts: each row's title, its hint, and ✓ before the one checked (drawn with an icon). */
+/** The page's rows' texts: each row's title and its hint. */
 function choices(): readonly string[] {
-	return Array.from(document.querySelectorAll("[data-command-menu] [data-command-row]"), (element) => {
-		const mark = element.querySelector("svg") === null ? "" : "✓ ";
-		return `${mark}${element.textContent}`;
-	});
+	return Array.from(
+		document.querySelectorAll("[data-command-menu] [data-command-row]"),
+		(element) => element.textContent,
+	);
 }
 
 describe("the subagents' conversation commands", () => {
@@ -136,17 +134,17 @@ describe("the subagents' conversation commands", () => {
 		}
 	});
 
-	it("switches the conversation of the view around the focus, from a page of the session's conversations", async () => {
+	it("opens a subagent in the view around the focus, from a page of the session's subagents", async () => {
 		page = await openedPage(["read", "archive"]);
 		page.render(
 			<>
-				<View session={A} shown={undefined} />
-				<View session={B} shown={undefined} />
+				<View session={A} />
+				<View session={B} />
 			</>,
 		);
-		await offeredIn(page, A, "Switch conversation…");
-		await pick(page, "Switch conversation…");
-		await waitFor(() => assert.deepEqual(choices(), ["✓ Main conversation", "reviewerWorking", "writer"]));
+		await offeredIn(page, A, "Open subagent…");
+		await pick(page, "Open subagent…");
+		await waitFor(() => assert.deepEqual(choices(), ["reviewerWorking", "writer"]));
 		await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "wri");
 		await waitFor(() => assert.deepEqual(rows(), ["writer"]));
 		await pick(page, "writer");
@@ -158,39 +156,13 @@ describe("the subagents' conversation commands", () => {
 		page = await openedPage(["read", "archive"]);
 		page.render(
 			<>
-				<View session={A} shown={undefined} />
-				<View session={B} shown={undefined} />
+				<View session={A} />
+				<View session={B} />
 			</>,
 		);
-		await offeredIn(page, A, "Switch conversation…");
+		await offeredIn(page, A, "Open subagent…");
 		await closeMenu(page);
 		await openIn(page, B);
-		assert.ok(!rows().includes("Switch conversation…"), rows().join(", "));
-		assert.ok(!rows().includes("Back to main conversation"), "the main one shown");
-	});
-
-	it("goes back to the main conversation and archives the subagent shown", async () => {
-		page = await openedPage(["read", "archive"]);
-		page.render(<View session={A} shown={REVIEWER} />);
-		await offeredIn(page, A, "Back to main conversation");
-		await pick(page, "Back to main conversation");
-		await waitFor(() => assert.deepEqual(opened, [{ session: A, conversation: MAIN }]));
-		await offeredIn(page, A, "Archive subagent");
-		await pick(page, "Archive subagent");
-		await waitFor(() =>
-			assert.deepEqual(
-				page!.log.calls.flatMap(({ contract, method, params, args }) =>
-					contract === AgentKind.name && method === "archiveAgent" ? [{ thing: params.thing, args }] : [],
-				),
-				[{ thing: agentOf(sessionOf(A)), args: { conversation: REVIEWER, archived: true } }],
-			),
-		);
-	});
-
-	it("offers no Archive subagent without the reader's Archive", async () => {
-		page = await openedPage(["read"]);
-		page.render(<View session={A} shown={REVIEWER} />);
-		await offeredIn(page, A, "Back to main conversation");
-		assert.ok(!rows().includes("Archive subagent"), rows().join(", "));
+		assert.ok(!rows().includes("Open subagent…"), rows().join(", "));
 	});
 });

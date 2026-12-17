@@ -166,8 +166,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "no composer of any kind for a reader who may not write",
 		file: `${C}/session-frame.tsx`,
-		find: "{writes && shown !== undefined ? (",
-		replace: "{true && shown !== undefined ? (",
+		find: "{writes && main !== undefined ? (",
+		replace: "{true && main !== undefined ? (",
 		tests: FRAME,
 	},
 	{
@@ -180,7 +180,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the frame writes the read mark from what the transcript showed",
 		file: `${C}/session-frame.tsx`,
-		find: "onShown={subagent ? undefined : onShown}",
+		find: "onShown={onShown}",
 		replace: "onShown={undefined}",
 		tests: FRAME,
 	},
@@ -901,17 +901,9 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "opened in the placed frame",
 	},
 	{
-		rule: "a session's area: each conversation's is stored under its own key (ERNDL-1631)",
-		file: `${C}/area-grid.ts`,
-		find: "return conversation === null ? ",
-		replace: "return true ? ",
-		tests: AREA_GRID,
-		fails: "pi.coding.session",
-	},
-	{
-		rule: "the coding app's piece names a subagent's conversation (ERNDL-1631)",
+		rule: "an older address of a subagent's whole view reads as the session's",
 		file: `${C}/app-route.ts`,
-		find: 'if (inner.length === 0) return { value: { kind: "conversation", conversation }, inner: [] };',
+		find: "if (inner.length === 0) return { value: MAIN, inner: [] };",
 		replace: "if (inner.length === 0) return undefined;",
 		tests: [`${C}/test/app-route.test.ts`],
 	},

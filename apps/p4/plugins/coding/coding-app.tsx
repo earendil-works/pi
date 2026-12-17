@@ -194,9 +194,9 @@ function useMainArea(
 		(focus?.kind === "workspace" || (kind === "message" && focus === null && last.workspace === root))
 			? sessionOf(last.workspace)
 			: undefined;
-	// `~side`, `~thing` and `~c` name a view of a session's area or one of its conversations: anything else has none, so
-	// the address falls back to the main area in place.
-	const straySide = (kind === "side" || kind === "thing" || kind === "conversation") && session === undefined;
+	// `~side` and `~thing` name a view of a session's area: anything else has none, so the address falls back to the
+	// main area in place.
+	const straySide = (kind === "side" || kind === "thing") && session === undefined;
 	useEffect(() => {
 		if (straySide) route.replace(MAIN);
 	}, [straySide, route]);

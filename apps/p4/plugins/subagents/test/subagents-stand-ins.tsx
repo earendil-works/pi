@@ -27,7 +27,7 @@ export type Host = {
 	readonly header: string | undefined;
 	/** Whether it shows the session with an area (tabs): a subagent's row, chip and sender line open its tab there. */
 	readonly area: boolean;
-	/** The address of Deploy fix in this host, with `piece` (`/-/~c/<conversation>`: a subagent's). */
+	/** The address of Deploy fix in this host, with `piece` (`/-/~side/pi.subagents.pane/<conversation>`: a subagent's tab). */
 	readonly address: (piece: string) => string;
 };
 

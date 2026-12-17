@@ -3,10 +3,9 @@
 // opened (a side entry of `SessionParts`, one view each but a view per piece for an entry with a tab per piece, a thing
 // by its id), each view's last piece, the group that last took a view other than the transcript (`lastThing`), the
 // views new to the person (`unseen`); which tab of a group is pending (a preview the next pending open there takes the
-// place of, until the person keeps it) is the tree's (`PaneGroup.pending`). A session's area is bound to one
-// of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose transcript it shows; each has its
-// own, stored per person, device, session and conversation (the stored page slot `Areas`, a part per `areaPart`) and
-// read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
+// place of, until the person keeps it) is the tree's (`PaneGroup.pending`). A session's area shows its main
+// conversation's transcript; it is stored per person, device and session (the stored page slot `Areas`, a part per
+// session) and read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
 // group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed
 // `grouped` (an open file) with its entry's other tabs, else in a group split off right beside the transcript's; every
 // other view beside the transcript. A view the person adds from a group's "+" menu takes its entry's placement from
@@ -16,8 +15,7 @@
 // stored tree, views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's
 // focused view makes of the grid (`withFocused`).
 
-import type { SessionId, ThingId } from "@earendil-works/p4/v1";
-import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	activatePane,
 	applyPaneEdit,
@@ -82,7 +80,7 @@ export const FRESH_AREA: AreaGrid = {
 export const TRANSCRIPT_SHARE = 0.6;
 
 /**
- * The person's session areas on this device, a part per session and conversation (`areaPart`), read back by
+ * The person's session areas on this device, a part per session (its id), read back by
  * `parseAreaGrid`: what a session shows before anything opened in it is `FRESH_AREA`. Version 1: a side entry's `tabs`
  * and a group's pending tab in the tree read back as their defaults where a record lacks them, and code that can't
  * name them drops only those (a file's tab, the pending mark); a new version would drop every person's layout instead.
@@ -91,14 +89,6 @@ export const Areas = codingWeb.pageSlot("area", {
 	initial: FRESH_AREA,
 	stored: { version: 1, parse: parseAreaGrid },
 });
-
-/**
- * The part of `Areas` for session `session`'s conversation `conversation` (`null`: the main one): the session's id,
- * then a subagent's `:<conversation>` (a session's id and a conversation's key hold no `:`).
- */
-export function areaPart(session: SessionId, conversation: ConversationKey | null): string {
-	return conversation === null ? session : `${session}:${conversation}`;
-}
 
 /**
  * The pane id of a view: `side:<part>`, a side entry with a tab per piece `side:<part>/<piece…>` (each segment

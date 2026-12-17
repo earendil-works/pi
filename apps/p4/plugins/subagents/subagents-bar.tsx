@@ -1,16 +1,13 @@
-// The subagents' summary (`SubagentsBar`, target §9): one chip above the composer of the conversation shown (the main
-// one's and a subagent's alike; in a subagent's view after "Main", the way back in one press) saying what the subagents
+// The subagents' summary (`SubagentsBar`, target §9): one chip above the session's composer saying what the subagents
 // do: while any works the agents' working mark runs and it
 // counts them ("Subagents · 3 running"); at rest the same mark still and how many there are ("Subagents · 8"); failed
 // ones counted in either ("· 1 failed"); one subagent by its name. A run that ends holds the working look a moment
 // (`SETTLE_MS`), so a subagent steered on at once never flickers it. Its press opens the list in a popover over the
 // conversation, at every width as Elanor's model picker opens its list: as wide as the composer and above it, at most
 // about nine rows high (it scrolls past them); Escape, a press outside or Back close it (`usePopup`), the focus back on
-// the chip; a row's press closes it and opens its subagent in a tab of the session's area, beside what it shows
-// (`SubagentPane`; in full view where the host has no area), its "Open in full view" and Main in full view. Nothing
-// while no subagent is left unarchived (Mario: "all archived" told nothing), but "Main" in an archived subagent's
-// view, the way back. It reads A's subagents and which conversation is main alone, so the main conversation's activity
-// renders none of it. All of it is A's, read on the server: the summary never wakes the
+// the chip; a row's press closes it and opens its subagent in a tab of the session's area (`SubagentPane`, through the
+// host's `useOpenConversation`). Nothing while no subagent is left unarchived (Mario: "all archived" told nothing), nor
+// in a host with no opener. It reads A's subagents alone, so the main conversation's activity renders none of it. All of it is A's, read on the server: the summary never wakes the
 // session's worker.
 
 import { Chip } from "@earendil-works/elanor-react";
@@ -19,49 +16,38 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { SubagentRow } from "@earendil-works/p4/v1/sessions";
 import { Popover, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
-import { useOpenConversation, useSessionSide, WorkingMark } from "@earendil-works/p4/v1/web/transcript";
+import { type OpenConversation, useOpenConversation, WorkingMark } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AgentList, type ListOpens } from "./agent-list.tsx";
+import { AgentList } from "./agent-list.tsx";
 import { type Group, groupOf } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
-/** The summary and its list for `session`, `conversation` the one shown (see the file's head). */
-export function SubagentsBarView({
-	session,
-	conversation,
-}: {
-	readonly session: SessionId;
-	readonly conversation: ConversationKey;
-}) {
+/** The summary and its list for `session` (see the file's head). */
+export function SubagentsBarView({ session }: { readonly session: SessionId }) {
 	const hold = useSessionAgent(session, BAR_READ);
-	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), has no main
-	// conversation yet, or no subagent left unarchived, but in a subagent's view (its Main, the way back).
-	if (hold.kind !== "ready") return null;
-	const { subagents, main } = hold.held.data;
-	if (main === null || (subagents.rows.length === 0 && conversation === main)) return null;
-	return <Bar main={main} rows={subagents.rows} session={session} shown={conversation} />;
+	const open = useOpenConversation();
+	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), with no subagent left
+	// unarchived, or where nothing opens one.
+	if (hold.kind !== "ready" || open === undefined) return null;
+	const { subagents } = hold.held.data;
+	if (subagents.rows.length === 0) return null;
+	return <Bar open={open} rows={subagents.rows} session={session} />;
 }
 
-/** What the summary reads of A: its subagents not archived, and which conversation is main. */
-const BAR_READ = ["subagents", "main"] as const;
+/** What the summary reads of A: its subagents not archived. */
+const BAR_READ = ["subagents"] as const;
 
-/**
- * The summary of a session with subagents, and its list while open; `rows` the ones not archived (none: no summary,
- * only Main in a subagent's view); `shown` the one shown. In a subagent's view "Main" before it, the way back in one press.
- */
+/** The summary of a session with subagents `rows` (not archived), and its list while open; `open` opens a tab. */
 function Bar({
 	session,
 	rows,
-	main,
-	shown,
+	open,
 }: {
 	readonly session: SessionId;
 	readonly rows: readonly SubagentRow[];
-	readonly main: ConversationKey;
-	readonly shown: ConversationKey;
+	readonly open: OpenConversation;
 }) {
-	const open = useOpenConversation();
 	const popup = usePopup();
 	const { t } = useMessages(messages);
 	const counts = useCounts(rows);
@@ -71,84 +57,53 @@ function Bar({
 	// The composer's column: the popover's anchor, so it is as wide as the composer.
 	const line = useRef<HTMLDivElement>(null);
 	const focus = useRef<HTMLDivElement>(null);
-	// A row's press closes the list and opens its subagent: in a tab of the area where the host shows one (beside what
-	// it shows), else in full view; "Open in full view" and Main always in full view. One function each while the popup,
-	// the area and the host's opener stay.
 	const { onOpenChange } = popup;
-	const side = useSessionSide();
-	const openFull = useCallback(
-		(conversation: ConversationKey) => {
-			onOpenChange(false);
-			open?.(conversation);
-		},
-		[onOpenChange, open],
-	);
 	// A tab opened from the list: the focus is the new view's, never back on the chip (on a phone the strip hides the
-	// transcript, the chip with it): set by the tab's press, read once as the popover hands the focus back.
+	// transcript, the chip with it): set by the row's press, read once as the popover hands the focus back.
 	const toTab = useRef(false);
 	const finalFocus = useCallback(() => {
 		const tab = toTab.current;
 		toTab.current = false;
 		return !tab;
 	}, []);
-	// Whether the host has an area (a tab to open), not the area itself: the list's opener stays while the area moves.
-	const area = side !== undefined;
-	const opens = useMemo<ListOpens>(
-		() =>
-			area
-				? {
-						kind: "tab",
-						tab: (conversation) => {
-							toTab.current = true;
-							onOpenChange(false);
-							open?.(conversation, "beside");
-						},
-						full: openFull,
-					}
-				: { kind: "full", full: openFull },
-		[area, onOpenChange, open, openFull],
+	// A row's press closes the list and opens its subagent's tab. One function while the popup and the opener stay.
+	const onOpen = useCallback(
+		(conversation: ConversationKey) => {
+			toTab.current = true;
+			onOpenChange(false);
+			open(conversation);
+		},
+		[onOpenChange, open],
 	);
 	return (
 		<div className={styles.bar} data-subagents-bar="" ref={line}>
-			{shown === main ? null : (
-				<Chip.Root
-					className={styles.mainChip}
-					data-subagents-main=""
-					render={<button onClick={() => open?.(main)} type="button" />}
-					variant="soft"
-				>
-					<Chip.Label>{t("main")}</Chip.Label>
-				</Chip.Root>
-			)}
-			{rows.length === 0 ? null : (
-				<Popover.Root popup={popup}>
-					<SummaryChip counts={settled} name={only} />
-					<Popover.Portal>
-						{/* Above the chip, never flipped over the composer: its height is the room above (the list scrolls); as far
+			<Popover.Root popup={popup}>
+				<SummaryChip counts={settled} name={only} />
+				<Popover.Portal>
+					{/* Above the chip, never flipped over the composer: its height is the room above (the list scrolls); as far
 					from the chip as the chip is from the composer (`trayPlace`). */}
-						<Popover.Positioner
-							align="start"
-							anchor={line}
-							className={styles.trayPlace}
-							collisionAvoidance={{ side: "none" }}
-							side="top"
+					<Popover.Positioner
+						align="start"
+						anchor={line}
+						className={styles.trayPlace}
+						collisionAvoidance={{ side: "none" }}
+						side="top"
+					>
+						{/* The popup itself takes the focus as it opens: no row looks chosen before the reader chose one. */}
+						<Popover.Popup
+							className={styles.tray}
+							data-subagents-list=""
+							finalFocus={finalFocus}
+							initialFocus={focus}
+							ref={focus}
 						>
-							{/* The popup itself takes the focus as it opens: no row looks chosen before the reader chose one. */}
-							<Popover.Popup
-								className={styles.tray}
-								data-subagents-list=""
-								finalFocus={finalFocus}
-								initialFocus={focus}
-								ref={focus}
-							>
-								{/* The list's name alone: the chip under it says the counts, the groups say them again. */}
-								<Popover.Title className={styles.trayTitle}>{t("listTitle")}</Popover.Title>
-								<AgentList opens={opens} session={session} shown={shown} />
-							</Popover.Popup>
-						</Popover.Positioner>
-					</Popover.Portal>
-				</Popover.Root>
-			)}
+							{/* The list's name alone: the chip under it says the counts, the groups say them again. */}
+							<Popover.Title className={styles.trayTitle}>{t("listTitle")}</Popover.Title>
+							<AgentList onOpen={onOpen} session={session} />
+						</Popover.Popup>
+					</Popover.Positioner>
+				</Popover.Portal>
+			</Popover.Root>
 		</div>
 	);
 }

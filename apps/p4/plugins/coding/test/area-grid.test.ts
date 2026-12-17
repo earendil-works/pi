@@ -24,7 +24,6 @@ import {
 	type AreaFocus,
 	type AreaGrid,
 	type AreaView,
-	areaPart,
 	arranged,
 	closeViews,
 	FRESH_AREA,
@@ -420,12 +419,6 @@ describe("the address's focused view", () => {
 		const linked = withFocused(FRESH_AREA, view(thing("notes")));
 		assert.equal(groupOf(linked.tree, paneOfView(thing("notes")))?.active, paneOfView(thing("notes")));
 		assert.equal(withFocused(FRESH_AREA, MAIN), FRESH_AREA, "the transcript");
-	});
-
-	it("keeps each conversation's area in its own part (ERNDL-1631)", () => {
-		const session = ids.session("s1");
-		assert.equal(areaPart(session, null), session, "the main one's: the session's");
-		assert.equal(areaPart(session, ids.conversation("7")), `${session}:7`);
 	});
 });
 

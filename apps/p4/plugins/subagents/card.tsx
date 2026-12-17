@@ -1,8 +1,8 @@
 // The `subagent` tool's card (target §18 "Tool cards").
 // Its result, in place after the call, says what the call did to which subagent ("Messaged [plus-menu]"): a lone name
 // would say neither what happened nor that it opens. The subagent's chip opens the conversation the call resolved (its
-// result's details keep it), whoever has the name later: in a tab beside the transcript where the host has an area,
-// else in full view (the host's opener `beside`, as the summary's list opens it). A settled script's calls keep no
+// result's details keep it), whoever has the name later: in its tab (the host's opener, as the summary's list opens
+// it). A settled script's calls keep no
 // details: their chips find the subagent by its name, the one not archived that has it now.
 
 import { Chip } from "@earendil-works/elanor-react";
@@ -67,8 +67,8 @@ function NamedChip({ session, name }: { readonly session: SessionId; readonly na
 }
 
 /**
- * A subagent's chip: a robot and its name, a button opening its subagent beside the conversation shown (its tab where
- * the host has an area, else in place) where the host opens conversations and `conversation` is known.
+ * A subagent's chip: a robot and its name, a button opening its subagent's tab where the host opens subagents and
+ * `conversation` is known.
  */
 function SubagentChip({
 	name,
@@ -96,7 +96,7 @@ function SubagentChip({
 			aria-label={t("openAgent", name)}
 			data-subagent-card-open={name}
 			density="compact"
-			render={<button onClick={() => open(conversation, "beside")} type="button" />}
+			render={<button onClick={() => open(conversation)} type="button" />}
 			variant="soft"
 		>
 			{label}

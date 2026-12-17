@@ -372,8 +372,9 @@ matching text in bold. Older messages may be missing.
 
 A message result follows an ordinary link to the current session path by ID. The Coding app piece
 `~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
-conversation changes or the session itself is Coding's app root. The transcript keeps the reader's place when that
-conversation stays on screen.
+conversation changes or the session itself is Coding's app root: a message of the main conversation is revealed in the
+transcript, which keeps the reader's place while it stays on screen; one of another conversation (a subagent's) opens
+that conversation's tab in place of the address.
 On a phone a new destination takes the drawer's history entry, so Back returns in one step.
 Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
 The transcript opens with ordinary Read admission and says when a message cannot be reached.

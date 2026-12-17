@@ -22,7 +22,7 @@ import { addView, at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from ".
 import { pathTo } from "../../../test/page-tools.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
-import { Areas, areaPart, paneOfView } from "../area-grid.ts";
+import { Areas, paneOfView } from "../area-grid.ts";
 import type { AreaActions } from "../area-moves.ts";
 import { ViewContent } from "../session-area.tsx";
 
@@ -49,7 +49,7 @@ function present(selector: string): Promise<HTMLElement> {
 
 /** Whether the page stores session `session`'s main conversation's area. */
 function storedArea(session: SessionId): boolean {
-	return Object.keys(localStorage).some((key) => key.endsWith(`:${Areas.name}:${areaPart(session, null)}`));
+	return Object.keys(localStorage).some((key) => key.endsWith(`:${Areas.name}:${session}`));
 }
 
 describe("a session's area on stand-ins", () => {
@@ -149,7 +149,6 @@ const ACT: AreaActions = {
 	piece: () => {},
 	seen: () => {},
 	add: () => {},
-	conversation: () => {},
 };
 
 describe("a session area's thing", () => {

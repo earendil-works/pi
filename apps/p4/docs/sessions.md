@@ -133,15 +133,12 @@ and `forked`, written with it; `archived`, written by `archiveAgent` alone): A's
 registry, and the worker follows the archived ones' keys through `OwnAgent.archived`. A report updates a listed conversation's observed columns, never `archived`, and never removes the
 main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
-tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`) and a
-subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
-coding app's frame), read from A's lists as the page holds them
-(`useSessionAgent(session, ["subagents", "archivedSubagents", "main"])`: the summary stays while every subagent is
-archived), a subagent's breadcrumb and composer from its own
-`ConversationChoice` (its name, model choice and whether it is archived, by key). The host binds its session view to a subagent's conversation
-(`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get
-the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`; `"beside"`, a subagent's tab where the host has an area: the subagents plugin's `SubagentPane`);
-`SessionLocation` takes the subagent's `conversation`.
+tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`,
+read from A's list as the page holds it, `useSessionAgent(session, ["subagents"])`: nothing once every subagent is
+archived) and a subagent's tab (`SubagentPane`, its name and composer from its own `ConversationChoice`: its name,
+model choice and whether it is archived, by key), the one way a subagent is viewed. The coding app's frame places them
+and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`: a subagent's tab); the session's
+own view gives none, so it opens no subagent. `SessionLocation` takes the subagent's `conversation`.
 
 A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`
 (`StopsDoc`), then Durable's abort, then a commit keeping the people's typed messages it withdrew (the abort answers

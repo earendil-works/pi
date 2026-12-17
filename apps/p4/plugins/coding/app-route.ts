@@ -1,6 +1,9 @@
 // The coding app's piece of the address (target §21, the pieces of the built-in views).
 // A `~side/<part>` part is read back as it is: the frame checks it against the registry. Anything else starting with
-// `~settings`, `~inbox`, `~side`, `~thing`, `~c` or `~entry` belongs to the app and must use one of its forms.
+// `~settings`, `~inbox`, `~side`, `~thing`, `~c` or `~entry` belongs to the app and must use one of its forms. A
+// subagent is viewed in its tab only (a side entry); `~c/<conversation>` names a conversation for an exact message
+// (`~c/<conversation>/~entry/<n>`). An older address of a subagent's whole view (`~c/<conversation>`, with a view of
+// its area after it) shows the session's, its view kept.
 
 import { checkValue, type RequestId, type SessionId, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
@@ -11,18 +14,17 @@ import { CodingApp } from "./plugin.ts";
 
 /**
  * What the app's main area shows for its focus: its own screen, the focus's Settings face, the start screen, or in a
- * session's area bound to a conversation (`null`: the main one) its focused view: a side entry, a thing, a transcript
- * (`conversation`; the main one's is `main`), or an exact committed message in a named conversation.
+ * session's area its focused view: a side entry, a thing, the transcript (`main`), or an exact committed message in a
+ * named conversation (the main one's in the transcript, a subagent's in its tab).
  */
 export type CodingRoute =
 	| { readonly kind: "main" }
 	| { readonly kind: "settings" }
 	| { readonly kind: "inbox"; readonly request?: RequestId }
 	| { readonly kind: "start"; readonly place: WorkspaceId }
-	| { readonly kind: "side"; readonly part: string; readonly conversation: ConversationKey | null }
-	| { readonly kind: "thing"; readonly thing: ThingId; readonly conversation: ConversationKey | null }
-	| { readonly kind: "message"; readonly conversation: ConversationKey; readonly entry: EntryId }
-	| { readonly kind: "conversation"; readonly conversation: ConversationKey };
+	| { readonly kind: "side"; readonly part: string }
+	| { readonly kind: "thing"; readonly thing: ThingId }
+	| { readonly kind: "message"; readonly conversation: ConversationKey; readonly entry: EntryId };
 
 /** The main area by the focus. */
 export const MAIN: CodingRoute = { kind: "main" };
@@ -43,7 +45,7 @@ const SIDE_SEGMENT = "~side";
 /** A thing's segment in a session's area, followed by its id. */
 const THING_SEGMENT = "~thing";
 
-/** A subagent's conversation's segment in a session's area, followed by its key. */
+/** A conversation's segment, followed by its key: before an exact message's. */
 const CONVERSATION_SEGMENT = "~c";
 
 /** A committed entry in the conversation named by the prefix. */
@@ -73,17 +75,18 @@ export const codingRoute: RouteShape<CodingRoute> = {
 			// A conversation's key, checked: the address is a trust boundary.
 			if (part === undefined || checkValue(ConversationKey, part) !== undefined) return undefined;
 			const conversation = part as ConversationKey;
-			if (inner.length === 0) return { value: { kind: "conversation", conversation }, inner: [] };
+			// An older address of a subagent's whole view: the session's.
+			if (inner.length === 0) return { value: MAIN, inner: [] };
 			if (inner[0] === ENTRY_SEGMENT) {
 				const entry = Number(inner[1]);
 				if (inner.length !== 2 || !Number.isSafeInteger(entry) || entry < 1 || String(entry) !== inner[1])
 					return undefined;
 				return { value: { kind: "message", conversation, entry: entry as EntryId }, inner: [] };
 			}
-			return areaView(inner, conversation);
+			return areaView(inner);
 		}
 		if (first === ENTRY_SEGMENT) return undefined;
-		if (first === THING_SEGMENT || first === SIDE_SEGMENT) return areaView(segments, null);
+		if (first === THING_SEGMENT || first === SIDE_SEGMENT) return areaView(segments);
 		return { value: MAIN, inner: segments };
 	},
 	format: (value) => {
@@ -97,13 +100,11 @@ export const codingRoute: RouteShape<CodingRoute> = {
 			case "start":
 				return [START_SEGMENT, value.place];
 			case "side":
-				return [...conversationPrefix(value.conversation), SIDE_SEGMENT, value.part];
+				return [SIDE_SEGMENT, value.part];
 			case "thing":
-				return [...conversationPrefix(value.conversation), THING_SEGMENT, value.thing];
-			case "conversation":
-				return conversationPrefix(value.conversation);
+				return [THING_SEGMENT, value.thing];
 			case "message":
-				return [...conversationPrefix(value.conversation), ENTRY_SEGMENT, String(value.entry)];
+				return [CONVERSATION_SEGMENT, value.conversation, ENTRY_SEGMENT, String(value.entry)];
 		}
 	},
 };
@@ -126,22 +127,16 @@ export function addressedMessage(session: SessionId, drawn: CodingRoute, address
 }
 
 /**
- * A session area's focused view in `segments` (`~side/<part>/…` or `~thing/<thing>/…`, the view's own piece after it),
- * in the area of `conversation`; `undefined` when malformed.
+ * A session area's focused view in `segments` (`~side/<part>/…` or `~thing/<thing>/…`, the view's own piece after it);
+ * `undefined` when malformed.
  */
 function areaView(
 	segments: readonly string[],
-	conversation: ConversationKey | null,
 ): { readonly value: CodingRoute; readonly inner: readonly string[] } | undefined {
 	const [first, part, ...inner] = segments;
 	// A part's or a thing's id: any segment but an empty one (the address is a trust boundary).
 	if (part === undefined || part === "") return undefined;
-	if (first === THING_SEGMENT) return { value: { kind: "thing", thing: part as ThingId, conversation }, inner };
-	if (first === SIDE_SEGMENT) return { value: { kind: "side", part, conversation }, inner };
+	if (first === THING_SEGMENT) return { value: { kind: "thing", thing: part as ThingId }, inner };
+	if (first === SIDE_SEGMENT) return { value: { kind: "side", part }, inner };
 	return undefined;
-}
-
-/** The segments before a view of `conversation`'s area: none for the main one's. */
-function conversationPrefix(conversation: ConversationKey | null): readonly string[] {
-	return conversation === null ? [] : [CONVERSATION_SEGMENT, conversation];
 }

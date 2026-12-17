@@ -844,13 +844,10 @@ export function useSessionSide(): SessionSide | undefined {
 }
 
 /**
- * Shows one of the session's conversations, as the host that draws them does (the session's own view, the coding app's
- * frame): in place of the one shown, where a subagent's transcript is a step of the history and the main conversation a
- * step back to it (in place when the entry below it isn't the main conversation's); `"beside"`, a subagent's beside
- * the one shown where the host has an area (a tab of it, the subagents plugin's `SubagentPane`), else in place as
- * without.
+ * Opens a subagent's conversation in its tab of the host's area (the subagents plugin's `SubagentPane`), the one way a
+ * subagent is viewed; the main conversation's focuses the host's transcript.
  */
-export type OpenConversation = (conversation: ConversationKey, where?: "beside") => void;
+export type OpenConversation = (conversation: ConversationKey) => void;
 
 /** The host's conversation opener around a component; none outside one (named, as `SessionSideContext`). */
 const OpenConversationContext = namedContext<OpenConversation | undefined>(
@@ -863,7 +860,8 @@ export const OpenConversationProvider = OpenConversationContext.Provider;
 
 /**
  * The conversation opener of the host around the caller (a subagent's tool card, the subagents' bar and list):
- * `undefined` outside a host that shows the session's conversations, so the caller offers no opening.
+ * `undefined` outside a host with an area for subagents' tabs (the session's own view has none), so the caller offers
+ * no opening.
  */
 export function useOpenConversation(): OpenConversation | undefined {
 	return useContext(OpenConversationContext);

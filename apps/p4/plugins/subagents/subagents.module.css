@@ -1,11 +1,10 @@
-/* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, a line in the
+/* The subagents on the page (subagents-bar.tsx, agent-list.tsx, card.tsx): the bar, a line in the
  * transcript's dock above the composer, hanging with the composer's field so it starts where the field starts, holding
  * the summary chip (Elanor's soft chip with the composer's corners: its working mark, its title muted at rest, the
  * counts in the secondary colour, a failed count in the negative one); the list in Elanor's popover over the
  * conversation, as wide as the composer's field, its rows as Elanor's menu items space theirs: groups under a label, two
- * lines a row (the name and its time; then what it does), the shown one's row selected, Archive in the time's place on
- * hover and focus where a pointer hovers, the archived fold; a subagent's breadcrumb (‹, the session › the subagent,
- * ⋯); a call's result (its verb, the subagent's chip). On touch every control is at least a finger's size. Elanor's
+ * lines a row (the name and its time; then what it does), Archive in the time's place on hover and focus where a
+ * pointer hovers, the archived fold; a call's result (its verb, the subagent's chip). On touch every control is at least a finger's size. Elanor's
  * tokens only. */
 
 /*
@@ -19,13 +18,6 @@
 	min-inline-size: 0;
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-/* "Main" in a subagent's view: the summary's chip, its title in the primary colour. */
-.mainChip {
-	flex: none;
-	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
@@ -243,6 +235,17 @@
 	white-space: nowrap;
 }
 
+/* The model where it differs from the main one's: after the name, muted, in the row's regular weight; it gives way
+ * first. */
+.model {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font-weight: var(--semantic-font-weight-ui-regular);
+	text-overflow: ellipsis;
+}
+
 /* A fork's mark after its name: Elanor's call-split icon, a small icon's size, muted. */
 .forked {
 	flex: none;
@@ -252,7 +255,7 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
-/* The time, in the second line's type on the name's baseline; a running one after the working mark. */
+/* The time, in the label's type, centred on the row's line; a running one after the working mark. */
 .when {
 	display: inline-flex;
 	align-items: center;
@@ -264,7 +267,7 @@
 	white-space: nowrap;
 }
 
-/* The second line, under the name and its time, a step down. */
+/* A failed one's reason, a line under its name and time, a step down. */
 .what {
 	grid-column: 1 / -1;
 	font: var(--semantic-typography-ui-tertiary);
@@ -279,7 +282,7 @@
 }
 
 /*
- * A row's actions (Open in full view, Archive; an archived one's Restore). Where a pointer hovers, in its time's
+ * A row's actions (Archive; an archived one's Restore). Where a pointer hovers, in its time's
  * place, centred on the row, shown on hover and keyboard focus (the time gives way to them); without hover always, after
  * the row's words, which keep their room.
  */
@@ -390,8 +393,7 @@
 
 /* Elanor's focus halo, as the icon buttons beside them draw it. */
 .open:focus-visible,
-.fold:focus-visible,
-.crumbLink:focus-visible {
+.fold:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
 }
@@ -403,9 +405,16 @@
 		min-block-size: var(--semantic-dimension-size-x-large);
 	}
 
+	/* Archive all keeps its size (no tall heading); its finger's target is an unseen area around it. */
 	.groupHead > button {
-		min-inline-size: var(--semantic-dimension-size-x-large);
-		min-block-size: var(--semantic-dimension-size-x-large);
+		position: relative;
+	}
+
+	.groupHead > button::after {
+		content: "";
+		position: absolute;
+		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+		inset-inline: 0;
 	}
 
 	/* A row's actions keep Elanor's size; a finger's target is an unseen area around each, side by side, never
@@ -430,57 +439,6 @@
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
 		inset-inline: 0;
 	}
-}
-
-.crumb {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
-.title {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	min-inline-size: 0;
-	white-space: nowrap;
-}
-
-.crumbLink {
-	min-inline-size: 0;
-	margin: 0;
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	padding: 0;
-	background: none;
-	font: inherit;
-	cursor: pointer;
-}
-
-.crumbLink:hover {
-	color: var(--semantic-color-text-primary);
-}
-
-.sessionName {
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	text-overflow: ellipsis;
-}
-
-.separator {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon-small);
-	block-size: var(--semantic-dimension-size-icon-small);
-	color: var(--semantic-color-icon-secondary);
-}
-
-.agentName {
-	overflow: hidden;
-	color: var(--semantic-color-text-primary);
-	font-weight: var(--semantic-font-weight-ui-selected);
-	text-overflow: ellipsis;
 }
 
 /* A call's result: its verb in the secondary colour, then the subagent's chip, on one line that wraps when narrow. */

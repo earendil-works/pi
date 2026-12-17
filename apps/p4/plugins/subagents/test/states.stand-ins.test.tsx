@@ -1,10 +1,9 @@
-// What a subagent's row and view say in its states (target §9 "Subagents"; ERNDL-1428) on page stand-ins
-// (`subagents-stand-ins.tsx`): with every subagent archived no summary, and its composer says a send restores it (at
-// both widths); the main agent's instructions stay as written in its
-// transcript after main moved. In a browser (`states.test.ts`): the archived one's composer showing its model, never
-// the pickers' loading skeletons (the providers' model lists aren't served on stand-ins), one its worker never reported
-// saying starting in the list "+N" opens (the pills that fit the line are measured), an archived subagent's Files at
-// its folder (a machine's), and the desktop's run of main moved (ERNDL-1768).
+// What a subagent's row and tab say in its states (target §9 "Subagents"; ERNDL-1428) on page stand-ins
+// (`subagents-stand-ins.tsx`), in the coding app's frame: with every subagent archived no summary, and its tab's
+// composer says a send restores it (at both widths); the main agent's instructions stay as written in its
+// tab after main moved. In a browser (`states.test.ts`): the archived one's composer showing its model, never the
+// pickers' loading skeletons (the providers' model lists aren't served on stand-ins), one its worker never reported
+// among the running ones of the list, and the desktop's run of main moved (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -40,8 +39,8 @@ const text = (selector: string) => document.querySelector(selector)?.textContent
 
 describe("a subagent's states on the page, on stand-ins", () => {
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-		it(`with every subagent archived there is no summary; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const host = HOSTS[0]!;
+		it(`with every subagent archived there is no summary; its tab's composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const host = HOSTS[1]!;
 			w = await subagentsStandIns({ address: host.address(""), viewport }, context);
 			const { page, subagent, agent } = w;
 			await present(`${host.root} [data-composer]`);
@@ -53,17 +52,18 @@ describe("a subagent's states on the page, on stand-ins", () => {
 				assert.ok(document.querySelector(`${host.root} [data-subagents-bar]`) === null, "no summary"),
 			);
 			await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
-			await present(`${host.root} [data-subagent-title="${reviewer}"]`);
 			await waitFor(() =>
 				assert.ok(
-					text(`${host.root} [data-composer-state]`).includes("Sending restores this subagent"),
+					text(`[data-subagents-pane="${reviewer}"] [data-composer-state]`).includes(
+						"Sending restores this subagent",
+					),
 					"a send restores it",
 				),
 			);
 		});
 
 	it("the last subagent archived with the list open: the summary and its list go; restored, the summary is back (desktop)", async () => {
-		const host = HOSTS[0]!;
+		const host = HOSTS[1]!;
 		w = await subagentsStandIns({ address: host.address(""), viewport: DESKTOP }, context);
 		const { page, subagent, agent } = w;
 		await present(`${host.root} [data-composer]`);
@@ -98,14 +98,15 @@ describe("a subagent's states on the page, on stand-ins", () => {
 		agent.setMain(branch);
 		await present(`${host.root} [data-transcript="${branch}"]`);
 		await page.user.click(await present(`${host.root} [data-subagents-summary]`));
-		await page.user.click(await present(`[data-subagents-list] [data-subagents-full="reviewer"]`));
-		// The coding app's frame has no header: the subagent's transcript at its address.
-		await waitFor(() => assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address"));
+		await page.user.click(await present(`[data-subagents-list] [data-subagents-row="reviewer"] button`));
+		// Its tab: the subagent's transcript.
+		await waitFor(() => assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab"));
+		const pane = `[data-subagents-pane="${reviewer}"]`;
 		await waitFor(() =>
-			assert.ok(text(`${host.root} [data-transcript]`).includes("Review the diff in auth.ts"), "the instructions"),
+			assert.ok(text(`${pane} [data-transcript]`).includes("Review the diff in auth.ts"), "the instructions"),
 		);
 		assert.ok(
-			document.querySelector(`${host.root} [data-transcript-agent-output]`) === null,
+			document.querySelector(`${pane} [data-transcript-agent-output]`) === null,
 			"written by the main agent of then: as written",
 		);
 	});
