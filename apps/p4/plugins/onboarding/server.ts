@@ -29,9 +29,23 @@ export default defineFacet((host) => {
 			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 			const store = self.get(OnboardingStore, {});
 			const rows = self.liveQuery(store.progress.ofPerson, { person }, { first: TRACKS });
+			// One `open` at a time per track (this object is the person's, shared by every tab and device): two shown at
+			// once would each find no session and make one. A rejection doesn't hold up the next.
+			const opening = new Map<Track, Promise<unknown>>();
+			const oneAtATime = <T>(track: Track, fn: () => Promise<T>): Promise<T> => {
+				const run = (opening.get(track) ?? Promise.resolve()).then(fn);
+				opening.set(
+					track,
+					run.then(
+						() => undefined,
+						() => undefined,
+					),
+				);
+				return run;
+			};
 			return {
 				tracks: self.derive([rows], ([{ rows: tracks }]) => tracks),
-				open: ({ track }, ctx) => open(person, track, ctx),
+				open: ({ track }, ctx) => oneAtATime(track, () => open(person, track, ctx)),
 				reach: ({ track, step }, ctx) => store.reach({ person, track, step }, ctx),
 				finish: ({ track }, ctx) => store.finish({ person, track }, ctx),
 				startOver: async ({ track }, ctx) => {

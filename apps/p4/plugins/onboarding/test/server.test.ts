@@ -1,10 +1,10 @@
 // The owner's onboarding on the server (`server.ts`, `store.ts`, `Onboarding`): only owners hold it; each owner's
-// progress is their own; `open` makes the track's session in Global once, answers the same one while it is live, and
-// makes it anew once it was archived or removed; `reach` and `finish` record per track; `startOver` archives the track's
-// session in the place right above it (Pi, or the place a move put it in) and forgets the track, the other track and
-// Global staying. One server for the file: every case has its own owners, so no case reads another's rows. A session is
-// archived only once its make ran `made`: those steps retry until then (`eventually`).
-
+// progress is their own; `open` makes the track's session in Global once (also when two tabs open it at once),
+// answers the same one while it is live, and makes it anew once it was archived or removed; `reach` and `finish`
+// record per track; `startOver` archives the track's session in the place right above it (Pi, or the place a move put
+// it in) and forgets the track, the other track and Global staying. One server for the file: every case has its own
+// owners, so no case reads another's rows. A session is archived only once its make ran `made`: those steps retry
+// until then (`eventually`).
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
@@ -107,6 +107,16 @@ describe("the owner's onboarding", () => {
 		held.release();
 		assert.ok(info.present, "live");
 		assert.equal(info.parent, pi, "in Global");
+		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: first, step: "provider", finished: false }]);
+	});
+
+	it("makes one session when two tabs open the track at once", async () => {
+		const ann = await newOwner();
+		const [first, second] = await Promise.all([
+			as(ann, (onboarding) => onboarding.open({ track: "coding" }, context)),
+			as(ann, (onboarding) => onboarding.open({ track: "coding" }, context)),
+		]);
+		assert.equal(second, first);
 		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: first, step: "provider", finished: false }]);
 	});
 
