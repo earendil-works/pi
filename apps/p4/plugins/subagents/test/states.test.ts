@@ -1,5 +1,5 @@
 // What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428) in a browser: with every
-// subagent archived the summary stays, saying so, and its composer shows its model (no loading skeleton) and says a
+// subagent archived the summary goes away, and its composer shows its model (no loading skeleton) and says a
 // send restores it; its view's Files opens at its folder; one its worker never reported says starting, with no time,
 // among the running ones of the summary's list; the main agent's instructions stay plain (not agent output) in its
 // transcript after main moved. On page stand-ins (`states.stand-ins.test.tsx`, ERNDL-1768): the phone's run of main
@@ -21,7 +21,7 @@ import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts"
 describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 	// One run, for its model shown: the rest of both runs is on page stand-ins.
 	for (const viewport of [DESKTOP] as const)
-		it(`with every subagent archived the summary stays; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`with every subagent archived there is no summary; its composer shows the model and says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
@@ -31,10 +31,7 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				const reviewer = await subagent(w, w.deployFix, "reviewer");
 				await browser.wait(shown(`${root} [data-subagents-bar]`));
 				await archive(w, w.deployFix, reviewer);
-				// Only archived ones left: the summary stays, saying so.
-				await browser.wait(
-					`document.querySelector("${root} [data-subagents-summary] [data-subagents-count='archived']") !== null`,
-				);
+				await browser.wait(`document.querySelector("${root} [data-subagents-bar]") === null`);
 				await w.page.open(HOSTS[0]!.address(w, `/-/~c/${reviewer}`));
 				await browser.wait(shown(`${root} [data-subagent-title="${reviewer}"]`));
 				await browser.wait(
