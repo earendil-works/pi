@@ -18,6 +18,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
 	TypedPath,
 	union,
 	unknown,
@@ -29,8 +30,25 @@ import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-d
 import { senderText } from "./own.ts";
 import { harnessPlugin } from "./plugin.ts";
 
+// The agent tools interface, under whose heading a place's Settings groups every kind giving the agents tools.
+export { AgentToolsV1 } from "./agent-tools-interface.ts";
+// Code mode: whether the agents get it, and a script's default output budget.
+export {
+	CODEMODE_CHANGE_FIELDS,
+	CodemodeChange,
+	CodemodeId,
+	CodemodeInput,
+	CodemodeKind,
+	CodemodeValues,
+	DEFAULT_MAX_OUTPUT_TOKENS,
+	MaxOutputTokens,
+} from "./codemode-kind.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
+// The places and things tools: which tools of `pi__things__workspace` the agents get.
+export { PLACES_SWITCHES, type PlacesToolsId, PlacesToolsKind } from "./places-kind.ts";
+// The declaration of an agent tools kind that only switches tools on and off.
+export { switchOf, toolSwitches } from "./tool-switches.ts";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
 export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });
@@ -54,7 +72,7 @@ export function conversationId(key: ConversationKey): ConversationId {
 
 /**
  * A conversation's tools allowlist (a subagent's, set by the main agent only): direct tool names (`read`, `bash`) and
- * code-mode namespaces (`pi__notes__notes`); `[]`: no tools but `subagent`, which every subagent keeps. `null` on a
+ * code-mode namespaces (`pi__markdown_documents__document`); `[]`: no tools but `subagent`, which every subagent keeps. `null` on a
  * setting: none of its own, everything the main agent has.
  */
 export const ToolsAllowlist = arr(str({ min: 1, max: 200 }));
@@ -88,14 +106,20 @@ export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhig
 export const ThinkingLevel = oneOf(...THINKING_LEVELS);
 
 /**
- * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
- * the thinking level.
+ * A model choice's fields (`ModelChoice`'s), bounds included: what another form of a choice builds on (a config file
+ * naming the provider by key keeps the provider's bound beside it).
  */
-export const ModelChoice = obj({
+export const MODEL_CHOICE_FIELDS = {
 	provider: str<ProviderId>({ max: 200 }),
 	model: str<ModelId>({ max: 200 }),
 	thinking: ThinkingLevel,
-});
+};
+
+/**
+ * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
+ * the thinking level.
+ */
+export const ModelChoice = obj(MODEL_CHOICE_FIELDS);
 
 /** A model choice (see `ModelChoice`). */
 export type ModelChoice = Static<typeof ModelChoice>;
@@ -169,8 +193,22 @@ export const SentMention = obj({ ...PLACED_FIELDS, blocks: int({ min: 0 }), outc
 /** A mention as an input stores it (see `SentMention`). */
 export type SentMention = Static<typeof SentMention>;
 
-/** An input entry's data. Later fields come beside `author`, optional, so entries written before them stay valid. */
-type InputData = { readonly author: InputAuthor; readonly mentions?: readonly SentMention[] };
+/**
+ * An input entry's data. Later fields come beside `author`, optional, so entries written before them stay valid:
+ * `chat`, the chat digest the input carries (its message count; its text block right after the sender block).
+ */
+type InputData = {
+	readonly author: InputAuthor;
+	readonly mentions?: readonly SentMention[];
+	readonly chat?: { readonly messages: number };
+};
+
+/**
+ * What people in a session said to each other (chat mode) since the agent last heard, given to the agent with the
+ * next input a person sends it: the digest's text the model reads right after the sender block, and how many chat
+ * messages it passes on. Written by the sessions plugin; the harness only places it.
+ */
+export type ChatDigest = { readonly text: string; readonly messages: number };
 
 /**
  * A mention with its expansion (what `Expansion` answers, the harness places): what the input stores of it (its block
@@ -209,11 +247,12 @@ export type DrawnEntry = { readonly kind: string; readonly data: JsonValue };
 type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; readonly drawn: JsonValue };
 
 /**
- * An input by `author` as Durable takes it: the model's user message (the sender block, then `said`, then each
- * mention's expansion blocks in order) and the entry it is placed as: the harness's input entry (the author, the
- * mentions with their block counts; none: no `mentions` field), or `drawn`'s kind with its data beside the author (no
- * mentions). The one writer of both, so the sender block is always the message's first part and the expansions its
- * last (`saidParts`). Everything but a person's own typed message is kept through a Stop (Durable's `onAbort: "keep"`):
+ * An input by `author` as Durable takes it: the model's user message (the sender block, then `chat`'s digest when
+ * given, then `said`, then each mention's expansion blocks in order) and the entry it is placed as: the harness's input
+ * entry (the author, the mentions with their block counts, none: no `mentions` field; the digest's message count, none:
+ * no `chat` field), or `drawn`'s kind with its data beside the author (no mentions, no digest). The one writer of both,
+ * so the sender block is always the message's first part, the digest right after it and the expansions its last
+ * (`saidParts`). Everything but a person's own typed message is kept through a Stop (Durable's `onAbort: "keep"`):
  * a subagent's report, another agent's message, a plugin's news or a widget's send (a drawn input) has nobody who could
  * send it again, so a Stop leaves it queued for the next run; a person's typed message is withdrawn, and the Stop keeps
  * it for its sender's composer to take back (the sessions plugin's `ReturnsDoc`).
@@ -223,16 +262,22 @@ export function inputDraft(
 	said: string,
 	expansions: readonly ExpandedMention[],
 	drawn?: DrawnEntry,
+	chat?: ChatDigest,
 ): {
 	readonly type: "input";
 	readonly content: Exclude<UserInput, string>;
 	readonly entry: InputEntry;
 	readonly onAbort?: "keep";
 } {
-	const data: InputData =
-		expansions.length === 0
-			? { author }
-			: { author, mentions: expansions.map(({ mention, content }) => ({ ...mention, blocks: content.length })) };
+	// A drawn input's data is the plugin's: no digest has a place there.
+	const digest = drawn === undefined ? chat : undefined;
+	const data: InputData = {
+		author,
+		...(expansions.length === 0
+			? {}
+			: { mentions: expansions.map(({ mention, content }) => ({ ...mention, blocks: content.length })) }),
+		...(digest === undefined ? {} : { chat: { messages: digest.messages } }),
+	};
 	// Casts: the data is plain JSON (a mention's subject is JSON its type's schema checked, an author is a schema's
 	// value), which Durable stores as it is; TypeScript can't see `unknown` subjects or readonly arrays as JSON.
 	const entry: InputEntry =
@@ -250,6 +295,7 @@ export function inputDraft(
 		type: "input",
 		content: [
 			{ type: "text", text: senderText(author) },
+			...(digest === undefined ? [] : [{ type: "text" as const, text: digest.text }]),
 			{ type: "text", text: said },
 			...expansions.flatMap(({ content }) => content),
 		],
@@ -293,9 +339,9 @@ function drawnOf(entry: { readonly kind: string; readonly data?: unknown } | und
 
 /**
  * What the sender of input `entry` (a committed entry, or a queued input's `entry`) said: the parts of its user message
- * after the sender block, which `inputDraft` always puts first, and before its mentions' expansion blocks, which it
- * always puts last (their `blocks` in the entry's data). By position, never by reading text: words a person typed that
- * look like a sender block stay theirs.
+ * after the sender block, which `inputDraft` always puts first, and its chat digest right after it (the entry's
+ * `chat`), and before its mentions' expansion blocks, which it always puts last (their `blocks` in the entry's data).
+ * By position, never by reading text: words a person typed that look like a sender block stay theirs.
  */
 export function saidParts<P>(
 	parts: readonly P[],
@@ -303,7 +349,18 @@ export function saidParts<P>(
 ): readonly P[] {
 	let expansions = 0;
 	for (const mention of inputMentions(entry)) expansions += mention.blocks;
-	return parts.slice(1, parts.length - expansions);
+	return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);
+}
+
+/**
+ * The chat digest input `entry` carries (a committed entry, or a queued input's `entry`): how many chat messages it
+ * passed on to the agent; `undefined` for any other entry and for an input without one.
+ */
+export function inputChat(
+	entry: { readonly kind: string; readonly data?: unknown } | undefined,
+): { readonly messages: number } | undefined {
+	// Cast: only the harness writes this kind, always with `InputData` (`inputDraft`).
+	return entry?.kind === INPUT_ENTRY ? (entry.data as InputData).chat : undefined;
 }
 
 /**
@@ -349,4 +406,27 @@ export const SessionInputs = harnessPlugin.remote("inputs", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: { submit: method(ServerInput) },
+});
+
+/** A thing the agents showed (`pi__things__workspace__open`): its id. */
+export const ShownThing = obj({ thing: ThingId });
+
+/** A thing the agents showed (see `ShownThing`). */
+export type ShownThing = Static<typeof ShownThing>;
+
+/**
+ * What the agents show the people viewing session `session` (the things tools' `open`), on its worker: each `shown`
+ * event is a thing for every session area showing the session when it comes to open beside it, without taking the
+ * focus, whichever conversation the area shows (a subagent's too). An event, never kept: a page opening the session
+ * later gets only the call's card. Its tick is named like the agent thing's Read (`admitBySessionAccess`), which every
+ * holder has.
+ */
+export const ShownThings = harnessPlugin.remote("shown-things", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { shown: ShownThing },
+	ticks: { read: { gives: ["shown"] } },
 });

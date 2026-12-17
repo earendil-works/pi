@@ -24,6 +24,8 @@ const row = (id: string, name: string): ThingListRow => ({
 	available: true,
 	letIn: true,
 	fixed: false,
+	kept: null,
+	blocked: null,
 	shares: false,
 	ticks: ["read"],
 });

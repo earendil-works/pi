@@ -1,6 +1,6 @@
-// The files `p4 plugin new` writes (writing-plugins.md, step 1): the counter recipe (`docs/recipes/rc-counter`, read
-// from the running p4's files) renamed for the new plugin, so the starter is the recipe CI type-checks and tests, beside
-// what is written here: the manifest, the maker, the messages, `package.json`, the README, the CHANGELOG and the
+// The files `pi-roam plugin new` writes (writing-plugins.md, step 1): the counter recipe (`docs/recipes/rc-counter`,
+// read from the running p4's files) renamed for the new plugin, so the starter is the recipe CI type-checks and tests,
+// beside what is written here: the manifest, the maker, the messages, `package.json`, the README, the CHANGELOG and the
 // config files. Pure: the scaffold reads the recipe and writes the result.
 
 import type { PluginName } from "@earendil-works/p4/v1";
@@ -20,7 +20,9 @@ export type P4Source =
 			readonly overrides: Readonly<Record<string, string>>;
 	  };
 
-/** The example plugin's names (`examples/hello`, `npm run examples:write`): what `p4 plugin new` writes for them. */
+/**
+ * The example plugin's names (`examples/hello`, `npm run examples:write`): what `pi-roam plugin new` writes for them.
+ */
 export const HELLO = {
 	// A literal that is a plugin name.
 	name: "acme.hello" as PluginName,
@@ -120,7 +122,7 @@ function readme({ title, description }: NewPluginNames): string {
 /** `plugin.json`: the manifest, its version the package's. */
 function manifest({ name, title, description }: NewPluginNames): string {
 	const fields = {
-		$schema: "https://pi.dev/schemas/p4-plugin.schema.json",
+		$schema: "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 		name,
 		version: "0.1.0",
 		title,
@@ -129,7 +131,7 @@ function manifest({ name, title, description }: NewPluginNames): string {
 	return `${JSON.stringify(fields, null, "\t")}\n`;
 }
 
-/** `plugin.ts`: the maker, its header in `//` lines only (`pluginTsName` reads past them before and after formatting). */
+/** `plugin.ts`: the maker, with a header saying why it is a module of its own. */
 function pluginTs(name: string, maker: string): string {
 	return [
 		"// The maker of the plugin's names: each is `<name>.<short>` (writing-plugins.md, step 1). A module of its own that",
@@ -143,12 +145,18 @@ function pluginTs(name: string, maker: string): string {
 	].join("\n");
 }
 
+/**
+ * The maker's module as the plugin's files import it. A constant, never spelled inside an import's text here: the
+ * release build reads such text in a compiled module as an import of a file it must ship.
+ */
+const MAKER_MODULE = "./plugin.ts";
+
 /** `messages.ts`: the recipe's keys, in English and German (a third party's plugin has no translations entry). */
 function messages(maker: string): string {
 	return [
 		"// The plugin's texts people read: its ticks' labels, its kind's and view's titles, its button.",
 		"",
-		`import { ${maker} } from "./plugin.ts";`,
+		`import { ${maker} } from ${JSON.stringify(MAKER_MODULE)};`,
 		"",
 		`export const messages = ${maker}.messages({`,
 		"\ten: {",
@@ -177,10 +185,10 @@ const TSCONFIG = `{
 }
 `;
 
-/** The scripts: format, check (tsc, Biome, `p4 plugin check`), the server tests and the page tests. */
+/** The scripts: format, check (tsc, Biome, `pi-roam plugin check`), the server tests and the page tests. */
 const SCRIPTS = {
 	format: "biome check --write .",
-	check: "tsc -p . && biome check --error-on-warnings . && p4 plugin check .",
+	check: "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 	test: 'node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"',
 	"test:page":
 		'node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',

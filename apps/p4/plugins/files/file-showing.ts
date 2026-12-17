@@ -1,9 +1,9 @@
-// How a file shows by its viewers (`useFileShowing`), whichever look draws it (`file-view.tsx`: a card in place, flat
-// in the File pane): the viewers its name has (`viewer-pick.ts`: the registered ones listing it, else the text viewer),
-// the one chosen (the first at the start) and those chosen before it, the file as they read it, the status each
-// reported for this file (loading until it reports), and Download, which asks `Files.download` for its single-use
-// address and lets the browser save it through a download link, only while the file that asked still shows: one gone
-// meanwhile saves nothing, and an address that fails (the file gone since) never navigates Pi away.
+// How a file shows by its viewers (`useFileShowing`) in the File pane (`file-view.tsx`): the viewers its name has
+// (`viewer-pick.ts`: the registered ones listing it, else the text viewer), the one chosen (the first at the start) and
+// those chosen before it, the file as they read it, the status each reported for this file (loading until it reports),
+// and Download, which asks `Files.download` for its single-use address and lets the browser save it through a download
+// link, only while the file that asked still shows: one gone meanwhile saves nothing, and an address that fails (the
+// file gone since) never navigates Pi away.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { useAction, useRegistry } from "@earendil-works/p4/v1/web";

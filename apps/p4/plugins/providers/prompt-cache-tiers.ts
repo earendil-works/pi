@@ -61,6 +61,8 @@ export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
 			// Their first values are the ones the models' first read reads: only a change reads again.
 			self.on(definitions, changes(read));
 			self.on(source.refreshedAt, changes(read));
+			// A new composition of a configured provider's account may change a model's tiers alone (an override).
+			self.on(source.defined, changes(read));
 			return { tiers: self.derive([tiers], ([now]) => now) };
 		},
 		// As `ModelProviderModels`: the tiers carry no secret and name no workspace or thing.

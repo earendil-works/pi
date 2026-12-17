@@ -1,12 +1,11 @@
 // What the people picker offers (target §10, §14): the persons, groups and sessions' agents with a role in a workspace
 // where the caller is present (a role there: rows come down, None rows and Private places stop them), plus, for a role
 // in a workspace, the groups that workspace manages, also when they have a role nowhere; an owner every person and
-// group, and the agents as anyone else gets them. Anyone else comes by an invite link. One rule, read by key
-// (`AccessRules.offering`, `offers`): `offers`, the check `setRole` and an added member run at their write's turn
-// (`tx.check`, over the caches through the step), and the rows a picker shows: a pick no longer offered is refused by
-// the check.
+// group, and the agents as anyone else gets them. Roster groups are held out until their source has synced.
+// Anyone else comes by an invite link. The write checks the same offering at its turn (`tx.check`), except that
+// saved group grants remain editable if their roster loses its verification (`rosterGrantRefusal`).
 //
-// A picker's rows by purpose: "people", every person and group offered (a few hundred at most: no index walk), and
+// A picker's rows by purpose: "people", every person and group offered (including the enrolled rosters), and
 // "inviteGroup", the groups an invite from here may join (`inviteGroupRows`): whole lists the World keeps live
 // (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words).
 // The sessions' agents (`agentsList`) are a live World view too, but paged on the wire (tens of thousands in a team):
@@ -19,12 +18,15 @@
 import type { GroupId, ManagedByKey, PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks, Who } from "./access-rules.ts";
 import { type AgentGrant, offeredAgents } from "./agents-offer.ts";
-import type { Reads, WorkspaceLine } from "./caches.ts";
+import { groupMemberCount } from "./all-groups.ts";
+import type { GroupLine, Reads, WorkspaceLine } from "./caches.ts";
 import {
 	AGENT_KEY_PREFIX,
 	type Caller,
+	groupRosterPlugin,
 	type ManagedBy,
 	managedByKey,
+	managedByOf,
 	type Party,
 	partyKey,
 	partyOf,
@@ -33,6 +35,7 @@ import { foldName } from "./fold.ts";
 import { labelOf } from "./labels.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { AgentPickRow, PickerRow } from "./lists.ts";
+import { unverifiedRosterGroup } from "./plugin-groups.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey } from "./world-rows.ts";
 
@@ -67,7 +70,12 @@ export type PickerSource = {
 };
 
 /** Which agents list (`AgentsPicker`): in which workspace, for whom, what was searched (as typed). */
-export type AgentsSource = { readonly workspace: WorkspaceId; readonly asker: Caller; readonly query: string };
+export type AgentsSource = {
+	readonly workspace: WorkspaceId;
+	readonly asker: Caller;
+	readonly query: string;
+	readonly parent?: WorkspaceId;
+};
 
 /**
  * The rows of `source`'s picker, whole (see the file's head), and a party's row by key over the same offering (a
@@ -79,28 +87,46 @@ export function pickerList(r: ListReads, source: PickerSource, counted: () => vo
 		const rows = inviteGroupRows(r, workspace, asker);
 		const byKey = new Map(rows.map((row) => [row.partyKey, row]));
 		// A picker is keyed by party keys.
-		return { rows, rowOf: (key) => (byKey.has(key as PartyKey) ? groupRowOf(r, key as PartyKey) : undefined) };
+		return {
+			rows,
+			rowOf: (key) => {
+				const party = byKey.get(key as PartyKey)?.party;
+				return party?.kind === "group" ? groupRowOf(r, party.group) : undefined;
+			},
+		};
 	}
 	const who = r.rules.who(asker);
 	// An owner every person and group; anyone else what the rule offers them, the topmost of their places found once.
 	const offering = who.entries?.owner === true ? undefined : r.rules.offering(who);
 	const offered = (key: PartyKey) => offering === undefined || r.rules.offers(offering, key);
+	const managedHere = managedByKey({ kind: "workspace", workspace });
+	const offeredGroup = (row: GroupLine) => {
+		if (unverifiedRosterGroup(row, r.verifiedGroupSource)) return undefined;
+		const shown = groupRow(row);
+		const met = offered(shown.partyKey);
+		// This workspace's own groups are offered even with no role anywhere.
+		if (!met && row.managedByKey !== managedHere) return undefined;
+		const meeting = met ? "met" : "none";
+		return r.rules.groupAccess(row.group, who, { kind: meeting }) === "none"
+			? shown
+			: { ...shown, members: groupMemberCount(r.c, row.group) };
+	};
 	const rowOf = (key: PartyKey): PickerRow | undefined => {
 		const party = partyOf(key);
 		if (party.kind === "person") return offered(key) ? personRowOf(r, party.person) : undefined;
 		if (party.kind !== "group") return undefined;
-		// A workspace's own groups for a put-in there, also put in nowhere.
-		return managesGroup(r.c, workspace, party.group) || offered(key) ? groupRowOf(r, key) : undefined;
+		const row = r.c.groups.get({ group: party.group });
+		return row === undefined ? undefined : offeredGroup(row);
 	};
 	const rows: PickerRow[] = [];
 	for (const { person, name } of r.c.persons.rows()) {
 		counted();
 		if (offered(partyKey({ kind: "person", person }))) rows.push(personRow(person, name));
 	}
-	for (const { group, name } of r.c.groups.rows()) {
+	for (const row of r.c.groups.rows()) {
 		counted();
-		if (managesGroup(r.c, workspace, group) || offered(partyKey({ kind: "group", group })))
-			rows.push(groupRow(group, name));
+		const shown = offeredGroup(row);
+		if (shown !== undefined) rows.push(shown);
 	}
 	// A picker is keyed by party keys.
 	return { rows, rowOf: (key) => rowOf(key as PartyKey) };
@@ -121,15 +147,28 @@ export function inviteGroupRows(r: ListReads, workspace: WorkspaceId, asker: Cal
 	if (who.entries?.owner === true) managers.push(managedByKey({ kind: "people" }));
 	const rows: PickerRow[] = [];
 	for (const key of managers) {
-		for (const { group, name } of r.c.groups.index("ofManager").get(key).values()) rows.push(groupRow(group, name));
+		for (const row of r.c.groups.index("ofManager").get(key).values()) rows.push(groupRow(row));
 	}
 	return rows;
 }
 
 /** A group's picker row. */
-export function groupRow(group: GroupId, name: string): PickerRow {
+function groupRow(row: {
+	readonly group: GroupId;
+	readonly name: string;
+	readonly managedByKey: ManagedByKey;
+}): PickerRow {
+	const { group, name } = row;
 	const party = { kind: "group", group } as const;
-	return { partyKey: partyKey(party), party, name, unnamed: false };
+	const manager = managedByOf(row.managedByKey);
+	const rosterPlugin = manager.kind === "provider" ? groupRosterPlugin(manager.name) : undefined;
+	return {
+		partyKey: partyKey(party),
+		party,
+		name,
+		unnamed: false,
+		...(rosterPlugin === undefined ? {} : { rosterPlugin }),
+	};
 }
 
 /** Person `person`'s picker row now (`undefined`: gone). */
@@ -138,12 +177,10 @@ function personRowOf(r: ListReads, person: PersonId): PickerRow | undefined {
 	return row === undefined ? undefined : personRow(person, row.name);
 }
 
-/** The picker row of group key `key` now (`undefined`: gone). */
-function groupRowOf(r: ListReads, key: PartyKey): PickerRow | undefined {
-	const party = partyOf(key);
-	if (party.kind !== "group") return undefined;
-	const row = r.c.groups.get({ group: party.group });
-	return row === undefined ? undefined : groupRow(party.group, row.name);
+/** The picker row of `group` now (`undefined`: gone). */
+function groupRowOf(r: ListReads, group: GroupId): PickerRow | undefined {
+	const row = r.c.groups.get({ group });
+	return row === undefined ? undefined : groupRow(row);
 }
 
 /** A person's picker row. */
@@ -162,36 +199,28 @@ export function newestFirst(source: Pick<AgentsSource, "query">): boolean {
 	return searchedPrefix(source) === "";
 }
 
+type AgentFilter = { readonly prefix: string; readonly parent?: WorkspaceId };
+
 /**
  * The agents `source`'s caller is offered, whole for the World's view (paged on the wire), and an agent's row by key
  * (a session active patches it; a session made, removed or renamed is a presence change, which asks the list whole):
  * candidates are the agents with a role row on a workspace on the caller's places' paths from Pi or below them (a row
  * on a thing never makes its party present at a workspace: none is read), so a session outside the caller's reach is
- * never read; with a query only the named ones whose session's folded name starts with it; offered as
+ * never read; a query matches named sessions by title or, without a parent filter, by workspace name; offered as
  * `AccessRules.offers` offers, decided for all of them at once over those rows (`offeredAgents`: no walk per place of
  * the caller's). Counted: `counted`, each agents' row read.
  */
 export function agentsList(r: ListReads, source: AgentsSource, counted: () => void): Computed<AgentPickRow> {
-	const prefix = searchedPrefix(source);
+	const filter = { prefix: searchedPrefix(source), parent: source.parent };
 	const who = r.rules.who(source.asker);
-	const rows = offeredRows(r, who, prefix, counted);
-	// A whole agents list is keyed by party keys.
-	return { rows, rowOf: listedRowOf(r, who, prefix, new Set(rows.map(({ partyKey: key }) => key))) };
-}
-
-/**
- * The rows of the agents `who` is offered whose session matches `prefix` (see `agentsList`): their rows found on the
- * caller's places' paths and below them (`agentGrants`), then their offers decided at once.
- */
-function offeredRows(r: ListReads, who: Who, prefix: string, counted: () => void): AgentPickRow[] {
 	const offering = r.rules.offering(who);
-	const { grants, sessions } = agentGrants(r, offering.roots, prefix, counted);
+	const { grants, sessions } = agentGrants(r, offering.roots, filter, counted);
 	const rows: AgentPickRow[] = [];
 	for (const key of offeredAgents(r, offering, grants)) {
-		const row = agentRowOf(r, who, key, sessions.get(key)!, prefix);
+		const row = agentRowOf(r, who, key, sessions.get(key)!, filter);
 		if (row !== undefined) rows.push(row);
 	}
-	return rows;
+	return { rows, rowOf: listedRowOf(r, who, filter, new Set(rows.map(({ partyKey }) => partyKey))) };
 }
 
 /**
@@ -202,7 +231,7 @@ function offeredRows(r: ListReads, who: Who, prefix: string, counted: () => void
 function agentGrants(
 	r: ListReads,
 	roots: readonly WorkspaceLine[],
-	prefix: string,
+	filter: AgentFilter,
 	counted: () => void,
 ): { readonly grants: Map<PartyKey, AgentGrant[]>; readonly sessions: Map<PartyKey, WorkspaceLine> } {
 	const grants = new Map<PartyKey, AgentGrant[]>();
@@ -221,7 +250,7 @@ function agentGrants(
 				rows.push({ line, role });
 				continue;
 			}
-			const session = sessionLine(r, key, prefix);
+			const session = sessionLine(r, key, filter);
 			if (session === undefined) passed.add(key);
 			else {
 				sessions.set(key, session);
@@ -250,27 +279,31 @@ function agentGrants(
 function listedRowOf(
 	r: ListReads,
 	who: Who,
-	prefix: string,
+	filter: AgentFilter,
 	listed: ReadonlySet<PartyKey>,
 ): (key: RowKey) => AgentPickRow | undefined {
 	return (key) => {
 		if (!listed.has(key as PartyKey)) return undefined;
-		const line = sessionLine(r, key as PartyKey, prefix);
-		return line === undefined ? undefined : agentRowOf(r, who, key as PartyKey, line, prefix);
+		const line = sessionLine(r, key as PartyKey, filter);
+		return line === undefined ? undefined : agentRowOf(r, who, key as PartyKey, line, filter);
 	};
 }
 
 /**
  * The line of the session agent party `key` names, when the list may show it: live, of a kind putting in its agent,
- * its folded name starting with `prefix` (`""`: any).
+ * with the requested parent and folded session title or workspace name.
  */
-function sessionLine(r: ListReads, key: PartyKey, prefix: string): WorkspaceLine | undefined {
+function sessionLine(r: ListReads, key: PartyKey, { prefix, parent }: AgentFilter): WorkspaceLine | undefined {
 	const party = partyOf(key);
 	if (party.kind !== "agent") return undefined;
 	// A session's agents' party names the session, whose workspace id is the same id.
 	const line = r.c.workspaces.get({ workspace: party.session as string as WorkspaceId });
 	if (line === undefined || r.rules.catalog().workspaceKind(line.kind)?.agent !== true) return undefined;
-	return prefix === "" || line.sort.startsWith(prefix) ? line : undefined;
+	if (parent !== undefined && line.parent !== parent) return undefined;
+	if (prefix === "" || line.sort.startsWith(prefix)) return line;
+	if (parent !== undefined) return undefined;
+	const place = r.c.workspaces.get({ workspace: line.parent });
+	return place !== undefined && place.parent !== NO_PARENT && place.sort.startsWith(prefix) ? line : undefined;
 }
 
 /**
@@ -283,13 +316,24 @@ function agentRowOf(
 	who: Who,
 	key: PartyKey,
 	line: WorkspaceLine,
-	prefix: string,
+	{ prefix, parent }: AgentFilter,
 ): AgentPickRow | undefined {
 	const party = partyOf(key);
 	const label = labelOf(r, party, who) ?? UNNAMED;
-	const shown = { partyKey: key, party, name: label.label, unnamed: label.unnamed };
+	// The hidden-names rule also covers the session's time and location. A search or workspace filter must not reveal either.
+	if (label.unnamed && (prefix !== "" || parent !== undefined)) return undefined;
+	const place = label.unnamed ? undefined : r.c.workspaces.get({ workspace: line.parent });
+	const shown = {
+		partyKey: key,
+		party,
+		name: label.label,
+		unnamed: label.unnamed,
+		...(label.unnamed ? {} : { madeAt: line.madeAt }),
+		...(place === undefined
+			? {}
+			: { place: { workspace: place.workspace, name: place.parent === NO_PARENT ? "" : place.name } }),
+	};
 	if (prefix === "") return { ...shown, rank: -line.touchedAt, sort: "" };
-	if (label.unnamed) return undefined;
 	return { ...shown, rank: 0, sort: line.sort };
 }
 

@@ -1,0 +1,657 @@
+/*
+ * The version control plugin's parts: the Changes pane (its head, the revisions, the file list), a file's section and
+ * its diff (unified or split, the code in the code typeface, added and removed lines on the positive and negative
+ * fills, changed words on stronger ones), the threads and their form, and sent comments in the transcript. Elanor's
+ * tokens only.
+ */
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+}
+
+.note,
+.hint {
+	color: var(--semantic-color-text-secondary);
+}
+
+.hint {
+	font: var(--semantic-typography-ui-tertiary);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+/* The head: sticky over the pane's scroller, so Send and Refresh stay in reach. */
+.head {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-canvas);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.headLine {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.headIcon {
+	display: inline-flex;
+	color: var(--semantic-color-text-secondary);
+}
+
+.branch {
+	overflow: hidden;
+	font: var(--semantic-typography-code-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.headTools {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+}
+
+/* Adjacent segments need separate finger targets; growing them avoids overlapping hit areas. */
+@media (width < 48rem) {
+	.layoutItem {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* Forced colors remove Elanor's selected fill. Underline the pressed item independently of the focus ring. */
+@media (forced-colors: active) {
+	.layoutItem[aria-pressed="true"]::before {
+		position: absolute;
+		inset-inline: var(--semantic-dimension-space-padding-small);
+		inset-block-end: 0;
+		border-block-end: var(--semantic-dimension-border-width-medium) solid ButtonText;
+		content: "";
+	}
+}
+
+.sendLine {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+/* The revisions: a list of rows, the picked ones filled. */
+.revisions {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.revision {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	grid-template-areas: "sha title" "sha meta";
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.revision:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.revision[data-picked] {
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+
+.sha {
+	grid-area: sha;
+	font: var(--semantic-typography-code-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.revisionTitle {
+	grid-area: title;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.revision[data-kind="working"] .revisionTitle {
+	font-style: italic;
+}
+
+.revisionMeta {
+	grid-area: meta;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* The files: the list, then a section each. */
+.files {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.files[data-stale],
+.fileBody[data-stale] {
+	opacity: 0.6;
+}
+
+.fileList {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.summary {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.fileRows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fileRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: 2px var(--semantic-dimension-space-padding-small);
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.fileRow:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.fileRow[data-viewed] {
+	opacity: 0.55;
+}
+
+.fileRowPath {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.folder {
+	color: var(--semantic-color-text-secondary);
+}
+
+.name {
+	color: var(--semantic-color-text-primary);
+}
+
+.status {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.4em;
+	block-size: 1.4em;
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-code-secondary);
+	font-weight: 600;
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.status[data-status="added"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+	color: var(--semantic-color-text-on-secondary-fill-positive);
+}
+
+.status[data-status="deleted"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.status[data-status="renamed"],
+.status[data-status="copied"] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.counts {
+	display: inline-flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-code-secondary);
+}
+
+.added {
+	color: var(--semantic-color-text-positive);
+}
+
+.removed {
+	color: var(--semantic-color-text-negative);
+}
+
+.commentCount {
+	padding: 0 6px;
+	border-radius: 999px;
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-code-secondary);
+}
+
+/* A file's section: its head sticks under the pane's head while its diff scrolls. */
+.file {
+	display: flex;
+	flex-direction: column;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	scroll-margin-block-start: 6rem;
+}
+
+.fileHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	border-start-start-radius: var(--semantic-dimension-radius-medium);
+	border-start-end-radius: var(--semantic-dimension-radius-medium);
+}
+
+.chevron {
+	flex: none;
+}
+
+/* Room for a name before the tools: past it they wrap under the path (a phone). */
+.filePath {
+	flex: 1 1 14rem;
+	min-inline-size: 0;
+	overflow: hidden;
+	padding: 0;
+	border: none;
+	background: transparent;
+	font: var(--semantic-typography-code-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.filePath:hover .name {
+	text-decoration: underline;
+}
+
+.fileTools {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: auto;
+}
+
+.viewed {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+/* A query container: what shows under a row is as wide as the section, however wide the code scrolls. */
+.fileBody {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.fileBody > .note,
+.file > .note {
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+/* The diff: rows of the code typeface, scrolled sideways as one, each row as wide as the widest. */
+.diff {
+	overflow-x: auto;
+	tab-size: 4;
+	font: var(--semantic-typography-code-secondary);
+	color: var(--semantic-color-text-primary);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.diff > span {
+	display: block;
+	inline-size: max-content;
+	min-inline-size: 100%;
+}
+
+.diff [data-code-block] {
+	display: block;
+}
+
+.row,
+.half {
+	display: grid;
+	grid-template-columns: 4ch 4ch 2ch auto;
+	min-block-size: 1lh;
+	white-space: pre;
+}
+
+.half {
+	grid-template-columns: 4ch 2ch auto;
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+/* The split layout: two halves of equal width, each scrolling its long lines under its own edge. */
+.pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	inline-size: 100%;
+}
+
+.diff[data-vcs-diff="split"] > span {
+	inline-size: 100%;
+}
+
+.half + .half {
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.row[data-change="add"],
+.half[data-change="add"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+
+.row[data-change="remove"],
+.half[data-change="remove"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.half[data-change="empty"] {
+	background: var(--semantic-color-background-fill-secondary);
+	opacity: 0.4;
+}
+
+.row[data-selected],
+.half[data-selected] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.number {
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: none;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	text-align: end;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+button.number {
+	cursor: pointer;
+}
+
+button.number:hover {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.sign {
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.row[data-change="add"] .sign,
+.half[data-change="add"] .sign {
+	color: var(--semantic-color-text-positive);
+}
+
+.row[data-change="remove"] .sign,
+.half[data-change="remove"] .sign {
+	color: var(--semantic-color-text-negative);
+}
+
+.code {
+	padding-inline-end: var(--semantic-dimension-space-padding-large);
+}
+
+.half .code {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.word {
+	border-radius: 2px;
+	color: inherit;
+}
+
+.row[data-change="add"] .word,
+.half[data-change="add"] .word {
+	background: var(--semantic-color-background-fill-secondary-positive-active);
+}
+
+.row[data-change="remove"] .word,
+.half[data-change="remove"] .word {
+	background: var(--semantic-color-background-fill-secondary-negative-active);
+}
+
+.noNewline::after {
+	content: "⏎̸";
+	margin-inline-start: 0.5ch;
+	color: var(--semantic-color-text-negative);
+}
+
+.hunk {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: 2px var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+	white-space: pre;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.hunkSection {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* What shows under a row: its threads and the form, in the prose typeface, not scrolled with the code. */
+.under {
+	position: sticky;
+	inset-inline-start: 0;
+	box-sizing: border-box;
+	inline-size: min(100cqi, 48rem);
+	padding: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-primary);
+	white-space: normal;
+}
+
+/* The threads whose lines are gone, above the diff: inset as the ones under a row are. */
+.apart {
+	box-sizing: border-box;
+	inline-size: min(100cqi, 48rem);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small) 0;
+}
+
+/* A thread: Elanor's file card, as wide as what shows under the row. */
+.thread {
+	max-inline-size: none;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.thread[data-resolved] {
+	opacity: 0.75;
+}
+
+/* The card's media: the comment, its replies and the form, set in from the card's edge. */
+.threadBody {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.threadWhere {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary);
+}
+
+/* A reply: a quiet line saying who and when over what it says, ruled off from what is above it. */
+.reply {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.replyHead {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.replyIcon {
+	display: inline-flex;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.replyAuthor {
+	font: var(--semantic-typography-ui-primary);
+}
+
+.replyMeta {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.replyTools {
+	display: inline-flex;
+	margin-inline-start: auto;
+}
+
+/* Comments read as the transcript's answers do: Markdown in the interface's typeface. */
+.commentBody {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.commentBody > :first-child {
+	margin-block-start: 0;
+}
+
+.commentBody > :last-child {
+	margin-block-end: 0;
+}
+
+.formActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.formHeading {
+	color: var(--semantic-color-text-secondary);
+}
+
+.quote {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	overflow-x: auto;
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre;
+	tab-size: 4;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.elsewhere {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.sectionTitle {
+	font-weight: 600;
+}
+
+/* A person's sent comments in the transcript. */
+.sent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.sentList {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sentItem {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	-webkit-user-select: text;
+	user-select: text;
+}

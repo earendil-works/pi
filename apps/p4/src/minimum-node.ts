@@ -13,6 +13,6 @@ export function tooOld(version: string): boolean {
 }
 
 if (tooOld(process.versions.node)) {
-	console.error(`p4: needs Node ${MINIMUM_NODE} or newer; this is Node ${process.versions.node}`);
+	console.error(`pi-roam: needs Node ${MINIMUM_NODE} or newer; this is Node ${process.versions.node}`);
 	process.exit(1);
 }

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, partyKey, type ShareRow } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -15,7 +15,7 @@ import testApp from "../../../test/plugins/test-app/web.tsx";
 import { FACE, sheetOf } from "./share-page.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 
 let page: PageStandIns | undefined;
 
@@ -70,14 +70,18 @@ function tree(ticks: StandInPlace["ticks"]): StandInPlace {
 				name: "Team",
 				ticks,
 				people: [ANNAS_ROW],
-				things: [{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] }],
+				things: [{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] }],
 			},
 		],
 	};
 }
 
-/** The things layer's objects a workspace's Settings face holds for an Editor there (no Share), each once. */
+/** The things layer's objects held by the page and its Settings face for an Editor there (no Share), each once. */
 const FACE_HOLDS: readonly string[] = [
+	// Page-wide: the install's default app.
+	"pi.things.default-app",
+	// What pi.json and the device policy set and lock (a locked kind's lines, Hide offered or not).
+	"pi.things.file-policy",
 	// The kinds' facts: the Things groups (override first, an interface's heading).
 	"pi.things.kinds",
 	// The path names inherited rows and supplies the Opens with default.
@@ -86,6 +90,8 @@ const FACE_HOLDS: readonly string[] = [
 	"pi.things.managed-things-list",
 	// Whether the reader is an owner (This Pi).
 	"pi.things.me",
+	// Page-wide: the public origin for Copy link.
+	"pi.things.public-origin",
 	// Share's people (a reader without Share holds nothing else of it).
 	"pi.things.share-list",
 	// The workspace itself, and its parent (the head's line, Archive is its parent's method).
@@ -100,7 +106,7 @@ describe("what the Settings face holds on stand-ins (counted from the frames the
 			{},
 			{
 				tree: tree(["move", "rename", "hide"]),
-				kinds: [NotesKind],
+				kinds: [DocumentKind],
 				// A registered app: Opens with offers it.
 				facets: [{ name: "test-app", facet: testApp }],
 			},
@@ -114,10 +120,7 @@ describe("what the Settings face holds on stand-ins (counted from the frames the
 		await page.user.click(await present(`[data-things-share] [data-things-share-row="${anna}"]`));
 		await present(sheetOf(anna));
 		await present(`[data-things-why-line="${anna}"]`);
-		// The face's: the things page facet's own hold for the page's life (the install's default app) left out.
-		const holds = page.frames
-			.holds()
-			.filter(({ contract }) => contract.startsWith("pi.things.") && contract !== "pi.things.default-app");
+		const holds = page.frames.holds().filter(({ contract }) => contract.startsWith("pi.things."));
 		const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 		assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 		assert.deepEqual(holds.map(({ contract }) => contract).sort(), FACE_HOLDS, named.join(" | "));
@@ -131,7 +134,7 @@ describe("a workspace's Settings without Rename on stand-ins", () => {
 			{},
 			{
 				tree: tree([]),
-				kinds: [NotesKind],
+				kinds: [DocumentKind],
 				facets: [{ name: "test-app", facet: testApp }],
 			},
 		);

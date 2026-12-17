@@ -1,6 +1,6 @@
 // The harness bench on the server (see `contract.ts`): commands over the data directory's socket for a launched
-// `p4 server`: `hbench.start` starts the worker of a new session (held by the server until it closes) and answers once
-// its harness resumed, with its session and pid; `hbench.answer` has every held worker stream one answer at once;
+// `pi-roam server`: `hbench.start` starts the worker of a new session (held by the server until it closes) and answers
+// once its harness resumed, with its session and pid; `hbench.answer` has every held worker stream one answer at once;
 // `hbench.burst` has every held worker take 20 turns, two in three with a tool call; `hbench.make-images` has every
 // held worker make the images' PNGs; `hbench.image` and `hbench.large-image` have every held worker prepare its
 // 3000x2000 or 4000x3000 PNG, failing unless each fitted it; `hbench.heap` answers what every held worker's V8 holds,

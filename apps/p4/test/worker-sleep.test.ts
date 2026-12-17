@@ -2,13 +2,14 @@
 // code mode park, earendil-works/pi#12026), on real worker processes: a call a gate parks, the same call from a code
 // mode script, two calls in one round or one script (`Promise.all`, `Promise.race`) answered B then A, and a worker
 // killed while parked. Each answer reaches a worker started cold by the probe's hold, through a transaction (as an
-// inbox's delivery would); the run stays busy throughout, the worker does not.
+// inbox's delivery would); the run stays busy throughout, the worker does not. One server: each case makes its own
+// session, mailbox and model provider, and stops its last worker. No case changes the runner or the plugins.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, before, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf } from "@earendil-works/p4/v1";
-import { WorkerRunners } from "@earendil-works/p4/v1/server";
+import { ServerRuntime, type WorkerRunner, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	callAnswer,
@@ -16,18 +17,19 @@ import {
 	ids,
 	owner,
 	TEST_MODEL_PROVIDER,
+	type TestServer,
 	testModelProvider,
 	testServer,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { Mailbox, WorkerSleepProbe } from "./plugins/worker-sleep/contract.ts";
 import { asAgents } from "./sessions-server.ts";
-import { alive } from "./support.ts";
+import { alive, onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
+import { warmWorkers } from "./worker-cache.ts";
 
 const PLUGIN = fileURLToPath(new URL("./plugins/worker-sleep", import.meta.url));
 
-type Server = Awaited<ReturnType<typeof testServer>>;
 type Task = {
 	id: number;
 	kind: string;
@@ -45,18 +47,44 @@ type Inspected = {
 };
 type Request = { request: string; closed: boolean; raises: number };
 
-let server: Server | undefined;
-afterEach(async () => {
-	await server?.close(context);
-	server = undefined;
+let server: TestServer;
+let runner: WorkerRunner;
+before(async () => {
+	server = await testServer(
+		{
+			plugins: [PLUGIN, TEST_MODEL_PROVIDER],
+			leaveOut: onlyBuiltIns(
+				"runner",
+				"sessions",
+				"harness",
+				"mentions",
+				"providers",
+				"auth",
+				"secrets",
+				"shell-env",
+				// Providers and Secrets contribute restore steps. Keep Backup's targets and their registries.
+				"backup",
+				"environments",
+				"radius",
+				"ports",
+				"mcp",
+				"sign-in",
+			),
+			// The probe keeps each worker busy until its first hold arrives.
+			idleMs: 5,
+		},
+		context,
+	);
+	await warmWorkers((await server.host.registry(ServerRuntime, context)).value.cacheDir);
+	runner = (await server.host.registry(WorkerRunners, context)).value!;
+	assert.deepEqual(server.errors, []);
 });
+after(() => server?.close(context));
 
-/** A server whose workers stop after 250 ms idle, and a session whose model answers `script`, in turn. */
-async function sessionWith(script: readonly string[]): Promise<{ t: Server; session: SessionId }> {
-	const t = await testServer({ plugins: [PLUGIN, TEST_MODEL_PROVIDER], idleMs: 250 }, context);
-	server = t;
-	const by = await owner(t, context);
-	const store = await thingsStore(t.host, context);
+/** A session whose model answers `script`, in turn. */
+async function sessionWith(c: TestContext, script: readonly string[]): Promise<SessionId> {
+	const by = await owner(server, context);
+	const store = await thingsStore(server.host, context);
 	const session = sessionOf(
 		await store.makeWorkspace(
 			{
@@ -69,49 +97,58 @@ async function sessionWith(script: readonly string[]): Promise<{ t: Server; sess
 			context,
 		),
 	);
-	const provider = await testModelProvider(t, { workspace: session, by, script: [...script] }, context);
+	c.after(() => runner.stop(session));
+	const provider = await testModelProvider(server, { workspace: session, by, script: [...script] }, context);
 	await asAgents(
-		t.host,
+		server.host,
 		session,
 		(agent, ctx) => agent.setModel!({ model: { provider, model: ids.model("faux-1"), thinking: "off" } }, ctx),
 		context,
 	);
-	return { t, session };
+	return session;
 }
 
 /** The session's worker, held (started if it is not running) until `release()`. */
-async function probe(t: Server, session: SessionId) {
-	const ref = await t.host.get(WorkerSleepProbe, { session }, context);
+async function probe(session: SessionId) {
+	const ref = await server.host.get(WorkerSleepProbe, { session }, context);
 	const inspect = async () => JSON.parse(await ref.inspect({}, context)) as Inspected;
-	return { ref, pid: ref.pid.value, inspect };
+	return { ref, session, pid: ref.pid.value, inspect };
 }
 
 /** The gated calls parked at their gates: their tasks, sleeping on their requests. */
 const sleeping = (state: Inspected) => state.tasks.filter((task) => task.state.status === "sleeping");
 
+/**
+ * Whether the worker is not busy: Durable's wake inactive, and `WorkerBusy` 0. The harness follows the wake through
+ * `onWake`, which Durable calls in a microtask after `wake()` changed, so `WorkerBusy` may still read 1 a moment after
+ * `wake()` reads inactive.
+ */
+const idle = (state: Inspected) => !state.wake.active && state.busy === 0;
+
 /** Let go of the worker and wait until it stopped by itself: its process gone, the runner running none. */
-async function stopped(t: Server, held: Awaited<ReturnType<typeof probe>>): Promise<void> {
+async function stopped(held: Awaited<ReturnType<typeof probe>>): Promise<void> {
 	held.ref.release();
 	await eventually(
-		async () => alive(held.pid),
-		(running) => !running,
+		() => runner.state()[held.session],
+		(worker) => worker === undefined || worker.status === "failed",
 	);
-	assert.deepEqual(await t.workers(context), {});
+	assert.ok(!alive(held.pid));
+	assert.deepEqual(await server.workers(context), {});
 }
 
 /** The mailbox's requests, by key. */
-async function requests(t: Server): Promise<Map<string, Request>> {
-	const book = await t.host.get(Mailbox, {}, context);
+async function requests(session: SessionId): Promise<Map<string, Request>> {
+	const book = await server.host.get(Mailbox, {}, context);
 	try {
-		return new Map(JSON.parse(await book.requests({}, context)) as [string, Request][]);
+		return new Map(JSON.parse(await book.requests(session, context)) as [string, Request][]);
 	} finally {
 		book.release();
 	}
 }
 
 /** The task and request of the gated call `label` (`""` for a call without one). */
-async function target(t: Server, label: string): Promise<{ task: number; request: string }> {
-	const [key, row] = [...(await requests(t))].find(([candidate]) => candidate.endsWith(`:${label}`))!;
+async function target(session: SessionId, label: string): Promise<{ task: number; request: string }> {
+	const [key, row] = [...(await requests(session))].find(([candidate]) => candidate.endsWith(`:${label}`))!;
 	return { task: Number(key.split(":")[0]), request: row.request };
 }
 
@@ -132,47 +169,44 @@ const finished = (inspect: () => Promise<Inspected>) =>
 	eventually(inspect, (state) => state.live.run === undefined && JSON.stringify(state.entries).includes("finished"));
 
 describe("a call a gate parks", () => {
-	it("lets the worker stop; the answer reaches a cold worker, which runs the call once", async () => {
-		const { t, session } = await sessionWith([callAnswer("gated", {}), "finished"]);
-		const first = await probe(t, session);
+	it("lets the worker stop; the answer reaches a cold worker, which runs the call once", async (c) => {
+		const session = await sessionWith(c, [callAnswer("gated", {}), "finished"]);
+		const first = await probe(session);
 		await first.ref.submit({}, context);
-		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && !state.wake.active);
 		// The run is busy; the worker is not.
+		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && idle(state));
 		assert.ok(parked.live.run);
-		assert.equal(parked.busy, 0);
-		await stopped(t, first);
+		await stopped(first);
 
-		const second = await probe(t, session);
+		const second = await probe(session);
 		assert.notEqual(second.pid, first.pid);
-		const { task, request } = await target(t, "");
+		const { task, request } = await target(session, "");
 		assert.equal(await second.ref.answer({ task, request, allow: true }, context), "delivered");
 		const end = await finished(second.inspect);
 		assert.deepEqual(results(end), [`gated:${second.pid}`]);
 		assert.deepEqual(end.runs, ["gated"]);
 		assert.equal(await second.ref.answer({ task, request, allow: true }, context), "closed");
-		assert.equal((await requests(t)).size, 1);
+		assert.equal((await requests(session)).size, 1);
 		second.ref.release();
 	});
 });
 
 describe("a code mode script waiting on a call a gate parks", () => {
-	it("parks: the worker stops after the script's first call, and a cold worker replays it to the end", async () => {
+	it("parks: the worker stops after the script's first call, and a cold worker replays it to the end", async (c) => {
 		const code =
 			"const before = await tools.prior({}); const after = await tools.gated({}); return { before, after };";
-		const { t, session } = await sessionWith([callAnswer("codemode", { code }), "finished"]);
-		const first = await probe(t, session);
+		const session = await sessionWith(c, [callAnswer("codemode", { code }), "finished"]);
+		const first = await probe(session);
 		await first.ref.submit({}, context);
-		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && !state.wake.active);
+		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && idle(state));
 		assert.ok(parked.tasks.some((task) => task.kind === "pi.tool" && task.state.status === "waiting"));
-		assert.equal(parked.busy, 0);
-		await stopped(t, first);
+		await stopped(first);
 
-		const second = await probe(t, session);
+		const second = await probe(session);
 		// Open asks the parked call's gate again and recovers nothing else: nothing runs, the worker would stop again.
-		const reopened = await eventually(second.inspect, (state) => state.passes.length === 1 && !state.wake.active);
+		const reopened = await eventually(second.inspect, (state) => state.passes.length === 1 && idle(state));
 		assert.deepEqual(reopened.runs, []);
-		assert.equal(reopened.busy, 0);
-		const { task, request } = await target(t, "");
+		const { task, request } = await target(session, "");
 		assert.equal(await second.ref.answer({ task, request, allow: true }, context), "delivered");
 		const end = await finished(second.inspect);
 		assert.deepEqual(returned(results(end).at(-1)!), { before: `prior:${first.pid}`, after: `gated:${second.pid}` });
@@ -181,23 +215,23 @@ describe("a code mode script waiting on a call a gate parks", () => {
 		second.ref.release();
 	});
 
-	it("survives a kill of the worker while parked: the runner marks it failed, and after a retry the answer finishes it", async () => {
+	it("survives a kill of the worker while parked: the runner marks it failed, and after a retry the answer finishes it", async (c) => {
 		const code = "return await tools.gated({});";
-		const { t, session } = await sessionWith([callAnswer("codemode", { code }), "finished"]);
-		const first = await probe(t, session);
+		const session = await sessionWith(c, [callAnswer("codemode", { code }), "finished"]);
+		const first = await probe(session);
 		await first.ref.submit({}, context);
 		await eventually(first.inspect, (state) => sleeping(state).length === 1 && !state.wake.active);
 		// Only the pid this test's worker reported.
 		process.kill(first.pid, "SIGKILL");
 		await eventually(
-			() => t.workers(context),
+			() => server.workers(context),
 			(workers) => workers[session]?.status === "failed",
 		);
 		first.ref.release();
-		(await t.host.registry(WorkerRunners, context)).value!.retry(session);
-		const second = await probe(t, session);
+		runner.retry(session);
+		const second = await probe(session);
 		assert.notEqual(second.pid, first.pid);
-		const { task, request } = await target(t, "");
+		const { task, request } = await target(session, "");
 		assert.equal(await second.ref.answer({ task, request, allow: true }, context), "delivered");
 		const end = await finished(second.inspect);
 		assert.equal(returned(results(end).at(-1)!), `gated:${second.pid}`);
@@ -218,22 +252,22 @@ describe("two calls answered B then A, each at a cold worker", () => {
 	} as const;
 
 	for (const mode of ["direct", "all", "race"] as const) {
-		it(`${mode}: the worker stops while both wait, and again while A waits; one request per call`, async () => {
-			const { t, session } = await sessionWith([ROUNDS[mode], "finished"]);
-			let held = await probe(t, session);
+		it(`${mode}: the worker stops while both wait, and again while A waits; one request per call`, async (c) => {
+			const session = await sessionWith(c, [ROUNDS[mode], "finished"]);
+			let held = await probe(session);
 			await held.ref.submit({}, context);
 			const both = await eventually(held.inspect, (state) => sleeping(state).length === 2 && !state.wake.active);
 			const pids = [held.pid];
-			const [a, b] = [await target(t, "a"), await target(t, "b")];
+			const [a, b] = [await target(session, "a"), await target(session, "b")];
 			assert.notEqual(a.task, b.task);
 			assert.notEqual(a.request, b.request);
 			for (const call of [a, b])
 				assert.ok(
 					sleeping(both).some((task) => task.id === call.task && task.state.signals![0]!.key === call.request),
 				);
-			await stopped(t, held);
+			await stopped(held);
 
-			held = await probe(t, session);
+			held = await probe(session);
 			pids.push(held.pid);
 			assert.equal(await held.ref.answer({ ...b, allow: true }, context), "delivered");
 			if (mode !== "race") {
@@ -246,13 +280,13 @@ describe("two calls answered B then A, each at a cold worker", () => {
 						!state.wake.active,
 				);
 				assert.deepEqual(partial.runs, ["b"]);
-				await stopped(t, held);
-				held = await probe(t, session);
+				await stopped(held);
+				held = await probe(session);
 				pids.push(held.pid);
 				assert.equal(await held.ref.answer({ ...a, allow: true }, context), "delivered");
 			}
 			const end = await finished(held.inspect);
-			assert.equal((await requests(t)).size, 2);
+			assert.equal((await requests(session)).size, 2);
 			const texts = results(end);
 			// Each result entry is written as its call ends: B's first.
 			if (mode === "direct") assert.deepEqual(texts, [`b:${pids[1]}`, `a:${pids[2]}`]);
@@ -266,7 +300,7 @@ describe("two calls answered B then A, each at a cold worker", () => {
 				assert.equal(end.tasks.find((task) => task.id === a.task)?.state.outcome?.status, "aborted");
 				assert.ok(!end.runs.includes("a"));
 				assert.equal(await held.ref.answer({ ...a, allow: true }, context), "closed");
-				assert.equal([...(await requests(t))].find(([key]) => key.endsWith(":a"))![1].closed, true);
+				assert.equal([...(await requests(session))].find(([key]) => key.endsWith(":a"))![1].closed, true);
 			}
 			held.ref.release();
 		});

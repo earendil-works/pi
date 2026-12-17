@@ -8,7 +8,7 @@ import {
 	type SentMention,
 	saidParts,
 } from "@earendil-works/p4/v1/harness";
-import type { ImageReference } from "@earendil-works/p4/v1/sessions";
+import { type ChatData, ChatEntry, type ImageReference } from "@earendil-works/p4/v1/sessions";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/p4/v1/web";
 import { plainText } from "./quote-text.ts";
 
@@ -16,21 +16,33 @@ import { plainText } from "./quote-text.ts";
 export type Content = string | readonly ({ readonly type: "text"; readonly text: string } | ImageReference)[];
 
 /**
- * An input as a row draws it: who sent it (`undefined` for Durable's own `pi.user`), what they said, and its mentions
- * (their places in the said text, the content's first part).
+ * A message's mention as a row draws it: its place in the said text, and for an input's how its expansion went (a chat
+ * message's mentions were never expanded).
+ */
+export type ShownMention = Omit<SentMention, "blocks" | "outcome"> & { readonly outcome?: SentMention["outcome"] };
+
+/**
+ * An input or a chat message as a row draws it: who sent it (`undefined` for Durable's own `pi.user`), what they said,
+ * and its mentions (their places in the said text, the content's first part).
  */
 export type Said = {
 	readonly author: InputAuthor | undefined;
 	readonly content: Content | undefined;
-	readonly mentions: readonly SentMention[];
+	readonly mentions: readonly ShownMention[];
 };
 
 /**
  * The input `entry` records (a committed entry, or a queued input's `entry`) with `content`, its user message's: the
  * author and the mentions from the entry's data, the content without the sender block an input entry's message starts
- * with and the mentions' expansions it ends with.
+ * with (and the chat digest after it) and the mentions' expansions it ends with. A chat message (`ChatEntry`, no model
+ * message) is its data's: its person, words and mentions.
  */
 export function saidOf(entry: { readonly kind: string; readonly data?: unknown } | undefined, content: unknown): Said {
+	if (entry?.kind === ChatEntry.kind) {
+		// Typed by its kind: only the sessions plugin writes it (`ChatData`).
+		const chat = entry.data as unknown as ChatData;
+		return { author: chat.author, content: chat.said, mentions: chat.mentions };
+	}
 	const author = inputAuthor(entry);
 	const mentions = inputMentions(entry);
 	// Casts: a user message's content as the feed sends it (images as references); an input entry's is always parts,
@@ -68,8 +80,12 @@ export function entryTime(entry: EntryRecord): number {
 	return (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp ?? 0;
 }
 
-/** When an input entry was sent: its user message's time, `undefined` without one (a stored entry may lack it). */
+/**
+ * When an input entry or a chat message was sent: its user message's time, a chat message's own; `undefined` without
+ * one (a stored entry may lack it).
+ */
 export function sentAtOf(entry: EntryRecord): EpochMs | undefined {
+	if (ChatEntry.is(entry)) return entry.data.sentAt;
 	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 	return timestamp === undefined ? undefined : epochOf(timestamp);
 }

@@ -42,9 +42,9 @@ public final class Updater {
 	@ObservationIgnored private let clock: any Clock<Duration>
 	/// Asks the person whether to restart now (UpdateReminder.swift).
 	@ObservationIgnored private let question: any ReminderQuestion
-	/// Whether Pi is the active app: the question waits for it.
+	/// Whether Pi Roam is the active app: the question waits for it.
 	@ObservationIgnored private let activation: any Activation
-	/// The reminder's schedule: waits for its time and for Pi to be the active app, then tells `reminderDue`.
+	/// The reminder's schedule: waits for its time and for Pi Roam to be the active app, then tells `reminderDue`.
 	@ObservationIgnored private(set) var reminder: Task<Void, Never>?
 
 	isolated deinit {
@@ -58,8 +58,8 @@ public final class Updater {
 		self.init(bundle: bundle, clock: ContinuousClock(), question: ReminderAlert(), activation: AppActivation())
 	}
 
-	/// The updater of `bundle`, its reminder timed by `clock` and asked through `question` once `activation` says Pi is
-	/// the active app.
+	/// The updater of `bundle`, its reminder timed by `clock` and asked through `question` once `activation` says
+	/// Pi Roam is the active app.
 	init?(bundle: Bundle, clock: any Clock<Duration>, question: any ReminderQuestion, activation: any Activation) {
 		guard let feed = bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String, !feed.isEmpty else { return nil }
 		self.feed = feed
@@ -157,13 +157,13 @@ public final class Updater {
 	}
 
 	/// Waits until `wait` after now (taken here, not when the task first runs: a Mac asleep in between counts), then
-	/// until Pi is the active app, and tells `reminderDue`; nothing once cancelled.
+	/// until Pi Roam is the active app, and tells `reminderDue`; nothing once cancelled.
 	private func remind(after wait: Duration, on clock: some Clock<Duration>) -> Task<Void, Never> {
 		let deadline = clock.now.advanced(by: wait)
 		return Task { [weak self, activation] in
 			do {
 				try await clock.sleep(until: deadline, tolerance: nil)
-				// Checked on the turn that asks: Pi may have become active and left again before this task ran.
+				// Checked on the turn that asks: Pi Roam may have become active and left again before this task ran.
 				while !activation.isActive { try await activation.activated() }
 			} catch {
 				return

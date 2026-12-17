@@ -11,10 +11,10 @@
 // `[data-probe-text="clamped"]`, and whole, `[data-probe-text="whole"]`), `person` and `group` (the person or group views of `p` or `g`
 // hosted, by the view order as a host's tab shows them; `useLinks().open` from inside shows that target there instead, as a
 // host's tabs do), `person-details` (of `p`), `unused` (a reader of `w`'s info that uses nothing of it but its state:
-// `onPages` must report it, `test/page-tools.test.ts`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it
-// narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's
-// reads of the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain
-// elements around the components.
+// `onPages` must report it, `test/page-tools.test.ts`)) on workspace `w` (thing `t`, `of=documents` or `of=providers` where it
+// narrows); the page's holds rendered as every frame renders them (the command menu among them); a dialog's close and
+// add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's reads of the plugins' titles
+// registry (one per subscriber: what a list of people reads it with). Test code: plain elements around the components.
 
 import {
 	defineFacet,
@@ -26,7 +26,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
@@ -41,19 +41,20 @@ import {
 	TextRow,
 	ThingPart,
 	useHost,
+	useRegistry,
 	useWorkspace,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
-import { FromLabel, PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
+import { FromLabel, PageHolds, PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ThingsProbe);
 });
 
-/** What `?of=` narrows a component to: notes, or the model providers' interface. */
-const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV2>> = {
-	notes: NotesKind,
+/** What `?of=` narrows a component to: documents, or the model providers' interface. */
+const OF: Readonly<Record<string, typeof DocumentKind | typeof ModelProviderV2>> = {
+	documents: DocumentKind,
 	providers: ModelProviderV2,
 };
 
@@ -83,20 +84,27 @@ function ThingsProbe() {
 			: overrides === null
 				? { kind: kind as KindName }
 				: { kind: kind as KindName, overrides: overrides as ThingId };
+	const holds = useRegistry(PageHolds) ?? [];
 	return (
-		// Scrolls within the viewport (the page's root doesn't): a long component's last rows reachable, as in a pane.
-		<main data-things-probe={route.kind} style={{ blockSize: "100dvh", overflow: "auto" }}>
-			<Probe
-				of={of}
-				party={party}
-				probe={query.get("probe") ?? ""}
-				text={text}
-				t={t}
-				w={w}
-				from={from === null ? null : (from as WorkspaceId)}
-				start={start}
-			/>
-		</main>
+		<>
+			{/* The page's holds, as every frame renders them: the command menu's among them (the folder picker opens it). */}
+			{holds.map(({ key, component: Hold }) => (
+				<Hold key={key} />
+			))}
+			{/* Scrolls within the viewport (the page's root doesn't): a long component's last rows reachable, as in a pane. */}
+			<main data-things-probe={route.kind} style={{ blockSize: "100dvh", overflow: "auto" }}>
+				<Probe
+					of={of}
+					party={party}
+					probe={query.get("probe") ?? ""}
+					text={text}
+					t={t}
+					w={w}
+					from={from === null ? null : (from as WorkspaceId)}
+					start={start}
+				/>
+			</main>
+		</>
 	);
 }
 
@@ -128,7 +136,7 @@ function Probe({
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
-	readonly of: typeof NotesKind | typeof ModelProviderV2 | undefined;
+	readonly of: typeof DocumentKind | typeof ModelProviderV2 | undefined;
 	readonly from: WorkspaceId | null;
 	readonly start: { readonly kind: KindName; readonly overrides?: ThingId } | undefined;
 }) {

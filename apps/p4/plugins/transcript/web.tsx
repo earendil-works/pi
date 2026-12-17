@@ -4,20 +4,14 @@
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import {
-	Components,
-	componentOf,
-	ForumIcon,
-	pageHold,
-	pluginTitle,
-	StepsIcon,
-	workspaceView,
-} from "@earendil-works/p4/v1/web";
+import { Components, componentOf, pageHold, StepsIcon, workspaceView } from "@earendil-works/p4/v1/web";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { PathChipPart } from "./answer-chips.tsx";
 import { AttachDropZone } from "./attach-drop.tsx";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
+import { InColumn } from "./column.tsx";
+import { compactCompletion } from "./compact-completion.tsx";
 import { MessageComposer } from "./composer.tsx";
 import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
@@ -42,6 +36,7 @@ import {
 	type ToolCardEntry,
 	ToolCards,
 	Transcript,
+	TranscriptColumn,
 	TranscriptDock,
 	type TranscriptProps,
 	toolCard,
@@ -51,6 +46,7 @@ import { ConversationModels } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
 import { DetailPicker } from "./detail-picker.tsx";
 import { TranscriptDockView } from "./dock.tsx";
+import { FilesAtSendHold } from "./files-at-send.tsx";
 import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
@@ -58,7 +54,7 @@ import { MessageMentionPart } from "./mention-chip.tsx";
 import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
-import { transcriptPlugin } from "./plugin.ts";
+import { requestEntries } from "./request-entries.tsx";
 import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionCommandsView } from "./session-commands.tsx";
@@ -70,7 +66,6 @@ import { StepsView } from "./steps-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: transcriptPlugin.name, title: messages.message("plugin"), icon: ForumIcon });
 	host.serve(EntryRenderers, {
 		compose: (table, { report }) => collectedByKey<EntryRendererEntry>(table, (entry) => entry.kind, report),
 	});
@@ -90,6 +85,7 @@ export default defineFacet((host, self) => {
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(TranscriptColumn, InColumn),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(WorkingMark, WorkingMarkView),
@@ -99,6 +95,7 @@ export default defineFacet((host, self) => {
 		componentOf(MessageMention, MessageMentionPart),
 	]);
 	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, detail: ScriptDetail });
+	requestEntries(self);
 	self.contribute(SessionParts, [
 		sidePart({
 			token: StepsPane,
@@ -119,7 +116,10 @@ export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	composerKeys(self);
 	menuCommands(self);
+	compactCompletion(self);
 	pageHold(self, DetailCommandHold);
+	// Held files a send outside a session uploads, rendered by the page: the send goes on when its composer goes.
+	pageHold(self, FilesAtSendHold);
 	preferenceView(self, {
 		preference: DetailLevel,
 		title: messages.message("detail"),

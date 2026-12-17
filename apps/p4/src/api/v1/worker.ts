@@ -6,6 +6,8 @@ import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chor
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
+// Load `/v1` before the things contracts below, including when a plugin imports only `/v1/worker`.
+import "./index.ts";
 import type { SessionId } from "./shared/ids.ts";
 
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
@@ -26,6 +28,13 @@ export {
 export type { JsonObject } from "@earendil-works/pi-ai";
 // Durable's and pi-ai's roots whole, tied to the versions p4 pins.
 export * from "@earendil-works/pi-ai";
+// pi-ai's request code of each API a compatible endpoint speaks (and a built-in model provider's custom model on
+// another API than its provider's), each loaded at its first request.
+export { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+export { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+export { mistralConversationsApi } from "@earendil-works/pi-ai/api/mistral-conversations.lazy";
+export { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+export { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export * from "@earendil-works/pi-durable";
 // `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the
@@ -38,16 +47,20 @@ export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor, imageLimits } from "@earendil-works/pi-durable/tools";
 // pi-env's client, for machine kinds' environments (This device through its daemon, remote machines: an SSH host's
 // connection, a Radius machine's relayed channel as a `Transport`) and programs started there with plain pipes
-// (`openProcess`) and HTTP requests sent from there (`connectionFetch`: `pi-env http` on its connection); the daemons
-// it starts are found by `piEnvDaemons` (exported below).
+// (`openProcess`) and HTTP requests sent from there (`connectionFetch`: `pi-env http` on its connection), and where a
+// machine's uploads go (`envPathsOn` for This device, `remoteUploadsDir` from a daemon's `hello`); the daemons it
+// starts are found by `piEnvDaemons` (exported below).
 export {
 	Connection,
 	type ConnectionFetch,
 	connectionFetch,
+	envPathsOn,
 	LocalExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
+	type RemoteInfo,
 	type RemotePlatform,
+	remoteUploadsDir,
 	type SshConnectOptions,
 	sshConnection,
 	type Transport,
@@ -88,9 +101,12 @@ export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // The one placing of a typed folder by its machine's environment (the server's too: one mint), for a worker's make
 // whose input takes a placed folder (session defaults' location, through the agents' environment there).
 export { placedFolder } from "../../placed-folder.ts";
+export { AskRole, RoleRequestWhy } from "../../things/request-builtins.ts";
+export { ThingRequest } from "../../things/request-thing-input.ts";
 export { loadProvider } from "./shared/providers.ts";
 export { admitBySessionAccess } from "./worker/admit-by-session-access.ts";
 export { chord, hold, withChordHost } from "./worker/chord-scope.ts";
+export { raiseAsAgents, withRequestInvocation } from "./worker/request-raise.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {

@@ -68,14 +68,15 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 					agentThing,
 					session: sessionOf(workspace),
 					model,
-					location: location.kind === "at" ? location.location : null,
+					location: location.kind === "nowhere" ? null : location.location,
 					standIn: standIn ?? "",
 				},
 				ctx,
 			);
 		},
 		// After the make's commit (a refused make has none), from the make's own values: its maker, the location it
-		// started at (its input) and its time (A's `createdAt`), so a move meanwhile or a retry changes nothing.
+		// started at (its input) and its time (A's `createdAt`), so a move meanwhile or a retry changes nothing. A
+		// scratch folder is no recent folder: it serves this session alone.
 		made: async ({ thing: agentThing, input: { location }, by }, ctx) => {
 			if (by.kind === "person" && location.kind === "at")
 				await (await ctx.get(AgentStore, {})).remember(
@@ -86,13 +87,14 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 		deleted: async (agentThing, ctx) => {
 			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
 		},
-		// Versions 1 to 3 have this version's members but those added since (unread by them); among them only the input
-		// differs. Version 4's archived conversations are the archived subagents, without whether one was forked.
+		// Versions 1 to 3 and 5 have this version's members but those added since (unread by them); among them only the
+		// input differs. Version 4's archived conversations are the archived subagents, without whether one was forked.
 		accepts: {
 			1: {},
 			2: {},
 			3: {},
 			4: { state: { archivedConversations: ({ archivedSubagents }) => archivedConversationsOf(archivedSubagents) } },
+			5: {},
 		},
 	});
 }

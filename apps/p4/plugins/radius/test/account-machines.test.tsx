@@ -31,7 +31,14 @@ const account = ids.thing("radius", RadiusAccount);
 function Account({ readOnly }: { readonly readOnly: boolean }) {
 	const hold = useThing(RadiusAccount, pi, account, []);
 	return hold.kind === "ready" ? (
-		<RadiusAccountSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={account} workspace={pi} />
+		<RadiusAccountSettings
+			held={hold.held}
+			readOnly={readOnly}
+			kept={null}
+			route={NO_ROUTE}
+			thing={account}
+			workspace={pi}
+		/>
 	) : null;
 }
 
@@ -101,6 +108,7 @@ async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
 					tools: () => constant(false),
 					remote: () => constant(false),
 					remoteStatus: () => constant({ status: "off" }),
+					remoteName: () => constant({ chosen: null, device: "studio" }),
 					signIn: (args, ctx) => answer("signIn", args, ctx),
 					signOut: (args, ctx) => answer("signOut", args, ctx),
 					setSync: async () => (served.setSync ?? (async () => null))(),
@@ -113,6 +121,7 @@ async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
 					setModels: (args, ctx) => answer("setModels", args, ctx),
 					setTools: (args, ctx) => answer("setTools", args, ctx),
 					setRemote: (args, ctx) => answer("setRemote", args, ctx),
+					setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
 				})),
 			],
 		},

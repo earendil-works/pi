@@ -1,5 +1,6 @@
 // A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', p4's and This Mac's tests: its
-// Node a stand-in script that records how it is run and acts as `node --version`, `p4 start` and `p4 list --json`.
+// Node a stand-in script that records how it is run and acts as `node --version`, `pi-roam start` and `pi-roam list
+// --json`.
 
 import CryptoKit
 import Darwin
@@ -11,9 +12,9 @@ import Testing
 /// A payload with a stand-in Node, a root for its copies and a data directory with no Pi, in a temporary folder removed
 /// by `done`.
 ///
-/// Its Node also acts as `p4 list --json` (the source's tests), with the p4 command anywhere before `list` (the copy's
-/// `p4.js`, or a checkout's `bin.ts` after Node's flags): it records the run, prints `listing`, and fails while `fail`
-/// exists.
+/// Its Node also acts as `pi-roam list --json` (the source's tests), with the pi-roam command anywhere before `list`
+/// (the copy's `pi-roam.js`, or a checkout's `bin.ts` after Node's flags): it records the run, prints `listing`, and
+/// fails while `fail` exists.
 struct StandInRuntime {
 	let folder: URL
 	var payload: URL { folder.appending(path: "payload", directoryHint: .isDirectory) }
@@ -21,17 +22,17 @@ struct StandInRuntime {
 	var data: URL { folder.appending(path: "pi", directoryHint: .isDirectory) }
 	/// What the stand-in Node recorded, one line per run.
 	var record: URL { folder.appending(path: "record") }
-	/// While it exists, the stand-in `p4 start` waits.
+	/// While it exists, the stand-in `pi-roam start` waits.
 	var hold: URL { folder.appending(path: "hold") }
-	/// While it exists, the stand-in `p4 start` and `p4 list` fail.
+	/// While it exists, the stand-in `pi-roam start` and `pi-roam list` fail.
 	var fail: URL { folder.appending(path: "fail") }
-	/// What the stand-in `p4 list --json` prints.
+	/// What the stand-in `pi-roam list --json` prints.
 	var listing: URL { folder.appending(path: "listing") }
-	/// The `HOME` each `p4 list` and `p4 start` ran with, one line per run.
+	/// The `HOME` each `pi-roam list` and `pi-roam start` ran with, one line per run.
 	var homesRecord: URL { folder.appending(path: "homes") }
 
-	/// The p4 command's path in a payload.
-	static let p4 = "p4/node_modules/@earendil-works/p4/dist/p4.js"
+	/// The pi-roam command's path in a payload.
+	static let p4 = "pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js"
 
 	init(differing: Bool = false) throws {
 		folder = URL(filePath: "/tmp", directoryHint: .isDirectory)
@@ -44,7 +45,7 @@ struct StandInRuntime {
 			echo "$HOME" >> '\(homesRecord.path)'
 			case " $* " in *" list --json ")
 				printf '%s|cwd=%s|mark=%s\\n' "$line" "$(pwd)" "$PI_TEST_MARK" >> '\(record.path)'
-				if [ -e '\(fail.path)' ]; then /bin/cat '\(listing.path)'; echo "p4: the list failed" >&2; exit 1; fi
+				if [ -e '\(fail.path)' ]; then /bin/cat '\(listing.path)'; echo "pi-roam: the list failed" >&2; exit 1; fi
 				exec /bin/cat '\(listing.path)'
 				;;
 			esac
@@ -52,10 +53,10 @@ struct StandInRuntime {
 				>> '\(record.path)'
 			while [ -e '\(hold.path)' ]; do /bin/sleep 0.02; done
 			if [ -e '\(fail.path)' ]; then
-				echo "p4: the server did not start: it exited; see /tmp/p4 test/logs/server.log" >&2
+				echo "pi-roam: the server did not start: it exited; see /tmp/p4 test/logs/server.log" >&2
 				exit 1
 			fi
-			echo "p4 on x, port 1. Open http://127.0.0.1:1/_p4/sign-in/owner/#secret"
+			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_p4/sign-in/owner/#secret"
 			"""
 		let files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,
@@ -76,7 +77,7 @@ struct StandInRuntime {
 		try Data(manifest.utf8).write(to: payload.appending(path: "MANIFEST"))
 	}
 
-	/// The start of the default Pi in `dataDirectory` (this fixture's without one), with `payload`, `p4 start` in
+	/// The start of the default Pi in `dataDirectory` (this fixture's without one), with `payload`, `pi-roam start` in
 	/// `environment` as the login shell's.
 	@MainActor func localPi(
 		_ dataDirectory: URL? = nil, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline,
@@ -88,12 +89,32 @@ struct StandInRuntime {
 			startDeadline: startDeadline, environment: { environment })
 	}
 
+	/// The starts of this fixture's Pis, from one copy of the runtime: the default Pi in this fixture's data directory
+	/// without one (else in `dataDirectory`), another `<name>` in `pis/<name>`; `pi-roam start` in `environment` as the
+	/// login shell's.
+	@MainActor func localPis(
+		_ dataDirectory: URL? = nil, payload: Bool = true,
+		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
+	) -> LocalPis {
+		let copies = RuntimeCopies(root: root)
+		let payload = payload ? self.payload : nil
+		let data = dataDirectory ?? data
+		let folder = folder
+		return LocalPis(defaults: defaults) { name in
+			LocalPi(
+				name: name,
+				dataDirectory: name == Pi.defaultName
+					? data : folder.appending(path: "pis/\(name)", directoryHint: .isDirectory),
+				payload: payload, copies: copies, environment: { environment })
+		}
+	}
+
 	/// The stand-in Node's runs, one line each.
 	var runs: [String] {
 		((try? String(contentsOf: record, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 	}
 
-	/// The `HOME` of each `p4 list` and `p4 start`, in order.
+	/// The `HOME` of each `pi-roam list` and `pi-roam start`, in order.
 	var homes: [String] {
 		((try? String(contentsOf: homesRecord, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 	}
@@ -121,7 +142,12 @@ struct StandInRuntime {
 		FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil)
 	}
 
+	/// The user defaults of the fixture's starts: the person's switches of its Pis.
+	var defaults: UserDefaults { UserDefaults(suiteName: defaultsName)! }
+	private var defaultsName: String { "pikit-tests-\(folder.lastPathComponent)" }
+
 	func done() {
 		try? FileManager.default.removeItem(at: folder)
+		UserDefaults.standard.removePersistentDomain(forName: defaultsName)
 	}
 }

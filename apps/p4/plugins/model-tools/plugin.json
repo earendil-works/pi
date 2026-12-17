@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi.model-tools",
+	"title": "Model tools",
+	"description": "The agents' image generation and classifier tools, over the models their model providers offer.",
+	"icon": "auto_awesome"
+}

@@ -9,10 +9,10 @@
 // the execute mode, it refuses before it touches the output directory or builds anything, and it checks pi-env's
 // tarball for them again. Then the release test runs against the install, and with `--bench` the skeleton's and the
 // harness's benches (the latter fails when a worker passed its 55 MiB budget). Run from the repository root:
-//   npm run release:p4:local -- --out /tmp/p4-release [--force] [--skip-test] [--bench]
+//   npm run release:p4:local -- --out /tmp/pi-roam-release [--force] [--skip-test] [--bench]
 
 import { execFileSync } from "node:child_process";
-import { lstat, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { buildRelease, P4, REPOSITORY, type WorkspacePackage, workspacePackage } from "./build-release.ts";
@@ -21,7 +21,7 @@ import { type Lock, releaseLock, type Tarball } from "./release-lock.ts";
 const USAGE = `Usage: npm run release:p4:local -- --out <dir> [--force] [--skip-test] [--bench]
 
   --out <dir>   Where the release goes, outside the repository: tarballs/, install/ (an isolated npm install of
-                p4's tarball) and p4 (a link to the installed command)
+                p4's tarball) and pi-roam (a link to the installed command)
   --force       Replace the release a previous run left in <dir>
   --skip-test   Do not run the release test against the install
   --bench       Run bench/skeleton.ts and bench/harness.ts (the worker's 55 MiB memory test) against the install
@@ -30,8 +30,14 @@ const USAGE = `Usage: npm run release:p4:local -- --out <dir> [--force] [--skip-
 /** The file that marks a directory as a release this script made: only such a directory is ever emptied. */
 const MARKER = ".p4-release";
 
-/** What the script makes in its output directory, and so what `--force` removes there: nothing else. */
-const MADE = [MARKER, "tarballs", "install", "p4"];
+/** What the script makes in its output directory, and so what `--force` removes there, beside `COMMANDS`. */
+const MADE = [MARKER, "tarballs", "install"];
+
+/**
+ * The links to the installed command a run leaves in its output directory: `pi-roam`, and `p4` from a run before the
+ * rename. `--force` removes one only when it is that link (`commandLink`): anything else of that name is not ours.
+ */
+const COMMANDS = ["pi-roam", "p4"];
 
 /**
  * The workspace packages p4's `dependencies` name, directly or through another workspace package, each after the
@@ -173,9 +179,19 @@ export async function prepareOutput(out: string, force: boolean): Promise<string
 		}
 		if (!force) throw new Error(`release-local: ${path} holds a release (pass --force to replace it)`);
 		for (const name of MADE) await rm(join(path, name), { recursive: true, force: true });
+		for (const name of COMMANDS) {
+			// Missing, or no link (a folder of that name): `undefined`, and nothing removed.
+			const target = await readlink(join(path, name)).catch(() => undefined);
+			if (target === commandLink(name)) await rm(join(path, name));
+		}
 	}
 	await writeFile(join(path, MARKER), "A local release of p4, made by apps/p4/scripts/release-local.ts.\n");
 	return path;
+}
+
+/** Where the link to the installed command `name` in a release's output directory points. */
+function commandLink(name: string): string {
+	return join("install", "node_modules", ".bin", name);
 }
 
 /** Whether `path` is `directory` or lies in it, by path segments. */
@@ -287,7 +303,7 @@ if (import.meta.main) {
 	const lock = releaseLock(repositoryLock, relative(REPOSITORY, P4), own);
 	await writeFile(join(install, "package-lock.json"), `${JSON.stringify(lock, null, "\t")}\n`);
 	npm(["ci", "--omit=dev", "--no-audit", "--no-fund"], install);
-	await symlink(join("install", "node_modules", ".bin", "p4"), join(out, "p4"));
+	await symlink(commandLink("pi-roam"), join(out, "pi-roam"));
 	if (!values["skip-test"]) run(["npm", "run", "test:release"], install);
 	if (values.bench) {
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
@@ -295,6 +311,6 @@ if (import.meta.main) {
 			run([process.execPath, ...flags, bench, "--release", out], install);
 	}
 	console.log(
-		`\nLocal release of ${p4.name}: ${out}\n  the command: ${join(out, "p4")}\n  the tarball: ${p4.tarball}`,
+		`\nLocal release of ${p4.name}: ${out}\n  the command: ${join(out, "pi-roam")}\n  the tarball: ${p4.tarball}`,
 	);
 }

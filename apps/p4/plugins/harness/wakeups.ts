@@ -1,6 +1,6 @@
-// When the session needs its process (Durable §5.6): wakes due sleeps and publishes the earliest sleep's deadline.
-// The harness, not Durable, wakes due sleeps while the worker lives. The worker stays up while a deadline is armed,
-// and the reporter hands it to the server for its start pass.
+// When the session needs its process (Durable §5.6): wakes due sleeps and publishes the earliest sleep's deadline and
+// whether a task can run. The harness, not Durable, wakes due sleeps while the worker lives. The worker stays up while
+// either holds, and the reporter hands both to the server for its start pass.
 
 import { epochOf, type Writable } from "@earendil-works/p4/v1";
 import type { Wake } from "@earendil-works/p4/v1/worker";

@@ -6,8 +6,8 @@
 // (empty lines and trailing spaces kept); one long line scrolls sideways in its block on a phone and wraps on a desktop,
 // nothing to open either way; an edit's diff
 // fills as wide as its widest line, the edit and the write colored in their files' languages. Where the files are on
-// the session's machine (`~/p3`, Deploy fix's folder): a read picture's step names its file with its chip, opening the
-// file's tab; the viewer opens the file as the File pane's tab (the viewer gone), whose picture opens full screen in
+// the session's machine (`~/p3`, Deploy fix's folder): a read picture's file chip opens the picture full screen;
+// Open in tab takes it to the File pane (the viewer gone), whose picture opens full screen in
 // turn, Back closing it; a command's path at a line opens its file there, the line marked and in sight. The cards' words,
 // blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.stand-ins.test.tsx`, ERNDL-1768). Shots
 // in `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -207,7 +207,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			}
 		});
 
-		it("a read picture's step names its file with its chip, which opens the file's tab", async () => {
+		it("a read picture's step names its file with a chip that opens the picture full screen, then Open in tab opens the file", async () => {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { page } = w;
@@ -215,6 +215,10 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-image-file-${width}.png`));
 				await page.browser.click(`${step(0)} [data-step-file] [data-mention-open]`);
+				await page.browser.wait(FILE_VIEWER_SHOWN);
+				await page.browser.wait(`document.querySelector("[data-files-viewer] img")?.naturalWidth === 192`);
+				await page.browser.click("[data-files-viewer-open]");
+				await page.browser.wait(`document.querySelector("[data-files-viewer]") === null`);
 				await page.browser.wait(fileShown("logo.png"));
 				noErrors(w);
 			} finally {

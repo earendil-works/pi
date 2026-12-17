@@ -76,19 +76,21 @@ describe("a mentioned model", () => {
 			{ kind: "readable" },
 			"an offered model is readable",
 		);
+		assert.deepEqual(MODEL_EXPANDER.ids(subject), [
+			["provider", provider],
+			["model", FAUX_1],
+		]);
 		assert.deepEqual(
 			await asWorker((ctx) => MODEL_EXPANDER.expand(subject, at(), BUDGET, ctx)),
 			{
 				kind: "expanded",
 				attributes: [
-					["provider", provider],
-					["model", FAUX_1],
 					["name", "faux-1"],
 					["providerName", "Faux"],
 				],
 				content: [],
 			},
-			"the block names the provider, the model and their names",
+			"the block names the provider's and the model's names",
 		);
 	});
 
@@ -112,14 +114,15 @@ describe("a mentioned model", () => {
 });
 
 describe("a mentioned thinking level", () => {
-	it("is always readable and expands to its level", async () => {
+	it("is always readable, its level its id", async () => {
 		const subject = { level: "high" as const };
+		assert.deepEqual(THINKING_EXPANDER.ids(subject), [["level", "high"]]);
 		assert.deepEqual(await asWorker(async (ctx) => THINKING_EXPANDER.available(subject, at(), ctx)), {
 			kind: "readable",
 		});
 		assert.deepEqual(await asWorker((ctx) => THINKING_EXPANDER.expand(subject, at(), BUDGET, ctx)), {
 			kind: "expanded",
-			attributes: [["level", "high"]],
+			attributes: [],
 			content: [],
 		});
 	});
@@ -199,7 +202,7 @@ describe("a mentioned model on stand-ins", () => {
 		assert.deepEqual(
 			expanded,
 			{ kind: "unavailable", reason: NOT_OFFERED_REASON },
-			"no id goes out once the Use is gone",
+			"no name goes out once the Use is gone",
 		);
 	});
 
@@ -211,7 +214,7 @@ describe("a mentioned model on stand-ins", () => {
 			BUDGET,
 			stubScope({ complete: true, name: long, providerName: long }),
 		);
-		const names = expanded.kind === "expanded" ? expanded.attributes.slice(2).map(([, value]) => value) : [];
+		const names = expanded.kind === "expanded" ? expanded.attributes.map(([, value]) => value) : [];
 		assert.deepEqual(names, [`${'"'.repeat(200)}…`, `${'"'.repeat(200)}…`], "each name cut to 200");
 	});
 

@@ -105,7 +105,7 @@ export async function holdFrames(browser: Browser, when = "true"): Promise<void>
 
 /** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
 export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";
-export const SIGN_OUT_REFUSED = "This sign-in can't be ended here: another sign-in provider made it.";
+export const SIGN_OUT_REFUSED = "This browser can't be signed out here: another sign-in provider signed it in.";
 
 /** The chrome's failure line's text, `null` while there is none. */
 export const ERROR_TEXT = `(document.querySelector("[data-error-line]")?.textContent ?? null)`;
@@ -119,7 +119,7 @@ export function failSignOut(page: OpenedPage, how: number | "network"): Promise<
 		window.realFetch ??= window.fetch;
 		window.sent = 0;
 		window.fetch = (input, init) => {
-			if (!String(input).endsWith("/_p4/sign-out")) return window.realFetch(input, init);
+			if (!String(input).endsWith("/_pi-roam/sign-out")) return window.realFetch(input, init);
 			window.sent += 1;
 			return ${how === "network" ? `Promise.reject(new TypeError("network lost"))` : `Promise.resolve(new Response(null, { status: ${how} }))`};
 		};

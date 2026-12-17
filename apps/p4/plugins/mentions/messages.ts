@@ -5,7 +5,6 @@ import { mentionsPlugin } from "./plugin.ts";
 /** The mentions plugin's texts, by key. */
 export const messages = mentionsPlugin.messages({
 	en: {
-		plugin: "Mentions",
 		peopleAndAgents: "People and agents",
 		thingsHere: "Things here",
 		thingFrom: (kind: string, place: string) => `${kind} · from ${place}`,

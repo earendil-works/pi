@@ -386,6 +386,68 @@ describe('event edits (decision "Events: fire-and-forget members")', () => {
 	});
 });
 
+describe("adding a group of members", () => {
+	/** A member group as a plugin spreads it into a new kind: its members by side, and more it carries. */
+	const Text = {
+		name: "test.text",
+		state: { text: str() },
+		methods: { textEdit: method(obj({ seq: int() }), int()), textOpen: method(undefined, str()) },
+		events: { textCursors: obj({ client: int() }) },
+		reads: ["text", "textOpen", "textCursors"],
+		writes: ["textEdit"],
+	} as const;
+	const Doc = remote("doc", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: { title: str() },
+		methods: { rename: method(str()) },
+		ticks: { read: { gives: ["title"] }, write: { gives: ["read", "rename"] } },
+	});
+
+	it("adds each member as its single add would, typed, and a tick edit gives them", () => {
+		const V2 = evolve(Doc, (e) =>
+			e
+				.addMembers(Text)
+				.changeTick("read", { gives: ["title", ...Text.reads] })
+				.changeTick("write", { gives: ["read", "rename", ...Text.writes] }),
+		);
+		const One = evolve(Doc, (e) =>
+			e
+				.addState("text", Text.state.text)
+				.addMethod("textEdit", Text.methods.textEdit.args, Text.methods.textEdit.result)
+				.addMethod("textOpen", Text.methods.textOpen.args, Text.methods.textOpen.result)
+				.addEvent("textCursors", Text.events.textCursors)
+				.changeTick("read", { gives: ["title", ...Text.reads] })
+				.changeTick("write", { gives: ["read", "rename", ...Text.writes] }),
+		);
+		const [, added] = contractData(V2).versions;
+		const [, single] = contractData(One).versions;
+		expect(added!.fingerprint).toBe(single!.fingerprint);
+		expect(added!.changes).toEqual(single!.changes);
+		expectTypeOf<Members<typeof V2>>().toEqualTypeOf<Members<typeof One>>();
+		expectTypeOf<Members<typeof V2>["textCursors"]>().toEqualTypeOf<() => EventMember<{ client: number }>>();
+	});
+
+	it("are the same in a local contract", () => {
+		const Store = local("store", { version: 1, params: {}, members: { title: str() } });
+		const V2 = evolve(Store, (e) => e.addMembers(Text));
+		const [, version] = contractData(V2).versions;
+		expect([
+			...version!.members.state.keys(),
+			...version!.members.methods.keys(),
+			...version!.members.events.keys(),
+		]).toEqual(["title", "text", "textEdit", "textOpen", "textCursors"]);
+	});
+
+	it("refuses a member declared already, as its single add does", () => {
+		expect(() => evolve(Doc, (e) => e.addMembers({ state: { title: str() } }))).toThrow("already declared");
+		expect(() => evolve(Doc, (e) => e.addMembers({ events: { frame: obj({ data: bytes() }) } }))).toThrow(
+			"an event's values are JSON only",
+		);
+	});
+});
+
 describe("followed edits (ERNDL-1242: an edit, not a new history base)", () => {
 	it("make a member followed or plain again with state; add and remove followed members", () => {
 		const V2 = evolve(NotesV1, (e) =>

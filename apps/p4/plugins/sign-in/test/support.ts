@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Context, P4Principal, PluginFacet, SignInId } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { standInConfig } from "@earendil-works/p4/v1/testing";
 import { SIGNED_IN, serverCoreFacet } from "../../../test/base.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import signInServer from "../server.ts";
@@ -38,11 +39,12 @@ export async function signInWorld(
 
 /**
  * The base's runtime as far as the things and sign-in plugins read it: listening on 4242 (or not yet), a data directory
- * with no carry-over file, the sign-ins whose links it was asked to close pushed to `closed`.
+ * with no carry-over file, no config files, the sign-ins whose links it was asked to close pushed to `closed`.
  */
 export function runtime(closed: SignInId[], listening = true): ServerRuntime {
 	return {
 		machine: { user: "ann", hostname: "test" },
+		config: standInConfig(),
 		// A folder that is never made: no restore's carry-over file in it.
 		dataDir: join(tmpdir(), `p4-sign-in-test-${randomUUID()}`),
 		listening: () => (listening ? { host: "127.0.0.1", port: 4242 } : undefined),

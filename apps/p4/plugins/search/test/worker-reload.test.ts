@@ -19,7 +19,7 @@ it("catches up from the stored bookmark when the worker facet reloads during a s
 	try {
 		const search = join(root, "search");
 		await cp(new URL("../", import.meta.url), search, { recursive: true });
-		t = await testServer({ leaveOut: ["search"], plugins: [TEST_MODEL_PROVIDER, search] }, context);
+		t = await testServer({ leaveOut: ["search"], plugins: [TEST_MODEL_PROVIDER], shipped: [search] }, context);
 		h = await testHarness(t, { plugins: [search] }, context);
 		const index = await t.host.get(SearchIndex, {}, context);
 		const open = await h.harness(context);

@@ -1,6 +1,6 @@
 // The agents' `open` in the session's area (ERNDL-1314), at the phone's width (400 px) and a desktop's (1300 px): a
 // script's `open` for the reader, written as Durable writes it step by step (`test/plugins/transcript-answer`), opens
-// the notebook in the area the moment it ends, without the focus: no history call, the address unchanged; on a phone
+// the document in the area the moment it ends, without the focus: no history call, the address unchanged; on a phone
 // its chip with the unseen dot, Chat still shown; on a desktop its pane beside the transcript (shown at once, so no
 // dot); the card's Open then focuses it (`~thing/<thing>` in the address, a step). Shots of each, looked at. Every thing
 // a script showed, and Things · N's row tap, on page stand-ins: `open-area.stand-ins.test.tsx` (ERNDL-1768).
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
-import { areaWorld, makeNotes, noErrors, settledArea, thingPane } from "../../../test/coding-area.ts";
+import { areaWorld, makeDocument, noErrors, settledArea, thingPane } from "../../../test/coding-area.ts";
 import type { CodingWorld } from "../../../test/coding-world.ts";
 import { historyMoves } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
@@ -45,7 +45,7 @@ for (const { name, viewport, phone } of LOOKS) {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const plan = await makeNotes(w, "Plan");
+				const plan = await makeDocument(w, "Plan");
 				const pane = thingPane(plan);
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
 				await shown(w, "s1", plan, "start");

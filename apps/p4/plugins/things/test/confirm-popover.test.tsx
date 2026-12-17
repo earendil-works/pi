@@ -1,15 +1,18 @@
 // `ConfirmPopover` (`confirm-popover.tsx`) on page stand-ins: a row's act asked in place. It opens from its trigger,
 // Cancel focused; with nothing out, Cancel, Escape, a press outside and Back close it, the act never run, the focus back
-// on the trigger. While its act is out it stays open (Cancel waits, Escape and a press outside are refused); Back still
+// on the trigger without opening its tooltip. A skipped focus return leaves the next Tab alone.
+// While its act is out it stays open (Cancel waits, Escape and a press outside are refused); Back still
 // closes it and aborts the act's context, so the code after the act's call sees it. A double press on the act runs it
 // once. Refused, it says why inside and stays open; done, it closes and the act's context was never aborted.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { Tooltip } from "@earendil-works/elanor-react";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { navigate } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import type { ComponentProps } from "react";
 import { ConfirmPopover } from "../confirm-popover.tsx";
 
 /** How many times the act ran. */
@@ -29,6 +32,20 @@ async function act(ctx: Context): Promise<void> {
 	if (why !== undefined) throw new Error(why);
 }
 
+/** A trigger with its own Base UI focus handler, as on a sign-in's Sign out. */
+function Trigger(props: ComponentProps<"button">) {
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger render={<button {...props} data-trigger="" type="button" />}>Delete Plan</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup data-tip="">Delete Plan</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	);
+}
+
 /** A row's act asking in place, and a control beside it. */
 function Row() {
 	return (
@@ -42,11 +59,7 @@ function Row() {
 				onConfirm={act}
 				text="It goes."
 				title="Delete Plan?"
-				trigger={
-					<button data-trigger="" type="button">
-						Delete Plan
-					</button>
-				}
+				trigger={<Trigger />}
 			/>
 		</>
 	);
@@ -102,6 +115,23 @@ describe("ConfirmPopover", () => {
 		await waitFor(() =>
 			assert.ok(document.activeElement?.hasAttribute("data-trigger") === true, "the trigger focused"),
 		);
+		assert.ok(find("[data-tip][data-open]") === null, "no tooltip on return");
+	});
+
+	it("leaves the trigger's tooltip on Tab when the focus return was skipped", async () => {
+		await open();
+		await waitFor(() => assert.ok(document.activeElement?.hasAttribute("data-things-confirm-cancel")));
+		const trigger = find("[data-trigger]")!;
+		// The trigger stays mounted but can't take the focus back as the question closes.
+		trigger.setAttribute("disabled", "");
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(!asking(), "closed"));
+		assert.ok(document.activeElement !== trigger);
+		trigger.removeAttribute("disabled");
+		find("[data-elsewhere]")!.focus();
+		await page.user.tab();
+		assert.ok(document.activeElement === trigger);
+		assert.ok(find("[data-tip][data-open]") !== null, "Tab still opens the tooltip");
 	});
 
 	it("closes at Escape, the act never run", async () => {

@@ -6,14 +6,18 @@
 // session (never "A session can't be started here"). Page audit round 2: with no Defaults the person reads but Private
 // ones there, the session is Private (the page never sends "shared"); a place the person can't reach, and a session
 // (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; a message
-// whose start screen closes before it went comes back to the field with why; a host moving the token to another place
-// starts it afresh. Sent again, such a message goes into the session its failed first try made, never another one.
+// whose start screen closes once its session is made still goes, nothing given back; a host moving the token to another
+// place starts it afresh. A failed first message sent again goes into the session its first try made:
+// `start-retry.test.ts`.
+// Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
+// and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
+// screen, on a phone the block at the top, the question still as the block grows.
 // Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
 // (`start-composer.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
@@ -29,6 +33,7 @@ import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { gatedFrames, gateFrames, heldFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { inputArrived } from "./start-attach-world.ts";
 
 /** A model no new session's agents are offered anywhere: a session that starts with it is refused. */
 const NOT_OFFERED = { provider: "no-such-provider", model: "no-such-model", thinking: "off" } as ModelChoice;
@@ -61,12 +66,13 @@ const SEND = "[data-coding-start-composer] [data-composer-send]";
 
 /**
  * Waits until the start screen is drawn for good around its field: the machine and folder pill (or, while a failed
- * first message's session is kept, its location read only) comes once the place's Defaults load and, on a phone, wraps
+ * first message's session is kept, its location read only; with no project and a scratch folder, "without a project")
+ * comes once the place's Defaults load and, on a phone, wraps
  * onto a line of its own above the field, moving it after a click was aimed.
  */
 async function stillScreen(browser: Browser): Promise<void> {
 	await browser.wait(
-		`document.querySelector("[data-coding-start-composer] [data-sessions-location], [data-coding-start-composer] [data-sessions-location-words]") !== null`,
+		`document.querySelector("[data-coding-start-composer] :is([data-sessions-location], [data-sessions-location-words], [data-coding-start-scratch], [data-coding-start-change-folder])") !== null`,
 	);
 	await browser.settled(FIELD);
 }
@@ -117,8 +123,8 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 		});
 
 		// Page audit round 2 (coding C1): the first message's send lived only while the start screen showed; leaving it
-		// first lost the message (the field had emptied, the send never settled).
-		it(`gives a message back to the field when its start screen closes before it went (${width})`, async () => {
+		// first lost the message (the field had emptied, the send never settled). Now the page sends it.
+		it(`sends a message whose start screen closed before it went (${width})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -141,92 +147,43 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.back();
 				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
 				await stillScreen(browser);
-				await browser.type(FIELD, "Kept for later");
+				const before = await children(w, w.p3);
+				await browser.type(FIELD, "Sent while away");
 				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Kept for later")`,
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Sent while away")`,
 				);
 				// The new session's conversation is never held while the screen shows: its send waits.
 				await gateFrames(w.page, "agent-conversation");
 				await browser.click(SEND);
-				await eventually(
-					() => sessions(w, w.p3),
-					(made) => made.length === 2,
-				);
-				await gatedFrames(w.page);
-				// Forward to Global settings closes the start screen; Back shows it again, the message in its field.
-				await browser.forward();
-				await browser.wait(`document.querySelector("[data-coding-start-composer]") === null`);
-				await browser.back();
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Kept for later")`,
-				);
-				await browser.wait(
-					`document.querySelector("[data-coding-start-composer]").textContent.includes("couldn't be sent")`,
-				);
-				await releaseFrames(w.page);
-			} finally {
-				await w.close();
-			}
-		});
-
-		// Page audit round 2 follow-up (coding C1): a first message that failed after its session was made
-		// left that session empty, and sending it again made another one.
-		it(`sends a message tried again into the session its failed first try made (${width})`, async () => {
-			const w = await codingWorld(viewport);
-			try {
-				const { browser } = w.page;
-				await testModelProvider(
-					w.page.server,
-					{ workspace: w.pi, by: await owner(w.page.server, context) },
-					context,
-				);
-				await recordFrames(w.page);
-				// Global settings and Back, so Forward later closes the start screen (as "gives a message back" does).
-				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				if (viewport.phone) {
-					await browser.click("[data-coding-rail-open]");
-					await browser.settled("[data-coding-drawer]");
-				}
-				await browser.click('[data-coding-pi-settings="off"]');
-				await browser.wait(`document.querySelector("[data-coding-place-settings]") !== null`);
-				await browser.back();
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await stillScreen(browser);
-				const before = await children(w, w.p3);
-				await browser.type(FIELD, "Second time lucky");
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Second time lucky")`,
-				);
-				// The first try's session is made, its conversation never answers while the screen shows.
-				await gateFrames(w.page, "agent-conversation");
-				await browser.click(SEND);
-				const tried = await eventually(
+				const made = await eventually(
 					() => children(w, w.p3),
 					(rows) => rows.length === before.length + 1,
-				);
-				const made = tried.find((session) => !before.includes(session));
+				).then((rows) => rows.find((session) => !before.includes(session))!);
 				await gatedFrames(w.page);
-				// The start screen closes: the message comes back to the field.
+				// Forward to Global settings closes the start screen; the send goes on there.
 				await browser.forward();
 				await browser.wait(`document.querySelector("[data-coding-start-composer]") === null`);
-				await browser.back();
-				await browser.wait(
-					`document.querySelector("[data-coding-start-composer]")?.textContent.includes("couldn't be sent") === true`,
-				);
 				await releaseFrames(w.page);
+				assert.ok(await inputArrived(w, sessionOf(made)), "the message sent");
+				// Back on the start screen: nothing given back, nothing said.
+				await browser.back();
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
 				await stillScreen(browser);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Second time lucky")`,
+				assert.equal(
+					await browser.evaluate<boolean>(
+						`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Sent while away")`,
+					),
+					false,
+					"the message not given back",
 				);
-				await browser.click(SEND);
-				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-				assert.ok(
-					(await browser.evaluate<string>("location.pathname")).includes(`${made}`),
-					"the session the first try made opens",
+				assert.equal(
+					await browser.evaluate<boolean>(
+						`document.querySelector("[data-coding-start-composer]").textContent.includes("couldn't be sent")`,
+					),
+					false,
+					"no failure said",
 				);
-				assert.deepEqual(await children(w, w.p3), tried, "no second session made");
+				assert.deepEqual(await children(w, w.p3), [...before, made], "one session");
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
@@ -247,7 +204,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`${refusal} !== null`);
 				// Its Where says so too, never an empty pill.
 				await browser.wait(`document.querySelector("[data-coding-where]")?.textContent === "Not available"`);
-				// In a session (Deploy fix, where Leo may make notes): its Make is there, no session kind among its makes.
+				// In a session (Deploy fix, where Leo may make documents): its Make is there, no session kind among its makes.
 				await w.page.open(`/-/~new/${w.deployFix}?app=pi.coding.app`);
 				await browser.wait(`${refusal} === "A session can't be started here."`);
 				assert.deepEqual(browser.errors, []);
@@ -388,6 +345,106 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				"made Private as Mid's defaults say, not shared as the unreadable ones would",
 			);
 			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+/**
+ * A page expression: where the composer under `root` stands, in px to a 100th: its field's frame, its prompt's text,
+ * the footer's first text and, while it shows, the first-login card's edges; and down the page, the question's top, its
+ * distance below the start screen's top and the field's middle as a share of that screen's height (none outside it).
+ */
+const composerAt = (root: string) => `(() => {
+	const at = document.querySelector(${JSON.stringify(root)});
+	const px = (value) => Math.round(value * 100) / 100;
+	const field = at.querySelector("[data-composer-field]").getBoundingClientRect();
+	const prompt = at.querySelector("[data-message]");
+	const footer = document.createTreeWalker(at.querySelector("[data-composer-footer]"), NodeFilter.SHOW_TEXT);
+	let first = footer.nextNode();
+	while (first !== null && first.textContent.trim() === "") first = footer.nextNode();
+	const range = document.createRange();
+	range.selectNodeContents(first);
+	const card = at.querySelector("[data-coding-start-login]")?.getBoundingClientRect();
+	const screen = document.querySelector("[data-coding-start]")?.getBoundingClientRect();
+	return {
+		question: px(at.querySelector("h2")?.getBoundingClientRect().top ?? 0),
+		belowTop: screen === undefined ? undefined : px(at.querySelector("h2").getBoundingClientRect().top - screen.top),
+		middle: screen === undefined ? undefined : px(((field.top + field.bottom) / 2 - screen.top) / screen.height),
+		frame: [px(field.left), px(field.right)],
+		prompt: px(prompt.getBoundingClientRect().left + parseFloat(getComputedStyle(prompt).paddingLeft)),
+		footer: px(range.getBoundingClientRect().left),
+		card: card === undefined ? undefined : [px(card.left), px(card.right)],
+	};
+})()`;
+
+/** A composer's place as `composerAt` measures it. */
+type ComposerAt = {
+	readonly question: number;
+	readonly belowTop: number | undefined;
+	readonly middle: number | undefined;
+	readonly frame: readonly [number, number];
+	readonly prompt: number;
+	readonly footer: number;
+	readonly card: readonly [number, number] | undefined;
+};
+
+/** Where the composer stands, without the card. */
+const placeOf = ({ frame, prompt, footer }: ComposerAt) => ({ frame, prompt, footer });
+
+/**
+ * Desktop windows beside the sidebar: too narrow for the conversation's wide column (900px), and wide with the column
+ * narrower than its cap (1000px), where the column's padding and the field's hang both count.
+ */
+const NARROW_DESKTOP = { ...DESKTOP, width: 900 };
+const MID_DESKTOP = { ...DESKTOP, width: 1000 };
+
+/** A desktop window as narrow as a phone's form (below 48rem), worked with a pointer. */
+const PHONE_WIDE_DESKTOP = { ...DESKTOP, width: 606 };
+
+describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
+	it("stands where a session's composer does, its first-login card on the field's edges, the question still as the block grows", async () => {
+		// No model provider: a send shows the first-login card above the field.
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			for (const viewport of [DESKTOP, MID_DESKTOP, NARROW_DESKTOP, PHONE_WIDE_DESKTOP, PHONE]) {
+				const width = `${viewport.width}px`;
+				await browser.size(viewport);
+				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer-footer]") !== null`);
+				await browser.settled("[data-coding-session] [data-composer-field]");
+				const session = placeOf(await browser.evaluate<ComposerAt>(composerAt("[data-coding-session]")));
+				await w.page.open("/?app=pi.coding.app");
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await stillScreen(browser);
+				const start = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+				assert.deepEqual(placeOf(start), session, width);
+				await browser.type(FIELD, "Tidy the build");
+				await browser.click(SEND);
+				await browser.wait(`document.querySelector("[data-coding-start-login]") !== null`);
+				await browser.settled("[data-coding-start-login]");
+				const asked = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+				assert.deepEqual(asked.card, asked.frame, `${width}: the card on the field's edges`);
+				assert.equal(asked.question, start.question, `${width}: the question stays as the card comes`);
+				// With a pointer the field's middle about 40% down the screen, a narrow window too; on a phone at the top.
+				const middle = start.middle ?? 0;
+				// At the top the question stands below the screen's and the block's padding, the mark and a gap (84px); placed
+				// as on a desktop, 100px further down.
+				if (viewport.phone)
+					assert.ok((start.belowTop ?? 0) < 120, `${width}: the block at the top, ${start.belowTop}`);
+				else assert.ok(Math.abs(middle - 0.4) < 0.03, `${width}: the field's middle 40% down, ${middle}`);
+				// A project's own view places the token in the app's inset under its header: the same column once the
+				// column is at its cap and centred.
+				if (viewport === DESKTOP) {
+					await w.page.open(w.at([w.pi, w.p3]));
+					await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+					await stillScreen(browser);
+					const project = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+					assert.deepEqual(placeOf(project), session, `${width}: a project's view`);
+				}
+			}
 		} finally {
 			await w.close();
 		}

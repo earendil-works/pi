@@ -3,20 +3,40 @@
 // A sign-in is revoked again if a removal took the person meanwhile: a removal ends the sign-ins it sees after its
 // commit and the flow checks after issuing, so none outlives both.
 
-import { type Ctx, type FacetHost, type P4Principal, PersonId, type SignInId, str } from "@earendil-works/p4/v1";
+import {
+	and,
+	type Ctx,
+	eq,
+	evolveTable,
+	type FacetHost,
+	inArray,
+	type P4Principal,
+	PersonId,
+	query,
+	type SignInId,
+	str,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import { People } from "@earendil-works/p4/v1/server";
 import { SignInFlow, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**
- * One row per identity: the provider, the subject it proved, the person it is. One whose person a removal took counts
- * as unknown at its next completion (its row replaced).
+ * Version 1 of the identities: one row per identity, the provider, the subject it proved, the person it is. Kept for
+ * the history.
  */
-export const Identities = signInPlugin.table("identities", {
+export const IdentitiesV1 = signInPlugin.table("identities", {
 	version: 1,
 	columns: { provider: str(), subject: str(), person: PersonId },
 	key: ["provider", "subject"],
 });
+
+/**
+ * One row per identity: the provider, the subject it proved, the person it is, and a person's identities by
+ * `by_person` (version 2). One whose person a removal took counts as unknown at its next completion (its row
+ * replaced).
+ */
+export const Identities = evolveTable(IdentitiesV1, (t) => t.index("by_person", ["person", "provider", "subject"]));
 
 /** How many sign-ins one read of an identity's takes; read whole, page after page. */
 const PAGE = 100;
@@ -40,9 +60,36 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 			void settled.then(() => completing.get(key) === settled && completing.delete(key));
 			return next;
 		};
+		const personsOf = async (tx: Tx, provider: string, subjects: readonly string[]) => {
+			const mapped = new Map<string, PersonId>();
+			for await (const { subject, person } of tx.rows(
+				identities,
+				query(Identities).where((r) => and(eq(r.provider, provider), inArray(r.subject, subjects))),
+			)) {
+				mapped.set(subject, person);
+			}
+			return mapped;
+		};
 		const personOf = async (provider: string, subject: string, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => (await tx.get(identities, { provider, subject }))?.person, ctx);
 		return {
+			identities: self.queries(
+				identities,
+				{ map: ({ provider, subject, person }) => ({ provider, subject, person }) },
+				{
+					// The key, one provider's range.
+					ofProvider: ({ provider }: { provider: string }) =>
+						query(Identities)
+							.where((r) => eq(r.provider, provider))
+							.orderBy((r) => r.subject, "asc"),
+					// `by_person`, one person's range.
+					ofPerson: ({ person }: { person: PersonId }) =>
+						query(Identities)
+							.where((r) => eq(r.person, person))
+							.orderBy((r) => r.provider, "asc")
+							.orderBy((r) => r.subject, "asc"),
+				},
+			),
 			complete: ({ provider, subject, name, makes, groups, label, kind }, ctx) =>
 				one(`${provider}\n${subject}`, async () => {
 					const mapped = await personOf(provider, subject, ctx);
@@ -71,12 +118,47 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 					}
 					return { kind: "signed-in" as const, person: person.person, issued };
 				}),
+			personOf: async ({ provider, subject }, ctx) => {
+				const mapped = await personOf(provider, subject, ctx);
+				// An identity whose person is gone counts as unknown, as at its next completion.
+				return mapped === undefined ? null : ((await people.named({ person: mapped }, ctx))?.person ?? null);
+			},
 			identify: async ({ provider, subject, person }, ctx) => {
 				await self.tx(async (tx) => {
 					tx.put(identities, { provider, subject, person });
 					return null;
 				}, ctx);
 				return null;
+			},
+			syncPeople: async ({ source, exclude, members }, ctx) => {
+				const { provider } = source;
+				const subjects = members.map(({ subject }) => subject);
+				const before = await self.tx((tx) => personsOf(tx, provider, subjects), ctx);
+				const enrolled = await people.syncPluginPeople(
+					{
+						source,
+						...(exclude === undefined ? {} : { exclude }),
+						members: members.map((member) => {
+							const person = before.get(member.subject);
+							return person === undefined ? member : { ...member, person };
+						}),
+					},
+					ctx,
+				);
+				const changed = enrolled.filter(({ subject, person }) => before.get(subject) !== person);
+				if (changed.length === 0) return null;
+				return self.tx(async (tx) => {
+					const current = await personsOf(
+						tx,
+						provider,
+						changed.map(({ subject }) => subject),
+					);
+					for (const { subject, person } of changed) {
+						// A sign-in may have associated this subject while the roster was being applied.
+						if (current.get(subject) === before.get(subject)) tx.put(identities, { provider, subject, person });
+					}
+					return null;
+				}, ctx);
 			},
 			revokeIdentity: async ({ provider, subject }, ctx) => {
 				// Read whole, page after page (an identity's sign-ins are its devices: few), then each revoked.

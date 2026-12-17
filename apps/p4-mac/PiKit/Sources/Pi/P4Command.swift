@@ -1,5 +1,5 @@
-// The p4 command the app runs to ask about this Mac's Pis (`p4 list --json`, ThisMacSource.swift: p4 owns what a Pi
-// is). A Release app runs its runtime copy's p4 with the copy's Node: the copy the start of the Pi makes
+// The pi-roam command the app runs to ask about this Mac's Pis (`pi-roam list --json`, ThisMacSource.swift: p4 owns
+// what a Pi is). A Release app runs its runtime copy's p4 with the copy's Node: the copy the start of the Pi makes
 // (RuntimeCopies.swift), made when first needed. A Debug build carries no payload: it runs its checkout's
 // `apps/p4/src/bin.ts` from source with the first Node on the login shell's `PATH` (LoginEnvironment.swift: an
 // interactive shell, so a Node nvm sets up in `.zshrc` too), else Homebrew's (a developer's Node without setup, from
@@ -29,7 +29,7 @@ enum P4CommandError: Error, Equatable {
 	case noNode
 }
 
-/// The p4 command the app runs, other than the start's.
+/// The pi-roam command the app runs, other than the start's.
 @MainActor
 final class P4Command {
 	/// Which p4 it is.

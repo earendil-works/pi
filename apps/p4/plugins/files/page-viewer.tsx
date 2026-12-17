@@ -15,17 +15,16 @@ export const PAGE_VIEWER: FileViewer = {
 	title: messages.message("viewerPage"),
 	extensions: PAGE_EXTENSIONS,
 	holds: "text",
-	previews: true,
 	component: PageViewer,
 };
 
 /** HTML file `file` as its page (see the file's head). */
-function PageViewer({ file, place, onStatus }: FileViewerProps) {
+function PageViewer({ file, onStatus }: FileViewerProps) {
 	const url = useViewerLoad(file, pageOf, onStatus);
 	if (url === undefined) return null;
 	return (
 		<iframe
-			className={place === "pane" ? `${styles.frame} ${styles.tall}` : styles.frame}
+			className={styles.frame}
 			data-files-page=""
 			onLoad={() => onStatus({ kind: "shown" })}
 			referrerPolicy="no-referrer"

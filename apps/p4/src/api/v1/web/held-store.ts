@@ -4,8 +4,12 @@
 // contract declared `linger: false` (`linger.ts`: holding it counts, as a session's presence) lingers not at all, nor
 // counts toward the cap: given back at the turn's end. References in use never count toward the cap and are never
 // released; a call out on one counts as a user until it settles, so no linger or cap cancels it. A refused hold is
-// shared by the readers that come while one reads it, attempted anew once none does. Browser only (base).
+// shared by the readers that come while one reads it, attempted anew once none does. A plugin apply (the host's reload
+// state moving, Chord's `reloadState`) releases every lingering reference, and one taken last before or during the
+// apply is given back at the turn's end, not lingered: a retired generation's contract leaves with it. Browser only
+// (base).
 
+import { reloadState } from "@earendil-works/chord";
 import {
 	BACKGROUND_CONTEXT,
 	type Contract,
@@ -14,6 +18,7 @@ import {
 	type Host,
 	isChordError,
 	type ParamsOf,
+	type Principal,
 	type Reference,
 	type RefState,
 	withAbortSignal,
@@ -45,14 +50,27 @@ export type Taken<C extends Contract> =
 /** How long references linger and how many at most. */
 export type HeldOptions = { readonly lingerMs: number; readonly cap: number };
 
+/** A page host's plugin applies as the store reads them (Chord's `reloadState`): where they stand, and each move. */
+export type Reloads = ReturnType<typeof reloadState>;
+
 /**
  * One page host's held references: an entry per contract and params key, its users counted; one Set of lingering
  * entries in the order they started lingering, so the oldest is the first. An entry follows the union of the followed
  * members its takes named, in one lease (`followMembers`) taken anew over the union when a take names more, until the
  * entry is released: a face of the object that names none (a Settings part beside a list view) lets go of nothing.
+ *
+ * Its host's plugin applies (`reloads`) end the linger: each move of their revision (an apply starting, ending)
+ * releases every lingering reference, and a reference whose last take came before the latest apply ended (taken
+ * before it or during it) is given back at the turn's end when its last user leaves (a reader's give or a call's,
+ * however late), unless a reader takes it again in that turn (StrictMode's replayed mount). An apply retires plugin
+ * generations, and each generation's contracts are its own objects that the entries are filed under: a lingering one
+ * would keep a retired generation's code. References in use stay with their users: no call or lease is cancelled. A
+ * take after the apply ended counts as a reader's, also one by old UI still shown then (a restarted object's old
+ * attempt contributes until its successor is live): that reference lingers as any, the generation kept at most as long.
  */
 export class HeldStore {
 	readonly #host: HoldingHost;
+	readonly #reloads: Reloads;
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
@@ -73,9 +91,12 @@ export class HeldStore {
 	 */
 	readonly #wasLive = new WeakMap<HeldRef, boolean>();
 
-	constructor(host: HoldingHost, options: HeldOptions) {
+	constructor(host: HoldingHost, reloads: Reloads, options: HeldOptions) {
 		this.#host = host;
+		this.#reloads = reloads;
 		this.#options = options;
+		// For the store's life, which is its host's: the page state that calls it is the host's too.
+		reloads.subscribe(() => this.drain());
 	}
 
 	/** The reference held for `Type` and `key`, if any, without taking it. */
@@ -124,20 +145,25 @@ export class HeldStore {
 				followed: follow === undefined ? undefined : new Set(follow),
 				lease: undefined,
 				stop: new AbortController(),
+				takenAt: this.#reloads.read().revision,
 			};
 			const byKey = this.#entries.get(Type) ?? new Map<string, Entry>();
 			byKey.set(key, entry);
 			this.#entries.set(Type, byKey);
 			this.#byRef.set(ref, entry);
 			this.#follow(entry);
-		} else if (follow !== undefined) {
-			try {
-				this.#followAlso(entry, follow);
-			} catch (error) {
-				// Only a name that is no followed member refuses (the entry is live): this taker alone, the entry
-				// untouched.
-				return refusedAlone(error);
+		} else {
+			if (follow !== undefined) {
+				try {
+					this.#followAlso(entry, follow);
+				} catch (error) {
+					// Only a name that is no followed member refuses (the entry is live): this taker alone, the entry
+					// untouched.
+					return refusedAlone(error);
+				}
 			}
+			// A reader of the code running now took it (a call's `keep` doesn't: a retired generation's late call may).
+			entry.takenAt = this.#reloads.read().revision;
 		}
 		// The entry was made for `Type`.
 		return { kind: "held", ref: entry.ref as Reference<C>, give: this.#used(entry) };
@@ -145,7 +171,8 @@ export class HeldStore {
 
 	/**
 	 * Keeps `ref`'s entry while a call is out on it (`useAction`'s): one more user, so neither the linger nor the
-	 * cap releases it; the answer gives the user back, once (with none left, it lingers as any reference just left). A
+	 * cap nor a plugin apply releases it; the answer gives the user back, once (with none left, it lingers as any
+	 * reference just left, unless no reader took it since the latest apply ended: then it goes at the turn's end). A
 	 * reference filed here no more (released, ended) or never (another host's) keeps nothing.
 	 */
 	keep(ref: object): () => void {
@@ -197,10 +224,12 @@ export class HeldStore {
 
 	/**
 	 * Releases every lingering reference now, its linger's timer with it: the page they would come back to is gone (a
-	 * page stand-in closing, `/v1/testing/page`). References in use stay with their users.
+	 * page stand-in closing, `/v1/testing/page`) or its plugins were applied (each move of the host's reloads).
+	 * References in use stay with their users.
 	 */
 	drain(): void {
-		for (const entry of [...this.#lingering]) this.#release(entry);
+		// Rechecked per entry: a release may run code that takes another lingering one again (an object's abort handler).
+		for (const entry of [...this.#lingering]) if (this.#lingering.has(entry)) this.#release(entry);
 	}
 
 	/**
@@ -263,7 +292,8 @@ export class HeldStore {
 
 	/**
 	 * `entry` loses a user; with none left it lingers, still following what its takes named (the cap kept at the turn's
-	 * end: `#keepCap`), or goes at once (its follows with its release) when it ended.
+	 * end: `#keepCap`), goes at the turn's end when it doesn't linger (`linger: false`, or last taken before the latest
+	 * apply ended), or goes at once (its follows with its release) when it ended.
 	 */
 	#unuse(entry: Entry): void {
 		entry.users -= 1;
@@ -272,11 +302,14 @@ export class HeldStore {
 			this.#release(entry);
 			return;
 		}
-		// A contract whose holding counts (`linger: false`): given back at the turn's end unless a reader took it again
+		// A contract whose holding counts (`linger: false`), or a reference no reader took since the latest apply ended
+		// (its contract may be a retired generation's): given back at the turn's end unless a reader took it again
 		// meanwhile (StrictMode's replayed mount, a remount in the same commit).
-		if (!lingers(entry.Type)) {
+		if (!lingers(entry.Type) || !this.#takenSinceApply(entry)) {
 			queueMicrotask(() => {
-				if (entry.users === 0 && this.#current(entry) === entry) this.#release(entry);
+				// Taken and given back again meanwhile by a reader since the apply, it lingers: that linger is its own.
+				if (entry.users === 0 && !this.#lingering.has(entry) && this.#current(entry) === entry)
+					this.#release(entry);
 			});
 			return;
 		}
@@ -285,6 +318,12 @@ export class HeldStore {
 		if (this.#lingering.size <= this.#options.cap || this.#capQueued) return;
 		this.#capQueued = true;
 		queueMicrotask(() => this.#keepCap());
+	}
+
+	/** Whether a reader took `entry` last after the latest plugin apply ended (none under way now). */
+	#takenSinceApply(entry: Entry): boolean {
+		const reloads = this.#reloads.read();
+		return !reloads.applying && entry.takenAt === reloads.revision;
 	}
 
 	/** At a turn's end: the oldest lingering references released until at most the cap's worth linger. */
@@ -355,6 +394,8 @@ type Entry = {
 	lease: (() => void) | undefined;
 	/** Stops following its state once it is filed no more. */
 	readonly stop: AbortController;
+	/** The host's reloads' revision at its latest take by a reader: it lingers only when no apply moved them since. */
+	takenAt: number;
 };
 
 /** What the store uses of a reference of any contract: its state (followed), and its release. */
@@ -364,13 +405,13 @@ export type HeldRef = Pick<Reference<Contract>, "state" | "release">;
 type Refusal = { readonly Type: Contract; readonly key: string; readonly error: unknown; readers: number };
 
 /** Each page host's store, gone with its host. */
-const stores = new WeakMap<HoldingHost, HeldStore>();
+const stores = new WeakMap<object, HeldStore>();
 
-/** `host`'s store, made at its first use. */
-export function heldStoreOf(host: HoldingHost): HeldStore {
+/** `host`'s store, made at its first use, its linger ended by the host's plugin applies (`reloadState(host)`). */
+export function heldStoreOf<P extends Principal>(host: Host<P>): HeldStore {
 	let store = stores.get(host);
 	if (store === undefined) {
-		store = new HeldStore(host, { lingerMs: HELD_LINGER_MS, cap: HELD_LINGER_CAP });
+		store = new HeldStore(host, reloadState(host), { lingerMs: HELD_LINGER_MS, cap: HELD_LINGER_CAP });
 		stores.set(host, store);
 	}
 	return store;

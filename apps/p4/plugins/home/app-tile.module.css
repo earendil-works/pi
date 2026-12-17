@@ -1,0 +1,112 @@
+/* An app's tile (app-tile.tsx): a bordered card, its icon at the top, its name under it. The pixel glyph's cells are
+ * 0.4375rem squares 1px apart (the brand's pixel grid; no Elanor size), grey at rest, tinted half way to their logo
+ * colour while the app asks or is pointed at, lit in their colours once it is ready: each cell's transition waits its
+ * column's turn (80 ms a column), so the icon lights from left to right. A tile aside (another app asks) steps back
+ * until pointed at. Elanor's tokens, the logo's among them. */
+
+.tile {
+	--cell: 0.4375rem;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 7.5rem;
+	padding: 0.875rem 0.875rem var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	transition:
+		border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+		opacity 300ms cubic-bezier(0.4, 0, 0.2, 1),
+		transform 100ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tile:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.tile:hover {
+	border-color: var(--semantic-color-border-primary);
+}
+
+.tile:active {
+	transform: scale(0.985);
+}
+
+.tile[data-state="aside"] {
+	opacity: 0.6;
+}
+
+.tile[data-state="aside"]:hover {
+	opacity: 1;
+}
+
+.glyph {
+	display: grid;
+	grid-template-rows: repeat(5, var(--cell));
+	gap: 1px;
+	margin-block-end: auto;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+}
+
+.glyph i {
+	--c: var(--semantic-color-logo-symbol-1);
+	display: block;
+	background: var(--semantic-color-background-fill-secondary-active);
+	transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glyph [data-color="coral"] {
+	--c: var(--semantic-color-logo-symbol-2);
+}
+
+.glyph [data-color="yellow"] {
+	--c: var(--semantic-color-logo-symbol-3);
+}
+
+.glyph [data-color="cyan"] {
+	--c: var(--semantic-color-logo-symbol-4);
+}
+
+/* Tinted half way, mixed in oklab (in oklch the blue cells pass through purple on their way to grey). */
+.tile[data-state="asking"] .glyph i,
+.tile:is([data-state="rest"], [data-state="aside"]):is(:hover, :focus-visible) .glyph i {
+	background: color-mix(in oklab, var(--c) 50%, var(--semantic-color-background-fill-secondary-active));
+}
+
+.tile[data-state="asking"] .glyph i {
+	transition-duration: 300ms;
+}
+
+.tile[data-state="lit"] .glyph i {
+	background: var(--c);
+	transition-delay: calc(var(--column) * 80ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tile[data-state="lit"] .glyph i {
+		transition-delay: 0ms;
+	}
+
+	.tile:active {
+		transform: none;
+	}
+}
+
+.title {
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1.125rem;
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+/* The line under the name keeps its place (the tile neither grows nor shifts as the app gets ready). */
+.status {
+	min-block-size: 1.25rem;
+}

@@ -155,12 +155,15 @@ type AsJson<T> = T extends null | boolean | number | string
 		? T & JsonValue[]
 		: T & { [key: string]: JsonValue };
 
-/** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */
+/**
+ * A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too, unless its
+ * `callers` (Durable's, kept as given) say otherwise: `["model"]` for the model alone (`handoff`).
+ */
 export type DirectTool<
 	P extends object = object,
 	D extends JsonValue = JsonValue,
 	C extends JsonValue = JsonValue,
-> = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & { readonly scope?: "main"; readonly direct: true };
+> = Omit<ToolRegistration<P, D, C>, "deferred"> & { readonly scope?: "main"; readonly direct: true };
 
 /** What a part or an always-installed extension gives: a tool behind code mode, or one also offered to the model. */
 export type HarnessTool<P extends object = object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue> =

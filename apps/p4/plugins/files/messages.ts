@@ -36,8 +36,10 @@ export const messages = filesPlugin.messages({
 		uploadHere: "Upload here…",
 		folderMenu: (name: string) => `More for ${name}`,
 		downloadFile: (name: string) => `Download ${name}`,
-		showMore: "Show more",
-		showLess: "Show less",
+		/** The File pane's "…" menu at its foot, and its items. */
+		fileMenu: (name: string) => `More for ${name}`,
+		showInFiles: "Show in Files",
+		copyPath: "Copy path",
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
@@ -63,7 +65,7 @@ export const messages = filesPlugin.messages({
 		mediaFailed: "This file can't be played here.",
 		/** A PDF in a browser without a viewer of its own for PDFs in a page (Chrome on Android). */
 		noPdfViewer: "This browser can't show PDFs here. Download it to read it.",
-		/** The viewers' names, each a tab of a file's card when it has several. */
+		/** The viewers' names, each a choice of the File pane's viewers menu when a file has several. */
 		viewerText: "Source",
 		viewerMarkdown: "Rendered",
 		viewerPicture: "Picture",

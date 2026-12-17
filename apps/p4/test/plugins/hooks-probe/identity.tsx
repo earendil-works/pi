@@ -15,11 +15,13 @@ import {
 	type IdOf,
 	type LinkRow,
 	type PersonId,
+	type PluginName,
 	type SessionId,
 	type ThingId,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	type Command,
 	type Hold,
@@ -29,10 +31,12 @@ import {
 	useAction,
 	useArchived,
 	useCodeColors,
+	useCollabText,
 	useCommandKeys,
 	useCommandTakes,
 	useComponent,
 	useErrorText,
+	useFilePolicy,
 	useHeld,
 	useHeldEach,
 	useHost,
@@ -43,6 +47,7 @@ import {
 	useLinkHref,
 	useLinks,
 	useLocate,
+	useLockedFields,
 	useMakeIn,
 	useManagedThings,
 	useMe,
@@ -56,6 +61,7 @@ import {
 	usePeople,
 	usePerson,
 	usePopup,
+	usePublicHref,
 	useRegistry,
 	useRolePlaces,
 	useScreenId,
@@ -67,7 +73,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
+import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useFileLink } from "@earendil-works/p4/v1/web/files";
 import {
@@ -97,12 +103,15 @@ import {
 	usePersonRoles,
 	usePicker,
 	usePlaceAt,
+	usePluginInfo,
+	usePluginWords,
 	usePrivatePreview,
 	useRoute,
 	useThingFaces,
 	useViewChoices,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web/kit";
+import { useSessionFileServerNames } from "@earendil-works/p4/v1/web/mcp";
 import { type ListGroup, type ListSource, useReportedList } from "@earendil-works/p4/v1/web/mentions";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
@@ -112,13 +121,17 @@ import {
 	useNearestDefaults,
 	usePlaceActs,
 	useSessionAgent,
+	useSessionPreset,
 } from "@earendil-works/p4/v1/web/sessions";
-import { useMarkRead, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { useMarkRead, useModelChoice, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
 import { hooksProbePlugin } from "./plugin.ts";
 
 /** What the identity probes count, for a test to read. */
+/** The plugins `usePluginInfo`'s fixture shows: a list's names, one array for the page's life. */
+const SHOWN_PLUGINS: readonly PluginName[] = ["pi.things" as PluginName, "pi.chrome" as PluginName];
+
 const counts = {
 	identity: {
 		/** Whether commits are counted (`arm` starts a round afresh). */
@@ -171,6 +184,8 @@ type Inputs = {
 
 /** A hook's answer with inputs that stay the same. */
 type Fixture = (inputs: Inputs) => unknown;
+
+const onMove = () => {};
 
 const onPiece = () => {};
 
@@ -231,6 +246,9 @@ const GROUPS: readonly ListGroup<ListSource, string>[] = [
 ];
 const LIMITS = { group: 5, step: 10 };
 
+/** A shared text's members, for `useCollabText` (no snapshot given: its answer is `none`, the one constant). */
+const TEXT = plugin("p4-test-hooks-probe").text("text");
+
 /** The probe's page slot, for `usePageSlot`. */
 const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 
@@ -243,8 +261,11 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAllPeople: () => useAllPeople(),
 	useArchived: ({ w }) => useArchived(w),
 	useCodeColors: () => useCodeColors(CODE, "txt", SHOWN),
+	useCollabText: () => useCollabText(TEXT, undefined, undefined),
 	useCommandKeys: () => useCommandKeys(Ring),
+	useCommandMenuInput: () => useCommandMenuInput(),
 	useCommandMenuQuery: () => useCommandMenuQuery(),
+	useOpenCommandMenu: () => useOpenCommandMenu(),
 	useCommandTakes: () => useCommandTakes(),
 	useComponent: () => useComponent(PageView),
 	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
@@ -254,6 +275,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useErrorText: () => useErrorText(),
 	// Outside `FileLinks`: no link, the same answer.
 	useFileLink: () => useFileLink("a.txt"),
+	useFilePolicy: () => useFilePolicy(RadiusAccount.name),
 	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }, INFO),
 	useHeldEach: ({ held }) => useHeldEach(Workspace, held, INFO),
 	useHost: () => useHost(),
@@ -267,6 +289,11 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useLinkHref: () => useLinkHref(),
 	useLinks: () => useLinks(),
 	useLocate: ({ w, t }) => useLocate({ kind: "thing", workspace: w, thing: t }),
+	useLockedFields: ({ t }) => {
+		const row = useFilePolicy(RadiusAccount.name);
+		// The seed on stand-ins, an unrelated thing when the files set nothing.
+		return useLockedFields(RadiusAccount.name, row === "loading" || row === null ? t : row.seed);
+	},
 	useMachines: ({ w }) => useMachines(w),
 	useMainConversation: ({ session }) => useMainConversation(session),
 	useMakeIn: () => useMakeIn(),
@@ -274,6 +301,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMe: () => useMe(),
 	useMessageText: () => useMessageText(),
 	useMessages: () => useMessages(messages),
+	useModelChoice: () => useModelChoice(null, undefined, undefined),
 	useModelNotice: () => useModelNotice(undefined, undefined),
 	useMove: ({ moved }) => useMove(moved),
 	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
@@ -300,6 +328,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	},
 	usePageView: () => usePageView(),
 	usePeople: ({ w }) => usePeople(w),
+	usePluginInfo: () => usePluginInfo(SHOWN_PLUGINS),
+	usePluginWords: () => usePluginWords(),
 	usePerson: () => {
 		const me = useMe();
 		return usePerson(me?.kind === "person" ? me.person : undefined, NO_READ);
@@ -314,13 +344,17 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePopup: () => usePopup(),
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
+	// `undefined` until `PublicOrigin` answered, then the function while the origin stays.
+	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
 	useRoute: () => useRoute(),
 	useScreenId: () => useScreenId(),
 	useSessionAgent: ({ session }) => useSessionAgent(session, []),
+	useSessionFileServerNames: ({ session, w }) => useSessionFileServerNames(session === w ? undefined : session),
 	useSessionModels: ({ w }) => useSessionModels(w, "new"),
+	useSessionPreset: ({ session }) => useSessionPreset(session, onMove),
 	useSelection: ({ w }) => useSelection(Places, { workspace: w }),
 	useSessionSide: () => useSessionSide(),
 	useSheet: () => useSheet(),

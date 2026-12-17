@@ -1,7 +1,7 @@
 // A session's area (`session-area.tsx`, `area-moves.ts`) on page stand-ins (`coding-stand-ins.tsx`), with the side
 // entries of `test/plugins/coding-side`: a session met archived drops its stored area (the page going up to its
 // place), and restored it starts afresh with the transcript alone; two frames placed side by side by another app
-// (`test/plugins/coding-frame-probe`) each move their own views only, never the address or the history. A thing's view
+// (`test/plugins/coding-frame-probe`) each move their own views only, never navigating (on a phone the two sheets each take a temporary step). A thing's view
 // (`ViewContent`) whose view order fails (its `Locate` hold refused) shows the failure's words, not "Not available"
 // (Astra, ERNDL-1789 milestone 2). The area in a browser on the real server: `session-area.test.ts` (ERNDL-1768).
 
@@ -17,13 +17,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import type { PaneId } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
 import { addView, at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
-import { Areas, areaPart } from "../area-grid.ts";
+import { Areas, paneOfView } from "../area-grid.ts";
 import type { AreaActions } from "../area-moves.ts";
 import { ViewContent } from "../session-area.tsx";
 
@@ -50,7 +49,7 @@ function present(selector: string): Promise<HTMLElement> {
 
 /** Whether the page stores session `session`'s main conversation's area. */
 function storedArea(session: SessionId): boolean {
-	return Object.keys(localStorage).some((key) => key.endsWith(`:${Areas.name}:${areaPart(session, null)}`));
+	return Object.keys(localStorage).some((key) => key.endsWith(`:${Areas.name}:${session}`));
 }
 
 describe("a session's area on stand-ins", () => {
@@ -90,7 +89,7 @@ const placedFocus = (session: SessionId) =>
 for (const viewport of [PHONE, DESKTOP]) {
 	const form = viewport.phone ? "phone" : "desktop";
 	describe(`a session's frame placed by another app (${form})`, () => {
-		it(`moves its own views only, two side by side, never the address or the history (${form})`, async () => {
+		it(`moves its own views only, two side by side, without navigating (${form})`, async () => {
 			const second = ids.session("second");
 			const shown = pathTo([PI, P3], "?app=p4-coding-frame-probe.app");
 			page = await codingStandIns(
@@ -124,7 +123,15 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await waitFor(() => assert.ok(document.querySelector(inFrame(DEPLOY_FIX, "[data-side-entry]")) === null));
 			assert.equal(placedFocus(second), `side:${OTHER}`, "the second frame kept");
 			assert.equal(page.history.url, shown, "the address untouched");
-			assert.deepEqual(page.log.moves.slice(since), [], "no history moved");
+			const sheet = [
+				{ kind: "push", to: shown },
+				{ kind: "traverse", to: shown },
+			];
+			assert.deepEqual(
+				page.log.moves.slice(since),
+				viewport.phone ? [...sheet, ...sheet] : [],
+				"only the two sheets",
+			);
 			assert.deepEqual(page.errors, []);
 		});
 	});
@@ -142,7 +149,6 @@ const ACT: AreaActions = {
 	piece: () => {},
 	seen: () => {},
 	add: () => {},
-	conversation: () => {},
 };
 
 describe("a session area's thing", () => {
@@ -185,7 +191,7 @@ describe("a session area's thing", () => {
 				conversation={undefined}
 				entry={undefined}
 				onKeep={() => undefined}
-				pane={"thing:q" as PaneId}
+				pane={paneOfView({ kind: "thing", thing: THING, piece: [] })}
 				piece={[]}
 				session={ids.session("s")}
 				thing={THING}

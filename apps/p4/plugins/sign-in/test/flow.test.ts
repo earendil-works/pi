@@ -4,7 +4,8 @@
 // `revokeIdentity` ends every sign-in of that identity and none of the person's others; a person removed while the
 // sign-in is issued gets it revoked, also when the removal's sign-outs ran before the sign-in existed (a journal facet
 // stands in for `SignIns` and holds the issue while the removal finishes); an identity whose person a removal took is
-// unknown again.
+// unknown again. A verified roster does not reuse a historical mapping to the machine's owner, but still honors
+// other previously linked people.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,7 +18,7 @@ import {
 	type SignInId,
 } from "@earendil-works/p4/v1";
 import { PersonsRemoved } from "@earendil-works/p4/v1/server";
-import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
@@ -76,7 +77,7 @@ describe("a completion", () => {
 				["idp", "ada@idp"],
 			],
 		);
-		assert.equal((await w.fetch(request("/_p4/signed-in", { token: second.issued.token }))).status, 200);
+		assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token: second.issued.token }))).status, 200);
 	});
 
 	it("makes one person of two first completions of one subject at once", async () => {
@@ -113,11 +114,47 @@ describe("a completion", () => {
 		assert.equal((await store.person(ada.person, context)) === undefined ? 0 : 1, 0);
 		// The removal's sign-outs run after its commit.
 		await eventually(
-			async () => (await w.fetch(request("/_p4/signed-in", { token: ada.issued.token }))).status,
+			async () => (await w.fetch(request("/_pi-roam/signed-in", { token: ada.issued.token }))).status,
 			(status) => status === 401,
 		);
 		const again = signedIn(await complete("ada@idp"));
 		assert.notEqual(again.person, ada.person);
+	});
+});
+
+describe("a verified roster", () => {
+	const source = { plugin: ids.plugin("test.roster"), provider: "idp", scope: "org" };
+	const subject = "ada@idp";
+	const members = [{ subject, name: "Ada" }];
+
+	it("repairs an old mapping to the machine's owner without replacing the enrolled person", async () => {
+		await flow.syncPeople({ source, members }, context);
+		const enrolled = signedIn(await complete(subject, { makes: "none" }));
+		const owner = await machineOwner(w, context);
+		// Simulate the old owner sign-in: the mapping was overwritten, but its token has its own principal.
+		await flow.identify({ provider: source.provider, subject, person: owner.person }, context);
+		const old = signedIn(await complete(subject, { makes: "none" }));
+		assert.equal(old.person, owner.person);
+
+		await flow.syncPeople({ source, members }, context);
+		const repaired = signedIn(await complete(subject, { makes: "none" }));
+		assert.equal(repaired.person, enrolled.person, "the historical owner mapping cannot take over an enrollment");
+		assert.equal((await store.person(enrolled.person, context))?.name, "Ada");
+		const kept = await signIns.verify(old.issued.token, context);
+		assert.ok(kept?.kind === "person");
+		assert.equal(kept.person, owner.person, "the historical owner sign-in token still works");
+	});
+
+	it("still uses a previously linked Pi person without renaming them", async () => {
+		const person = await store.createPerson(
+			{ name: "Local name", madeBy: { kind: "plugin", plugin: source.plugin } },
+			context,
+		);
+		await flow.identify({ provider: source.provider, subject, person }, context);
+		await flow.syncPeople({ source, members }, context);
+		assert.equal(signedIn(await complete(subject, { makes: "none" })).person, person);
+		assert.equal((await store.person(person, context))?.name, "Local name");
+		assert.equal((await store.persons(context)).length, 2, "no duplicate roster person is created");
 	});
 });
 
@@ -139,7 +176,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 				async () => (await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length,
 				(left) => left === 0,
 			);
-			if (token !== undefined) assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 401);
+			if (token !== undefined) assert.equal((await w.fetch(request("/_pi-roam/signed-in", { token }))).status, 401);
 		}
 	});
 	it("ends a sign-in issued after a removal whose sign-outs had nothing to end (Astra)", async () => {
@@ -164,6 +201,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 						{
 							all: (_args: Record<never, never>) => query(SignInsTable),
 							ofIdentity: (_args: { provider: string; subject: string }) => query(SignInsTable),
+							ofProvider: (_args: { provider: string }) => query(SignInsTable),
 							ofPersonByLastUse: (_args: { person: PersonId }) => query(SignInsTable),
 						},
 					),
@@ -219,7 +257,7 @@ describe("an identity's revoke", () => {
 		);
 		const kept = signedIn(other);
 		await flow.revokeIdentity({ provider: "idp", subject: "ada@idp" }, context);
-		const status = async (token: string) => (await w.fetch(request("/_p4/signed-in", { token }))).status;
+		const status = async (token: string) => (await w.fetch(request("/_pi-roam/signed-in", { token }))).status;
 		assert.deepEqual(
 			[await status(first.issued.token), await status(second.issued.token), await status(kept.issued.token)],
 			[401, 401, 200],

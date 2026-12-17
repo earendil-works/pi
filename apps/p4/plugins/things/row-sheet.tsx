@@ -105,7 +105,7 @@ function OpenSheet({
 	return (
 		<Modal.Root onOpenChange={dismissed} open>
 			<Modal.Portal>
-				<Modal.Backdrop />
+				<Modal.Backdrop variant="blur" />
 				<Modal.Viewport>
 					<Modal.Popup
 						className={kind === "row" ? styles.modal : styles.confirmModal}

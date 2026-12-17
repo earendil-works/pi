@@ -41,7 +41,7 @@ function send(host: Host<P4Principal>, failed: FailedPlugin[]): void {
 		.root(async (ctx) => (await ctx.get(PagePlugins, {})).failed({ failed }, ctx), BACKGROUND_CONTEXT)
 		.catch((error: unknown) => {
 			if (isChordError(error, "forbidden")) return;
-			console.error("p4: the page's plugin failures did not reach the server:", error);
+			console.error("pi-roam: the page's plugin failures did not reach the server:", error);
 		});
 }
 

@@ -4,8 +4,8 @@
 // trusted keys, a replaced sign-in leaving the vault, the trusted keys written and forgotten, one write at a time, the
 // owner's own setup, a new sign-in reconnecting, Test connection's findings, the askpass broker, the old store's
 // migration, the worker's connections, Pi's agent, the route, and another system's daemon. The end-to-end and tester
-// cases need an sshd and `P4_PI_ENV_DAEMONS` (a copy has no cargo build).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// cases need an sshd and `PI_ROAM_PI_ENV_DAEMONS` (a copy has no cargo build).
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/ssh/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

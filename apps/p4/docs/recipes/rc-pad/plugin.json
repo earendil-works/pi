@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.pad",
+	"version": "1.0.0",
+	"title": "Pad",
+	"description": "A text several people and agents edit at once: a shared text on a kind, to copy.",
+	"icon": "draft"
+}

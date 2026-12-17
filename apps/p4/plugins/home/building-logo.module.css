@@ -1,0 +1,9 @@
+/* The building logo's canvas (building-logo.tsx): as wide as its box, the intro's board's shape (26 x 17 cells). The
+ * drawing reads its colors from the canvas's style: the page's text and the brand's logo tokens. Elanor's tokens only. */
+
+.logo {
+	display: block;
+	inline-size: 100%;
+	aspect-ratio: 26 / 17;
+	color: var(--semantic-color-text-primary);
+}

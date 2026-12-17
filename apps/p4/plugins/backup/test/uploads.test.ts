@@ -1,8 +1,9 @@
 // The server's uploads for sessions' workers (`uploads.ts`), through `SessionBackup` as a worker calls it, into a
 // folder target on this device: a slot's body streams into the folder; a slot already taken or not at the history's end
-// is answered without a body; an aborted upload writes nothing; an upload begins only with a target chosen and
-// reachable, refused with why otherwise; a session reaches only its own uploads, and a new `begin` drops one it
-// abandoned; two begins at once leave one upload live.
+// is answered without a body; an aborted upload writes nothing; an upload begins only with backup on and a target
+// chosen and reachable, refused with why otherwise, and one streaming stops once a lock turns backup off (no slot
+// published); a session reaches only its own uploads, and a new `begin` drops one it abandoned; two begins at once leave
+// one upload live.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -14,6 +15,7 @@ import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/se
 import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import {
+	BACKUP_PAUSED,
 	type CopyId,
 	INVALID_TARGET,
 	NO_TARGET,
@@ -26,12 +28,16 @@ import {
 /** A copy's id: the backup's own brand, made here for the test. */
 const COPY = "7f3a2c1e" as CopyId;
 
+import { lockedOn } from "../../../test/things/kind-server.ts";
+import { BackupKind } from "../contract.ts";
 import { BackupStore } from "../store.ts";
-import { type BackupWorld, newSession, setTarget, withBackup } from "./backup-world.ts";
+import { type BackupWorld, newSession, setEnabled, setTarget, withBackup } from "./backup-world.ts";
 
-/** Chooses the world's own folder as the target. */
-const folderChosen = (world: BackupWorld) =>
-	setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
+/** Chooses the world's own folder as the target, and turns the Pi's backup on (an upload begins only then). */
+const folderChosen = async (world: BackupWorld) => {
+	await setEnabled(world, true);
+	await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
+};
 
 /** The name of slot `after`'s files. */
 const slot = (after: number) => String(after).padStart(16, "0");
@@ -94,6 +100,35 @@ describe("a worker's upload", () => {
 		});
 	});
 
+	it("stops while it streams once a lock from pi.json turns backup off: refused, no slot published", async () => {
+		await withBackup(async (world) => {
+			const s1 = await newSession(world, "locked off");
+			await folderChosen(world);
+			await world.t.root(
+				async (ctx) => {
+					const backup = await ctx.get(SessionBackup, {});
+					const begun = await backup.begin({ after: 0, to: 2 }, ctx);
+					assert.ok(begun.kind === "upload");
+					await backup.append({ upload: begun.upload, bytes: Uint8Array.of(1) }, ctx);
+					const kinds = { [BackupKind.name]: { value: { enabled: false }, lock: true } };
+					await writeFile(join(world.dataDir, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+					await lockedOn(world.t.host, BackupKind.name, "backup locked off");
+					const refused = await backup
+						.append({ upload: begun.upload, bytes: Uint8Array.of(2) }, ctx)
+						.then(() => backup.finish({ upload: begun.upload }, ctx))
+						.then(
+							() => undefined,
+							(error: unknown) => error,
+						);
+					assert.ok(refused !== undefined, "the stream stopped");
+					assert.equal(existsSync(join(world.folder, s1, "slots", `${slot(0)}.json`)), false);
+				},
+				context,
+				{ principal: { kind: "worker", session: s1 } },
+			);
+		});
+	});
+
 	it("begins only with a target chosen and reachable, refused with why otherwise", async () => {
 		await withBackup(async (world) => {
 			const s1 = await newSession(world, "one");
@@ -105,6 +140,9 @@ describe("a worker's upload", () => {
 				const { code: got, details } = error as { code?: string; details?: { message?: { key?: string } } };
 				return got === code && details?.message?.key === key;
 			};
+			// Backup off: nothing begins, whatever the target.
+			await assert.rejects(begin(), refusedWith(BACKUP_PAUSED, "pausedOff"));
+			await setEnabled(world, true);
 			await assert.rejects(begin(), refusedWith(NO_TARGET, "noTarget"));
 			await folderChosen(world);
 			// The folder gone (a drive unplugged): unreachable, retried by the worker.

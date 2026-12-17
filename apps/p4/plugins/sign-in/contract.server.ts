@@ -21,12 +21,15 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import type { HttpRequest, HttpResponse } from "@earendil-works/p4/v1/server";
+import { type HttpRequest, type HttpResponse, PluginRosterScope } from "@earendil-works/p4/v1/server";
 import { PersonSignIns } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
 
-/** Where every provider's routes live: `/_p4/sign-in/<name>/` and below, public. */
-export const SIGN_IN_PREFIX = "/_p4/sign-in/";
+/**
+ * Where every provider's routes live: `/_pi-roam/sign-in/<name>/` and below, public; served under the base routes' old
+ * prefix too until step 3 of the rename (`baseRoutes`).
+ */
+export const SIGN_IN_PREFIX = "/_pi-roam/sign-in/";
 
 /** A person's id, as `SignIns` selects by it: never empty. */
 const SignedInPerson = str<PersonId>({ min: 1 });
@@ -60,16 +63,19 @@ export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
  * element's reads).
  */
 export const SignIns = signInPlugin.local("sign-ins", {
-	version: 2,
+	// 3: `rows.ofProvider`.
+	version: 3,
 	params: {},
 	members: {
 		/**
 		 * The sign-ins' rows: `ofPersonByLastUse`, one person's, the latest used first, then by id (index
-		 * `by_person_last_used`); `ofIdentity`, one identity's (index `by_identity`); `all`, every one, by id.
+		 * `by_person_last_used`); `ofIdentity`, one identity's (index `by_identity`); `ofProvider`, one provider's, by
+		 * subject, then id (the same index); `all`, every one, by id.
 		 */
 		rows: queries(SignInRow, {
 			ofPersonByLastUse: obj({ person: SignedInPerson }),
 			ofIdentity: obj({ provider: str(), subject: str() }),
+			ofProvider: obj({ provider: str() }),
 			all: obj({}),
 		}),
 		/**
@@ -130,13 +136,23 @@ const Completed = union([
  * What a provider calls once someone proved who they are: `complete` maps the identity (provider,
  * subject) to a person (making one for a new subject with `makes: "person"`, refusing it with `"none"`), replaces the
  * provider's groups of that person when it names them, and issues a sign-in; `identify` maps an identity to a person
- * the provider already knows (the owner link's: the machine's owner); `revokeIdentity` ends every sign-in of an
- * identity.
+ * the provider already knows (the owner link's: the machine's owner); `personOf` reads whom an identity is;
+ * `revokeIdentity` ends every sign-in of an identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	version: 1,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`. 4:
+	// `identities.ofPerson`.
+	version: 4,
 	params: {},
 	members: {
+		/**
+		 * The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key);
+		 * `ofPerson`, one person's, by provider, then subject (index `by_person`).
+		 */
+		identities: queries(obj({ provider: str(), subject: str(), person: PersonId }), {
+			ofProvider: obj({ provider: str() }),
+			ofPerson: obj({ person: PersonId }),
+		}),
 		complete: method(
 			obj({
 				provider: str({ min: 1 }),
@@ -150,13 +166,23 @@ export const SignInFlow = signInPlugin.local("flow", {
 			Completed,
 		),
 		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: SignedInPerson })),
+		/** The person identity (`provider`, `subject`) is, while they exist; `null` for an unknown identity. */
+		personOf: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) }), union([PersonId, nul()])),
 		revokeIdentity: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) })),
+		/** Reconciles a verified roster in one scope of a plugin and associates the resulting people with their identities. */
+		syncPeople: method(
+			obj({
+				source: PluginRosterScope,
+				exclude: opt(str()),
+				members: arr(obj({ subject: str({ min: 1 }), name: str({ min: 1, max: 200 }) })),
+			}),
+		),
 	},
 });
 
 /**
- * A provider's route, under `/_p4/sign-in/<name>/`: public (whoever signs in is no one yet), answered by `handler`.
- * Keyed `"<METHOD> <path>"`, the path relative to the provider's prefix (`"GET /"`, `"POST /token"`).
+ * A provider's route, under `/_pi-roam/sign-in/<name>/`: public (whoever signs in is no one yet), answered by
+ * `handler`. Keyed `"<METHOD> <path>"`, the path relative to the provider's prefix (`"GET /"`, `"POST /token"`).
  */
 export type SignInRoute = (request: HttpRequest, ctx: Ctx) => Promise<HttpResponse>;
 
@@ -171,3 +197,41 @@ export type SignInProvider = {
 export const SignInProviders = signInPlugin.registry<SignInProvider, ReadonlyMap<string, SignInProvider>>("providers", {
 	version: 1,
 });
+
+/**
+ * Who stands behind a request a relay verified, as a relay names them: the Pi's owner (signed in as the machine's
+ * owner, as identity `provider`, `subject`); an identity (`provider`, `subject`), signed in as the person who has it;
+ * an identity that lasts as long as its sign-ins (`admission`: its person is signed in again only while one of them
+ * lives, so an ended one stays ended); or an identity that may only join (`joining`: allowed the invite page alone,
+ * which redeems for it).
+ */
+export type RelayedIdentity =
+	| { readonly kind: "owner"; readonly provider: string; readonly subject: string }
+	| { readonly kind: "identity"; readonly provider: string; readonly subject: string }
+	| { readonly kind: "admission"; readonly provider: string; readonly subject: string }
+	| { readonly kind: "joining"; readonly provider: string; readonly subject: string };
+
+/**
+ * One relay's identities: the relay (Chord's provenance name of the requests it verified), the name of its sign-in
+ * route (`/_pi-roam/sign-in/<route>/`, where a page signs in the person behind its request), the path on the request's
+ * origin a page signed out goes to (`leave`), who stands behind a request it verified (`undefined`: no one), and
+ * `joined`, told once an invite was redeemed for a joining identity it named, before the answer goes: the relay may
+ * hold the answer until its own side caught up (it bounds the wait itself and reports its own failures).
+ */
+export type RelayedIdentitySource = {
+	readonly relay: string;
+	readonly route: string;
+	readonly leave: string;
+	identityOf(request: HttpRequest): RelayedIdentity | undefined;
+	joined(identity: RelayedIdentity, ctx: Ctx): Promise<void>;
+};
+
+/**
+ * The relays' identities by relay (target §10, Rule 2): on a request one verified, a sign-in token is honoured only
+ * when its sign-in is of the identity it names; its route signs that identity's person in. A second of one relay is
+ * reported, the first kept.
+ */
+export const RelayedIdentities = signInPlugin.registry<
+	RelayedIdentitySource,
+	ReadonlyMap<string, RelayedIdentitySource>
+>("relayed-identities", { version: 1 });

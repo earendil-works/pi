@@ -14,16 +14,17 @@
 // built, a gone one dropped); a change of the caller's groups rebuilds every root, and so does a change of the kinds'
 // catalog when `makes` or `containers` asks (a kind's make rule, and whether a place's kind holds workspaces, are the
 // catalog's: a workspace kind uninstalled leaves its places holding none); a rename patches the names on the paths of
-// the rows below it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key, and a
-// reader sorts it by path. Cost is counted in three parts: the role rows of the caller's parties read
-// (`ROLE_PLACES_GRANTS`, a thing's and a None row too), the subtree lines read with one role read each
-// (`ROLE_PLACES_LINES`), the path elements built (`ROLE_PLACES_PATHS`).
+// the rows below it. With `activity` each row carries its line's activity (made, last active, attention), patched by
+// key when a commit changes a listed line's row facts; without it a turn's facts reach no view. The rows are told as
+// row diffs by key (`RowsSource.patch`): the list is ordered by key, and a reader sorts it by path. Cost is counted in
+// three parts: the role rows of the caller's parties read (`ROLE_PLACES_GRANTS`, a thing's and a None row too), the
+// subtree lines read with one role read each (`ROLE_PLACES_LINES`), the path elements built (`ROLE_PLACES_PATHS`).
 
 import type { Context, FollowObserver, KindName, WorkspaceId, WorkspacePath } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import type { ListReads } from "./list-rows.ts";
-import { type RolePlaceRow, RolePlaceRowOrder } from "./lists.ts";
+import { type RolePlaceActivity, type RolePlaceRow, RolePlaceRowOrder } from "./lists.ts";
 import { mayMakeKind } from "./makes.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
@@ -39,7 +40,7 @@ export const ROLE_PLACES_PATHS = thingsPlugin.id("role-places-paths");
 /**
  * Which places a `RolePlaces` asks for: at or below `under` (resolved: never `""`), for `asker`, of `kind` (none: any),
  * with `containers` only of a registered workspace kind holding workspaces, and with `makes` only where the asker may
- * make that kind.
+ * make that kind; with `activity` each row with its activity.
  */
 export type RolePlacesSource = {
 	readonly under: WorkspaceId;
@@ -47,6 +48,7 @@ export type RolePlacesSource = {
 	readonly kind: KindName | undefined;
 	readonly containers: boolean;
 	readonly makes?: KindName | undefined;
+	readonly activity: boolean;
 };
 
 /** What one commit changed for a held `RolePlaces` (the World finds the views it reaches by key). */
@@ -57,6 +59,8 @@ export type RolePlacesChange = {
 	readonly at: Set<WorkspacePath>;
 	/** The workspaces renamed (nothing else of their lines changed). */
 	readonly renamed: Set<WorkspaceId>;
+	/** The workspaces whose row facts changed (nothing of where they sit): a view with `activity` patches their rows. */
+	readonly touched: Set<WorkspaceId>;
 };
 
 /** A step of a row's path: a workspace and its name. */
@@ -129,7 +133,13 @@ export class RolePlacesView {
 			for (const root of built) this.#build(root, keys);
 		}
 		for (const workspace of change.renamed) this.#rename(workspace, keys);
+		for (const workspace of change.touched) this.#touch(workspace, keys);
 		if (keys.size > 0) this.rows.patch(keys, context);
+	}
+
+	/** Whether it lists workspace `workspace` now. */
+	lists(workspace: WorkspaceId): boolean {
+		return this.#rows.has(workspace);
 	}
 
 	/**
@@ -186,7 +196,14 @@ export class RolePlacesView {
 			const { role } = rules.roleAt(this.#who, line.workspace);
 			if (role !== "none" && this.#asked(line.kind) && this.#makes(line, role)) {
 				this.#count(ROLE_PLACES_PATHS, path.length);
-				const row = { workspace: line.workspace, kind: line.kind, name: line.name, role, path: [...path] };
+				const row: RolePlaceRow = {
+					workspace: line.workspace,
+					kind: line.kind,
+					name: line.name,
+					role,
+					path: [...path],
+					...this.#activityOf(line),
+				};
 				this.#rows.set(line.workspace, row);
 				ids.push(line.workspace);
 				keys.add(line.workspace);
@@ -235,6 +252,23 @@ export class RolePlacesView {
 				for (const id of this.#byRoot.get(root.workspace) ?? []) patch(id);
 			else if (line.pathText.startsWith(root.pathText)) below(workspace);
 		}
+	}
+
+	/** Workspace `workspace`'s row facts changed: its row's activity anew, when it lists it. */
+	#touch(workspace: WorkspaceId, keys: Set<WorkspaceId>): void {
+		const row = this.#rows.get(workspace);
+		const line = this.#r.c.workspaces.get({ workspace });
+		if (row === undefined || line === undefined) return;
+		this.#rows.set(workspace, { ...row, ...this.#activityOf(line) });
+		keys.add(workspace);
+	}
+
+	/** `line`'s activity as a row carries it: none unless asked (`activity`). */
+	#activityOf(line: WorkspaceLine): { readonly activity?: RolePlaceActivity } {
+		if (!this.source.activity) return {};
+		// The attention a line holds is one of `ATTENTION`: its write's schema refuses another.
+		const attention = line.attention as RolePlaceActivity["attention"];
+		return { activity: { madeAt: line.madeAt, touchedAt: line.touchedAt, attention } };
 	}
 
 	/**

@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.things",
 	"title": "Workspaces",
 	"description": "The things layer's pages: Settings, Share, the add, invite, manage and move dialogs, people and groups.",

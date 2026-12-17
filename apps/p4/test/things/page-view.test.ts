@@ -22,7 +22,7 @@ function app(id: string): RegisteredApp {
 		component: () => null,
 		route: undefined,
 		settingsPiece: undefined,
-		frame: undefined,
+		chrome: undefined,
 		listed: true,
 	};
 }

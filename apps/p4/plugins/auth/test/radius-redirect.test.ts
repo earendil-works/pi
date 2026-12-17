@@ -23,8 +23,8 @@ let gatewayBefore: string | undefined;
 beforeEach(async () => {
 	radius = await startOAuthRadius();
 	// The gateway the Pi's Radius provider signs in to (`src/api/v1/shared/providers.ts`), read when it loads.
-	gatewayBefore = process.env.P4_RADIUS_GATEWAY;
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	gatewayBefore = process.env.PI_ROAM_RADIUS_GATEWAY;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	pi = await testServer({ plugins: [], leaveOut: ["radius"] }, context);
 	ann = await person(pi, { name: "Ann" }, context);
 });
@@ -33,8 +33,8 @@ afterEach(async () => {
 	try {
 		await pi.close(context);
 	} finally {
-		if (gatewayBefore === undefined) delete process.env.P4_RADIUS_GATEWAY;
-		else process.env.P4_RADIUS_GATEWAY = gatewayBefore;
+		if (gatewayBefore === undefined) delete process.env.PI_ROAM_RADIUS_GATEWAY;
+		else process.env.PI_ROAM_RADIUS_GATEWAY = gatewayBefore;
 		await radius.close();
 	}
 });

@@ -2,7 +2,7 @@
 // `Contents/Resources/runtime/`, never run from the bundle (ERNDL-1197, Q7: an update swaps the bundle while the Pi
 // runs). The payload is copied into `<root>/<key>/`, the key being the sha256 of its manifest (`MANIFEST`, written by
 // `scripts/sign-app.sh`: one line `<sha256> <size> <path>` per file), so an unchanged payload is never copied twice.
-// The root is the caller's (ERNDL-1197: `~/Library/Application Support/Pi/Runtime/`, kept out of Time Machine: the
+// The root is the caller's (ERNDL-1197: `~/Library/Application Support/Pi/runtime/`, kept out of Time Machine: the
 // bundle makes a copy again); besides the copies it holds the lock below. A copy touches nothing there but its own
 // staging folders and its key's folder. The app's own updates (Sparkle) replace the bundle and use no copy.
 //
@@ -24,8 +24,8 @@ import Foundation
 /// Node's path in a payload.
 private let nodePath = "node/bin/node"
 
-/// The p4 command's path in a payload.
-private let p4Path = "p4/node_modules/@earendil-works/p4/dist/p4.js"
+/// The pi-roam command's path in a payload.
+private let p4Path = "pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js"
 
 /// A copy of the payload, ready to run.
 struct RuntimeCopy: Sendable, Equatable {
@@ -41,7 +41,7 @@ struct RuntimeCopy: Sendable, Equatable {
 	/// The copy's Node.
 	var node: URL { directory.appending(path: nodePath, directoryHint: .notDirectory) }
 
-	/// The copy's p4 command, which the copy's Node runs.
+	/// The copy's pi-roam command, which the copy's Node runs.
 	var p4: URL { directory.appending(path: p4Path, directoryHint: .notDirectory) }
 }
 

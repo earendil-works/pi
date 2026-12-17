@@ -3,12 +3,13 @@
 // and passes the host its complete set at each reload: unchanged plugins (the same digest, shipped from the same plugin
 // directory: `pluginFile` binds it) as the same facet objects, removed ones (loaded, not shipped) left out; a plugin
 // whose build or evaluation failed keeps its loaded facet (left out at startup) and is reported with the host's report;
-// at startup one of a required root (the app's own) rejects the load once the host's load settled. The plugins
-// component (`createPlugins`) uses one.
+// at startup a required one (`Plugin.required`: the app's choice, else its root's) rejects the load once the host's
+// load settled. The plugins component (`createPlugins`) uses one.
 
 import { setFlagsFromString } from "node:v8";
 import type { Context } from "../../context/index.ts";
 import type { Principal } from "../../data/index.ts";
+import { thrownMessage } from "../../data/internal.ts";
 import type { Host, LoadReport, PluginFacet, PluginFailure, ReloadReport } from "../../host/index.ts";
 import { LoadedFacets, type LoadedScript, type Prepared, type SetEntry } from "../../surfaces/loaded.ts";
 import type { BuiltFacet } from "./build.ts";
@@ -19,10 +20,10 @@ import { evaluateFacet, type HostPackages } from "./evaluate.ts";
 export type PluginScript = { readonly plugin: Plugin; readonly built: BuiltFacet };
 
 /**
- * `load`'s rejection when a required root did not deliver its plugins: some failed (their build, evaluation or setup),
- * or discovery reported problems in it (a missing root, an invalid `package.json`, a name another root has). The host's
- * load settled (the others are loaded); the app decides what follows (stopping, mostly). `failed` is the whole
- * report's list.
+ * `load`'s rejection when required plugins were not delivered: some failed (their build, evaluation or setup), or
+ * discovery reported problems in a required root (a missing root, an invalid `package.json`, a name another root has).
+ * The host's load settled (the others are loaded); the app decides what follows (stopping, mostly). `failed` is the
+ * whole report's list.
  */
 export class PluginError extends Error {
 	/** The required plugins that failed, and why. */
@@ -38,9 +39,7 @@ export class PluginError extends Error {
 		problems: readonly DiscoveryProblem[] = [],
 	) {
 		const named = [
-			...required.map(
-				({ plugin, error }) => `"${plugin}": ${error instanceof Error ? error.message : String(error)}`,
-			),
+			...required.map(({ plugin, error }) => `"${plugin}": ${thrownMessage(error)}`),
 			...problems.map(({ path, error }) => `${path}: ${error}`),
 		];
 		super(`required plugin failed at load: ${named.join("; ")}`);
@@ -64,8 +63,9 @@ export interface PluginRuntime {
 	/**
 	 * Evaluates `scripts` (the complete set of `kind`) with `modules` (the host packages their `require` answers: this
 	 * process's instances, kept for the host's reloads) and loads them on `host` with `core` (the app's own facets): a
-	 * plugin whose build or evaluation failed is left out and reported with the host's report. When plugins of a
-	 * required root are among the failed, it rejects with a `PluginError` naming them after the host's load settled.
+	 * plugin whose build or evaluation failed is left out and reported with the host's report. When required plugins
+	 * (each shipped `Plugin.required`: the app's choice, else its root's) are among the failed, it rejects with a
+	 * `PluginError` naming them after the host's load settled.
 	 */
 	load<P extends Principal>(host: Host<P>, options: RuntimeLoad<P>, context: Context): Promise<LoadReport>;
 	/**

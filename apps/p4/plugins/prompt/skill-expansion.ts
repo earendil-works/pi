@@ -42,6 +42,7 @@ export function skillMentionWorker(
 	holding: NativeWatchable<Holding | undefined | null>,
 ): void {
 	mentionExpander(self, SkillMention, {
+		ids: ({ name }) => [["name", name]],
 		available: async (subject, at, ctx) =>
 			(await skillAt(subject, at, held, holding, ctx)).kind === "skill" ? READABLE : UNAVAILABLE,
 		expand: async (subject, at, _budget, ctx) => {
@@ -84,10 +85,7 @@ async function expanded(skill: Skill, tools: ToolsAt, context: Context): Promise
 	const block = `<skill name="${skill.name}" location="${skill.path}">\nReferences are relative to ${folder.value}.\n\n${body}\n</skill>`;
 	return {
 		kind: "expanded",
-		attributes: [
-			["name", skill.name],
-			["path", skill.path],
-		],
+		attributes: [["path", skill.path]],
 		content: [{ type: "text", text: block }],
 	};
 }

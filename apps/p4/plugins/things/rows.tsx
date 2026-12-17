@@ -1,5 +1,5 @@
 // The rows a settings list is made of, on one grid: what the tokens of `row-tokens.ts` (`/v1/web`) draw.
-// The things plugin's own views draw these directly, and `FoldRow`, which has no token.
+// The things plugin's own views draw these directly, and `FoldRow` and `ActRow`, which have no token.
 
 import { Checkbox, IconButton, Input, Search, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
@@ -73,6 +73,8 @@ function Item({
 	disabled,
 	tone,
 	expanded,
+	current,
+	depth,
 	data,
 	more,
 }: {
@@ -86,8 +88,10 @@ function Item({
 	readonly tone?: "action" | "plain" | "danger";
 	/** A button folding rows open: whether they are (`aria-expanded`). */
 	readonly expanded?: boolean;
+	readonly current?: boolean;
+	readonly depth?: number;
 	readonly data?: RowData;
-	readonly more?: More;
+	readonly more?: RowAct;
 }) {
 	const narrow = useNarrowViewport();
 	const shared = {
@@ -96,6 +100,9 @@ function Item({
 		"data-more": more === undefined ? undefined : "",
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"data-tone": tone,
+		"data-current": current === true ? "" : undefined,
+		"aria-current": current === true ? ("true" as const) : undefined,
+		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
 		...data,
 	};
 	const content = (
@@ -128,8 +135,12 @@ function Item({
 	);
 }
 
-/** A row's ⋯ (see `More`), over the row's end. */
-function MoreButton({ more }: { readonly more: More }) {
+/** A row's own act at its end: a `More` (⋯), or another act with its own icon (`ActRow`). */
+type RowAct = More & { readonly Icon?: ComponentType };
+
+/** A row's ⋯ (see `More`), or its own act's icon, over the row's end. */
+function MoreButton({ more }: { readonly more: RowAct }) {
+	const Icon = more.Icon ?? MoreHorizIcon;
 	return (
 		<IconButton
 			aria-label={more.label}
@@ -139,18 +150,18 @@ function MoreButton({ more }: { readonly more: More }) {
 			onClick={more.onChoose}
 			{...more.data}
 		>
-			<MoreHorizIcon />
+			<Icon />
 		</IconButton>
 	);
 }
 
 /** A label and a switch; read only without `onChange` (or while `disabled`: a write out). */
-export function SwitchRow({ label, description, checked, onChange, disabled, Icon, data }: SwitchRowProps) {
+export function SwitchRow({ label, description, checked, onChange, disabled, more, Icon, data }: SwitchRowProps) {
 	const off = onChange === undefined || disabled === true;
 	const id = useId();
 	return (
-		// The whole row is the switch's label: a press anywhere on it turns it.
-		<Item as="div" disabled={onChange === undefined} Icon={Icon}>
+		// The whole row is the switch's label: a press anywhere on it turns it; its ⋯ stands apart, after it.
+		<Item as="div" disabled={onChange === undefined} Icon={Icon} more={more}>
 			<label className={styles.switchLabel} htmlFor={id}>
 				<Label description={description} label={label} />
 				<Switch.Root checked={checked} disabled={off} id={id} onCheckedChange={(on) => onChange?.(on)} {...data}>
@@ -209,6 +220,32 @@ export function ValueRow({ label, description, value, control, onChoose, href, m
 		>
 			<Label description={description} label={label} />
 			{end}
+		</Item>
+	);
+}
+
+/**
+ * A label, the whole row its button (`onChoose`), with an act of its own beside it at its end: an icon button (`act`:
+ * its words, its icon, its press), so the row ends with no ›. The things plugin's own views draw it (an open invite
+ * link's Revoke).
+ */
+export function ActRow({
+	label,
+	onChoose,
+	act,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly onChoose: () => void;
+	readonly act: More & { readonly Icon: ComponentType };
+	readonly Icon?: ComponentType;
+	readonly data?: RowData;
+}) {
+	return (
+		<Item as="button" data={data} Icon={Icon} more={act} onClick={onChoose}>
+			<Label description={undefined} label={label} />
+			<span className={styles.end} />
 		</Item>
 	);
 }
@@ -415,9 +452,9 @@ export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled
 
 /**
  * A row folding the rows below it open in place, the whole row its button: its label (a muted line under it with
- * `description`), then at its end their count while folded and ▾, or ▴ while open. The things plugin's own views draw
- * it (the add sheet's Configuration, a place's kind groups on Settings and in `HereRows`); the rows it folds are the
- * caller's, drawn below it while `open`.
+ * `description`), then at its end their count while folded (none while it is not known yet) and ▾, or ▴ while open.
+ * The things plugin's own views draw it (the add sheet's Configuration, a place's kind groups on Settings and in
+ * `HereRows`, the invite sheet's What they will see); the rows it folds are the caller's, drawn below it while `open`.
  */
 export function FoldRow({
 	label,
@@ -430,7 +467,7 @@ export function FoldRow({
 }: {
 	readonly label: ReactNode;
 	readonly description?: ReactNode;
-	readonly count: number;
+	readonly count: number | undefined;
 	readonly open: boolean;
 	readonly onToggle: () => void;
 	readonly Icon?: ComponentType;
@@ -440,7 +477,7 @@ export function FoldRow({
 		<Item as="button" data={data} expanded={open} Icon={Icon} onClick={onToggle}>
 			<Label description={description} label={label} />
 			<span className={styles.end}>
-				{open ? null : <span className={styles.value}>{count}</span>}
+				{open || count === undefined ? null : <span className={styles.value}>{count}</span>}
 				{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
 			</span>
 		</Item>
@@ -448,43 +485,34 @@ export function FoldRow({
 }
 
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
-export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
-	const narrow = useNarrowViewport();
-	const shared = {
-		className: styles.row,
-		"data-narrow": narrow ? "" : undefined,
-		"data-more": more === undefined ? undefined : "",
-		"data-current": current === true ? "" : undefined,
-		"data-iconless": Icon === undefined ? "" : undefined,
-		// The chosen option, not the page shown: "true", never "page".
-		"aria-current": current === true ? ("true" as const) : undefined,
-		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
-		...data,
-	};
-	const content = (
-		<>
-			{Icon === undefined ? null : (
-				<span className={styles.icon}>
-					<Icon />
-				</span>
-			)}
-			<span className={styles.label}>{name}</span>
-			<span className={styles.end}>{end}</span>
-		</>
-	);
+export function ChoiceRow({
+	Icon,
+	name,
+	description,
+	end,
+	onChoose,
+	href,
+	current,
+	depth,
+	disabled,
+	more,
+	data,
+}: ChoiceRowProps) {
 	return (
-		<li className={styles.item}>
-			{href === undefined ? (
-				<button {...shared} disabled={disabled} onClick={onChoose} type="button">
-					{content}
-				</button>
-			) : (
-				<a {...shared} href={href}>
-					{content}
-				</a>
-			)}
-			{more === undefined ? null : <MoreButton more={more} />}
-		</li>
+		<Item
+			as={href === undefined ? "button" : "link"}
+			current={current}
+			data={data}
+			depth={depth}
+			disabled={disabled}
+			href={href}
+			Icon={Icon}
+			more={more}
+			onClick={onChoose}
+		>
+			<Label label={name} description={description} />
+			<span className={styles.end}>{end}</span>
+		</Item>
 	);
 }
 

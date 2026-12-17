@@ -1,3 +1,63 @@
 # Sign-in
 
-Sign-ins by token, the owner's link and the invite page.
+Who someone is on this Pi: the sign-ins of every browser and device, the owner link that signs in the machine's owner,
+and the invite page that lets a new person join. A person sees and ends their own sign-ins; the owners end those of
+anyone who isn't an owner. Pi can't start without this plugin, and agents get no tools from it.
+
+## What it adds
+- **Sign-ins** (`SignIns`, on the server): one per browser or device a person signed in on, each with its provider,
+  a label (the browser and system, "Chrome · Android") and when it was made and last used. A token is shown once and
+  kept only as its hash; no cookie is ever set.
+- **The owner link** (provider `owner`, at `/_pi-roam/sign-in/owner/`): a one-time link that signs in the machine's
+  owner. `pi-roam` (or `pi-roam start`) prints a fresh one with the server's port, through the server command
+  `owner-link`.
+- **The invite page** (provider `invite`, at `/_pi-roam/invite/`): where an invite link made in a place's Share leads.
+  It makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
+- **Your sign-ins** (`MySignIns`): a person's own list, behind **Your settings** → **Sign-ins and security** →
+  **Sign-ins**.
+- **People's sign-ins** (`PeopleSignIns`, owners only): each person's sign-ins counted, and End sign-ins.
+- **Signing out** (`POST /_pi-roam/sign-out`): ends the sign-in the page started with.
+- **Sign-in providers** (registry `SignInProviders`, routes under `/_pi-roam/sign-in/<name>/`) and **relays'
+  identities** (`RelayedIdentities`): how another plugin signs people in (the Radius plugin's sharing through Radius).
+- **The old prefix**: every route above is served under `/_p4/` too (`/_p4/sign-in/owner/`, `/_p4/sign-out`,
+  `/_p4/invite/`), until step 3 of the rename (`apps/p4/docs/install.md`, "Open"). Until step 2 the owner link points
+  there (the desktop apps released before the rename take no other) and Radius's shell opens its sign-in there; the
+  desktop apps of step 1 ask there, and invite links made and pages loaded before the upgrade ask there.
+
+## For people
+- **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or
+  expired link in a browser still signed in says "You're already signed in as <name>." and offers **Continue to Pi**.
+- **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
+  **Join**. Refused links say why: used up, expired, the place gone, the inviter no longer able to invite, the group
+  gone.
+- **Your settings** → **Sign-ins and security** → **Sign-ins**: **This browser** first, then **Other sign-ins**, each
+  with when it was last used and which provider signed it in. **Sign out** on a row asks in place, then ends that
+  sign-in (this browser's signs the page out). In the macOS and Windows apps and the Radius shell, which keep their
+  own sign-in, this browser's row has no Sign out.
+- Global's Settings → **This Pi** → **All people** (owners): each person's sign-ins in a line; a person's sheet has
+  **End sign-ins**, which ends all of theirs. They stay a person and may sign in again by a link.
+
+## Rules
+- An owner link lasts 10 minutes and is used once; a fresh one makes the previous invalid. Any process of the owner's
+  OS user may ask the server for one over the data directory's socket: Pi trusts that user.
+- A valid owner link always signs in, whoever the browser is signed in as. On an invite link, a browser signed in as a
+  person who exists keeps its sign-in and gets the invite's role as that person.
+- A one-use invite is spent only after the newcomer's sign-in is issued, so a failed sign-in spends nothing and trying
+  again signs in the same person. A several-use link makes a new person at each use.
+- A sign-in unused for 400 days ends. Ending a sign-in (Sign out, End sign-ins, removing the person) closes its open
+  connections at once.
+- Owners are never signed out by End sign-ins ("Owners can't be signed out here.").
+- Signing out ends only the sign-in this tab started with, not one another tab kept since; a sign-in another plugin's
+  authenticator made is refused here and the page stays signed in.
+- Through a relay that verified who is behind a request, a token signs in only as that identity; the relay's sign-in
+  route lets in the owner and a person with a role here, and tells anyone else whom to ask for access.
+
+## Configuration
+- `pi-roam` and `pi-roam start` print the server's port and a fresh owner link; `pi-roam restore` prints the restored
+  owner's link.
+- `pi-roam --pi <name>` and `pi-roam --dir <path>` choose the Pi whose link is printed.
+
+## More
+`pi:target-api` §10 ("Signing in", "The sign-in plugin") and §20 ("A place's Settings": This Pi); `pi:names`
+(person, owner, sign-in, invite). Related plugins: `pi.things` (people, groups, invites, Share), `pi.chrome` (Your
+settings), `pi.radius` (sharing through Radius), `pi.auth` (signing in to outside services, a different thing).

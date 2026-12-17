@@ -1,0 +1,243 @@
+// The Plugins page's Add plugin (target §21, "Plugin sources"): a row opening a sheet with one field for a source
+// (`npm:…`, `git:…`, a git URL, or a folder on the server's machine as a full path or `~/…`), Look up (an inert
+// preview: nothing of the package runs and no dependency is fetched before the owner says Install), then the preview
+// with Install, or the refusal's words. Install turns on, with the source, the plugins it requires that are off (each
+// a checkbox, on by default); an install that went through closes the sheet, one with trouble (refused, failed, not
+// rolled out everywhere, its switch not done) says so in it. A preview shows only while the field still says what it
+// looked up: an edit asks for a new lookup.
+
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { type Context, shownVersion } from "@earendil-works/p4/v1";
+import {
+	type ControlPlugins,
+	type InstallAnswer,
+	outcomeUnsettled,
+	type PreviewPlugin,
+	recordFailed,
+	type SourcePreview,
+} from "@earendil-works/p4/v1/control";
+import {
+	ActionRow,
+	AddIcon,
+	CheckRow,
+	ErrorLine,
+	InputRow,
+	type PlainAccess,
+	RowHeading,
+	RowList,
+	RowNote,
+	SheetFrame,
+	useAction,
+	useMessages,
+	useSheet,
+} from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import styles from "./add-plugin.module.css";
+import { type ChromeWords, messages } from "./messages.ts";
+
+/** The owner's plugins as Add plugin calls them: `lookUp` and `install`. */
+type Installing = PlainAccess<typeof ControlPlugins>;
+
+/** The Add plugin row and, while open, its sheet (see the file's head). */
+export function AddPluginRow({ plugins }: { readonly plugins: Installing }) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	return (
+		<>
+			<ActionRow
+				data={{ "data-chrome-add-plugin": "" }}
+				Icon={AddIcon}
+				label={t("addPlugin")}
+				onChoose={() => sheet.open(ADD)}
+			/>
+			{sheet.isOpen(ADD) ? (
+				<SheetFrame onClose={sheet.close} title={t("addPlugin")}>
+					<AddPlugin
+						onInstalled={() => {
+							// Only while its own sheet is still open: an answer landing after Back closes nothing else.
+							if (sheet.isOpen(ADD)) sheet.close();
+						}}
+						plugins={plugins}
+					/>
+				</SheetFrame>
+			) : null}
+		</>
+	);
+}
+
+/** Add plugin's sheet. */
+const ADD = "add-plugin";
+
+/** A lookup's answer with the text it looked up: shown only while the field still says that text. */
+type Looked = { readonly text: string; readonly preview: SourcePreview };
+
+/** The sheet's content: the field, Look up, then the preview or the refusal. */
+function AddPlugin({ plugins, onInstalled }: { readonly plugins: Installing; readonly onInstalled: () => void }) {
+	const { t } = useMessages(messages);
+	const lookUp = useAction(plugins);
+	const [text, setText] = useState("");
+	const [looked, setLooked] = useState<Looked | undefined>(undefined);
+	const source = text.trim();
+	const shown = looked !== undefined && looked.text === source ? looked.preview : undefined;
+	const look = () => {
+		if (source === "") return;
+		void lookUp.run(async (ctx) => setLooked({ text: source, preview: await plugins.lookUp({ source }, ctx) }));
+	};
+	return (
+		<Stack data-chrome-add-plugin-sheet="" gap="small">
+			<RowList>
+				<InputRow
+					autoFocus
+					data={{ "data-chrome-add-plugin-source": "" }}
+					label={t("addPluginSource")}
+					onChange={setText}
+					onSubmit={look}
+					placeholder={t("addPluginHint")}
+					value={text}
+				/>
+			</RowList>
+			{shown?.kind === "ready" ? null : (
+				<div className={styles.buttons}>
+					<Button data-chrome-add-plugin-look="" disabled={lookUp.pending || source === ""} onClick={look}>
+						{lookUp.pending ? t("lookingUp") : t("lookUp")}
+					</Button>
+					<ErrorLine text={lookUp.error} />
+				</div>
+			)}
+			{shown === undefined ? null : <Looked onInstalled={onInstalled} plugins={plugins} preview={shown} />}
+		</Stack>
+	);
+}
+
+/** A lookup's answer: the preview to install, or why there is none. */
+function Looked({
+	preview,
+	plugins,
+	onInstalled,
+}: {
+	readonly preview: SourcePreview;
+	readonly plugins: Installing;
+	readonly onInstalled: () => void;
+}) {
+	const { t } = useMessages(messages);
+	switch (preview.kind) {
+		case "ready":
+			// Keyed by its ticket: another lookup's preview starts with its own choices.
+			return <Preview key={preview.ticket} onInstalled={onInstalled} plugins={plugins} preview={preview} />;
+		case "listed":
+			return <RowNote data={{ "data-chrome-add-plugin-listed": "" }}>{t("sourceListed")}</RowNote>;
+		case "refused":
+		case "failed":
+			return <ErrorLine text={preview.why} />;
+	}
+}
+
+/** A lookup's preview (see `SourcePreview`'s `ready`). */
+type Ready = Extract<SourcePreview, { kind: "ready" }>;
+
+/** The preview: what the source resolved to, its plugins, the switches it may turn on, its warnings; Install. */
+function Preview({
+	preview,
+	plugins,
+	onInstalled,
+}: {
+	readonly preview: Ready;
+	readonly plugins: Installing;
+	readonly onInstalled: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const install = useAction(plugins);
+	// The offered plugins left off: the rest of `offered` turns on with the install.
+	const [leftOff, setLeftOff] = useState<ReadonlySet<string>>(() => new Set());
+	const [trouble, setTrouble] = useState<string | undefined>(undefined);
+	const version = shownVersion(preview.artifact);
+	const go = () =>
+		void install.run(async (ctx: Context) => {
+			const turnOn = preview.offered.filter((name) => !leftOff.has(name));
+			const answer = await plugins.install({ ticket: preview.ticket, turnOn }, ctx);
+			const said = installTrouble(answer, t);
+			setTrouble(said);
+			if (said === undefined) onInstalled();
+		});
+	return (
+		<Stack data-chrome-add-plugin-preview={preview.source} gap="small">
+			<Text className={styles.from}>
+				{version === "" ? preview.label : t("previewFrom", preview.label, version)}
+				{preview.pinned ? ` · ${t("sourcePinned")}` : ""}
+			</Text>
+			{preview.plugins.map((plugin) => (
+				<PreviewedPlugin key={plugin.name} plugin={plugin} />
+			))}
+			{preview.offered.length === 0 ? null : (
+				<RowList>
+					{preview.offered.map((name) => (
+						<CheckRow
+							checked={!leftOff.has(name)}
+							data={{ "data-chrome-add-plugin-turn-on": name }}
+							key={name}
+							label={t("turnOnWith", name)}
+							onChange={(on) =>
+								setLeftOff((now) => {
+									const next = new Set(now);
+									if (on) next.delete(name);
+									else next.add(name);
+									return next;
+								})
+							}
+						/>
+					))}
+				</RowList>
+			)}
+			{preview.warnings.map((warning) => (
+				<RowNote key={warning}>{warning}</RowNote>
+			))}
+			<Text className={styles.trust}>{t("previewRuns")}</Text>
+			<div className={styles.buttons}>
+				<Button data-chrome-add-plugin-install="" disabled={install.pending} onClick={go}>
+					{install.pending ? t("installing") : t("install")}
+				</Button>
+				<ErrorLine text={install.error ?? trouble} />
+			</div>
+		</Stack>
+	);
+}
+
+/** One plugin of a preview: its title and version, its description, the plugins it requires and how they stand. */
+function PreviewedPlugin({ plugin }: { readonly plugin: PreviewPlugin }) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack data-chrome-add-plugin-plugin={plugin.name} gap="xxSmall">
+			<RowHeading>{t("previewPlugin", plugin.title, plugin.version)}</RowHeading>
+			<Text className={styles.description}>{plugin.description}</Text>
+			{plugin.requires.map(({ name, state }) => (
+				<Text className={styles.requires} data-state={state} key={name}>
+					{state === "on"
+						? t("requiresOn", name)
+						: state === "off"
+							? t("requiresOff", name)
+							: t("requiresMissing", name)}
+				</Text>
+			))}
+		</Stack>
+	);
+}
+
+/** What went wrong with an install, in the page's words; `undefined` when it went through and rolled out. */
+export function installTrouble(answer: InstallAnswer, t: ChromeWords): string | undefined {
+	switch (answer.kind) {
+		case "listed":
+			return t("sourceListed");
+		case "refused":
+		case "failed":
+			return answer.why;
+		case "installed": {
+			const { outcome, rollout, switched } = answer;
+			if (outcomeUnsettled(outcome)) return outcome.why;
+			if (rollout.kind === "owed") return t("rolloutOwed", rollout.why);
+			if (rollout.kind === "applied" && rollout.record !== null && recordFailed(rollout.record))
+				return t("rolloutFailed");
+			if (switched !== null && switched.kind !== "delivered") return t("switchNotDone");
+			return answer.restartNeeded ? t("restartToLoad") : undefined;
+		}
+	}
+}

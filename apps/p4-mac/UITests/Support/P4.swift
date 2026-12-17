@@ -7,7 +7,7 @@ import XCTest
 /// Each runs `apps/p4`'s source (`src/bin.ts`) under one bash wrapper whose stdin the runner holds. When the runner
 /// ends in any way, SIGKILL included, the pipe ends: the wrapper sends the servers the SIGTERM they close on, kills
 /// those still running 30 s later, and removes their home. That home is a short root under /tmp, as a socket's
-/// path has at most 103 bytes. So a Pi named `name` is at `<root>/Library/Application Support/Pi/Pis/<name>`, where
+/// path has at most 103 bytes. So a Pi named `name` is at `<root>/Library/Application Support/Pi/pis/<name>`, where
 /// the app finds the default one when launched with `CFFIXED_USER_HOME` set to the root.
 @MainActor
 final class P4 {
@@ -190,8 +190,8 @@ private final class Listening: Sendable {
 		if fulfills { expectation.fulfill() }
 	}
 
-	/// How many port lines (`p4 on <data directory>, port <n>`) `text` has.
+	/// How many port lines (`Pi Roam on <data directory>, port <n>`) `text` has.
 	private static func portLines(in text: String) -> Int {
-		text.split(separator: "\n").count { $0.hasPrefix("p4 on ") }
+		text.split(separator: "\n").count { $0.hasPrefix("Pi Roam on ") }
 	}
 }

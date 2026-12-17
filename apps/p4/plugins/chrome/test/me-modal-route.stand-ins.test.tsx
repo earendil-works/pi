@@ -8,7 +8,7 @@
 // replace, no step); a piece no section has (an old preference's) goes back to the start in place, a plugin's section
 // no plugin adds is "Not available"; a plugin's section gets its own segments and changes them in place. The profile as
 // the modal route's rows (name, role: Owner or Person, groups, "None" for none), each row's end named by its label
-// (`aria-labelledby`); the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
+// (`aria-labelledby`), then a plugin's row (`profileRow`), none for a plugin with nothing to say; the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
 // empty one not (the field showing the name again), a refusal said under it with what was typed kept; Escape in it
 // taking back the edit alone, the next closing the modal route. The preferences as every preference's row under its
 // group's heading (the chrome's and the case's sharing Appearance, one of no group last), a line under its title
@@ -21,7 +21,9 @@
 // this browser's row, one request for two clicks while its answer is on its way, its failure in the chrome's words; the
 // close button closes it in place for a page that came with it. On a phone: the head, the groups as rows, Sign out
 // below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
-// Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. In a
+// Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. Where
+// the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this browser's
+// row, the other rows' kept. In a
 // browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back and Forward,
 // the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
 
@@ -54,12 +56,14 @@ import { type OnPiece, SettingsIcon } from "@earendil-works/p4/v1/web";
 import {
 	type PreferenceControlProps,
 	type PreferenceSectionProps,
+	ProfileValueRow,
 	preferenceSection,
 	preferenceView,
+	profileRow,
 } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import { SIGN_OUT_FAILED } from "./chrome-page.ts";
-import { Root } from "./chrome-stand-ins.tsx";
+import { HOST_KEEPS, Root } from "./chrome-stand-ins.tsx";
 
 const anna = ids.person("anna");
 
@@ -152,6 +156,22 @@ function ProbeSection({ piece, onPiece }: PreferenceSectionProps) {
 	);
 }
 
+/** A plugin's row of the profile: a linked account's, its end a link. */
+function ProbeAccountRow() {
+	return (
+		<ProfileValueRow
+			data={{ "data-probe-account": "" }}
+			label="Probe account"
+			value={<a href="https://account.test/">Settings</a>}
+		/>
+	);
+}
+
+/** A plugin's row of the profile with nothing to say of the person: no row. */
+function ProbeNothingRow() {
+	return null;
+}
+
 /** Asks for the section's piece `deeper`, as a step. */
 function deeper(onPiece: OnPiece): void {
 	onPiece(["deeper"], "push");
@@ -173,6 +193,8 @@ const preferences: PluginFacet<P4Principal> = {
 			title: words.message("sound"),
 			component: ProbeControl,
 		});
+		profileRow(self, { name: "probe-account", component: ProbeAccountRow });
+		profileRow(self, { name: "probe-nothing", component: ProbeNothingRow });
 		preferenceSection(self, {
 			name: "probe",
 			title: words.message("section"),
@@ -186,10 +208,8 @@ const preferences: PluginFacet<P4Principal> = {
 const at = (section?: string) => `/?modal=pi.chrome.me${section === undefined ? "" : `/${section}`}`;
 
 let page: PageStandIns | undefined;
-const realFetch = globalThis.fetch;
 
 afterEach(async () => {
-	globalThis.fetch = realFetch;
 	renamed = () => undefined;
 	revoking = revoked;
 	SIGN_IN_ROWS.set([OWN]);
@@ -217,6 +237,16 @@ const texts = (selector: string) => [...document.querySelectorAll(selector)].map
 
 /** The name's field, once there. */
 const nameField = () => present("[data-me-name] input") as Promise<HTMLInputElement>;
+
+/**
+ * Tab from the name moves the focus on: to the case's profile row's link (else, as the modal's last field, through a
+ * focus guard to Profile). Wait for that move: otherwise it can take the focus back just as the next edit starts,
+ * sending another rename on blur.
+ */
+async function leaveName(page: PageStandIns): Promise<void> {
+	await page.user.tab();
+	await waitFor(() => assert.ok(document.activeElement?.closest("[data-me-name]") === null, "the name left"));
+}
 
 /** The section the modal route shows (`data-me-shown`), once one is. */
 const shown = () => document.querySelector<HTMLElement>("[data-me-shown]")?.dataset.meShown;
@@ -285,8 +315,16 @@ const renames = () =>
 		method === "renamePerson" ? [(args as { readonly name: string }).name] : [],
 	);
 
-/** Anna's page at `address`, an owner or a member, this tab's sign-in `s1`, at `viewport`, the chrome's frame drawn. */
-async function opened(address: string, viewport: Viewport = DESKTOP, owner = false): Promise<PageStandIns> {
+/**
+ * Anna's page at `address`, an owner or a member, this tab's sign-in `s1`, at `viewport`, the chrome's frame drawn;
+ * `host` a host's facet beside it (none: a browser tab).
+ */
+async function opened(
+	address: string,
+	viewport: Viewport = DESKTOP,
+	owner = false,
+	host?: PluginFacet<P4Principal>,
+): Promise<PageStandIns> {
 	const row = annaRow("Anna", owner);
 	page = await pageStandIns(
 		{
@@ -296,7 +334,7 @@ async function opened(address: string, viewport: Viewport = DESKTOP, owner = fal
 			groups: [KIDS],
 			serve: [SIGN_INS],
 			builtIns: ["chrome", "things", "layout", "preferences"],
-			facets: [preferences],
+			facets: host === undefined ? [preferences] : [preferences, host],
 			address,
 			viewport,
 			// A rename's and a revoke's arguments as their schemas checked them.
@@ -322,24 +360,29 @@ async function opened(address: string, viewport: Viewport = DESKTOP, owner = fal
 async function signsOutOnce(signOut: HTMLElement): Promise<void> {
 	let sent = 0;
 	let answer: (response: Response) => void = () => {};
-	globalThis.fetch = async (input) => {
-		assert.equal(String(input), SIGN_OUT_PATH, "only the sign-out is sent");
-		sent++;
-		return new Promise<Response>((resolve) => {
-			answer = resolve;
-		});
-	};
-	await page!.user.click(signOut);
-	await waitFor(() =>
-		assert.ok(
-			sent === 1 && (signOut.hasAttribute("disabled") || signOut.getAttribute("aria-busy") === "true"),
-			"sent once, disabled",
-		),
-	);
-	signOut.click();
-	answer(new Response(null, { status: 500 }));
-	await waitFor(() => assert.equal(document.querySelector("[data-error-line]")?.textContent, SIGN_OUT_FAILED));
-	assert.equal(sent, 1, "one sign-out for two clicks");
+	const realFetch = globalThis.fetch;
+	try {
+		globalThis.fetch = async (input) => {
+			assert.equal(String(input), SIGN_OUT_PATH, "only the sign-out is sent");
+			sent++;
+			return new Promise<Response>((resolve) => {
+				answer = resolve;
+			});
+		};
+		await page!.user.click(signOut);
+		await waitFor(() =>
+			assert.ok(
+				sent === 1 && (signOut.hasAttribute("disabled") || signOut.getAttribute("aria-busy") === "true"),
+				"sent once, disabled",
+			),
+		);
+		signOut.click();
+		answer(new Response(null, { status: 500 }));
+		await waitFor(() => assert.equal(document.querySelector("[data-error-line]")?.textContent, SIGN_OUT_FAILED));
+		assert.equal(sent, 1, "one sign-out for two clicks");
+	} finally {
+		globalThis.fetch = realFetch;
+	}
 }
 
 describe("the person's own modal route on a desktop", () => {
@@ -439,6 +482,19 @@ describe("the person's own modal route on a desktop", () => {
 		assert.ok(label?.closest("[data-me-name]") === field.closest("[data-me-name]"), "the label its row's own");
 	});
 
+	it("draws a plugin's row after the groups, and none for a plugin with nothing to say", async () => {
+		await opened(at("profile"), DESKTOP, true);
+		const row = await present("[data-probe-account]");
+		assert.equal(row.textContent, "Probe accountSettings");
+		const rows = [...row.parentElement!.children];
+		assert.equal(
+			rows.indexOf(row),
+			rows.indexOf(document.querySelector("[data-me-groups]")!) + 1,
+			"after the groups",
+		);
+		assert.equal(rows.at(-1), row, "the last: the plugin with nothing to say drew none");
+	});
+
 	it("says None for no group, and Person for a member's role", async () => {
 		const page = await opened(at("profile"));
 		page.behavior.setGroups([]);
@@ -458,11 +514,11 @@ describe("the person's name in their own modal route", () => {
 		await page.user.clear(field);
 		await page.user.type(field, "  Anna Maria ");
 		assert.deepEqual(renames(), [], "nothing sent while typing");
-		await page.user.tab();
+		await leaveName(page);
 		await waitFor(() => assert.deepEqual(renames(), ["Anna Maria"], "sent as it was left, trimmed"));
 		await waitFor(() => assert.equal(field.value, "Anna Maria", "the name saved"));
 		await page.user.click(field);
-		await page.user.tab();
+		await leaveName(page);
 		assert.deepEqual(renames(), ["Anna Maria"], "left again unchanged: nothing more");
 	});
 
@@ -471,9 +527,9 @@ describe("the person's name in their own modal route", () => {
 		const field = await nameField();
 		await page.user.clear(field);
 		await page.user.type(field, "Anna");
-		await page.user.tab();
+		await leaveName(page);
 		await page.user.clear(field);
-		await page.user.tab();
+		await leaveName(page);
 		await waitFor(() => assert.equal(field.value, "Anna", "the name again"));
 		assert.deepEqual(renames(), [], "nothing sent");
 	});
@@ -486,7 +542,7 @@ describe("the person's name in their own modal route", () => {
 		const field = await nameField();
 		await page.user.clear(field);
 		await page.user.type(field, "Bo");
-		await page.user.tab();
+		await leaveName(page);
 		const row = field.closest("[data-me-name]")!;
 		await waitFor(() =>
 			assert.equal(row.querySelector("[data-error-line]")?.textContent, "That didn't work: That name is taken."),
@@ -494,7 +550,7 @@ describe("the person's name in their own modal route", () => {
 		assert.equal(field.value, "Bo", "what was typed kept");
 		assert.equal(field.getAttribute("aria-invalid"), "true");
 		await page.user.click(field);
-		await page.user.tab();
+		await leaveName(page);
 		assert.deepEqual(renames(), ["Bo"], "the refused name not sent again as it stands");
 		await page.user.type(field, "b");
 		await waitFor(() => assert.ok(row.querySelector("[data-error-line]") === null, "the refusal gone"));
@@ -751,5 +807,27 @@ describe("the person's own modal route on a phone", () => {
 	it("offers Sign out below the sections' rows: one sign-out for two clicks, its failure said", async () => {
 		await opened(at(), PHONE);
 		await signsOutOnce(await present("[data-me-sign-out]"));
+	});
+});
+
+describe("the person's own modal route where the page's host keeps its sign-in", () => {
+	it("offers no Sign out at the navigation's foot on a desktop", async () => {
+		await opened(at(), DESKTOP, false, HOST_KEEPS);
+		await present("[data-me-section='profile']");
+		assert.ok(document.querySelector("[data-me-sign-out]") === null, "no Sign out");
+	});
+
+	it("offers no Sign out below the sections' rows on a phone", async () => {
+		await opened(at(), PHONE, false, HOST_KEEPS);
+		await present("[data-me-section='sign-ins']");
+		assert.ok(document.querySelector("[data-me-sign-out]") === null, "no Sign out");
+	});
+
+	it("offers no Sign out in this browser's row, the other rows' kept", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI]);
+		await opened(at("sign-ins"), DESKTOP, false, HOST_KEEPS);
+		await signOutOf("s2");
+		await present("[data-this-browser]");
+		assert.ok(document.querySelector('[data-sign-in-out="s1"]') === null, "none for this browser");
 	});
 });

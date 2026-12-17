@@ -1,9 +1,12 @@
 // A Pi as the app knows it (Pi.swift): its identity, the value a window keeps across launches, comes back as it was
-// stored; p4's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
-// the command that starts it is `p4` or `p4 --pi <name>`, none for a name p4 does not take. The Pis folder: the Pis'
-// data directories lie where the shared fixture of every Pi tool's paths (`packages/env/docs/platform-paths.json`) puts
-// them on macOS, also when it sets the `XDG_*` variables, which macOS reads none of; the default Pi is the one named
-// `default` under the home folder the app sees. Nothing here reads or makes the Mac's own folders.
+// stored, in the stored format a version before wrote (a Radius Pi's added beside it); a Radius Pi is named by its
+// server id's first group where no source names it, has no command and is reached through Radius by the default
+// Pi; p4's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
+// the command that starts it is `pi-roam` or `pi-roam --pi <name>`, none for a name p4 does not take. The Pis folder:
+// the Pis' data directories lie where the shared fixture of every Pi tool's paths
+// (`packages/env/docs/platform-paths.json`) puts them on macOS, also when it sets the `XDG_*` variables, which macOS
+// reads none of; the default Pi is the one named `default` under the home folder the app sees. Nothing here reads or
+// makes the Mac's own folders.
 
 import Foundation
 import Testing
@@ -11,10 +14,37 @@ import Testing
 @testable import PiKit
 
 @Suite struct PiTests {
-	@Test(arguments: [Pi.ID.defaultPi, .local(name: "dev"), .local(name: "x; rm")])
+	/// A Radius Pi's identity.
+	private static let radius = Pi.ID.radius(
+		gateway: "https://radius.pi.dev", organization: "org", server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5")
+
+	@Test(arguments: [Pi.ID.defaultPi, .local(name: "dev"), .local(name: "x; rm"), radius])
 	func anIdentityComesBackAsItWasStored(_ id: Pi.ID) throws {
 		let stored = try JSONEncoder().encode(id)
 		#expect(try JSONDecoder().decode(Pi.ID.self, from: stored) == id)
+	}
+
+	@Test func theStoredFormatIsTheOneVersionsBeforeWroteARadiusPisBesideIt() throws {
+		let decoder = JSONDecoder()
+		#expect(try decoder.decode(Pi.ID.self, from: Data(#"{"local":{"name":"dev"}}"#.utf8)) == .local(name: "dev"))
+		#expect(
+			try decoder.decode(
+				Pi.ID.self,
+				from: Data(
+					(#"{"radius":{"gateway":"https://radius.pi.dev","organization":"org","#
+						+ #""server":"0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"}}"#).utf8)) == Self.radius)
+	}
+
+	@Test func aRadiusPiIsNamedByItsServerIdHasNoCommandAndIsReachedThroughRadiusByTheDefaultPi() {
+		#expect(Self.radius.name == "0b5f2c3e")
+		#expect(Self.radius.command == nil)
+		let home = URL(filePath: "/Users/x", directoryHint: .isDirectory)
+		#expect(
+			Self.radius.presumedRoute(home: home)
+				== .radius(
+					gateway: "https://radius.pi.dev", organization: "org",
+					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5", shared: false,
+					via: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/default/")))
 	}
 
 	@Test func theDefaultPiIsTheOneNamedDefault() {
@@ -35,13 +65,13 @@ import Testing
 		let home = URL(filePath: "/Users/x", directoryHint: .isDirectory)
 		#expect(
 			Pi.ID.local(name: "dev").presumedRoute(home: home)
-				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi/Pis/dev/")))
+				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/dev/")))
 	}
 
 	@Test func theCommandThatStartsItIsP4ByName() {
-		#expect(Pi.ID.defaultPi.command == "p4")
-		#expect(Pi.ID.local(name: "dev").command == "p4 --pi dev")
-		#expect(Pi.ID.local(name: "a-1_b").command == "p4 --pi a-1_b")
+		#expect(Pi.ID.defaultPi.command == "pi-roam")
+		#expect(Pi.ID.local(name: "dev").command == "pi-roam --pi dev")
+		#expect(Pi.ID.local(name: "a-1_b").command == "pi-roam --pi a-1_b")
 		// A name p4 does not take (a restored value) makes no command.
 		for name in ["_x", "-x", "x; rm -rf ~", String(repeating: "a", count: 33), ""] {
 			#expect(Pi.ID.local(name: name).command == nil, "\(name)")
@@ -98,6 +128,6 @@ private func folder(_ path: String) -> URL { URL(filePath: path, directoryHint: 
 		#expect(
 			Pi.ID.defaultPi.presumedRoute()
 				== .socket(
-					dataDirectory: URL.homeDirectory.appending(path: "Library/Application Support/Pi/Pis/default/")))
+					dataDirectory: URL.homeDirectory.appending(path: "Library/Application Support/Pi/pis/default/")))
 	}
 }

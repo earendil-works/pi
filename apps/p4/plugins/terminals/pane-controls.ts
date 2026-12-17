@@ -57,7 +57,7 @@ export type PaneSetup = {
 	readonly machines: MachineRows | undefined;
 };
 
-/** A terminal Kill found busy, by id: the job in front of its shell (`""`: not known). */
+/** A terminal Kill found busy, by id: the job in front of its shell (`""`: the machine can't tell whether one runs). */
 export type Busy = { readonly terminal: TerminalId; readonly program: string };
 
 /** The size a terminal opens at when the pane can't be measured (a viewer's resize follows at once). */

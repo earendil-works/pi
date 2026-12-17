@@ -4,7 +4,7 @@
 // the clipboard and sends it to the shown terminal's program as typed (bracketed when it asked), as the key row's Paste
 // does: from Cmd+K, or a key a person adds. No default key: Cmd+V on a Mac and Ctrl+Shift+V elsewhere already paste
 // through the browser's own paste, and a `mod+v` default would take Ctrl+V from the program off a Mac (the terminal
-// keeps its Ctrl chords for its own commands). No Copy: a terminal copies the page's selection of its output, which the
+// keeps its control keys from the page, not from its own commands). No Copy: a terminal copies the page's selection of its output, which the
 // browser's copy (Cmd+C, Ctrl+Shift+C, its menu) already does through the terminal's copy event; a command would need
 // the focus inside the terminal while its output is selected, and a press that selects output takes the focus out of
 // its field. No Clear: the screen is the program's, kept by the server, and a page-side clear would come back with the

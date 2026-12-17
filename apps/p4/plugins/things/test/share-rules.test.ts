@@ -124,6 +124,8 @@ function thing(name: string, kindName: string, from: typeof P | null, hidden = f
 		available: true,
 		letIn: true,
 		fixed: false,
+		kept: null,
+		blocked: null,
 		shares: false,
 		ticks: [],
 	};
@@ -131,10 +133,14 @@ function thing(name: string, kindName: string, from: typeof P | null, hidden = f
 
 describe("the invite preview's words", () => {
 	const KINDS = {
-		"t.notes": kind("t.notes", { read: "viewer", write: "participant" }),
+		"t.document": kind("t.document", { read: "viewer", write: "participant" }),
 		"t.defaults": kind("t.defaults", { edit: "editor", read: "viewer" }),
 	};
-	const ROWS = [thing("Plan", "t.notes", null), thing("Rules", "t.defaults", null), thing("Unknown", "t.gone", null)];
+	const ROWS = [
+		thing("Plan", "t.document", null),
+		thing("Rules", "t.defaults", null),
+		thing("Unknown", "t.gone", null),
+	];
 	it("names each thing the World's answer gives ticks on, lowest rung first; a thing not listed or of no known kind left out", () => {
 		const lines = previewLines(ROWS, KINDS, [
 			{ thing: ids.thing("Rules"), ticks: ["read", "edit"] },

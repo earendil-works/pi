@@ -2,8 +2,8 @@
 // Each is held as the session's agents (the machine rule: Work on the machine) in a child of the skills part's effect
 // context, so a hold ends with it. A location appearing is held at once (a move warms the new place's list); one left
 // is let go with its child context, so a move back and forth keeps no listener per move. The server finds and follows
-// the skills; the worker only reads what arrived last. A location asked for before the follower heard of it (a run
-// pinned before `locations` changed) is held at once, kept by the next sync if a conversation works there.
+// the skills; the worker only reads what arrived last. A location asked for before the follower heard of it (a request
+// prepared before `locations` changed) is held at once, kept by the next sync if a conversation works there.
 
 import {
 	awaitWithContext,

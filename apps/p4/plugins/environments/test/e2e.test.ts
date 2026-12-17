@@ -3,8 +3,9 @@
 // folder there, runs `bash` there and gets its output, and the prompt says where tools run; Work withheld (This device
 // has no other agents' tick, so the holding drops it: no tick, not held), the next `bash` has no environment (an error
 // result) and the prompt says no machine is available; the environments plugin reloaded while the session holds This
-// device, the next `bash` still runs there, and under `P4_LOCAL_PI_ENV=1` an environment of the worker's daemon
-// connection from before the reload is refused (the reload closed it).
+// device, the next `bash` still runs there, and under `PI_ROAM_LOCAL_PI_ENV=1` an environment of the worker's daemon
+// connection from before the reload is refused (the reload closed it). While that close holds the new entry back,
+// only This device waits, cancellation ends its wait, and it gives no environment if Work was withdrawn.
 // The holding's held things are the fixture's (ERNDL-1250 brings the holding of real references).
 
 import assert from "node:assert/strict";
@@ -12,7 +13,15 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, obj, plugin, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
+	obj,
+	plugin,
+	until,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import {
 	createCodingTools,
@@ -23,8 +32,12 @@ import {
 	ROOT_CONVERSATION_ID,
 	type SubmissionId,
 } from "@earendil-works/p4/v1/worker";
-import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
-import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
+import {
+	type HeldThing,
+	InterfaceHarnessParts,
+	interfaceSlot,
+	type OpenHarness,
+} from "@earendil-works/p4/v1/worker/harness";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -36,9 +49,11 @@ import {
 	SENDER,
 	SETTINGS,
 } from "../../../test/harness-world.ts";
+import { TestBox } from "../../../test/test-machine.ts";
 import { eventually } from "../../../test/until.ts";
 import { MachineV1, ThisDevice } from "../contract.ts";
 import { MachineEnvs } from "../contract.worker.ts";
+import { environmentsPlugin } from "../plugin.ts";
 import environmentsWorker from "../worker.ts";
 
 const testNames = plugin("test");
@@ -119,6 +134,86 @@ async function bashTurn(harness: OpenHarness, command: string, requestId: string
 	return { result, text, system };
 }
 
+describe("a lookup while This device's old connection closes", () => {
+	const box = ids.thing("box", TestBox);
+	const here = { machine: DEVICE, folder: ids.folder("/tmp") };
+
+	/** The real worker facet replacing an old one whose native close we hold open until `release`. */
+	async function duringClose(check: (harness: OpenHarness, work: Set<string>, release: () => void) => Promise<void>) {
+		const closed = Promise.withResolvers<void>();
+		const closing = Promise.withResolvers<void>();
+		const old = defineFacet((host) => {
+			contribute(host, environmentsPlugin.id("this-device-env"), (part) => {
+				part.open(
+					async () => null,
+					() => {
+						closing.resolve();
+						return closed.promise;
+					},
+				);
+			});
+		});
+		const work = new Set(["work"]);
+		// As in DEVICE_HELD, a live reference; its current grant can change without a new holding.
+		const device = { ...DEVICE_HELD, ref: { ...DEVICE_HELD.ref, granted: work } } as unknown as HeldThing;
+		const other = { ...DEVICE_HELD, kind: TestBox.name, thing: box };
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [MACHINES_SLOT]: [device, other] }),
+			settings: SETTINGS,
+			facets: [{ name: "pi.environments", facet: old }],
+		});
+		try {
+			const harness = await world.harness(context);
+			await world.reload("pi.environments", context, environmentsWorker);
+			await closing.promise;
+			await until(
+				await world.host.registry(InterfaceHarnessParts, context),
+				(parts) => parts.has(MachineV1.name),
+				within("the new machine part", context),
+			);
+			await harness.ready(context);
+			assert.ok(!(await world.host.registry(MachineEnvs, context)).value.has(ThisDevice.name));
+			await check(harness, work, closed.resolve);
+			assert.deepEqual(world.errors, []);
+		} finally {
+			closed.resolve();
+		}
+	}
+
+	it("answers none for another kind without an entry before This device returns", async () => {
+		await duringClose(async (harness) => {
+			const ctx = within("an absent foreign kind does not wait", context);
+			assert.equal(await harness.env({ machine: box, folder: here.folder }, ctx), undefined);
+		});
+	});
+
+	it("a lookup that starts before This device returns gets the new environment", async () => {
+		await duringClose(async (harness, _work, release) => {
+			const waiting = harness.env(here, within("the new environment", context));
+			release();
+			assert.equal((await waiting)?.cwd, here.folder, "the lookup gets the new environment");
+		});
+	});
+
+	it("a cancelled lookup stops waiting before This device returns", async () => {
+		await duringClose(async (harness) => {
+			const call = withCancel(within("cancel ends the wait for This device", context));
+			const waiting = harness.env(here, call.context);
+			call.cancel(new Error("stopped during reload"));
+			await assert.rejects(waiting, /stopped during reload/, "cancel ends the wait for This device");
+		});
+	});
+
+	it("rechecks Work after waiting for This device", async () => {
+		await duringClose(async (harness, work, release) => {
+			const waiting = harness.env(here, context);
+			work.clear();
+			release();
+			assert.equal(await waiting, undefined, "Work withdrawn while waiting");
+		});
+	});
+});
+
 describe("the machine part in the harness", () => {
 	it("runs bash in the conversation's folder on This device held with Work, and stops when Work is withheld", async () => {
 		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-env-e2e-")));
@@ -164,16 +259,16 @@ describe("the machine part in the harness", () => {
 
 	it("refuses the worker's old daemon connection after a reload of the environments plugin", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-		const flag = process.env.P4_LOCAL_PI_ENV;
-		process.env.P4_LOCAL_PI_ENV = "1";
+		const flag = process.env.PI_ROAM_LOCAL_PI_ENV;
+		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
 		try {
 			world = await harnessWorld(context, {
 				holding: holding(true),
 				facets: [{ name: "pi.environments", facet: environmentsWorker }],
 			});
 		} finally {
-			if (flag === undefined) delete process.env.P4_LOCAL_PI_ENV;
-			else process.env.P4_LOCAL_PI_ENV = flag;
+			if (flag === undefined) delete process.env.PI_ROAM_LOCAL_PI_ENV;
+			else process.env.PI_ROAM_LOCAL_PI_ENV = flag;
 		}
 		const envs = await world.host.registry(MachineEnvs, context);
 		const byKind = await until(

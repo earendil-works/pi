@@ -241,14 +241,14 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 	it("Pi on the host: a system p4 has no daemon for", async () => {
 		const empty = join(dir, "no-daemons");
 		await mkdir(empty, { recursive: true });
-		const named = process.env.P4_PI_ENV_DAEMONS;
-		process.env.P4_PI_ENV_DAEMONS = empty;
+		const named = process.env.PI_ROAM_PI_ENV_DAEMONS;
+		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
 		try {
 			const run = await test({ signIn: withKey(plain) });
 			assert.deepEqual([stepOf(run, "pi").status, keyOf(stepOf(run, "pi").message)], ["failed", "noDaemon"]);
 		} finally {
-			if (named === undefined) delete process.env.P4_PI_ENV_DAEMONS;
-			else process.env.P4_PI_ENV_DAEMONS = named;
+			if (named === undefined) delete process.env.PI_ROAM_PI_ENV_DAEMONS;
+			else process.env.PI_ROAM_PI_ENV_DAEMONS = named;
 		}
 	});
 

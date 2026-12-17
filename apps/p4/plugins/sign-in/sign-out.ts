@@ -2,20 +2,25 @@
 // Over HTTP, not the page's link: ending the sign-in closes that link, so an answer sent over it would be lost. Only a
 // sign-in this plugin's authenticator signed in ends here (`issuedHere`); another authenticator's is refused (403), so
 // the page never reads as signed out a sign-in that goes on. A sign-in a request just before ended answers 204 too.
+// On a request a relay with identities verified (`RelayedIdentities`) the answer names where the page leaves to
+// (`{ leave }`, the relay's path): the relay's own sign-in (a cookie) would sign it in again on the next load.
 
 import { contribute, type FacetHost, forbidden, type P4Principal, SIGN_OUT_PATH } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
-import { SignIns } from "./contract.server.ts";
+import { baseRoutes } from "./base-routes.ts";
+import { RelayedIdentities, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
+import { relayedOf } from "./relayed.ts";
 import { issuedHere } from "./sign-ins.ts";
 
 /** Serves the sign-out route on `host`. */
 export function serveSignOut(host: FacetHost<P4Principal>): void {
 	contribute(host, signInPlugin.id("sign-out"), (self) => {
+		const relays = self.registry(RelayedIdentities);
 		self.contribute(Http, {
-			routes: {
+			routes: baseRoutes({
 				[`POST ${SIGN_OUT_PATH}`]: {
-					handler: async (_request, ctx) => {
+					handler: async (request, ctx) => {
 						// Not public: Chord answered 401 to a request no authenticator recognized, so this one has a
 						// principal.
 						const principal = ctx.principal as P4Principal;
@@ -31,10 +36,12 @@ export function serveSignOut(host: FacetHost<P4Principal>): void {
 							{ person: principal.person, signIn: principal.signIn },
 							ctx,
 						);
+						const relayed = relayedOf(relays.value, request);
+						if (relayed.kind === "relayed") return { kind: "json", value: { leave: relayed.source.leave } };
 						return { kind: "json", value: null, status: 204 };
 					},
 				},
-			},
+			}),
 		});
 	});
 }

@@ -3,8 +3,8 @@
 // output streams and goes as it ends (or that waits), through the session's open harness as Durable would
 // (`writes.ts`).
 
-import { type Context, defineFacet, until } from "@earendil-works/p4/v1";
-import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type Context, defineFacet, type ThingId, until } from "@earendil-works/p4/v1";
+import { SessionHarness, Shows } from "@earendil-works/p4/v1/worker/harness";
 import { ADMIT, TranscriptAnswer } from "./contract.ts";
 import { answerWrites } from "./writes.ts";
 
@@ -14,7 +14,14 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(harness, (value) => value !== undefined, ctx))!;
-			return answerWrites(async (ctx) => (await open(ctx)).durable);
+			const shows = self.get(Shows, {});
+			return answerWrites(
+				async (ctx) => (await open(ctx)).durable,
+				async (things, ctx) => {
+					// The probe's things are a test's text: ids of things it made.
+					for (const thing of things) await shows.show({ thing: thing as ThingId }, ctx);
+				},
+			);
 		},
 		ADMIT,
 	);

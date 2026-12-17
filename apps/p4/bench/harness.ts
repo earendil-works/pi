@@ -5,26 +5,25 @@
 //   alternating) timed from the holding's value to its extension installed, the registry's publications per apply, the
 //   heap's growth after GC per apply over 1,000 such applies, and the heap one installed part keeps (1,000 kinds
 //   against none).
-// - Session workers of launched `p4 server`s (this checkout's source, or the release with `--release <dir>`), 10 at a
-//   time, every one from the same release, flags and compile cache: idle without the harness plugin (a release copy
-//   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider whose
-//   provider is pi-ai's real Anthropic provider against a local HTTPS stub, `support/stub.ts`, and two tools) loading
-//   its provider at start; then with the provider loaded on its first request (`lazyStream`, as the providers
+// - Session workers of launched `pi-roam server`s (this checkout's source, or the release with `--release <dir>`), 10
+//   at a time, every one from the same release, flags and compile cache: idle without the harness plugin (a release
+//   copy without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider
+//   whose provider is pi-ai's real Anthropic provider against a local HTTPS stub, `support/stub.ts`, and two tools)
+//   loading its provider at start; then with the provider loaded on its first request (`lazyStream`, as the providers
 //   plugin's): a worker's start until its harness resumed (the first cold), idle, a streamed answer, a burst of 20
 //   turns (two in three with a tool call), V8's heap against the rest after it, and images through the worker's
 //   processor (pi-images on the worker's thread: a 3000x2000 and a 4000x3000 PNG, each read at its peak and settled
 //   after it, then five 4000x3000 PNGs 35 s apart, two in a quick run, settled after the last; the PNGs made before).
 //   Each worker's USS is sampled every 250 ms once its fleet's workers all started, until its run ends, and read
 //   settled by p3's memory test's rule (`support/memory.ts`): the old base's memory test (p3's old base,
-//   `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and burst rows, and the settled
-//   rows after the images, carry the 55 MiB budget in a release run (`--release`; the images' peaks carry none: the
-//   budget is for settled memory), and such a run exits non-zero when a worker passed it
+//   `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and burst rows, and the settled rows
+//   after the images, carry the 55 MiB budget in a release run (`--release`; the images' peaks carry none: the budget
+//   is for settled memory), and such a run exits non-zero when a worker passed it
 //   (`npm run release:p4:local -- --bench` runs it so). A source run's workers, as `bench:compare` runs them,
-//   transpile and load unbundled sources, about twice the USS: no budget. The burst's `read` and `bash` are this
-//   bench's stand-ins: the real coding tools (ERNDL-1268, landed without joining it) and a subagent tool (ERNDL-1266)
-//   are still to join it.
+//   transpile and load unbundled sources, about twice the USS: no budget. The burst's `read` and `bash` are this bench's stand-ins: the real coding tools
+//   (ERNDL-1268, landed without joining it) and a subagent tool (ERNDL-1266) are still to join it.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
-// Run from apps/p4, with Node 26, through heavy.sh bench:
+// Run from apps/p4, with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
 
 import { execFile, spawn } from "node:child_process";
@@ -58,11 +57,11 @@ type Holding = { apply(grant: number): void; publications(): number };
 
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
 
-/** Node's arguments that run `p4`: the release installed in `--release`, else this checkout's source. */
+/** Node's arguments that run `pi-roam`: the release installed in `--release`, else this checkout's source. */
 const P4 =
 	release === undefined
 		? COMMAND
-		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
+		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "pi-roam.js")];
 console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
 
 const results = benchResults("harness");
@@ -397,7 +396,7 @@ async function withoutHarness(release: string, root: string): Promise<string[]> 
 	const copy = join(root, "release-without-harness");
 	await run("cp", ["-al", join(release, "install"), copy]);
 	await rm(join(copy, "node_modules", "@earendil-works", "p4", "plugins", "harness"), { recursive: true });
-	return [join(copy, "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
+	return [join(copy, "node_modules", "@earendil-works", "p4", "dist", "pi-roam.js")];
 }
 
 /** Runs `command` with `args`, at most 120 s; throws unless it exits 0. */

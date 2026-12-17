@@ -97,7 +97,7 @@ const LEFT: Record<Extract<KeyDecision, { kind: "left" }>["why"], string> = {
 const WENT_ON: Record<Extract<KeyDecision, { kind: "went-on" }>["why"], string> = {
 	unbound: "nothing bound",
 	nobody: "nobody on the walk handles it",
-	kept: "kept by a view that keeps its Ctrl chords",
+	kept: "a control key, kept by the view (a terminal)",
 	args: "a binding's args refused",
 };
 

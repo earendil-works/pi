@@ -13,7 +13,7 @@ const TARGET: SshTarget = {
 	user: "anna",
 	port: 2222,
 	knownHostsFile: "/k",
-	hostKeyAlias: "p4-ssh-b",
+	hostKeyAlias: "pi-roam-ssh-b",
 	revision: 1,
 };
 

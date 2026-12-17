@@ -1,7 +1,7 @@
 // What a viewer loads of its file before it draws it (`useViewerLoad`): asked once per file through the viewer's
 // `useAction`, in a context aborted when the viewer leaves or the file changes (never for another language or another
 // `onStatus`: a download asked again would restart a sound and fetch a picture again); an answer that comes after is
-// dropped (and released), a failure reported to the card (`onStatus`, the latest one) in the error's words; a file's
+// dropped (and released), a failure reported to the File pane (`onStatus`, the latest one) in the error's words; a file's
 // text as the viewers that draw it load it (`useViewerText`: shown once read, failed for a file past what `Files.read`
 // answers as text); and a file's bytes as the viewers fetch them (`bytesOf`).
 

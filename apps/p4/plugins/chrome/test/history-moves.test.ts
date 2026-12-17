@@ -104,7 +104,7 @@ async function roundTrip(
 		`${flow.to}: Back`,
 	);
 	await browser.back();
-	await browser.wait(`location.pathname === "/_p4/signed-in"`);
+	await browser.wait(`location.pathname === "/_pi-roam/signed-in"`);
 	assert.equal((await browser.history()).index, before.index - 1, `${flow.to}: Back again leaves`);
 }
 

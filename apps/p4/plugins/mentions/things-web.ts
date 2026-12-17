@@ -1,7 +1,7 @@
 // Thing kinds as mention types on the page (target §18, "Thing kinds"): the suggestions' "Things here" group.
 // The things list is held whole, once per page, and filtered by words at each keystroke: no request. It is split by
 // kind once per list value, so a keystroke walks only the kind's own things. A thing from above or from a place a chip
-// added names that workspace in its hint, so two notebooks named alike are told apart. A refused list is nothing found.
+// added names that workspace in its hint, so two documents named alike are told apart. A refused list is nothing found.
 
 import type { FacetSelf, MessageData, ThingKind, ThingListRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {

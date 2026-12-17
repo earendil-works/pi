@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { allow, constant, defineFacet, deny, type P4Principal } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SessionRemoved } from "@earendil-works/p4/v1/server/sessions";
+import { SearchHistory } from "./contract.ts";
 import { SearchDatabase } from "./database.ts";
 import { SearchIndex } from "./own.server.ts";
-import { SearchFeed, SearchHistory } from "./own.ts";
+import { SearchFeed } from "./own.ts";
 import { serveSessionSearch } from "./session-search.ts";
 
 export default defineFacet((host, self) => {

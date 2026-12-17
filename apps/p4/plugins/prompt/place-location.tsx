@@ -3,18 +3,11 @@
 // its home isn't theirs to look at. `PlaceList` shows only under the thing in effect at the place as the reader sees
 // it; under another thing, one line says a nearer one applies.
 
-import {
-	type KindName,
-	type SessionId,
-	sessionOf,
-	type ThingId,
-	type ThingListRow,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { overrideStateOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
+import { inEffectOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { type ComponentType, type ReactNode, useMemo } from "react";
 import type { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
@@ -38,10 +31,10 @@ const NOWHERE: PlaceLocation = { kind: "nowhere" };
 
 const DENIED: PlaceLocation = { kind: "denied" };
 
-/** Where `session`'s `conversation` (its main one when `undefined`) works now: its run's place, else its chosen one. */
+/** Where `session`'s `conversation` (its main one when `undefined`) works now: its chosen place. */
 export function useConversationHere(session: SessionId, conversation: ConversationKey | undefined): PlaceLocation {
 	const location = useConversationLocation(session, conversation);
-	const at = location.kind === "ready" ? (location.running === undefined ? location.chosen : location.running) : null;
+	const at = location.kind === "ready" ? location.chosen : null;
 	const placed = usePlaced(at?.machine, at?.folder);
 	switch (location.kind) {
 		case "loading":
@@ -56,15 +49,19 @@ export function useConversationHere(session: SessionId, conversation: Conversati
 }
 
 /**
- * Where a new session at `workspace` starts: the nearest Session defaults' location, else This device's home; not
- * known while the defaults failed (never This device's home for a place whose defaults name another).
+ * Where a new session at `workspace` starts: the nearest Session defaults' folder (a scratch folder, empty when made:
+ * its machine's home, whose files apply in every folder there), else This device's home; not known while the defaults
+ * failed (never This device's home for a place whose defaults name another).
  */
 export function useNewSessionHere(workspace: WorkspaceId): PlaceLocation {
 	const nearest = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const home = useHomeHere(workspace);
 	const at = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
-	const placed = usePlaced(at?.machine, at?.folder);
+	const placed = usePlaced(
+		at?.kind === "folder" ? at.location.machine : at?.machine,
+		at?.kind === "folder" ? at.location.folder : at === undefined || at === null ? undefined : HOME_FOLDER,
+	);
 	switch (nearest.kind) {
 		case "loading":
 			return READING;
@@ -180,10 +177,7 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 			case "failed":
 				return listed;
 			case "ready":
-				return {
-					kind: "ready",
-					row: overrideStateOf(listed.rows, kind.name, NO_KINDS, NO_ACTIONS).inEffect ?? null,
-				};
+				return { kind: "ready", row: inEffectOf(listed.rows, kind.name) ?? null };
 		}
 	}, [listed, kind]);
 }
@@ -191,10 +185,6 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 const LOADING = { kind: "loading" } as const;
 
 const NONE_IN_EFFECT = { kind: "ready", row: null } as const;
-
-/** No kinds to make and no actions: only what is in effect is asked of `overrideStateOf`. */
-const NO_KINDS: readonly KindName[] = [];
-const NO_ACTIONS = { move: false, hide: false };
 
 /**
  * The list at `location` under `heading`, when the thing shown is the one in effect at the place as the reader sees it;

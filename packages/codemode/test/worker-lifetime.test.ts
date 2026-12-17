@@ -216,12 +216,15 @@ describe.each(runtimes)("$name process lifetime", ({ name, command, available })
 			const fixture = fileURLToPath(new URL("./fixtures/worker-process-exit.ts", import.meta.url));
 			const { stdout } = await promisify(execFile)(command, [fixture, how], { timeout: 20000 });
 			const lines = stdout.trim().split(/\r?\n/);
-			expect(lines).toHaveLength(2);
 			const result = JSON.parse(lines[0]) as { type: string; kind: string; elapsedMs: number };
-			const exit = JSON.parse(lines[1]) as { type: string; elapsedMs: number };
 			expect(result).toMatchObject({ type: "result", kind: how === "timeout" ? "timeout" : "aborted" });
-			expect(exit.type).toBe("exit");
 			expect(result.elapsedMs).toBeLessThan(1000);
+			// Bun 1.3.14 can exit cleanly without firing process.on("exit") with termination pending.
+			// execFile already checked the exit status. Only Node needs the timestamp for its exit bound.
+			if (name === "Bun" && lines.length === 1) return;
+			expect(lines).toHaveLength(2);
+			const exit = JSON.parse(lines[1]) as { type: string; elapsedMs: number };
+			expect(exit.type).toBe("exit");
 			if (name === "Node") expect(exit.elapsedMs - result.elapsedMs).toBeLessThan(1000);
 		},
 		25000,

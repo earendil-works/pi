@@ -1,16 +1,18 @@
 // A fake Radius relay for the registration's tests (`remote.test.ts`): an HTTP server on a loopback port that is the
 // Pi's gateway, answering Radius's sign-in side (`test/radius-stand-in.ts`, so the Pi signs in through the real plugin;
-// its `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v5:
-// the host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v5` and a bearer Radius takes now; 409 while
+// its `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v6:
+// the host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v6` and a bearer Radius takes now; 409 while
 // another host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control
 // messages and data frames on it, an HTTP channel's request body sent within its window and its response's credit
 // granted as a case reads it, and a WebSocket channel paired with the socket the Pi opens for it
 // (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, a single-use ticket for a host that asked for
 // `channel_tickets=1`, the bearer otherwise or when a case turns tickets off). Its upgrade answer names the
 // forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
-// as an older gateway; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
-// principal for a visitor) in `open`. What the cases check is kept: every connect attempt, the most unacknowledged
-// response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
+// as an older gateway, and the Pi's own addresses (`x-radius-origin`, `x-radius-join-url`) unless a case clears them; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
+// principal for a visitor) in `open`. It takes the Pi's access reports (`PUT /v1/servers/<id>/access`, 204 unless a
+// case sets another status) and its renames (`PUT /v1/servers/<id>/name`, 204 unless a case sets another status). What
+// the cases check is kept: every connect attempt, every access report and rename, the most
+// unacknowledged response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
 // the host socket closes fails.
 
 import { randomUUID } from "node:crypto";
@@ -25,11 +27,14 @@ import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/rad
 /** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
 export const OWNER = { kind: "user", id: "principal-1", organization_id: ORGANIZATION } as const;
 
-/** The shell the cases expect to frame the page (the Pi's `P4_RADIUS_SHELL`). */
+/** The shell the cases expect to frame the page (the Pi's `PI_ROAM_RADIUS_SHELL`). */
 export const SHELL = "http://radius.localhost:8787";
 
 /** The public origin the relay names for the Pi's channels. */
 export const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
+
+/** Where the Pi's invite links start at Radius: the shell's join address with the Pi's handle. */
+export const JOIN_URL = `${SHELL}/j/h4ndl3`;
 
 /** The label Radius makes this Pi's forward origins with. */
 const LABEL = "0123456789abcdef0123456789abcdef";
@@ -54,6 +59,17 @@ export type Attempt = {
 	readonly at: number;
 };
 
+/** An access report the Pi sent: the server id, the bearer, the body's users and admissions. */
+export type AccessReport = {
+	readonly server: string;
+	readonly bearer: string;
+	readonly users: readonly string[];
+	readonly admissions: readonly string[];
+};
+
+/** A rename the Pi sent (`PUT /v1/servers/<id>/name`): the server id, the bearer, the body's name. */
+export type Rename = { readonly server: string; readonly bearer: string; readonly name: string };
+
 /** What a relayed HTTP channel gave back: the response head and body, or the Pi's close with its code. */
 export type HttpAnswer =
 	| { readonly kind: "response"; readonly status: number; readonly headers: Headers; readonly body: Buffer }
@@ -69,6 +85,8 @@ export type HttpOptions = {
 	readonly window?: number;
 	/** Fields of `connection_open` over the owner's. */
 	readonly open?: Readonly<Record<string, unknown>>;
+	/** Opened by an anonymous joiner: the principal `{ kind: "joining", id }`, the channel's own id (as Radius does). */
+	readonly joining?: true;
 };
 
 /** A request a case sends through an HTTP channel. */
@@ -101,6 +119,24 @@ export class FakeRelay {
 	refuseChannelTickets = false;
 	/** The forwards' origin templates its upgrade answer names; `undefined`: none, as an older gateway. */
 	origins: { readonly forward: string; readonly publicForward: string } | undefined = FORWARD_ORIGINS;
+	/** The Pi's addresses its upgrade answer names; `undefined`: none. */
+	addresses: { readonly origin: string; readonly joinUrl: string } | undefined = {
+		origin: PUBLIC_ORIGIN,
+		joinUrl: JOIN_URL,
+	};
+	/** The access reports the Pi sent, in order. */
+	readonly reports: AccessReport[] = [];
+	/** The renames the Pi sent, in order. */
+	readonly renames: Rename[] = [];
+	/** The status renames are answered with. */
+	renameStatus = 204;
+	/** The status access reports are answered with. */
+	reportStatus = 204;
+	/** While set, an access report is answered only once it settles (taken at once otherwise). */
+	reportsHeld: Promise<void> | undefined;
+	/** For each access report, how many earlier ones were not answered yet when it came. */
+	readonly pendingAt: number[] = [];
+	#unanswered = 0;
 	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
 	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
 	gateway = "";
@@ -111,6 +147,8 @@ export class FakeRelay {
 	readonly #pending = new Map<string, { ticket: string | undefined; resolve(answer: SocketAnswer): void }>();
 	#tickets = false;
 	#attempted: (() => void)[] = [];
+	#reported: (() => void)[] = [];
+	#renamed: (() => void)[] = [];
 	#host: WebSocket | undefined;
 	#connected = Promise.withResolvers<WebSocket>();
 	#hostClosed = Promise.withResolvers<{ code: number }>();
@@ -125,6 +163,29 @@ export class FakeRelay {
 			});
 			request.on("end", () => {
 				if (this.oauth.handle(request, body, response)) return;
+				const access = /^\/v1\/servers\/([^/]+)\/access$/.exec(request.url ?? "");
+				if (access !== null && request.method === "PUT") {
+					const { users, admissions } = JSON.parse(body) as Pick<AccessReport, "users" | "admissions">;
+					const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+					this.reports.push({ server: decodeURIComponent(access[1]!), bearer, users, admissions });
+					this.pendingAt.push(this.#unanswered++);
+					for (const resolve of this.#reported.splice(0)) resolve();
+					const status = this.reportStatus;
+					void (this.reportsHeld ?? Promise.resolve()).then(() => {
+						this.#unanswered--;
+						response.writeHead(status).end();
+					});
+					return;
+				}
+				const rename = /^\/v1\/servers\/([^/]+)\/name$/.exec(request.url ?? "");
+				if (rename !== null && request.method === "PUT") {
+					const { name } = JSON.parse(body) as Pick<Rename, "name">;
+					const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+					this.renames.push({ server: decodeURIComponent(rename[1]!), bearer, name });
+					for (const wake of this.#renamed.splice(0)) wake();
+					response.writeHead(this.renameStatus).end();
+					return;
+				}
 				// The owner's machines, which the machines' sync lists: none here.
 				if (request.url === "/v1/pi/servers?kind=env") {
 					response.writeHead(200, { "content-type": "application/json" }).end('{"servers":[]}');
@@ -135,11 +196,16 @@ export class FakeRelay {
 			this.#upgrade(request, socket, head),
 		);
 		this.#sockets.on("headers", (headers, request) => {
-			if (this.origins === undefined || !(request.url ?? "").includes("/connect")) return;
-			headers.push(
-				`x-radius-forward-origin: ${this.origins.forward}`,
-				`x-radius-public-forward-origin: ${this.origins.publicForward}`,
-			);
+			if (!(request.url ?? "").includes("/connect")) return;
+			if (this.origins !== undefined) {
+				headers.push(
+					`x-radius-forward-origin: ${this.origins.forward}`,
+					`x-radius-public-forward-origin: ${this.origins.publicForward}`,
+				);
+			}
+			if (this.addresses !== undefined) {
+				headers.push(`x-radius-origin: ${this.addresses.origin}`, `x-radius-join-url: ${this.addresses.joinUrl}`);
+			}
 		});
 	}
 
@@ -159,6 +225,22 @@ export class FakeRelay {
 		return named(this.#hostClosed.promise, "the host socket's close");
 	}
 
+	/** Access report `index` (counted from the first), once the Pi sent it. */
+	async report(index: number): Promise<AccessReport> {
+		while (this.reports.length <= index) {
+			await named(new Promise<void>((resolve) => this.#reported.push(resolve)), `access report ${index}`);
+		}
+		return this.reports[index]!;
+	}
+
+	/** Rename `index` (counted from the first), once the Pi sent it. */
+	async rename(index: number): Promise<Rename> {
+		while (this.renames.length <= index) {
+			await named(new Promise<void>((resolve) => this.#renamed.push(resolve)), `rename ${index}`);
+		}
+		return this.renames[index]!;
+	}
+
 	/** Connect attempt `index` (counted from the first), once the Pi made it. */
 	async attempt(index: number): Promise<Attempt> {
 		while (this.attempts.length <= index) {
@@ -168,14 +250,14 @@ export class FakeRelay {
 	}
 
 	/**
-	 * Opens an HTTP channel for `request` as the owner (`options.open` over that), sends its body within the window as
-	 * the Pi grants credit, reads the answer and grants credit for each part read; the most response bytes the Pi had
-	 * unacknowledged goes to `outstanding`.
+	 * Opens an HTTP channel for `request` as the owner (an anonymous joiner with `options.joining`; `options.open` over
+	 * either), sends its body within the window as the Pi grants credit, reads the answer and grants credit for each part
+	 * read; the most response bytes the Pi had unacknowledged goes to `outstanding`, the channel's id to `id`.
 	 */
 	async http(
 		request: HttpRequestHead,
 		options: HttpOptions = {},
-	): Promise<HttpAnswer & { readonly outstanding: number }> {
+	): Promise<HttpAnswer & { readonly outstanding: number; readonly id: string }> {
 		const host = await this.connected();
 		const id = randomUUID();
 		const window = options.window ?? 256 * 1024;
@@ -213,7 +295,8 @@ export class FakeRelay {
 			});
 		});
 		const head = { method: request.method, path: request.path, headers: request.headers ?? [] };
-		host.send(JSON.stringify({ ...opening(id, "http", head), window, ...options.open }));
+		const joiner = options.joining === true ? { principal: { kind: "joining", id } } : {};
+		host.send(JSON.stringify({ ...opening(id, "http", head), window, ...joiner, ...options.open }));
 		const body = request.body ?? Buffer.alloc(0);
 		for (let at = 0; at < body.byteLength; ) {
 			while (credit === 0) {
@@ -231,7 +314,7 @@ export class FakeRelay {
 		}
 		host.send(frame(id, 3, Buffer.alloc(0)));
 		try {
-			return { ...(await named(answer, `the answer to ${request.method} ${request.path}`)), outstanding };
+			return { ...(await named(answer, `the answer to ${request.method} ${request.path}`)), outstanding, id };
 		} finally {
 			this.#listeners.delete(id);
 		}
@@ -321,7 +404,7 @@ export class FakeRelay {
 
 	/**
 	 * Why a host connect is refused (`attempt`: it counts as a connect attempt): a bearer Radius doesn't take, another
-	 * path, no v5 offered; a refusal the case set; another host holding the server without `replace=1`.
+	 * path, no v6 offered; a refusal the case set; another host holding the server without `replace=1`.
 	 */
 	#refusal(
 		url: URL,
@@ -330,7 +413,7 @@ export class FakeRelay {
 	): { readonly status: number; readonly retryAfter?: string; readonly attempt: boolean } | undefined {
 		if (!this.oauth.valid.has(bearer)) return { status: 401, attempt: false };
 		if (!/^\/v1\/servers\/[0-9a-f-]{36}\/connect$/.test(url.pathname)) return { status: 404, attempt: false };
-		if (!protocols.split(",").some((offered) => offered.trim() === "pi-server.host.v5")) {
+		if (!protocols.split(",").some((offered) => offered.trim() === "pi-server.host.v6")) {
 			return { status: 400, attempt: false };
 		}
 		if (this.refusing !== undefined) return { ...this.refusing, attempt: true };

@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.layout",
 	"title": "Pane layout",
 	"description": "The pane grid of a page: splits, chips and moving panes.",

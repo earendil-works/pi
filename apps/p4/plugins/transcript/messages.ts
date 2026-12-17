@@ -41,8 +41,6 @@ function exactDollars(amount: number): string {
 /** The transcript plugin's texts, by key. */
 export const messages = transcriptPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Transcript",
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
@@ -71,6 +69,9 @@ export const messages = transcriptPlugin.messages({
 		handoff: "Context handed off",
 		reset: "New context",
 		compacting: "Compacting context…",
+		/** A running compaction's marker's one control, and its accessible name. */
+		cancelCompaction: "Cancel",
+		cancelCompactionLabel: "Cancel compaction",
 		stopped: "Stopped",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
@@ -110,6 +111,22 @@ export const messages = transcriptPlugin.messages({
 		arguments: "Arguments",
 		ranScript: "Ran a script",
 		runningScript: "Running a script",
+		questionAsked: "Agent asked a question",
+		questionAsking: "Asking a question",
+		roleAsked: "Agent asked for a role",
+		roleAsking: "Asking for a role",
+		thingRequested: "Agent asked for a thing",
+		thingRequesting: "Asking for a thing",
+		questionReply: "Question reply",
+		questionResolved: "Question answered",
+		questionDeclined: "Question declined",
+		questionExpired: "Question expired",
+		questionClosed: "Question closed",
+		requestReply: "Request update",
+		requestStatusResolved: "Request resolved",
+		requestStatusDeclined: "Declined",
+		requestStatusExpired: "Expired",
+		requestStatusClosed: "Closed",
 		ranScripts: (count: number) => (count === 1 ? "Ran a script" : `Ran ${count} scripts`),
 		scriptCalls: (count: number, failed: number) =>
 			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
@@ -138,6 +155,14 @@ export const messages = transcriptPlugin.messages({
 		message: "Message",
 		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// The composer's field in chat mode: its messages go to the people here.
+		placeholderChat: "Message the people here… @Pi asks Pi",
+		// Chat mode's switch beside Attach (`chat-toggle.tsx`): its name, and its tooltip on and off.
+		chatMode: "Chat mode",
+		chatModeOn: "Chat mode on: messages go to the people here. Mention @Pi to ask Pi.",
+		chatModeOff: "Chat mode off: messages go to Pi.",
+		// Below a chat message in the transcript: said to the people here, not to Pi.
+		chatMessage: "Chat",
 		// Above the composer's field while some model is offered here and none is chosen.
 		noModelChosen: "No model is chosen",
 		// The action of the notice above the composer while no model answers: it opens the model picker.
@@ -148,14 +173,29 @@ export const messages = transcriptPlugin.messages({
 		// Send's menu: how the message reaches an agent that is working (at its next step, or once its run ended).
 		steer: "Steer",
 		queue: "Queue",
+		// Send's menu with chat mode: the message the other way from the mode's.
+		sendToPi: "Send to Pi",
+		sendToPeople: "Send to people",
 		stop: "Stop",
 		/** The composer's keys as the keys editor lists them (`composer-keys.ts`). */
 		sendCommand: "Send message",
 		queueCommand: "Queue message",
+		sendOtherCommand: "Send to Pi in chat mode, to people otherwise",
+		chatModeCommand: "Turn chat mode on or off",
 		stopCommand: "Stop the agent",
 		// The command menu's commands (`menu-commands.tsx`).
 		stopRun: "Stop run",
 		detailCommand: "Detail level…",
+		// Compact context… (`menu-commands.tsx`): its page's heading, asking for the query (as Rename session's does),
+		// and its one item, the query its instructions (pi's word: `/compact [instructions]`).
+		compactCommand: "Compact context…",
+		compactTitle: "Custom instructions for the summary (optional)",
+		compactNow: "Compact now",
+		compactWith: (instructions: string) => `Compact with: ${instructions}`,
+		// The composer's own commands in its `/` list (`compact-completion.tsx`): their group, `/compact`'s hint.
+		commandsTitle: "Commands",
+		// pi's own words for `/compact` in its `/` list.
+		compactHint: "[instructions] · Manually compact the session context",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
 		suggestions: "Suggestions",
@@ -202,6 +242,11 @@ export const messages = transcriptPlugin.messages({
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Retry",
+		/**
+		 * A failed upload's Retry once where it went is gone (its part left, another plugin gives a part of that name, or
+		 * another part attaches now).
+		 */
+		retryGone: "where it was uploading is no longer available here; attach it again",
 		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1

@@ -150,12 +150,12 @@ describe("session defaults' tools", () => {
 		const admin = await place("Admin", "admin");
 		const made = (await script(`
 			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${admin}", shared: false });
-			return { defaults, read: await tools.pi__sessions__defaults__read({ defaults }) };
+			return { defaults, read: await tools.pi__sessions__defaults__config({ defaults }) };
 		`)) as { defaults: string; read: object };
 		// From Pi's (the first values), `shared` given.
 		assert.deepEqual(made.read, { model: null, location: null, shared: false, opensWith: null });
 		const edited = await script(
-			`return await tools.pi__sessions__defaults__edit({ defaults: "${made.defaults}", shared: true });`,
+			`return await tools.pi__sessions__defaults__configure({ defaults: "${made.defaults}", shared: true });`,
 		);
 		assert.deepEqual(edited, { model: null, location: null, shared: true, opensWith: null });
 	});
@@ -167,7 +167,7 @@ describe("session defaults' tools", () => {
 		const q = await place("Below", "admin", p);
 		const made = (await script(`
 			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${q}", shared: true });
-			return await tools.pi__sessions__defaults__read({ defaults });
+			return await tools.pi__sessions__defaults__config({ defaults });
 		`)) as SessionDefaults;
 		assert.deepEqual(made, { model: null, location: null, shared: true, opensWith: SETTINGS });
 	});
@@ -177,10 +177,10 @@ describe("session defaults' tools", () => {
 		const read = await script(`
 			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${workspace}" });
 			await Promise.all([
-				tools.pi__sessions__defaults__edit({ defaults, shared: false }),
-				tools.pi__sessions__defaults__edit({ defaults, opensWith: "${SETTINGS}" }),
+				tools.pi__sessions__defaults__configure({ defaults, shared: false }),
+				tools.pi__sessions__defaults__configure({ defaults, opensWith: "${SETTINGS}" }),
 			]);
-			return await tools.pi__sessions__defaults__read({ defaults });
+			return await tools.pi__sessions__defaults__config({ defaults });
 		`);
 		assert.deepEqual(read, { model: null, location: null, shared: false, opensWith: SETTINGS });
 	});
@@ -190,17 +190,17 @@ describe("session defaults' tools", () => {
 		const workspace = await place("Placed", "admin");
 		const make = (location: object) =>
 			script(`return await tools.pi__sessions__defaults__make({
-				workspace: "${workspace}", shared: false, location: ${JSON.stringify(location)} });`);
+				workspace: "${workspace}", shared: false, location: ${JSON.stringify({ kind: "folder", location })} });`);
 		assert.match(JSON.stringify(await make({ machine: "no-such-machine", folder: "/x" })), /can't work on machine/);
 		assert.match(JSON.stringify(await make({ machine: device, folder: join(folder, "missing") })), /can't be placed/);
 		const real = join(folder, "real");
 		await mkdir(real);
 		await symlink(real, join(folder, "link"), "dir");
 		const made = (await make({ machine: device, folder: `${join(folder, "link")}/./` })) as { defaults: string };
-		const read = await script(`return await tools.pi__sessions__defaults__read({ defaults: "${made.defaults}" });`);
+		const read = await script(`return await tools.pi__sessions__defaults__config({ defaults: "${made.defaults}" });`);
 		assert.deepEqual(read, {
 			model: null,
-			location: { machine: device, folder: real },
+			location: { kind: "folder", location: { machine: device, folder: real } },
 			shared: false,
 			opensWith: null,
 		});
@@ -210,7 +210,9 @@ describe("session defaults' tools", () => {
 		const editor = await place("Editor", "editor");
 		const defaults = await defaultsAt(editor, "Theirs", FIRST_DEFAULTS);
 		assert.deepEqual(
-			await script(`return await tools.pi__sessions__defaults__edit({ defaults: "${defaults}", shared: false });`),
+			await script(
+				`return await tools.pi__sessions__defaults__configure({ defaults: "${defaults}", shared: false });`,
+			),
 			{ error: `Error: you may read ${defaults} but not edit it (ask a person for a role there)` },
 		);
 	});

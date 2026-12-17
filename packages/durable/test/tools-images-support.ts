@@ -1,21 +1,24 @@
 // Test support for the image tests of `read`: the tool run on image bytes written into a temporary directory (one per
 // test file, removed after its tests), and what its result carries.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { Model } from "@earendil-works/pi-ai";
 import type { ToolDiagnostic, ToolExecutionApi, ToolExecutionResult } from "@earendil-works/pi-durable";
-import { afterAll, expect } from "vitest";
+import { expect } from "vitest";
+import { afterEachFile, beforeEachFile } from "../../../vitest.support-hooks.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
 import type { ImageProcessor } from "../src/tools/image-processor.ts";
 import { createReadTool } from "../src/tools/read.ts";
 
-/** The directory `read` writes its files into. */
+/** The directory `read` writes its files into: made again for each test file sharing the worker. */
 export const directory = mkdtempSync(join(tmpdir(), "pi-durable-images-"));
 
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
+beforeEachFile(() => mkdirSync(directory, { recursive: true }));
+
+afterEachFile(() => rmSync(directory, { recursive: true, force: true }));
 
 /** Run `read` on `bytes` written to `name`, for a conversation whose model takes `input`. */
 export async function read(

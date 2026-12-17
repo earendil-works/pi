@@ -1,5 +1,6 @@
 // The command menu's commands on a shown target (`TargetCommands`: Copy link, Share…, Copy invite link…) for a host
-// drawing a target's view itself rather than through `HostedView` (the coding app's session frame).
+// drawing a target's view itself rather than through `HostedView` (the coding app's session frame); and the offer of a
+// public address the invite sheet shows under a link that works only on this device (`PublicAddressSetup`).
 
 import { plugin, type Target } from "@earendil-works/p4/v1/web";
 import { thingsPlugin } from "./plugin.ts";
@@ -10,3 +11,10 @@ import { thingsPlugin } from "./plugin.ts";
  * app's session frame) renders it there, so they act on the view the focus is in. Draws Share's sheet while asked.
  */
 export const TargetCommands = plugin(thingsPlugin.name).component<{ readonly target: Target }>("target-commands");
+
+/**
+ * An offer to give this Pi an address others reach it at (`PublicAddresses`), implemented by the plugin that would
+ * relay it: the invite sheet draws it under a link made while the Pi has none and the page is on a loopback address,
+ * where the link works only on this device. Nothing for a reader who can't act on it.
+ */
+export const PublicAddressSetup = plugin(thingsPlugin.name).component<Record<never, never>>("public-address-setup");

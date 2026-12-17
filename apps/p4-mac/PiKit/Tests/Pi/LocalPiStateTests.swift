@@ -1,8 +1,10 @@
 // The start's table (LocalPiState.swift): a start asks the socket; a running Pi is used as it is; with none the runtime
-// is copied and the login environment read, the copy's Node run once, then `p4 start` in that environment, each step's
-// failure ending the start with it, said in the cover's words or p4's; a bundle without a payload starts nothing; a
-// start runs in the states listed, is asked for anew from every settled state, and is the same start while one runs;
-// every other event in every state changes nothing.
+// is copied and the login environment read, the copy's Node run once, then `pi-roam start` in that environment, each
+// step's failure ending the start with it, said in the cover's words or p4's; a bundle without a payload starts
+// nothing; a start runs in the states listed, is asked for anew from every settled state, and is the same start while
+// one runs; every other event in every state changes nothing. A stop runs `pi-roam stop` from every settled state of a
+// bundle with a payload and ends stopped whatever it said; neither a start nor a stop is asked anew while one runs; a
+// Pi left switched off is stopped from the launch.
 
 import Foundation
 import Testing
@@ -18,7 +20,7 @@ import Testing
 			from: Data(#"{"commit":"c","committedAt":"2026-12-09T00:00:00Z","node":"v26.13.1"}"#.utf8)))
 
 	private static let payload = URL(
-		filePath: "/Applications/Pi.app/Contents/Resources/runtime", directoryHint: .isDirectory)
+		filePath: "/Applications/Pi Roam.app/Contents/Resources/runtime", directoryHint: .isDirectory)
 
 	private static let environment = ["PATH": "/opt/tools/bin:/usr/bin"]
 
@@ -55,13 +57,15 @@ import Testing
 				payload, false
 			),
 			(.failed(.copy), [.startAsked, .asked(answered: false), .failed(.copy)], payload, false),
+			(.stopping, [.stopAsked], payload, false),
+			(.stopped, [.stopAsked, .stopEnded], payload, false),
 		]
 
 	/// Every event, by a name for the transitions below.
 	private static let events: [(name: String, event: LocalPiMachine.Event)] = [
 		("startAsked", .startAsked), ("answered", .asked(answered: true)), ("unanswered", .asked(answered: false)),
 		("copied", .copied(copy, environment: environment)), ("warmed", .warmed), ("startEnded", .startEnded),
-		("failed", .failed(.timedOut)),
+		("failed", .failed(.timedOut)), ("stopAsked", .stopAsked), ("stopEnded", .stopEnded), ("leftOff", .leftOff),
 	]
 
 	@Test func everyStateIsReachedAsListed() {
@@ -83,7 +87,7 @@ import Testing
 	}
 
 	@Test func aStartAsksTheSocketFromEverySettledState() {
-		for (state, events, payload, starting) in Self.states where !starting {
+		for (state, events, payload, starting) in Self.states where !starting && state != .stopping {
 			var (machine, _) = Self.taking(events, payload: payload)
 			#expect(machine.take(.startAsked) == [.ask], "from \(state)")
 			#expect(machine.state == .checking)
@@ -114,7 +118,7 @@ import Testing
 	@Test func eachStepsFailureEndsTheStartWithIt() {
 		let failures: [LocalPiFailure] = [
 			.copy, .node, .notSpawned, .timedOut,
-			.p4(line: "p4: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
+			.p4(line: "pi-roam: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
 		]
 		for (state, events, payload, starting) in Self.states where starting && state != .checking {
 			for failure in failures {
@@ -132,8 +136,8 @@ import Testing
 		(.notSpawned, "Pi's start command couldn't be run."),
 		(.timedOut, "Pi took too long to start."),
 		(
-			.p4(line: "p4: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
-			"p4: it exited; see /tmp/server.log"
+			.p4(line: "pi-roam: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
+			"pi-roam: it exited; see /tmp/server.log"
 		),
 		(.p4(line: nil, log: nil), "Pi stopped while starting, without saying why."),
 	]
@@ -149,11 +153,47 @@ import Testing
 		#expect(effects == [])
 	}
 
+	@Test func aStopRunsP4StopFromEverySettledStateAndEndsStoppedWhateverItSaid() {
+		for (state, events, payload, starting) in Self.states where !starting && state != .stopping && payload != nil {
+			var (machine, _) = Self.taking(events, payload: payload)
+			#expect(machine.take(.stopAsked) == [.stop(payload: Self.payload)], "from \(state)")
+			#expect(machine.state == .stopping)
+			#expect(machine.take(.stopEnded) == [])
+			#expect(machine.state == .stopped)
+		}
+	}
+
+	@Test func whileAStartOrAStopRunsNeitherIsAskedAnew() {
+		for (state, events, payload, _) in Self.states where state.isBusy {
+			for event in [LocalPiMachine.Event.startAsked, .stopAsked] {
+				var (machine, _) = Self.taking(events, payload: payload)
+				let before = machine
+				#expect(machine.take(event) == [], "\(state) takes \(event)")
+				#expect(machine == before)
+			}
+		}
+		#expect(LocalPiState.stopping.isBusy && !LocalPiState.stopping.isStarting)
+	}
+
+	@Test func aBundleWithoutAPayloadStopsNothing() {
+		var (machine, _) = Self.taking([.startAsked, .asked(answered: false)], payload: nil)
+		#expect(machine.take(.stopAsked) == [])
+		#expect(machine.state == .unavailable)
+	}
+
+	@Test func aPiLeftSwitchedOffIsStoppedFromTheLaunch() {
+		let (machine, effects) = Self.taking([.leftOff])
+		#expect(machine.state == .stopped)
+		#expect(effects == [])
+	}
+
 	@Test func everyOtherEventInEveryStateChangesNothing() {
 		// The transitions the table makes, as "<state> <event>": every other pair changes nothing.
 		let made: Set<String> = [
 			"idle startAsked", "attached startAsked", "unavailable startAsked", "started startAsked",
-			"failed: copy startAsked",
+			"failed: copy startAsked", "stopped startAsked",
+			"idle stopAsked", "attached stopAsked", "started stopAsked", "failed: copy stopAsked", "stopped stopAsked",
+			"stopping stopEnded", "idle leftOff",
 			"checking answered", "checking unanswered",
 			"copying copied", "warming \(Self.copy.key) warmed", "starting startEnded",
 			"copying failed", "warming \(Self.copy.key) failed", "starting failed",

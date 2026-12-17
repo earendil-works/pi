@@ -1,8 +1,9 @@
-// A launched `p4`'s home (`test/support.ts`: `launch` with `homeEnv`): the child runs with the case's own `HOME` and no
-// `XDG_*` variables, so what it writes into its home lands there, never in the test process's home or XDG folders. The
-// launched command is a stand-in for `p4` (Node's `-e`): it writes a marker into its `os.homedir()` and, when set, its
-// `XDG_DATA_HOME`, and prints the port line `launch` waits for. Run by `test/home-isolation.test.ts` too, under an empty
-// `HOME` and `XDG_*` variables naming empty folders: a `launch` that kept the test process's would write there.
+// A launched `pi-roam`'s home (`test/support.ts`: `launch` with `homeEnv`): the child runs with the case's own `HOME`
+// and no `XDG_*` variables, so what it writes into its home lands there, never in the test process's home or XDG
+// folders. The launched command is a stand-in for `pi-roam` (Node's `-e`): it writes a marker into its `os.homedir()`
+// and, when set, its `XDG_DATA_HOME`, and prints the port line `launch` waits for. Run by `test/home-isolation.test.ts`
+// too, under an empty `HOME` and `XDG_*` variables naming empty folders: a `launch` that kept the test process's would
+// write there.
 
 import assert from "node:assert/strict";
 import { access, mkdtemp, rm } from "node:fs/promises";

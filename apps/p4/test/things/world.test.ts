@@ -415,7 +415,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Runs seed `seed`: `writes` random writes after the setup. */
 async function run(t: TestContext, seed: number, writes: number): Promise<void> {
-	const w = await world(context);
+	// This run compares answers, never counters. Don't retain every measurement across the writes.
+	const w = await world(context, [], { recording: "none" });
 	t.after(() => w.close(context));
 	const r = new Run(w, seed, { archiving: true });
 	await r.setUp();
@@ -969,7 +970,7 @@ describe("the World's own mechanics, on its caches", () => {
 		// Pi's board, through Later: Ada's Editor there capped at Participant (rule (c)).
 		assert.deepEqual(heard.at(-1)?.sketch?.ticks, ["look", "read", "write"]);
 		// An Editor there, Ada is present with the workspace ticks an Editor has, and may make (the board).
-		assert.deepEqual(heard.at(-1)?.later?.ticks, ["hide", "make", "move", "present", "rename"]);
+		assert.deepEqual(heard.at(-1)?.later?.ticks, ["hide", "make", "move", "present", "rename", "request"]);
 	});
 
 	it("a watcher detached by another's advance is not told; one that throws keeps no other from being told", async (t) => {

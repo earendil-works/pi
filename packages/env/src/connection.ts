@@ -58,6 +58,11 @@ export interface RemoteInfo {
 	os: string;
 	arch: string;
 	home: string;
+	/**
+	 * Windows: the folder the user's local data is in (`LOCALAPPDATA`), as the daemon's environment says; absent on other
+	 * systems and from older daemons (`remoteUploadsDir` then takes the default).
+	 */
+	dataHome?: string;
 	tmpdir: string;
 	/** Path separator: `/`, or `\\` on Windows. */
 	separator: string;

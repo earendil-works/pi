@@ -19,6 +19,7 @@ import {
 	type Host,
 	int,
 	memoryLinkPair,
+	nullable,
 	obj,
 	type P4Principal,
 	type PersonId,
@@ -43,6 +44,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { type SlotStorageArea, Slots } from "../src/api/v1/web/page-slot.ts";
 import { Me } from "../src/things/me.ts";
+import { collected } from "./until.ts";
 
 const pi = ids.workspace("pi");
 const anna = ids.person("anna");
@@ -440,47 +442,7 @@ describe("page slots and a Me failed when first followed", () => {
 	});
 
 	it("learn the person once Me heals, and read the stored part then", async () => {
-		const anne: P4Principal = { kind: "person", person: anna, name: "Anna" };
-		// The server's Me: Anna while `good` holds, a failure otherwise.
-		let good: Writable<boolean> | undefined;
-		const errors: unknown[] = [];
-		const onError = (error: unknown) => void errors.push(error);
-		const server = createHost<P4Principal>({
-			address: Server(),
-			principal: { kind: "server" },
-			principalKey: callerKey,
-			onError,
-		});
-		await server.load(
-			[
-				{
-					name: "test.me",
-					facet: defineFacet((host) =>
-						host.serve(Me, (_params, _principal, self) => {
-							good = self.writable(true);
-							return {
-								me: self.derive([good], ([now]) => {
-									if (!now) throw new Error("Me failed");
-									return { kind: "person", person: anna, name: "Anna", owner: false } as const;
-								}),
-							};
-						}),
-					),
-				},
-			],
-			context,
-		);
-		const page = createHost<P4Principal>({ principal: anne, principalKey: callerKey, onError });
-		hosts.push(server, page);
-		await page.load([], context);
-		const [up, down] = memoryLinkPair();
-		page.connect(up, { principal: { kind: "server" }, trusted: true }, context);
-		server.accept(down, { principal: anne, trusted: true }, context);
-		// Another holder saw Anna, then Me failed: the slots' reference joins its hold with no value of its own.
-		const other = page.hold(Me, {}, context);
-		await waitFor(() => assert.ok(other.state.value.kind === "live"));
-		good!.set(false);
-		await waitFor(() => assert.throws(() => other.me.value, /Me failed/));
+		const { page, good, other, errors } = await failedMe(hosts);
 		const storage = fullStorage(10);
 		storage.setItem(record(anna, Stored.name, "p"), JSON.stringify({ version: 2, lastUse: 1, value: 7 }));
 		const slots = new Slots(page, storage, () => 2);
@@ -490,13 +452,472 @@ describe("page slots and a Me failed when first followed", () => {
 		assert.ok(joined !== undefined && joined !== other);
 		await waitFor(() => assert.throws(() => joined.me.value, /Me failed/));
 		assert.ok(stored.read() === 0, "the person is not known while Me has no value");
-		good!.set(true);
+		good.set(true);
 		await waitFor(() => assert.ok(stored.read() === 7, "the record read once Me told who"));
 		other.release();
 		// Me's failure is its derive's on the server, reported there once.
 		assert.ok(errors.length === 1 && (errors[0] as { kind?: string }).kind === "derive_failed");
 	});
 });
+
+// What waits for the person is data: a retired or removed plugin's declaration, and its `parse`, is collected while
+// `Me` has no value, however long; queued writes reach storage once the person is known, and a record met meanwhile is
+// read through the declaration that reads the part next, its readers told.
+describe("page slots while the person is unknown", () => {
+	const hosts: Host<P4Principal>[] = [];
+	afterEach(async () => {
+		for (const host of hosts.splice(0).reverse()) await host.close(context);
+	});
+
+	it("keep no declaration or parse while waiting, then write what was queued and read the rest on the next read", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		storage.setItem(
+			record(anna, "p4-test-page-slot.waits", "u"),
+			JSON.stringify({ version: 4, lastUse: 1, value: 8 }),
+		);
+		const slots = new Slots(page, storage, () => 2);
+		/** A declaration of `waits` at `version`, its `parse` keeping `token` (as a plugin's code keeps its module). */
+		const declared = (token: { readonly version: number }) =>
+			probe.pageSlot<number>("waits", {
+				initial: 0,
+				stored: {
+					version: token.version,
+					parse: (value) => (typeof value === "number" && token.version > 0 ? value : undefined),
+				},
+			});
+		const tokens: WeakRef<object>[] = [];
+		const told: string[] = [];
+		const meet = (version: number) => {
+			const token = { version };
+			tokens.push(new WeakRef(token));
+			const slot = declared(token);
+			// Every version's plugin met both parts; each newer version retired the older one's.
+			slots.handle(slot, "p").set(version);
+			slots.handle(slot, "u").subscribe(() => told.push(`u${version}`));
+		};
+		// Four versions met before the person is known; the last one's plugin removed with no replacement.
+		for (let version = 1; version <= 4; version++) meet(version);
+		assert.ok(await collected(tokens), "no declaration's parse kept by the wait for the person");
+		good.set(true);
+		await waitFor(() =>
+			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "p4-test-page-slot.waits", "p"))!), {
+				version: 4,
+				lastUse: 2,
+				value: 4,
+			}),
+		);
+		assert.deepEqual(told, ["u4"], "the live part's readers told to read again");
+		// A declaration of the version claims the part: its own parse reads the record met meanwhile.
+		const reading: string[] = [];
+		const again = probe.pageSlot<number>("waits", {
+			initial: 0,
+			stored: {
+				version: 4,
+				parse: (value) => {
+					reading.push("parsed");
+					return typeof value === "number" ? value : undefined;
+				},
+			},
+		});
+		assert.equal(slots.handle(again, "u").read(), 8, "the record read through the declaration reading it");
+		assert.equal(slots.handle(again, "u").read(), 8);
+		assert.deepEqual(reading, ["parsed"], "once");
+		assert.equal(slots.handle(again, "p").read(), 4, "the queued value kept");
+		other.release();
+	});
+
+	it("tell a mounted reader once the person is known, which reads the record met meanwhile", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		storage.setItem(record(anna, Stored.name, "r"), JSON.stringify({ version: 2, lastUse: 1, value: 5 }));
+		const slots = new Slots(page, storage, () => 2);
+		const handle = slots.handle(Stored, "r");
+		const seen: (number | string)[] = [];
+		handle.subscribe(() => seen.push("told", handle.read(), "read"));
+		assert.equal(handle.read(), 0, "initial while the person is unknown");
+		good.set(true);
+		await waitFor(() => assert.ok(seen.length > 0));
+		assert.deepEqual(seen, ["told", 5, "read"], "told once, its read telling no one");
+		assert.equal(handle.read(), 5);
+		other.release();
+	});
+
+	it("keep only a name's live part while waiting: no retired version's value, the last set written", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		const slots = new Slots(page, storage, () => 2);
+		const values: WeakRef<object>[] = [];
+		/** A plugin's apply at `version`: its declaration sets the part to a value of its own, then is gone. */
+		const applied = (version: number) => {
+			const slot = probe.pageSlot<{ readonly version: number } | null>("replaced", {
+				initial: null,
+				stored: { version, schema: nullable(obj({ version: int() })) },
+			});
+			const value = { version };
+			values.push(new WeakRef(value));
+			slots.handle(slot, "p").set(value);
+		};
+		for (let version = 1; version <= 12; version++) applied(version);
+		assert.ok(await collected(values.slice(0, -1)), "no retired version's value kept by the wait");
+		good.set(true);
+		await waitFor(() =>
+			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "p4-test-page-slot.replaced", "p"))!).value, {
+				version: 12,
+			}),
+		);
+		other.release();
+	});
+
+	it("make every waiting part ready before telling anyone: a reader setting another part from its record", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		storage.setItem(record(anna, Stored.name, "a"), JSON.stringify({ version: 2, lastUse: 1, value: 1 }));
+		storage.setItem(record(anna, Stored.name, "b"), JSON.stringify({ version: 2, lastUse: 1, value: 42 }));
+		const slots = new Slots(page, storage, () => 2);
+		const a = slots.handle(Stored, "a");
+		const b = slots.handle(Stored, "b");
+		let calls = 0;
+		a.subscribe(() => {
+			calls++;
+			if (calls === 1) b.set((before) => before + 1);
+		});
+		const seenB: number[] = [];
+		b.subscribe(() => seenB.push(b.read()));
+		good.set(true);
+		await waitFor(() => assert.equal(calls, 1));
+		assert.equal(b.read(), 43, "b's record read before a's reader acted on it");
+		assert.deepEqual(seenB, [43], "b's reader told once: by the set, which made the record's telling needless");
+		assert.equal(JSON.parse(storage.getItem(record(anna, Stored.name, "b"))!).value, 43);
+		assert.equal(a.read(), 1);
+		other.release();
+	});
+
+	it("tell no reader of a part retired before its turn", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		const name = "p4-test-page-slot.turns";
+		for (const part of ["a", "b"])
+			storage.setItem(record(anna, name, part), JSON.stringify({ version: 1, lastUse: 1, value: 1 }));
+		const slots = new Slots(page, storage, () => 2);
+		const first = probe.pageSlot<number>("turns", { initial: 0, stored: { version: 1, schema: int() } });
+		const a = slots.handle(first, "a");
+		const b = slots.handle(first, "b");
+		let calls = 0;
+		// A's reader applies a newer version of the slot: b, retired, is told nothing.
+		a.subscribe(() => {
+			calls++;
+			slots.handle(probe.pageSlot<number>("turns", { initial: 0, stored: { version: 2, schema: int() } }), "a");
+		});
+		const seenB: number[] = [];
+		b.subscribe(() => seenB.push(b.read()));
+		good.set(true);
+		await waitFor(() => assert.equal(calls, 1));
+		assert.deepEqual(seenB, []);
+		other.release();
+	});
+
+	it("write a queued set evicting no record being opened before others", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		// Room for two records: a's (the oldest) and b's, both the person's own words.
+		const storage = fullStorage(2);
+		const words = probe.pageSlot<string>("words-a", {
+			initial: "",
+			stored: { version: 1, schema: str(), evict: "last" },
+		});
+		const seed = (part: string, lastUse: number) =>
+			storage.setItem(
+				record(anna, words.name, part),
+				JSON.stringify({ version: 1, lastUse, value: `unsent ${part}`, evict: "last" }),
+			);
+		seed("a", 1);
+		seed("b", 2);
+		const slots = new Slots(page, storage, () => 3);
+		const a = slots.handle(words, "a");
+		const seen: string[] = [];
+		a.subscribe(() => seen.push(a.read()));
+		assert.equal(a.read(), "", "initial while the person is unknown");
+		slots.handle(words, "c").set("unsent c");
+		good.set(true);
+		await waitFor(() => assert.ok(seen.length > 0));
+		assert.deepEqual(seen, ["unsent a"], "a, being opened, kept: b evicted for c");
+		const kept = () =>
+			[...["a", "b", "c"]].filter((part) => storage.getItem(record(anna, words.name, part)) !== null);
+		assert.deepEqual(kept(), ["a", "c"]);
+		other.release();
+	});
+
+	it("write a queued set after the queued removes, so it evicts nothing their room fits", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(2);
+		const words = probe.pageSlot<string>("words-b", { initial: "", stored: { version: 1, schema: str() } });
+		// Another slot's part, met after this slot's: its remove comes later in the slots' own order.
+		const later = probe.pageSlot<string>("words-c", { initial: "", stored: { version: 1, schema: str() } });
+		storage.setItem(record(anna, words.name, "a"), JSON.stringify({ version: 1, lastUse: 1, value: "a" }));
+		storage.setItem(record(anna, later.name, "b"), JSON.stringify({ version: 1, lastUse: 2, value: "b" }));
+		const slots = new Slots(page, storage, () => 3);
+		slots.handle(words, "probe").read();
+		slots.handle(later, "b").remove();
+		slots.handle(words, "c").set("c");
+		good.set(true);
+		await waitFor(() => assert.ok(storage.getItem(record(anna, words.name, "c")) !== null));
+		assert.equal(storage.getItem(record(anna, later.name, "b")), null, "b removed");
+		assert.notEqual(storage.getItem(record(anna, words.name, "a")), null, "a, with room, never evicted");
+		other.release();
+	});
+
+	it("give a record being opened no priority where it is of another version", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(2);
+		const words = probe.pageSlot<string>("words-e", {
+			initial: "",
+			stored: { version: 2, schema: str(), evict: "last" },
+		});
+		/** `part`'s record at `version`, used last at `lastUse`. */
+		const seed = (part: string, version: number, lastUse: number) =>
+			storage.setItem(
+				record(anna, words.name, part),
+				JSON.stringify({ version, lastUse, value: `unsent ${part}`, evict: "last" }),
+			);
+		// a's record is an older version's, the oldest; b's is the live version's.
+		seed("a", 1, 1);
+		seed("b", 2, 2);
+		const slots = new Slots(page, storage, () => 3);
+		const a = slots.handle(words, "a");
+		const seen: string[] = [];
+		a.subscribe(() => seen.push(a.read()));
+		slots.handle(words, "c").set("unsent c");
+		good.set(true);
+		await waitFor(() => assert.ok(seen.length > 0));
+		assert.deepEqual(seen, [""], "a's record, another version's, opens as initial");
+		const kept = ["a", "b", "c"].filter((part) => storage.getItem(record(anna, words.name, part)) !== null);
+		assert.deepEqual(kept, ["b", "c"], "a, of no use, evicted for c; b's words kept");
+		other.release();
+	});
+
+	for (const when of ["by a reader told", "after the person is known"] as const) {
+		it(`show a record still to be read that a set ${when} evicted`, async () => {
+			const { page, good, other } = await failedMe(hosts);
+			// Room for one record: b's, which c's set must evict.
+			const storage = fullStorage(1);
+			const words = probe.pageSlot<string>(`words-${when === "by a reader told" ? "f" : "g"}`, {
+				initial: "",
+				stored: { version: 1, schema: str(), evict: "last" },
+			});
+			storage.setItem(
+				record(anna, words.name, "b"),
+				JSON.stringify({ version: 1, lastUse: 1, value: "unsent b", evict: "last" }),
+			);
+			const slots = new Slots(page, storage, () => 3);
+			const a = slots.handle(words, "a");
+			const b = slots.handle(words, "b");
+			const c = slots.handle(words, "c");
+			assert.equal(b.read(), "", "initial while the person is unknown");
+			let calls = 0;
+			if (when === "by a reader told")
+				a.subscribe(() => {
+					calls++;
+					c.set("unsent c");
+				});
+			// b's reader for after the person is known: told, it reads at once; c set before then, outside React.
+			else
+				b.subscribe(() => {
+					calls++;
+				});
+			good.set(true);
+			await waitFor(() => assert.equal(calls, 1));
+			if (when === "after the person is known") c.set("unsent c");
+			assert.notEqual(storage.getItem(record(anna, words.name, "c")), null, "c written");
+			assert.equal(storage.getItem(record(anna, words.name, "b")), null, "b evicted");
+			assert.equal(b.read(), "unsent b", "b's words shown still");
+			assert.equal(storage.getItem(record(anna, words.name, "b")), null, "and not written back by the read");
+			other.release();
+		});
+	}
+
+	for (const step of ["set", "remove"] as const) {
+		it(`keep no evicted record once a ${step} replaced it before its read`, async () => {
+			const { page, good, other } = await failedMe(hosts);
+			const storage = fullStorage(1);
+			const drafts = probe.pageSlot<{ readonly text: string } | null>(`drafts-${step}`, {
+				initial: null,
+				stored: { version: 1, schema: nullable(obj({ text: str() })), evict: "last" },
+			});
+			storage.setItem(
+				record(anna, drafts.name, "a"),
+				JSON.stringify({ version: 1, lastUse: 1, value: { text: "old draft" }, evict: "last" }),
+			);
+			// Each read of the old draft's record, its value held weakly (a mock would keep each result it answered).
+			const old: WeakRef<object>[] = [];
+			const parse = JSON.parse;
+			JSON.parse = (text: string) => {
+				const read = parse(text);
+				if (read?.value?.text === "old draft") old.push(new WeakRef(read.value));
+				return read;
+			};
+			const slots = new Slots(page, storage, () => 3);
+			const a = slots.handle(drafts, "a");
+			try {
+				slots.handle(drafts, "c").set({ text: "c" });
+				good.set(true);
+				await waitFor(() => assert.equal(storage.getItem(record(anna, drafts.name, "a")), null, "a evicted for c"));
+			} finally {
+				JSON.parse = parse;
+			}
+			if (step === "set") a.set({ text: "replaced" });
+			else a.remove();
+			assert.ok(old.length > 0);
+			assert.ok(await collected(old), "the evicted record released");
+			assert.deepEqual(a.read(), step === "set" ? { text: "replaced" } : null);
+			other.release();
+		});
+	}
+
+	it("read a record being opened that a queued set had to evict, as it was, and leave it evicted", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		// Room for one record: c's set must evict a's.
+		const storage = fullStorage(1);
+		const words = probe.pageSlot<string>("words-d", {
+			initial: "",
+			stored: { version: 1, schema: str(), evict: "last" },
+		});
+		storage.setItem(
+			record(anna, words.name, "a"),
+			JSON.stringify({ version: 1, lastUse: 1, value: "unsent a", evict: "last" }),
+		);
+		const slots = new Slots(page, storage, () => 3);
+		const a = slots.handle(words, "a");
+		const seen: string[] = [];
+		a.subscribe(() => seen.push(a.read()));
+		slots.handle(words, "c").set("unsent c");
+		good.set(true);
+		await waitFor(() => assert.ok(seen.length > 0));
+		assert.deepEqual(seen, ["unsent a"], "the reader opening a gets its words");
+		assert.equal(storage.getItem(record(anna, words.name, "a")), null, "evicted, not written back by the read");
+		assert.notEqual(storage.getItem(record(anna, words.name, "c")), null);
+		other.release();
+	});
+
+	it("leave a part its parse retired or removed as that left it, never the record read", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		for (const part of ["retired", "removed"])
+			storage.setItem(
+				record(anna, "p4-test-page-slot.parsed", part),
+				JSON.stringify({ version: 1, lastUse: 1, value: 1 }),
+			);
+		storage.setItem(record(anna, Stored.name, "known"), JSON.stringify({ version: 2, lastUse: 1, value: 9 }));
+		const slots = new Slots(page, storage, () => 2);
+		// A part whose record tells when the person is known.
+		const known = slots.handle(Stored, "known");
+		/** A declaration of the next version, made now (a plugin's apply run by the parse). */
+		const newer = () => probe.pageSlot<number>("parsed", { initial: 0, stored: { version: 2, schema: int() } });
+		/** A declaration at version 1 whose `parse` runs `then` first (plugin code: anything). */
+		const parsing = (then: () => void) =>
+			probe.pageSlot<number>("parsed", {
+				initial: 0,
+				stored: {
+					version: 1,
+					parse: (value) => {
+						then();
+						return typeof value === "number" ? value : undefined;
+					},
+				},
+			});
+		const removing = slots.handle(
+			parsing(() => removing.remove()),
+			"removed",
+		);
+		good.set(true);
+		await waitFor(() => assert.equal(known.read(), 9));
+		assert.equal(removing.read(), 0, "removed by its own parse");
+		assert.equal(storage.getItem(record(anna, "p4-test-page-slot.parsed", "removed")), null);
+		const retiring = slots.handle(
+			parsing(() => slots.handle(newer(), "retired").set(2)),
+			"retired",
+		);
+		assert.equal(retiring.read(), 0, "retired by its parse: its own initial, never the record");
+		assert.equal(slots.handle(newer(), "retired").read(), 2, "the newer version's value");
+		other.release();
+	});
+
+	it("write a waiting set as its last setter's declaration keeps it", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		const slots = new Slots(page, storage, () => 2);
+		const plain = probe.pageSlot<string>("words", { initial: "", stored: { version: 1, schema: str() } });
+		const last = probe.pageSlot<string>("words", {
+			initial: "",
+			stored: { version: 1, schema: str(), evict: "last" },
+		});
+		slots.handle(plain, "p");
+		slots.handle(last, "p").set("draft");
+		good.set(true);
+		// Waited for until written, then read once: a wrong eviction fails at once, with its difference.
+		await waitFor(() => assert.ok(storage.getItem(record(anna, last.name, "p")) !== null));
+		other.release();
+		assert.deepEqual(JSON.parse(storage.getItem(record(anna, last.name, "p"))!), {
+			version: 1,
+			lastUse: 2,
+			value: "draft",
+			evict: "last",
+		});
+	});
+});
+
+/**
+ * A page host as Anna on a server whose `Me` failed after another holder (`other`) saw Anna: the person is unknown to
+ * slots following it until `good` is set again; the hosts closed through `hosts`.
+ */
+async function failedMe(hosts: Host<P4Principal>[]): Promise<{
+	readonly page: Host<P4Principal>;
+	readonly good: Writable<boolean>;
+	readonly other: { release(): void };
+	readonly errors: readonly unknown[];
+}> {
+	const anne: P4Principal = { kind: "person", person: anna, name: "Anna" };
+	// The server's Me: Anna while `good` holds, a failure otherwise.
+	let good: Writable<boolean> | undefined;
+	const errors: unknown[] = [];
+	const onError = (error: unknown) => void errors.push(error);
+	const server = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		onError,
+	});
+	await server.load(
+		[
+			{
+				name: "test.me",
+				facet: defineFacet((host) =>
+					host.serve(Me, (_params, _principal, self) => {
+						good = self.writable(true);
+						return {
+							me: self.derive([good], ([now]) => {
+								if (!now) throw new Error("Me failed");
+								return { kind: "person", person: anna, name: "Anna", owner: false } as const;
+							}),
+						};
+					}),
+				),
+			},
+		],
+		context,
+	);
+	const page = createHost<P4Principal>({ principal: anne, principalKey: callerKey, onError });
+	hosts.push(server, page);
+	await page.load([], context);
+	const [up, down] = memoryLinkPair();
+	page.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+	server.accept(down, { principal: anne, trusted: true }, context);
+	// Another holder saw Anna, then Me failed: the slots' reference joins its hold with no value of its own.
+	const other = page.hold(Me, {}, context);
+	await waitFor(() => assert.ok(other.state.value.kind === "live"));
+	good!.set(false);
+	await waitFor(() => assert.throws(() => other.me.value, /Me failed/));
+	return { page, good: good!, other, errors };
+}
 
 /** A storage of `room` records at most, refusing more with the browser's quota error. */
 function fullStorage(room: number): SlotStorageArea {

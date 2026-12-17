@@ -48,12 +48,6 @@ export function flowOf(Kind: { readonly name: KindName }): FlowName {
 export type PromptId = Brand<string, "pi.auth.prompt">;
 export const PromptId = str<PromptId>();
 
-/** The source attached to a held login: stored as is, or a key the caller follows from an environment variable. */
-export const LoginSource = union([obj({ kind: lit("stored") }), obj({ kind: lit("env"), variable: str({ min: 1 }) })]);
-
-/** The source attached to a held login (see `LoginSource`). */
-export type LoginSource = Static<typeof LoginSource>;
-
 /** Auth's keys that take the provider's name or nothing: those a `Said` may name. */
 type ByProvider = {
 	[K in keyof MessagesOf<typeof messages>]: MessagesOf<typeof messages>[K] extends
@@ -253,6 +247,9 @@ const FlowChoice = obj({
 	flow: FlowName,
 	methods: arr(obj({ method: str(), label: MessageSchema, browser: opt(lit(true)) })),
 });
+
+/** A flow the person may sign in with and its methods (see `CredentialSignIn`'s `flows`). */
+export type FlowChoice = Static<typeof FlowChoice>;
 
 /**
  * Signing in, on the person's own page, for any person: the flows there are, the caller's current sign-in and its

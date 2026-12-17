@@ -1,12 +1,14 @@
 // The start's model (LocalPi.swift) with a payload the test makes, whose Node is a stand-in script: it records how it
-// is run and acts as `node --version` and as `p4 start` (holding, failing or succeeding as the test says). A running Pi
-// is used as it is, nothing copied or run; with none, the copy's Node runs once, then `p4 start` with the copy's p4,
-// the default Pi (no `--dir`, no `--pi`), in the login environment the model is given with the app's home folder as
-// `HOME`, from the home folder, its standard output (an owner link) never read; the copy's Node, never the payload's;
-// a Pi that is only starting is left to `p4 start`; a `p4 start` that cannot be spawned fails as not spawned; a failed
-// start keeps p4's last line and the log it names, and Try Again starts anew; a start past its deadline is ended and
-// fails; an ask while a start runs is that start; a payload that differs from its manifest starts nothing; a bundle
-// without a payload starts nothing; followers are told each change in the order they began.
+// is run and acts as `node --version` and as `pi-roam start` (holding, failing or succeeding as the test says). A
+// running Pi is used as it is, nothing copied or run; with none, the copy's Node runs once, then `pi-roam start` with
+// the copy's p4, the default Pi (no `--dir`, no `--pi`), in the login environment the model is given with the app's
+// home folder as `HOME`, from the home folder, its standard output (an owner link) never read; the copy's Node, never
+// the payload's; a Pi that is only starting is left to `pi-roam start`; a `pi-roam start` that cannot be spawned fails
+// as not spawned; a failed start keeps p4's last line and the log it names, and Try Again starts anew; a start past its
+// deadline is ended and fails; an ask while a start runs is that start; a payload that differs from its manifest starts
+// nothing; a bundle without a payload starts nothing; followers are told each change in the order they began. p4 runs
+// on the default Pi plainly, on another with `--pi <name>`; a stop runs the copy's `pi-roam stop` in the app's own
+// environment and returns once it ended, after which the Pi starts again when asked.
 
 import Foundation
 import Testing
@@ -14,8 +16,8 @@ import Testing
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct LocalPiTests {
-	/// How the stand-in records the copy's Node: its `--version`, and its `p4 start` of the copy's p4 with `arguments`,
-	/// from the home folder, in the login environment, its standard output on `/dev/null`.
+	/// How the stand-in records the copy's Node: its `--version`, and its `pi-roam start` of the copy's p4 with
+	/// `arguments`, from the home folder, in the login environment, its standard output on `/dev/null`.
 	private func runs(_ fixture: StandInRuntime, starting arguments: String) throws -> [String] {
 		let copy = fixture.root.appending(path: try #require(fixture.copies.first), directoryHint: .isDirectory)
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
@@ -34,7 +36,8 @@ import Testing
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let held = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
+			status:
+				#"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: nil)
 		defer { held.close() }
 		let pi = fixture.localPi(held.directory)
@@ -77,7 +80,7 @@ import Testing
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
-		#expect(fixture.runs.count == 2, "p4 start ran: it waits for a starting Pi itself")
+		#expect(fixture.runs.count == 2, "pi-roam start ran: it waits for a starting Pi itself")
 	}
 
 	@Test func aFailedStartShowsP4sLineAndTheLogItNamesAndTryAgainStartsAnew() async throws {
@@ -91,7 +94,7 @@ import Testing
 			pi.state
 				== .failed(
 					.p4(
-						line: "p4: the server did not start: it exited; see /tmp/p4 test/logs/server.log",
+						line: "pi-roam: the server did not start: it exited; see /tmp/p4 test/logs/server.log",
 						log: URL(filePath: "/tmp/p4 test/logs/server.log"))))
 		try FileManager.default.removeItem(at: fixture.fail)
 		pi.startAsked()
@@ -122,7 +125,7 @@ import Testing
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .failed(.notSpawned))
-		#expect(fixture.runs.count == 1, "Node ran once, p4 start never")
+		#expect(fixture.runs.count == 1, "Node ran once, pi-roam start never")
 	}
 
 	@Test func anAskWhileAStartRunsIsThatStart() async throws {
@@ -132,7 +135,7 @@ import Testing
 		let pi = fixture.localPi()
 		pi.startAsked()
 		pi.startAsked()
-		try await until("p4 start runs") { fixture.runs.count == 2 }
+		try await until("pi-roam start runs") { fixture.runs.count == 2 }
 		pi.startAsked()
 		#expect(pi.state == .starting)
 		try FileManager.default.removeItem(at: fixture.hold)
@@ -161,6 +164,30 @@ import Testing
 		#expect(pi.state == .unavailable)
 		#expect(fixture.copies == [])
 		#expect(fixture.runs == [])
+	}
+
+	@Test func p4RunsOnTheDefaultPiPlainlyOnAnotherWithItsName() {
+		let copy = RuntimeCopy(
+			key: "k", directory: URL(filePath: "/r/k", directoryHint: .isDirectory),
+			build: RuntimeBuild(commit: "c", committedAt: .now, node: "v26.13.1"))
+		let p4 = copy.p4.path(percentEncoded: false)
+		#expect(LocalPi.arguments(copy, "default", "start") == [p4, "start"])
+		#expect(LocalPi.arguments(copy, "default", "stop") == [p4, "stop"])
+		#expect(LocalPi.arguments(copy, "dev", "start") == [p4, "--pi", "dev", "start"])
+	}
+
+	@Test func aStopRunsTheCopysP4StopInTheAppsEnvironmentAndReturnsOnceItEnded() async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		let pi = fixture.localPi()
+		await pi.stop()
+		#expect(pi.state == .stopped)
+		let run = try #require(fixture.runs.last)
+		#expect(run.components(separatedBy: "|")[0].hasSuffix(" stop"))
+		#expect(run.contains("|mark=|"), "the app's own environment, not the login shell's")
+		pi.startAsked()
+		try await settled(pi)
+		#expect(pi.state == .started, "started again")
 	}
 
 	@Test func followersAreToldEachChangeInTheOrderTheyBegan() async throws {

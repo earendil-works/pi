@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
+import { PageHeadScripts } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
@@ -34,7 +34,7 @@ describe("the server facet", () => {
 		const t = await testPlugin(ROOT, { kind: "server" }, context);
 		try {
 			assert.ok(FRAGMENT.length > 40, "a fragment telling the script apart");
-			assert.ok((await t.host.registry(SignedOutPageScripts, context)).value.includes(FRAGMENT), "the script");
+			assert.ok((await t.host.registry(PageHeadScripts, context)).value.includes(FRAGMENT), "the script");
 		} finally {
 			await t.close(context);
 		}

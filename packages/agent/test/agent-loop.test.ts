@@ -2334,6 +2334,24 @@ describe("runToolCall", () => {
 		expect(hookCalls).toEqual(["before a", "after a", "before c", "before e", "after e"]);
 	});
 
+	it("answers a call of a tool it does not have with missingToolError's text, else not found", async () => {
+		const options = {
+			tools: [echo],
+			assistantMessage,
+			context: { messages: [] },
+			missingToolError: ({ name }: { name: string }) =>
+				name === "hidden" ? "Call hidden from a script" : undefined,
+		};
+		expect(await runToolCall(call("a", "hidden", {}), options)).toMatchObject({
+			result: { content: [{ type: "text", text: "Call hidden from a script" }] },
+			isError: true,
+		});
+		expect(await runToolCall(call("b", "missing", {}), options)).toMatchObject({
+			result: { content: [{ type: "text", text: "Tool missing not found" }] },
+			isError: true,
+		});
+	});
+
 	it("lets afterToolCall replace structured content and drops it when only content is replaced", async () => {
 		const redacted = [{ type: "text" as const, text: "redacted" }];
 		const results = [

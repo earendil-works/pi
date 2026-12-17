@@ -8,6 +8,7 @@
 // a remote reference carries data, not handles.
 
 import {
+	appendedPath,
 	BACKGROUND_CONTEXT,
 	type Caller,
 	type Context,
@@ -112,7 +113,7 @@ export type MachineHost = {
 	readonly env: ExecutionEnv;
 	/**
 	 * The folder `~` names on the machine, a full path: the home of the account its connection runs as, as its kind's
-	 * connector knows it (This device's: the server option `home`). A new session works there unless it names another.
+	 * connector knows it (This device's: the server option `home`).
 	 */
 	readonly home: FolderPath;
 	/**
@@ -122,6 +123,12 @@ export type MachineHost = {
 	readonly hidden: readonly string[];
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;
+	/**
+	 * The machine's uploads folder, a full path (one folder per session below it, made when needed): Pi's uploads folder
+	 * where the machine's system puts it (pi-env's `envPathsOn` for This device, `remoteUploadsDir` from its daemon's
+	 * `hello` elsewhere).
+	 */
+	readonly uploads: string;
 	/**
 	 * HTTP requests leaving from the machine (`MachineFetch`): This device's plain fetch; through pi-env's `http` mode
 	 * on its connection elsewhere (pi-env's `connectionFetch`). Bound to the connection: a dropped one refuses them.
@@ -157,6 +164,15 @@ export type KeptTerminals = {
 /** A machine's operating system family: POSIX (macOS, Linux, Android: `/bin/sh`, `/` paths) or Windows. */
 export type MachinePlatform = "posix" | "windows";
 
+/**
+ * The folder a machine's scratch folders go in (`machineScratch`), a full path in its spelling: `scratch` beside its
+ * uploads folder (`MachineHost.uploads`), in Pi's data family folder where the machine's system puts it.
+ */
+export function scratchRootOf(host: Pick<MachineHost, "uploads">): string {
+	// The uploads folder is a full path in its machine's spelling, so it has rules to join by.
+	return appendedPath(host.uploads, "../scratch")!;
+}
+
 /** A machine's open connection as its kind's connector made it: the host callers use, and its end. */
 export type MachineConnection = {
 	readonly host: MachineHost;
@@ -177,8 +193,8 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// A connector's host has `home` and `fetch`.
-	{ version: 3 },
+	// A connector's host has `home`, `fetch` and `uploads`.
+	{ version: 4 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -196,8 +212,8 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// A reached host has `home` and `fetch`.
-	version: 3,
+	// A reached host has `home`, `fetch` and `uploads`.
+	version: 4,
 });
 
 /**
@@ -266,19 +282,37 @@ export async function machineHome(
 }
 
 /**
+ * A new scratch folder named `name` on machine `machine` as the server reaches it in `workspace`: made empty in the
+ * machine's scratch root (`scratchRootOf`), its parents with it, and answered placed; one already there is
+ * taken as it is (a retried make). `null` when the machine isn't there, is no machine, or its kind has no connector;
+ * a failed connect or a folder that can't be made rejects. For server code that has only a `ctx` (a workspace kind's
+ * `making`).
+ */
+export async function machineScratch(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	name: string,
+	ctx: Ctx<P4Principal>,
+): Promise<FolderPath | null> {
+	return (await ctx.get(MachineKeeper, {})).scratch({ workspace, machine, name }, ctx);
+}
+
+/**
  * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`:
  * its folder the machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in
  * words when the machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For
- * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`.
+ * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`. `context` (`ctx` by
+ * default) is what the placement waits under: a caller's own cancellable one ends it early.
  */
 export async function placedLocation(
 	workspace: WorkspaceId,
 	{ machine, folder }: { readonly machine: MachineId; readonly folder: string },
 	ctx: Ctx<P4Principal>,
+	context: Context = ctx,
 ): Promise<{ machine: MachineId; folder: FolderPath }> {
 	return {
 		machine,
-		folder: await (await ctx.get(MachineKeeper, {})).place({ workspace, machine, path: folder }, ctx),
+		folder: await (await ctx.get(MachineKeeper, {})).place({ workspace, machine, path: folder }, context),
 	};
 }
 

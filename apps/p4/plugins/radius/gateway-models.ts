@@ -20,6 +20,9 @@
 // newer than the one shown, until the next check, Refresh or restart. A run's writes land only under the sign-in it
 // started with: a sign-in again, a sign-out or the object's end (at once, before Chord drains its work) aborts it, as
 // the schedule's end does its checks, and what it still wrote is never shown (the next `follow` deletes it).
+//
+// A list holds the gateway's image and classifier models apart (`typed`), each with its definition beside the chat
+// models' (a chat model's id wins): never in the rows, which pickers read.
 
 import {
 	type Api,
@@ -33,9 +36,15 @@ import {
 	reportError,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import type { ModelCatalog, ModelInfo, ModelsRefreshedAt } from "@earendil-works/p4/v1/providers";
-import { type AnyModel, createModels, isModelType } from "@earendil-works/p4/v1/server";
-import { type AccountCatalog, CheckSchedule, modelDefinition, modelInfo } from "@earendil-works/p4/v1/server/providers";
+import type { ModelCatalog, ModelInfo, ModelsRefreshedAt, TypedModelInfo } from "@earendil-works/p4/v1/providers";
+import { type AnyModel, createModels, isModelType, type ModelTypeMap } from "@earendil-works/p4/v1/server";
+import {
+	type AccountCatalog,
+	CheckSchedule,
+	modelDefinition,
+	modelInfo,
+	typedModelInfo,
+} from "@earendil-works/p4/v1/server/providers";
 import { messages } from "./messages.ts";
 import { type ModelsLists, SignInList } from "./models-lists.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
@@ -45,8 +54,9 @@ import { loadRadius } from "./radius-provider.ts";
 
 /**
  * What the object shows for the sign-in it follows: nothing (no sign-in, or its list not restored yet), its list (the
- * gateway's, or pi-ai's shipped one until it has one: the models' summaries and their definitions as plain JSON by id)
- * with when it was refreshed, or why pi-ai's Radius provider couldn't be read.
+ * gateway's, or pi-ai's shipped one until it has one: the chat models' summaries, the image and classifier models'
+ * apart, and every one's definition as plain JSON by id) with when it was refreshed, or why pi-ai's Radius provider
+ * couldn't be read.
  */
 export type Listing =
 	| { readonly kind: "none" }
@@ -54,6 +64,7 @@ export type Listing =
 			readonly kind: "listed";
 			readonly signIn: string;
 			readonly infos: ModelInfo[];
+			readonly typed: TypedModelInfo[];
 			readonly definitions: ReadonlyMap<string, JsonValue>;
 			readonly refreshedAt: ModelsRefreshedAt;
 	  }
@@ -168,7 +179,7 @@ export class GatewayModels {
 					: AbortSignal.any([this.#runs.signal, context.abortSignal]);
 			const list = new SignInList(this.#lists, signIn, context);
 			let bearer = "";
-			let published: readonly Model<Api>[] | undefined;
+			let published: readonly AnyModel[] | undefined;
 			try {
 				bearer = await this.#bearer(signIn, context);
 				const deadline = AbortSignal.timeout(GATEWAY_MS);
@@ -231,10 +242,11 @@ type Run = { readonly kind: "saved" } | { readonly kind: "gateway"; readonly bea
 const SAVED: Run = { kind: "saved" };
 
 /**
- * The chat models a fresh pi-ai Radius provider lists after `run` over `list` (see the file's head); `undefined` when
- * `signal` ended it first. Throws when the provider can't be made, or the gateway's list can't be fetched or saved.
+ * The models of every type a fresh pi-ai Radius provider lists after `run` over `list` (see the file's head);
+ * `undefined` when `signal` ended it first. Throws when the provider can't be made, or the gateway's list can't be
+ * fetched or saved.
  */
-async function refreshed(list: SignInList, run: Run, signal: AbortSignal): Promise<readonly Model<Api>[] | undefined> {
+async function refreshed(list: SignInList, run: Run, signal: AbortSignal): Promise<readonly AnyModel[] | undefined> {
 	const provider = await loadRadius();
 	const models = createModels({ credentials: credentialsOf(run), modelsStore: list, authContext: NO_AMBIENT });
 	models.setProvider(provider);
@@ -247,7 +259,7 @@ async function refreshed(list: SignInList, run: Run, signal: AbortSignal): Promi
 	if (aborted) return undefined;
 	const error = errors.get(provider.id);
 	if (error !== undefined) throw error;
-	return provider.getModels();
+	return provider.getAllModels?.() ?? provider.getModels();
 }
 
 /** pi-ai's credentials for `run`: the bearer as an API key for the gateway, none for the saved list. */
@@ -268,27 +280,37 @@ function credentialsOf(run: Run): CredentialStore {
 /** No ambient credentials: the sign-in's bearer only, never the server's `RADIUS_API_KEY`. */
 const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
 
-/** The chat models of a saved `catalog` (none without one). */
-function savedModels(catalog: AccountCatalog | undefined): readonly Model<Api>[] {
+/** The models of a saved `catalog` (none without one). */
+function savedModels(catalog: AccountCatalog | undefined): readonly AnyModel[] {
 	if (catalog === undefined) return NO_MODELS;
 	// pi-ai's models, checked as they were saved (`SignInList.write`); `unknown` in the stored schema.
-	return (catalog.models as readonly AnyModel[]).filter((model): model is Model<Api> => isModelType(model, "chat"));
+	return catalog.models as readonly AnyModel[];
 }
 
-/** Sign-in `signIn`'s `models` as shown, refreshed when its saved `catalog` says (0: never). */
-function listed(signIn: string, models: readonly Model<Api>[], catalog: AccountCatalog | undefined): Listing {
+/**
+ * Sign-in `signIn`'s `models` as shown (chat models as rows, image and classifier models apart, an id a chat model has
+ * left out of those), refreshed when its saved `catalog` says (0: never).
+ */
+function listed(signIn: string, models: readonly AnyModel[], catalog: AccountCatalog | undefined): Listing {
 	const checkedAt = catalog?.checkedAt ?? 0;
+	const chat = models.filter((model): model is Model<Api> => isModelType(model, "chat"));
+	const chatIds = new Set(chat.map(({ id }) => id));
+	const typed = models.filter(
+		(model): model is ModelTypeMap["image" | "classifier"] =>
+			(isModelType(model, "image") || isModelType(model, "classifier")) && !chatIds.has(model.id),
+	);
 	return {
 		kind: "listed",
 		signIn,
-		infos: models.map(modelInfo),
-		definitions: new Map(models.map((model) => [model.id, modelDefinition(model)])),
+		infos: chat.map(modelInfo),
+		typed: typed.map(typedModelInfo),
+		definitions: new Map([...typed, ...chat].map((model) => [model.id, modelDefinition(model)])),
 		refreshedAt: checkedAt === 0 ? NOT_REFRESHED : { kind: "refreshed", at: epochOf(checkedAt) },
 	};
 }
 
 /** No models. Never changed. */
-const NO_MODELS: readonly Model<Api>[] = [];
+const NO_MODELS: readonly AnyModel[] = [];
 
 const DONE: CheckOutcome = { kind: "done" };
 const SIGNED_OUT: CheckOutcome = { kind: "signedOut" };

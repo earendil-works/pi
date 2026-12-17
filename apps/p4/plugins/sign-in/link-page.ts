@@ -1,9 +1,13 @@
 // A sign-in link's page (the owner link's and invite links'): posts the URL fragment's token, keeps the sign-in token.
-// The token rides in the fragment, never sent to a server by the browser itself; the sign-in token is kept in
+// The token rides in the fragment, never sent to a server by the browser itself; an invite link through a relay
+// carries it in the path instead (`<INVITE_PATH><token>`: a sign-in on the way may lose a fragment), which the page
+// reads when there is no fragment. Either is dropped from the address at once. The sign-in token is kept in
 // `localStorage` (origin-scoped, no cookie). The page posts with the browser's kept sign-in as a bearer token, so a
 // refused link names the person still signed in and offers Pi (`/`): nobody asks for a fresh link they don't need.
 // It is plain HTML before any sign-in (no page bundle), so it links the page's own stylesheets and the provider's
-// `link.css`: the CSP allows stylesheets only from the origin, no inline style.
+// `link.css`: the CSP allows stylesheets only from the origin, no inline style. The invite page links the page's
+// stylesheets under the invite address (the base serves them there too), where a relay may let a request through that
+// it lets nowhere else before a sign-in.
 
 import { type Ctx, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
@@ -19,7 +23,7 @@ const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
  * that got no answer to read says to try again.
  */
 export function linkPage(path: string, nonce: string): string {
-	return page(nonce, "", [
+	return page(nonce, PAGE_STYLESHEETS, "", [
 		...prelude(path),
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
 		"  if (answer?.open) { location.replace(answer.open); return; }",
@@ -31,7 +35,8 @@ export function linkPage(path: string, nonce: string): string {
 }
 
 /**
- * An invite link's page at `path`: as `linkPage` (an invite link puts a person signed in already in as themself).
+ * An invite link's page at `path` (the invite address, `INVITE_PATH` under the prefix it was asked at), its stylesheets
+ * under it: as `linkPage` (an invite link puts a person signed in already in as themself).
  * When the answer asks for a name (a newcomer), it shows "Your name", offering the inviter's note, and posts the token
  * again with the name typed, trimmed. A refusal (403 with its reason) is worded by its reason; any other failure says to
  * try again.
@@ -45,7 +50,8 @@ export function inviteLinkPage(path: string, nonce: string): string {
 		`<button type=submit>${messages("join")}</button>`,
 		"</form>",
 	].join("\n");
-	return page(nonce, body, [
+	const stylesheets = PAGE_STYLESHEETS.map((href) => `${path}${href.slice(1)}`);
+	return page(nonce, stylesheets, body, [
 		...prelude(path),
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
@@ -117,25 +123,26 @@ export function linkRefused(signedIn: SignedInPerson | undefined, reason?: Refus
 	return { kind: "json", status: 403, value };
 }
 
-/** The stylesheets of p4's pages a link page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
-const PAGE_STYLESHEETS = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
+/** The stylesheets of p4's pages a sign-in page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
+export const PAGE_STYLESHEETS: readonly string[] = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
 
-/** Where a provider serves the stylesheet, relative to its page (`/_p4/sign-in/<name>/`). */
+/** Where a provider serves the stylesheet, relative to its page (`/_pi-roam/sign-in/<name>/`). */
 const LINK_STYLESHEET = "link.css";
 
 /**
  * A link page: the status line, the lines for a browser still signed in (hidden: who it is, `<strong id=who>` filled
  * with the name as text; Pi's address for next time, `<a id=address>` filled with the page's own host) with the link
- * into Pi, then `body`, in a centred column; then `script` (its lines) with `nonce`.
+ * into Pi, then `body`, in a centred column; then `script` (its lines) with `nonce`; it links `stylesheets` before
+ * `link.css`.
  */
-function page(nonce: string, body: string, script: readonly string[]): string {
+function page(nonce: string, stylesheets: readonly string[], body: string, script: readonly string[]): string {
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
 		'<meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
-		"<title>Pi</title>",
-		...[...PAGE_STYLESHEETS, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
+		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
+		"<title>Pi Roam</title>",
+		...[...stylesheets, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		"<main>",
 		`<p id=status>${messages("signingIn")}</p>`,
 		"<div id=still hidden>",
@@ -160,13 +167,15 @@ function slotted(text: string, element: string): string {
 }
 
 /**
- * The script's start: the fragment's token read and dropped from the address, `status`, `headers` with the browser's
- * kept sign-in as a bearer token when it keeps one, `post`, and `still`, which shows the line for a browser still
- * signed in when a refusal names the person.
+ * The script's start: the token read and dropped from the address (the fragment's, else the path's after `path`),
+ * `status`, `headers` with the browser's kept sign-in as a bearer token when it keeps one, `post`, and `still`, which
+ * shows the line for a browser still signed in when a refusal names the person.
  */
 function prelude(path: string): string[] {
+	const at = JSON.stringify(path);
 	return [
-		"const token = location.hash.slice(1); history.replaceState(null, '', location.pathname);",
+		`const token = location.hash.slice(1) || location.pathname.slice(${at}.length);`,
+		`history.replaceState(null, '', ${at});`,
 		"const status = document.getElementById('status');",
 		"const headers = { 'content-type': 'application/json' };",
 		`const kept = localStorage.getItem(${STORAGE});`,

@@ -1,11 +1,11 @@
 // The p4 the app runs to list this Mac's Pis (P4Command.swift), on a payload the test makes (StandInRuntime,
-// Support/StandInRuntime.swift), whose stand-in Node acts as `p4 list --json`: a Release app runs its runtime copy's p4
-// with the copy's Node, in the app's own environment, from the home folder, its output kept; a Debug build runs its
-// checkout's `apps/p4/src/bin.ts` from source with the first Node on the login shell's `PATH` (a folder or a socket
-// named `node` is none, a link to one is), else Homebrew's, in that environment, read once; every p4 runs with its home
-// folder (the app's) as `HOME`; a checkout without p4 fails, and so does no Node, which is looked for again; with
-// neither payload nor checkout there is no p4; the app's p4 is its payload's, else its Info.plist's `PiCheckout`, else
-// none.
+// Support/StandInRuntime.swift), whose stand-in Node acts as `pi-roam list --json`: a Release app runs its runtime
+// copy's p4 with the copy's Node, in the app's own environment, from the home folder, its output kept; a Debug build
+// runs its checkout's `apps/p4/src/bin.ts` from source with the first Node on the login shell's `PATH` (a folder or a
+// socket named `node` is none, a link to one is), else Homebrew's, in that environment, read once; every p4 runs with
+// its home folder (the app's) as `HOME`; a checkout without p4 fails, and so does no Node, which is looked for again;
+// with neither payload nor checkout there is no p4; the app's p4 is its payload's, else its Info.plist's `PiCheckout`,
+// else none.
 
 import Darwin
 import Foundation

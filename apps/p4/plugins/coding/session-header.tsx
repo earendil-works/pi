@@ -8,12 +8,11 @@
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { ChatBubbleIcon, TitleRow, useWorkspace } from "@earendil-works/p4/v1/web";
-import { markOf, type RowStatus, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
-import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
+import { markOf, type RowStatus, reasonOf } from "@earendil-works/p4/v1/web/sessions";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
-import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart } from "./session-parts.ts";
+import { SessionStatusMark } from "./session-status.tsx";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
@@ -22,21 +21,19 @@ const NO_MARKS = {};
 const INFO = ["info"] as const;
 
 /**
- * The header of session `session` bound to `conversation` (`undefined` until the main one is known; a `subagent`'s: its
- * breadcrumb), with the registry's header `items`.
+ * The header of session `session` showing `conversation` (its main one; `undefined` until known), with the registry's
+ * header `items`.
  */
 export function SessionHeader({
 	session,
 	conversation,
-	subagent,
 	items,
 	things,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
-	readonly subagent: boolean;
 	readonly items: readonly HeaderPart[];
-	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
+	/** Things · N while the session has things to manage. */
 	readonly things: ReactNode;
 }) {
 	const held = useWorkspace(session, INFO);
@@ -45,7 +42,6 @@ export function SessionHeader({
 	const actions = useMemo(
 		() => (
 			<>
-				<SessionHere session={session} />
 				{things}
 				{conversation === undefined
 					? null
@@ -64,13 +60,8 @@ export function SessionHeader({
 				actions={actions}
 				data={{ "data-coding-session-header": "" }}
 				level={2}
-				mark={subagent ? null : <HeaderMark session={session} />}
+				mark={<HeaderMark session={session} />}
 				name={info?.name ?? ""}
-				title={
-					subagent && conversation !== undefined ? (
-						<SubagentTitle conversation={conversation} session={session} />
-					) : undefined
-				}
 			/>
 		</div>
 	);
@@ -80,11 +71,12 @@ export function SessionHeader({
 const ACTIVITY = ["activity"] as const;
 
 /**
- * Session `session`'s status mark in the header's slot, from its row facts: the mark while it has one, else the
- * session's own icon. Until the facts are in, the slot stays empty (it keeps its size, so the name never moves): no
- * status is shown that wasn't read.
+ * Session `session`'s status mark in the header's slot (also the coding app's title in the title bar, `SessionTitle`),
+ * from its row facts: the mark while it has one (the rail row's, `SessionStatusMark`), else the session's own icon.
+ * Until the facts are in, the slot stays empty (it keeps its size, so the name never moves): no status is shown that
+ * wasn't read.
  */
-function HeaderMark({ session }: { readonly session: SessionId }) {
+export function HeaderMark({ session }: { readonly session: SessionId }) {
 	const hold = useWorkspace(session, ACTIVITY);
 	if (hold.kind !== "ready") return <span className={styles.titleMark} />;
 	const { attention, summary } = hold.held.data.activity;
@@ -92,7 +84,7 @@ function HeaderMark({ session }: { readonly session: SessionId }) {
 	const shown = markOf(mark);
 	return (
 		<span className={styles.titleMark} data-coding-title-mark={shown}>
-			{shown === "idle" ? <ChatBubbleIcon /> : <SessionMark reason={reasonOf(mark)} status={shown} />}
+			{shown === "idle" ? <ChatBubbleIcon /> : <SessionStatusMark reason={reasonOf(mark)} status={shown} />}
 		</span>
 	);
 }

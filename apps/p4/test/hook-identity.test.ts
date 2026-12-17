@@ -20,6 +20,7 @@ import { exportedHooks } from "./web-hooks.ts";
 const EXEMPT: Readonly<Record<string, string>> = {
 	useChrome: "answers nothing",
 	useCommand: "answers nothing",
+	useCommandMenuChip: "answers nothing",
 	useDefaultCommandScope: "answers nothing",
 	useEvents: "answers nothing",
 	useMakeState: "answers nothing",
@@ -113,7 +114,15 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 			w,
 			`/w/${w.pi}/${w.team}/t/${bell}`,
 			{ view: "p4-test-hooks-probe.bell", w: w.team, t: bell },
-			{ usePageView: "target", useThing: "ready", useThings: "ready", useWorkspace: "ready", useMe: "person" },
+			// `usePublicHref` once `PublicOrigin` answered: the function, the same while the origin is.
+			{
+				usePageView: "target",
+				useThing: "ready",
+				useThings: "ready",
+				useWorkspace: "ready",
+				useMe: "person",
+				usePublicHref: "defined",
+			},
 		);
 		assertSame(counts);
 	});

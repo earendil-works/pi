@@ -32,6 +32,7 @@ import {
 	type Contributor,
 	RegistryContribution,
 	type RegistryRecord,
+	RegistryValueSource,
 } from "../registries/internal.ts";
 import { type Derive, type DeriveInput, type DeriveSource, NativeSource } from "../state/internal.ts";
 import { type CachedCaches, checkCached, type OwnCaches } from "./cached-member.ts";
@@ -504,8 +505,12 @@ export function contributionOf(
 	return new RegistryContribution(record, contributor, version, contentOf(value));
 }
 
-/** What Chord follows behind a contribution: its JSON or native source when it is a Chord watchable. */
+/**
+ * What Chord follows behind a contribution: its JSON or native source when it is a Chord watchable, another registry's
+ * value apart (what it read is retired with its inputs, §17).
+ */
 function contentOf(value: unknown): ContributionContent {
+	if (value instanceof RegistryValueSource) return { kind: "registry", source: value };
 	if (value instanceof NativeSource) return { kind: "native", source: value };
 	const source = resolveWatchable(value);
 	return source === undefined ? { kind: "plain", value } : { kind: "json", source };

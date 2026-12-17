@@ -1,7 +1,8 @@
 // The registration's HTTP channels (`remote-http.ts`, marked by `remote-mark.ts`) on p4's real server against a fake
 // relay (`remote-world.ts`): the owner's `/` comes back framable by the shell only and without cookies; the body is
 // passed on, the cookie, the browser's forwarded headers and marks not; bodies larger than the window go both ways
-// within the credit, never more unacknowledged than the window; a head the relay would refuse fails only its channel.
+// within the credit, never more unacknowledged than the window; a head the relay would refuse fails only its channel;
+// an admit header p4's page sets itself never passes (only the link admits).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -97,6 +98,15 @@ describe("the HTTP channels", () => {
 		const big = await w.relay.http({ method: "GET", path: `/_test/big?bytes=${1024 * 1024}` }, { window });
 		assert.equal(big.kind === "response" && big.body.byteLength, 1024 * 1024);
 		assert.ok(big.outstanding <= window, `at most the window unacknowledged, not ${big.outstanding}`);
+	});
+
+	it("passes no admit header of the page's own, to the owner or a joiner", async () => {
+		await w.online();
+		for (const options of [{}, { joining: true } as const]) {
+			const answer = await w.relay.http({ method: "GET", path: "/_pi-roam/invite/test-admit" }, options);
+			assert.equal(answer.kind === "response" && answer.status, 200);
+			assert.equal(answer.kind === "response" && answer.headers.get("x-radius-admit"), null, "admits no one");
+		}
 	});
 
 	it("fails only the channel whose head the relay would refuse", async () => {

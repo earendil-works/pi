@@ -1,7 +1,8 @@
 // The server tests' world (test code): p4's real server with a project and a session working in a folder of the
 // case's own on This device, the owner and other people, `Terminals` held as one of them, the attach socket opened as a
 // browser opens it, and the end of every kept terminal the case left on this machine (they outlive the server). The
-// shells are `/bin/sh`: a prompt the cases can wait for.
+// shells are `/bin/sh`: a prompt the cases can wait for. A file whose cases share one server (`terminalsServer`)
+// gives each case a session of its own there (`sessionOn`), ended by `leave`, the server by `closeServer`.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -28,7 +29,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { type TerminalPlace, Terminals, TerminalTools } from "../own.ts";
-import { closeTerminalTest } from "./kept-terminals.ts";
+import { closeTerminalTest, keptOf } from "./kept-terminals.ts";
 
 /** A server with a session working in `dir` on This device. */
 export type World = {
@@ -51,12 +52,34 @@ const SHELL = "/bin/sh";
  * a copy of the built-in plugins, which `reloadPlugin` edits and applies.
  */
 export async function world(options: { readonly copy?: boolean } = {}): Promise<World> {
-	process.env.SHELL = SHELL;
-	process.env.ENV = "";
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-terminals-")));
+	const dir = await caseFolder();
 	const copy = options.copy === true ? join(dir, "built-in") : undefined;
 	if (copy !== undefined) await cp(PLUGINS, copy, { recursive: true });
-	const server = await testServer(copy === undefined ? {} : { builtIn: copy }, context);
+	return sessionOn(await terminalsServer(copy), { dir, copy });
+}
+
+/** A server whose daemon's shells are `/bin/sh`, on the copy of the built-in plugins at `copy` if given. */
+export function terminalsServer(copy?: string): Promise<TestServer> {
+	process.env.SHELL = SHELL;
+	process.env.ENV = "";
+	return testServer(copy === undefined ? {} : { builtIn: copy }, context);
+}
+
+/** A new folder of a case's own, resolved. */
+async function caseFolder(): Promise<string> {
+	return realpath(await mkdtemp(join(tmpdir(), "p4-terminals-")));
+}
+
+/**
+ * A project and a session on `server` working in a folder of their own on This device: `at.dir`, else a new one; `at.copy`
+ * the copy of the built-in plugins `server` runs, if it runs one.
+ */
+export async function sessionOn(
+	server: TestServer,
+	at: { readonly dir?: string; readonly copy?: string | undefined } = {},
+): Promise<World> {
+	const dir = at.dir ?? (await caseFolder());
+	const copy = at.copy;
 	const made = await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
 		const pi = things.pi;
@@ -67,7 +90,9 @@ export async function world(options: { readonly copy?: boolean } = {}): Promise<
 			things.makeWorkspace({ kind: kind as typeof Project.name, workspace, name, input, by: BY }, ctx);
 		const project = await make(Project.name, pi, "webshop", { folder: dir });
 		const location = { machine: device, folder: dir };
-		const session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
+		const session = sessionOf(
+			await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
+		);
 		return { pi, project, session, device };
 	}, context);
 	return { server, copy, ...made, dir, owner: await owner(server, context) };
@@ -101,6 +126,32 @@ export async function done(w: World): Promise<void> {
 	} finally {
 		await rm(w.dir, { recursive: true, force: true });
 	}
+}
+
+/**
+ * Ends a case on a server its file's cases share: nothing reported in the background so far, its folder removed. Its
+ * terminals run on until the server's end (`closeServer`).
+ */
+export async function leave(w: World): Promise<void> {
+	try {
+		assert.deepEqual(w.server.errors, []);
+	} finally {
+		await rm(w.dir, { recursive: true, force: true });
+	}
+}
+
+/** Ends a server its file's cases shared: every kept terminal its Pi left on this machine killed, nothing reported. */
+export async function closeServer(server: TestServer): Promise<void> {
+	const { pi } = await thingsStore(server.host, context);
+	await closeTerminalTest(pi, server);
+	assert.deepEqual(server.errors, []);
+}
+
+/** The kept terminals of `w`'s session (on a shared server, the other cases' run beside them in the Pi's scope). */
+export async function keptIn(w: World): Promise<Awaited<ReturnType<typeof keptOf>>> {
+	const ofSession = (tag: unknown) =>
+		(tag as { readonly owner?: { readonly session?: string } } | null)?.owner?.session === w.session;
+	return (await keptOf(w.pi)).filter(({ tag }) => ofSession(tag));
 }
 
 /** A person put into the project, Editor there (Use on Pi's This device, as a project's Editor has it). */

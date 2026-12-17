@@ -25,12 +25,14 @@ import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
+import type { Plugin } from "@earendil-works/chord/plugins";
 import { MANIFEST_BOUNDS } from "@earendil-works/p4/v1";
 import {
 	folderLocation,
 	listPluginTopics,
 	PLUGIN_TEXT_MAX,
 	type PluginLocation,
+	pluginLocation,
 	readPluginFile,
 	statPluginFile,
 } from "../src/plugin-files.ts";
@@ -60,6 +62,20 @@ async function pluginDir(name: string, files: Record<string, string | Uint8Array
 		await writeFile(join(dir, path), content);
 	}
 	return dir;
+}
+
+/** A plugin as Chord's discovery records one of layout B: its real folder, its server facet at `server`. */
+function chordPlugin(dir: string, server: string): Plugin {
+	return {
+		name: "acme",
+		dir,
+		root: scratch,
+		repo: dir,
+		required: false,
+		layout: "directory",
+		facets: { server },
+		package: undefined,
+	};
 }
 
 /** What `counting` saw: descriptors opened and closed, and reads. */
@@ -143,7 +159,7 @@ describe("paths", () => {
 
 	it("answers none for a file not there, a folder removed, and a topic that is no topic name", async () => {
 		const dir = await pluginDir("sparse");
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		assert.deepEqual(await readPluginFile(location, { kind: "readme" }, context), { kind: "none" });
 		assert.deepEqual(await readPluginFile(location, { kind: "topic", topic: "../plugin" }, context), {
 			kind: "none",
@@ -164,21 +180,21 @@ describe("paths", () => {
 		const linked = await pluginDir("linked");
 		await symlink(join(outside, "secret.md"), join(linked, "README.md"));
 		const unshownOutside = { kind: "unshown", why: "outside", bytes: null };
-		assert.deepEqual(await readPluginFile(await folderLocation(linked), { kind: "readme" }, context), unshownOutside);
-		assert.deepEqual(await statPluginFile(await folderLocation(linked), { kind: "readme" }, context), unshownOutside);
+		assert.deepEqual(await readPluginFile(folderLocation(linked), { kind: "readme" }, context), unshownOutside);
+		assert.deepEqual(await statPluginFile(folderLocation(linked), { kind: "readme" }, context), unshownOutside);
 
 		const docsOut = await pluginDir("docs-out");
 		await symlink(outside, join(docsOut, "docs"));
 		assert.deepEqual(
-			await readPluginFile(await folderLocation(docsOut), { kind: "topic", topic: "secret" }, context),
+			await readPluginFile(folderLocation(docsOut), { kind: "topic", topic: "secret" }, context),
 			unshownOutside,
 		);
-		assert.deepEqual(await listPluginTopics(await folderLocation(docsOut), context), []);
+		assert.deepEqual(await listPluginTopics(folderLocation(docsOut), context), []);
 
 		const through = await pluginDir("through", { "docs/inner.md": "# Inner\n" });
 		await symlink(outside, join(through, "docs", "sub"));
 		await symlink(join(through, "docs", "sub", "secret.md"), join(through, "docs", "secret.md"));
-		const topics = await listPluginTopics(await folderLocation(through), context);
+		const topics = await listPluginTopics(folderLocation(through), context);
 		assert.deepEqual(
 			topics.map(({ topic, stat }) => [topic, stat.kind]),
 			[
@@ -196,7 +212,7 @@ describe("paths", () => {
 			"docs/notes.txt": "x",
 		});
 		await mkdir(join(dir, "docs", "folder.md"));
-		const topics = await listPluginTopics(await folderLocation(dir), context);
+		const topics = await listPluginTopics(folderLocation(dir), context);
 		assert.deepEqual(
 			topics.map(({ topic, stat }) => [topic, stat.kind === "file" ? stat.size : stat.kind]),
 			[
@@ -212,18 +228,18 @@ describe("what is shown", () => {
 	it("tells a directory and a FIFO apart from a file, without waiting on the FIFO", async () => {
 		const asFolder = await pluginDir("folder-readme");
 		await mkdir(join(asFolder, "README.md"));
-		const unshown = await readPluginFile(await folderLocation(asFolder), { kind: "readme" }, context);
+		const unshown = await readPluginFile(folderLocation(asFolder), { kind: "readme" }, context);
 		assert.equal(unshown.kind === "unshown" && unshown.why, "not_a_file");
 
 		const fifo = await pluginDir("fifo-readme");
 		await run("mkfifo", [join(fifo, "README.md")]);
-		const read = await readPluginFile(await folderLocation(fifo), { kind: "readme" }, context);
+		const read = await readPluginFile(folderLocation(fifo), { kind: "readme" }, context);
 		assert.deepEqual(read, { kind: "unshown", why: "not_a_file", bytes: 0 });
 	});
 
 	it("does not show text that isn't UTF-8", async () => {
 		const dir = await pluginDir("latin1", { "README.md": Uint8Array.from([0x23, 0x20, 0xe9, 0x0a]) });
-		assert.deepEqual(await readPluginFile(await folderLocation(dir), { kind: "readme" }, context), {
+		assert.deepEqual(await readPluginFile(folderLocation(dir), { kind: "readme" }, context), {
 			kind: "unshown",
 			why: "not_utf8",
 			bytes: null,
@@ -235,7 +251,7 @@ describe("what is shown", () => {
 			"plugin.json": "x".repeat(MANIFEST_BOUNDS.file),
 			"README.md": "x".repeat(PLUGIN_TEXT_MAX),
 		});
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		const manifest = await readPluginFile(location, { kind: "manifest" }, context);
 		assert.equal(manifest.kind === "text" && manifest.text.length, MANIFEST_BOUNDS.file);
 		const readme = await readPluginFile(location, { kind: "readme" }, context);
@@ -260,7 +276,7 @@ describe("what is shown", () => {
 		const grow = setInterval(() => appendFileSync(path, "x".repeat(16)), 0);
 		try {
 			for (let i = 0; i < 20; i++) {
-				const read = await readPluginFile(await folderLocation(dir), { kind: "manifest" }, context);
+				const read = await readPluginFile(folderLocation(dir), { kind: "manifest" }, context);
 				if (read.kind === "text") assert.ok(read.text.length <= MANIFEST_BOUNDS.file);
 				else assert.equal(read.kind === "unshown" && read.why, "too_large");
 			}
@@ -272,7 +288,7 @@ describe("what is shown", () => {
 	it("reads a head of a large file: its first bytes, never too_large", async () => {
 		const text = "a".repeat(170 * 1024);
 		const dir = await pluginDir("large", { "README.md": text });
-		assert.deepEqual(await readPluginFile(await folderLocation(dir), { kind: "readme" }, context, 8192), {
+		assert.deepEqual(await readPluginFile(folderLocation(dir), { kind: "readme" }, context, 8192), {
 			kind: "text",
 			text: text.slice(0, 8192),
 		});
@@ -282,7 +298,7 @@ describe("what is shown", () => {
 		// "é" is two bytes: at bytes 8,191 and 8,192, the head of 8,192 cuts it.
 		const straddling = `${"a".repeat(8191)}é${"b".repeat(100)}`;
 		const dir = await pluginDir("straddle", { "README.md": straddling });
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		assert.deepEqual(await readPluginFile(location, { kind: "readme" }, context, 8192), {
 			kind: "text",
 			text: "a".repeat(8191),
@@ -309,7 +325,7 @@ describe("what is shown", () => {
 
 	it("judges a file that ends within its head whole: an incomplete character there is not_utf8", async () => {
 		const dir = await pluginDir("short-head", { "README.md": Uint8Array.from([0x61, 0xe2, 0x82]) });
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		const whole = await readPluginFile(location, { kind: "readme" }, context);
 		assert.deepEqual(whole, { kind: "unshown", why: "not_utf8", bytes: null });
 		assert.deepEqual(await readPluginFile(location, { kind: "readme" }, context, 3), whole);
@@ -318,7 +334,7 @@ describe("what is shown", () => {
 	it("reports the descriptor's size past the bound, never the bytes read, also when the file grew", async () => {
 		const dir = await pluginDir("grown", { "README.md": "a" });
 		const path = join(dir, "README.md");
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		let bytesRead = 0;
 		const { settled } = await counting(
 			() => readPluginFile(location, { kind: "readme" }, context),
@@ -353,7 +369,7 @@ describe("the captured folder", () => {
 			"v2/README.md": "v2",
 			"v2/docs/intro.md": "v2",
 		});
-		const location = await folderLocation(join(top, "v1"));
+		const location = folderLocation(join(top, "v1"));
 		assert.deepEqual(await readPluginFile(location, { kind: "readme" }, context), { kind: "text", text: "v1" });
 		await rename(join(top, "v1"), join(top, "old"));
 		await symlink(join(top, "v2"), join(top, "v1"));
@@ -363,12 +379,27 @@ describe("the captured folder", () => {
 		assert.deepEqual(await listPluginTopics(location, context), []);
 	});
 
-	it("resolves a folder given through a link once, when the location is made", async () => {
-		const real = await pluginDir("real-folder", { "README.md": "# Real\n" });
-		await symlink(real, join(scratch, "linked-folder"));
-		const location = await folderLocation(join(scratch, "linked-folder"));
-		assert.equal(location.dir, real);
-		assert.deepEqual(await readPluginFile(location, { kind: "readme" }, context), { kind: "text", text: "# Real\n" });
+	it("resolves a maker folder that is a link once, when the location is made: inside the plugin, or as found", async () => {
+		const linked = await pluginDir("linked-src", { "source/plugin.ts": 'export const p = plugin("acme.p");\n' });
+		await symlink("source", join(linked, "src"), "dir");
+		const location = await pluginLocation(chordPlugin(linked, join(linked, "src", "server.ts")));
+		assert.equal(location.makerDir, join(linked, "source"));
+		assert.deepEqual(await readPluginFile(location, { kind: "maker" }, context), {
+			kind: "text",
+			text: 'export const p = plugin("acme.p");\n',
+		});
+
+		const out = await pluginDir("src-out");
+		await symlink(outside, join(out, "src"), "dir");
+		const away = await pluginLocation(chordPlugin(out, join(out, "src", "server.ts")));
+		assert.equal(away.makerDir, join(out, "src"));
+		await writeFile(join(outside, "plugin.ts"), 'export const p = plugin("acme.p");\n');
+		assert.deepEqual(await readPluginFile(away, { kind: "maker" }, context), {
+			kind: "unshown",
+			why: "outside",
+			bytes: null,
+		});
+		await rm(join(outside, "plugin.ts"));
 	});
 });
 
@@ -381,7 +412,7 @@ describe("descriptors", () => {
 			"docs/a.md": "a",
 		});
 		await mkdir(join(dir, "docs", "b.md"));
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		const { settled, counts } = await counting(async () => {
 			await readPluginFile(location, { kind: "readme" }, context);
 			await readPluginFile(location, { kind: "manifest" }, context);
@@ -396,7 +427,7 @@ describe("descriptors", () => {
 
 	it("reads a small file in one read", async () => {
 		const dir = await pluginDir("small", { "README.md": "# Title\n" });
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		const { settled, counts } = await counting(() => readPluginFile(location, { kind: "readme" }, context));
 		assert.deepEqual(settledValue(settled), { kind: "text", text: "# Title\n" });
 		assert.equal(counts.reads, 1);
@@ -404,7 +435,7 @@ describe("descriptors", () => {
 
 	it("takes a failed close as that file's: unreadable, the other topics listed", async () => {
 		const dir = await pluginDir("bad-close", { "README.md": "x", "docs/a.md": "a", "docs/b.md": "b" });
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		const failingClose = (handle: FileHandle) => {
 			const close = handle.close.bind(handle);
 			handle.close = async () => {
@@ -433,7 +464,7 @@ describe("descriptors", () => {
 
 	it("ends between reads when the context ends: closes its descriptor, rejects with its reason", async () => {
 		const dir = await pluginDir("ending", { "README.md": "x".repeat(PLUGIN_TEXT_MAX) });
-		const location = await folderLocation(dir);
+		const location = folderLocation(dir);
 		const { context: ending, cancel } = withCancel(context);
 		const end = new Error("ended");
 		const { settled, counts } = await counting(
@@ -459,15 +490,16 @@ describe("descriptors", () => {
 		const dir = await pluginDir("exhausted", { "README.md": "# Exhausted\n" });
 		const reader = pathToFileURL(join(import.meta.dirname, "../src/plugin-files.ts")).href;
 		const script = `
-			import { openSync } from "node:fs";
+			import { openSync, writeSync } from "node:fs";
 			import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 			import { folderLocation, readPluginFile } from ${JSON.stringify(reader)};
-			const location = await folderLocation(${JSON.stringify(dir)});
+			const location = folderLocation(${JSON.stringify(dir)});
 			const held = [];
 			try { for (;;) held.push(openSync("/dev/null", "r")); } catch {}
+			// Write to fd 1 directly: on macOS even initializing console stdout can require another descriptor.
 			await readPluginFile(location, { kind: "readme" }, BACKGROUND_CONTEXT).then(
-				(read) => console.log("answered", JSON.stringify(read)),
-				(error) => console.log("rethrown", error.code),
+				(read) => writeSync(1, "answered " + JSON.stringify(read)),
+				(error) => writeSync(1, "rethrown " + error.code),
 			);
 		`;
 		const { stdout } = await run(

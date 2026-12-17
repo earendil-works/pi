@@ -85,6 +85,7 @@ describe("the start pass", () => {
 			lastMessageAt: ids.epochMs(50),
 			answeredAt: ids.epochMs(0),
 			wakeAt: null,
+			active: false,
 		};
 		assert.deepEqual(await s.store.report({ session, incarnation: "w1", report }, context), { kind: "applied" });
 	}
@@ -155,6 +156,7 @@ describe("the start pass", () => {
 					lastMessageAt: ids.epochMs(0),
 					answeredAt: ids.epochMs(0),
 					wakeAt: null,
+					active: false,
 				};
 				assert.deepEqual(await (await ctx.get(OwnAgent, { session: robot })).report(report, ctx), {
 					kind: "applied",

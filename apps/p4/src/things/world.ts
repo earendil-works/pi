@@ -41,6 +41,7 @@ import {
 	type FollowObserver,
 	type GroupId,
 	type KindName,
+	type ManagedByKey,
 	type OrderedValueObserver,
 	type PartyKey,
 	type PersonId,
@@ -64,6 +65,7 @@ import {
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
+import type { Judged } from "./contract.server.ts";
 import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
@@ -75,18 +77,22 @@ import { type ArchivedWatch, ListWatches } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type PiLinkRow, type RolePlaceRow } from "./lists.ts";
 import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
-import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
+import { type MakeCatalog, type MakeRefusal, policyChangesOf, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import type { InviteId } from "./people.ts";
 import { newestFirst, type PickerSource } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { bindsServer, type PolicyNow } from "./policy.ts";
+import { sameRuns, type ThingRuns } from "./policy-compile.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import { partyInherited } from "./previews.ts";
 import { type MovePulseSource, Pulses } from "./pulses.ts";
 import type { RoleAnswer } from "./role-at.ts";
+import { rolePersons } from "./role-persons.ts";
 import { type RolePlacesChange, type RolePlacesSource, RolePlacesView } from "./role-places.ts";
-import { type Answer, GONE, sameAnswer, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
+import { type Answer, GONE, sameAnswer, type ThingHere, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
 import { admin } from "./rungs.ts";
+import { judgedOf } from "./runs-facts.ts";
 import type { Selection, Viewer, ViewShape, ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT, pathOf as pathOfText } from "./tables.ts";
@@ -120,6 +126,25 @@ const WORLD_RENAMES = thingsPlugin.id("world-renames");
 const WORLD_ASKS = thingsPlugin.id("world-asks");
 const WORLD_GROUP_ASKS = thingsPlugin.id("world-group-asks");
 const WORLD_COMPUTES = thingsPlugin.id("world-computes");
+const WORLD_REJUDGED = thingsPlugin.id("world-rejudged");
+/** The (view, thing) pairs a judgement change routed to be answered again (the work of a re-judge, changed or not). */
+export const WORLD_REJUDGE_ROUTED = thingsPlugin.id("world-rejudge-routed");
+
+/**
+ * What one policy install changed (`policyChanged`, the one entry point for a new snapshot): the kinds and things whose
+ * rows are judged again, whether a make refusal of the catalog changed, and the kinds entering or leaving the locked
+ * set (a lock's seed comes down through every hide and quiet place: what a workspace has available changes).
+ */
+export type PolicyChange = {
+	/** Kinds whose rows and answers are judged again. */
+	readonly kinds: ReadonlySet<KindName>;
+	/** Things whose rows are judged again (a declaration changed, a lock's state within the locked set). */
+	readonly things: ReadonlySet<ThingId>;
+	/** Whether a make refusal of the catalog changed (`invalid`, `make`, a lock): workspaces' `makes` asked again. */
+	readonly catalog: boolean;
+	/** Kinds entering or leaving the locked set (`gates` and `locked`): the access memos dropped, every view asked. */
+	readonly access: ReadonlySet<KindName>;
+};
 
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
@@ -221,7 +246,7 @@ type Pending = {
 	readonly renamed: Set<ThingId>;
 	/** The workspaces whose invite links changed: their links lists are asked again. */
 	readonly invites: Set<WorkspaceId>;
-	/** Things whose fields a list row shows changed (name, view, fixed mark). */
+	/** Things whose fields a list row shows changed (name, view, fixed mark, kept layer). */
 	readonly shown: Set<ThingId>;
 	readonly persons: Set<PersonId>;
 	readonly parties: Set<PartyKey>;
@@ -232,6 +257,13 @@ type Pending = {
 	readonly labels: Set<PartyKey>;
 	/** The agents of the sessions whose activity changed: an agents picker's newest-first order (patched by key). */
 	readonly active: Set<PartyKey>;
+	/**
+	 * Things judged again (what they run or their keeper changed, or the policy of their kind or their declaration): their
+	 * answers re-answered by key where they are available, their list rows patched, their `ThingBlocks` told.
+	 */
+	readonly judged: Set<ThingId>;
+	/** Things made or gone: only their `ThingBlocks` watchers are told (a view's answers follow their place). */
+	readonly blocks: Set<ThingId>;
 };
 
 /** What a commit changed that the `TargetNames` sides read (`apply`'s part, `#askTargetNames`). */
@@ -254,10 +286,14 @@ const NO_KEYS: ReadonlySet<PartyKey | PersonId> = new Set();
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
+	/** The policy installed when the World is made (`policyChanged` tells each later one). */
+	readonly policy: () => PolicyNow;
 	readonly catalog: () => MakeCatalog;
 	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
 	readonly summaries: SummaryReads;
 	readonly selections: () => ReadonlyMap<string, TableItem<Selection>>;
+	/** Whether a roster group manager's source is verified now. */
+	readonly verifiedGroupSource: (key: ManagedByKey) => boolean;
 	/**
 	 * Reads an archive list in a transaction of the store's, calling `started` as its turn on the line comes and
 	 * `depends` with what the read depended on besides, before the transaction ends (`archived-lists.ts`).
@@ -320,6 +356,7 @@ export class World {
 	readonly #makeCatalog: () => MakeCatalog;
 	#catalog: MakeCatalog | undefined;
 	readonly #selections: () => ReadonlyMap<string, TableItem<Selection>>;
+	readonly #verifiedGroupSource: (key: ManagedByKey) => boolean;
 	/** The store attempt's context: what the World's own work after commits runs under. */
 	readonly #context: Context;
 	readonly #memos = new Map<WorkspaceId, Memo>();
@@ -378,10 +415,11 @@ export class World {
 	 */
 	readonly #links = new Set<RowsSource>();
 	/**
-	 * The Pi-wide lists among them (the owners' `AllInviteLinks`, `AllGroups` and `AllPeople`), filed at Pi: asked again whole by any
-	 * change of links, role rows, presence (groups and their members), names or workspaces anywhere.
+	 * The Pi-wide lists among them (the owners' `AllInviteLinks`, `AllGroups` and `AllPeople`; the server's
+	 * `RolePersons`), filed at Pi: asked again whole by any change of links, role rows, presence (groups and their
+	 * members), names or workspaces anywhere.
 	 */
-	readonly #everywhere = new Set<RowsSource>();
+	readonly #everywhere = new Set<AskedSource>();
 	/**
 	 * The selected links' people lists among them (`InviteLink`), with their link: asked again as the links lists are
 	 * (`#showsLinks`), and at their link's expiry.
@@ -393,6 +431,8 @@ export class World {
 	 * (role rows, groups, members: the rows they walk), as the pickers are; one per open sheet.
 	 */
 	readonly #previews = new Set<AskedSource>();
+	/** The Share lists of a thing (`ShareList` with a `thing`), by it: asked again whole when it is judged again. */
+	readonly #thingShares = new Map<ThingId, Set<AskedSource>>();
 	/** The pulses of the values read from the store (`MovePreview`'s report, `HasWorkspaceOfKind`; `pulses.ts`). */
 	readonly #pulses: Pulses;
 	/** When each invite links list's earliest link expires: it is asked again then. */
@@ -414,6 +454,8 @@ export class World {
 	 * filed below their ancestors (what a change above them reaches), and where each is filed.
 	 */
 	readonly #rolePlaces = new Set<RolePlacesView>();
+	/** The `RolePlaces` views among them asking for activity: the only ones a line's row facts reach. */
+	readonly #rolePlacesActive = new Set<RolePlacesView>();
 	readonly #rolePlacesOf = new Map<PartyKey, Set<RolePlacesView>>();
 	readonly #rolePlacesAt = new Map<WorkspaceId, Set<RolePlacesView>>();
 	readonly #rolePlacesBelow = new FiledBelow();
@@ -447,6 +489,10 @@ export class World {
 	readonly views: Views;
 	/** The access rules over the caches as adopted, with the memos (`access-rules.ts`). */
 	readonly rules: AccessRules;
+	/** The policy installed now (`policyChanged`). */
+	#policy: PolicyNow;
+	/** The `ThingBlocks` watchers, by their thing. */
+	readonly #judged = new Map<ThingId, Set<JudgedWatch>>();
 	/** Pi's id, once read (`pi`). */
 	#pi: WorkspaceId | undefined;
 	#closed = false;
@@ -454,14 +500,27 @@ export class World {
 	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
 	constructor(
 		c: Caches,
-		{ kinds, catalog, marks, summaries, selections, archived, clock, machineOwner }: WorldSources,
+		{
+			kinds,
+			policy,
+			catalog,
+			marks,
+			summaries,
+			selections,
+			verifiedGroupSource,
+			archived,
+			clock,
+			machineOwner,
+		}: WorldSources,
 		context: Context,
 	) {
 		this.c = c;
+		this.#policy = policy();
 		this.#readArchived = archived;
 		this.#kinds = kinds;
 		this.#makeCatalog = catalog;
 		this.#selections = selections;
+		this.#verifiedGroupSource = verifiedGroupSource;
 		this.#context = context;
 		this.#pulses = new Pulses((workspace) => this.#pathOf(workspace), context);
 		this.#clock = clock;
@@ -476,6 +535,7 @@ export class World {
 		this.rules = new AccessRules({
 			reads: c,
 			kinds,
+			policy: () => this.#policy,
 			catalog: () => this.#catalogNow(),
 			accessOf: (workspace) => this.#accessOf(workspace),
 			memo: this.#roleMemo,
@@ -543,15 +603,25 @@ export class World {
 	 */
 	kindsChanged(): void {
 		this.#catalog = undefined;
+		this.#accessAnew();
+		this.#rolePlacesRecataloged();
+		this.#pulses.askAll();
+		this.views.redeclared();
+	}
+
+	/** Every memo of what workspaces have available dropped; every view, group view and list asked anew. */
+	#accessAnew(): void {
 		this.#memos.clear();
 		this.#memoKids.clear();
 		for (const view of this.#views) this.#ask(view);
 		for (const view of this.#groupViews) this.#askGroup(view, true);
 		for (const list of this.#lists) this.#askList(list);
 		for (const view of this.#targetNames) this.#askTargetWhole(view);
-		this.#rolePlacesRecataloged();
-		this.#pulses.kindsChanged();
-		this.views.redeclared();
+	}
+
+	/** A roster source changed: only the people pickers offer synced groups. */
+	groupSourcesChanged(): void {
+		for (const [list, purpose] of this.#pickers) if (purpose === "people") this.#askList(list);
 	}
 
 	/**
@@ -578,8 +648,181 @@ export class World {
 		for (const view of this.#views) this.#ask(view);
 		for (const list of this.#lists) this.#askList(list);
 		this.#rolePlacesRecataloged();
-		this.#pulses.kindsChanged();
+		this.#pulses.askAll();
 		this.views.redeclared();
+	}
+
+	/**
+	 * A new policy installed (`policy-store.ts`): the rows of the kinds and the things `change` names judged again by key
+	 * (their answers where they are available, their list rows, their `ThingBlocks`), and the catalog built again when
+	 * a make refusal changed. Nothing else is asked unless a kind entered or left the locked set (`change.access`): what a
+	 * workspace has available depends on the policy only through a locked kind's seed, which comes down everywhere.
+	 */
+	policyChanged(next: PolicyNow, change: PolicyChange): void {
+		this.#policy = next;
+		if (this.#closed) return;
+		// Every memo at and below Pi may hold the seed hidden or shown.
+		if (change.access.size > 0) this.#accessAnew();
+		const pending = emptyPending();
+		for (const kind of change.kinds)
+			for (const row of this.c.things.index("byKind").get(kind).values()) pending.judged.add(row.thing);
+		for (const thing of change.things) pending.judged.add(thing);
+		// The catalog first: a view re-answered for its things takes its own answer (its `makes`) in the same copy.
+		const own = change.catalog ? this.#policyRecataloged() : "kept";
+		const reanswered = this.#rejudge(pending, NO_VIEWS, own);
+		if (own === "again")
+			for (const view of this.#views) if (!reanswered.has(view)) this.#reanswer(view, NO_THINGS, own);
+		if (this.#lists.size > 0) this.#askLists(pending, NO_WORKSPACES);
+		if (pending.judged.size > 0) {
+			this.#pulses.askAll();
+			this.views.judged(pending.judged);
+		}
+	}
+
+	/**
+	 * A make refusal of device policy changed: the catalog built again. Where only refusals differ, the `RolePlaces`
+	 * views asking for a kind whose refusal changed are built again and every view's own answer (its `makes`) is to be
+	 * asked again (`"again"`), nothing else (no thing's answer, list or Selection reads a refusal); another registration
+	 * difference asks every reader (`catalogChanged`).
+	 */
+	#policyRecataloged(): OwnAnswer {
+		const before = this.#catalog;
+		// No catalog read since the last registration change: nothing to ask.
+		if (before === undefined) return "kept";
+		const next = this.#makeCatalog();
+		const changed = policyChangesOf(before, next);
+		if (changed === undefined) {
+			this.catalogChanged([]);
+			return "kept";
+		}
+		if (changed.size === 0) return "kept";
+		this.#catalog = next;
+		for (const view of this.#rolePlaces) {
+			const { makes } = view.source;
+			if (makes !== undefined && changed.has(makes)) view.catalogChanged(this.#context);
+		}
+		return "again";
+	}
+
+	/**
+	 * Attaches `observer` to thing `thing`'s judgement as a thing of kind `kind` (`ThingBlocks`): its value now, and each
+	 * change from then on until `detach`; `undefined` once closed.
+	 */
+	judged(thing: ThingId, kind: KindName, observer: FollowObserver<unknown>): FollowAttachment<Judged> | undefined {
+		if (!this.open) return undefined;
+		const watch: JudgedWatch = { thing, kind, observer, last: this.#judge(thing, kind) };
+		addTo(this.#judged, thing, watch);
+		this.#context.telemetry.metrics?.counter(WORLD_ATTACHES).add(1);
+		return { value: watch.last, detach: () => removeFrom(this.#judged, thing, watch) };
+	}
+
+	/**
+	 * Thing `thing`'s judgement as a thing of kind `kind` now: `gone` without a live row of that kind (whatever the
+	 * policy), else its block and, when set, what it runs.
+	 */
+	#judge(thing: ThingId, kind: KindName): Judged {
+		const row = this.c.things.get({ thing });
+		if (row === undefined || row.kind !== kind) return GONE_JUDGED;
+		return { block: this.rules.blocked(row) ?? null, runs: judgedOf(row).runs ?? null };
+	}
+
+	/**
+	 * The things `pending` judges again, by key: each `ThingBlocks` watcher of them told a changed judgement; each `Gives`
+	 * view at or below their place (but those in `asked`, answered whole already) re-answered for them, its own answer
+	 * too when `own` says so. Answers the views re-answered.
+	 */
+	#rejudge(pending: Pending, asked: ReadonlySet<View>, own: OwnAnswer): ReadonlyMap<View, readonly ThingId[]> {
+		for (const thing of pending.judged) for (const watch of this.#judged.get(thing) ?? []) this.#tellJudged(watch);
+		for (const thing of pending.blocks) for (const watch of this.#judged.get(thing) ?? []) this.#tellJudged(watch);
+		if (pending.judged.size === 0) return NO_ROUTES;
+		let routed = 0;
+		const views = this.#routed(pending.judged, asked, ANY_VIEW);
+		for (const [view, things] of views) {
+			routed += things.length;
+			this.#reanswer(view, things, own);
+		}
+		this.#context.telemetry.metrics?.counter(WORLD_REJUDGE_ROUTED).add(routed);
+		return views;
+	}
+
+	/**
+	 * Each of `things` routed by the workspace it lives in to the views at and below it, but those in `asked` (answered
+	 * whole already) and those `wants` turns down: per view, its things in order.
+	 */
+	#routed(
+		things: ReadonlySet<ThingId>,
+		asked: ReadonlySet<View>,
+		wants: (view: View, thing: ThingId) => boolean,
+	): Map<View, ThingId[]> {
+		const routed = new Map<View, ThingId[]>();
+		for (const thing of things) {
+			const place = this.c.places.get({ thing });
+			if (place === undefined) continue;
+			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
+				for (const view of this.#viewsAt.get(at) ?? []) {
+					if (asked.has(view) || !wants(view, thing)) continue;
+					const list = routed.get(view);
+					if (list === undefined) routed.set(view, [thing]);
+					else if (list.at(-1) !== thing) list.push(thing);
+				}
+			}
+		}
+		return routed;
+	}
+
+	/** Tells `watch` its thing's judgement when it changed (field by field). */
+	#tellJudged(watch: JudgedWatch): void {
+		const now = this.#judge(watch.thing, watch.kind);
+		if (sameJudged(watch.last, now)) return;
+		watch.last = now;
+		try {
+			watch.observer.advance({ kind: "value", value: now, ops: [["r", now]], retired: false }, this.#context);
+		} catch (error) {
+			reportError("things: a watcher of the World failed", error, this.#context);
+		}
+	}
+
+	/**
+	 * `view`'s answers with each of `things` answered anew, and its own (the workspace's, with its `makes`) when `own`
+	 * says so: one copy of its answers, told when one changed.
+	 */
+	#reanswer(view: View, things: readonly ThingId[], own: OwnAnswer): void {
+		if (!this.#views.has(view)) return;
+		const access = this.#accessOf(view.workspace);
+		const before = view.last;
+		// Only the things' answers read how far above each ancestor is: none to answer, no walk up to Pi.
+		const depths = things.length === 0 ? NO_DEPTHS : this.rules.depths(view.workspace);
+		const who = view.caller.kind === "new-agents" ? undefined : this.rules.who(view.caller);
+		const kinds = this.#kinds();
+		let after: Record<string, Answer> | undefined;
+		for (const thing of things) {
+			const given = access.things.get(thing);
+			let answer: Answer | undefined;
+			if (given !== undefined) {
+				answer =
+					who === undefined
+						? this.#newAgentsAnswer(view.workspace, thing, given, depths, kinds)
+						: this.rules.thingAnswer(view.workspace, thing, given, depths, who);
+			}
+			const was = before[thing];
+			if (answer === undefined ? was === undefined : sameAnswer(was, answer)) continue;
+			after ??= { ...before };
+			if (answer === undefined) delete after[thing];
+			else after[thing] = answer;
+		}
+		const ownKey = own === "again" && who !== undefined ? access.own : undefined;
+		if (ownKey !== undefined) {
+			const answer = this.rules.ownAnswer(view.workspace, ownKey, who!, view);
+			const was = before[ownKey];
+			if (answer === undefined ? was !== undefined : !sameAnswer(was, answer)) {
+				after ??= { ...before };
+				if (answer === undefined) delete after[ownKey];
+				else after[ownKey] = answer;
+			}
+		}
+		if (after === undefined) return;
+		this.#context.telemetry.metrics?.counter(WORLD_REJUDGED).add(1);
+		this.#tell(view, after);
 	}
 
 	/** The `RolePlaces` views the catalog decides, built again over the catalog in use now (their roots stay). */
@@ -680,9 +923,9 @@ export class World {
 	}
 
 	/**
-	 * Attaches `observer` to archive list `source` (`archived-lists.ts`; `""`: Pi's): read at the store's turn now, and
-	 * again after the batch of every commit that reaches it (a `self.tx` can't run inside a commit's publication, Chord
-	 * §10), told whole; reads queue on the store's line, so they finish in commit order and the last told is the newest.
+	 * Attaches `observer` to archive list `source`, or one archived workspace's place (`archived-lists.ts`; `""`: Pi's):
+	 * read at the store's turn now, and again after the batch of every commit that reaches it (a `self.tx` can't run
+	 * inside a commit's publication, Chord §10), told whole; reads queue on the store's line, so they finish in commit order and the last told is the newest.
 	 * Holds its reader's paths to presence while attached (where they are inert). `undefined` once closed.
 	 */
 	async attachArchived(
@@ -690,18 +933,20 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly ArchivedRow[]> | undefined> {
 		if (!this.open) return undefined;
-		const { caller } = source;
-		const workspace = this.#resolved(source.workspace);
+		const { kind, caller } = source;
+		const workspace = kind === "below" ? this.#resolved(source.workspace) : source.workspace;
 		const paths = this.#paths.hold(caller);
 		const watch: ArchivedWatch = {
-			workspace,
+			// One archived workspace's place is filed at Pi: an archive-family write anywhere may change it (held for a
+			// call, never for long).
+			workspace: kind === "below" ? workspace : this.pi,
 			person: caller.kind === "person" ? caller.person : undefined,
 			parties: partyKeysOf(this.rules.who(caller)),
 			depends: new Set(),
 			ask: () => this.#askArchived(list),
 		};
 		const list: ArchivedList = {
-			source: { workspace, caller, onPath: paths.has },
+			source: { kind, workspace, caller, onPath: paths.has },
 			watch,
 			observer,
 			attached: true,
@@ -783,6 +1028,7 @@ export class World {
 			c: this.c,
 			kinds: this.#kinds,
 			pickerRead: this.#pickerRead,
+			verifiedGroupSource: this.#verifiedGroupSource,
 			archivedSeek: this.#archivedSeek,
 			now: () => this.#clock.now(),
 			machineOwner: this.#machineOwner,
@@ -874,6 +1120,8 @@ export class World {
 		this.#closed = true;
 		const error = new ChordError({ code: "unavailable", message: "things: the World closed" });
 		const observers = [...this.#views, ...this.#groupViews].map(({ observer }) => observer);
+		for (const watches of this.#judged.values()) for (const { observer } of watches) observers.push(observer);
+		this.#judged.clear();
 		const lists = [...this.#lists];
 		this.#lists.clear();
 		this.#pickers.clear();
@@ -881,6 +1129,7 @@ export class World {
 		this.#links.clear();
 		this.#linkPeople.clear();
 		this.#previews.clear();
+		this.#thingShares.clear();
 		this.#everywhere.clear();
 		this.#linkExpiries.close();
 		this.#listsAt.clear();
@@ -888,6 +1137,7 @@ export class World {
 		this.#placed.clear();
 		const rolePlaces = [...this.#rolePlaces];
 		this.#rolePlaces.clear();
+		this.#rolePlacesActive.clear();
 		this.#rolePlacesOf.clear();
 		this.#rolePlacesAt.clear();
 		this.#rolePlacesBelow.clear();
@@ -950,7 +1200,11 @@ export class World {
 		}
 		const things = commit.changes(c.things);
 		for (const { before, after } of things) {
-			if (before === undefined || after === undefined) continue;
+			if (before === undefined || after === undefined) {
+				pending.blocks.add((after ?? before)!.thing);
+				continue;
+			}
+			if (judgesOtherwise(before, after)) pending.judged.add(after.thing);
 			// A thing's name is the one fact an answer carries that no access row does.
 			if (before.name !== after.name) pending.renamed.add(after.thing);
 			if (showsOtherwise(before, after)) pending.shown.add(after.thing);
@@ -993,7 +1247,8 @@ export class World {
 		}
 		this.#askGives(pending);
 		if (!this.#pulses.empty) {
-			const anywhere = pending.presence || pending.labels.size > 0 || pending.renamed.size > 0;
+			const anywhere =
+				pending.presence || pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0;
 			this.#pulses.apply({ lines, places, anywhere, workspaces: pending.workspaces, invites: pending.invites });
 		}
 		this.#askRolePlaces(lines, pending);
@@ -1102,6 +1357,7 @@ export class World {
 			}
 		}
 		for (const view of asked) this.#ask(view);
+		this.#rejudge(pending, asked, "kept");
 		if (pending.renamed.size > 0) this.#renamed(pending.renamed, asked);
 		if (this.#groupViews.size > 0) this.#askGroups(pending, watched);
 		if (this.#lists.size > 0) this.#askLists(pending, watched);
@@ -1143,9 +1399,12 @@ export class World {
 		// it again (a few hundred person and group lines, keyed checks; pickers are open only while someone picks).
 		if (pending.presence) for (const list of this.#pickers.keys()) asked.add(list);
 		// A preview walks role rows and groups on its workspace's path, and the rows of a group anywhere: any presence
-		// change; and some show names (Private's parties): any name changed.
-		if (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0)
+		// change; some show names (Private's parties): any name changed; and what a thing gives depends on its
+		// judgement: any thing judged again.
+		if (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0)
 			for (const list of this.#previews) asked.add(list);
+		// A thing's Share list shows its people only while it gives them something: asked whole when it is judged again.
+		for (const thing of pending.judged) for (const list of this.#thingShares.get(thing) ?? []) asked.add(list);
 		// An invite links list shows names (the inviter's, its people's, its group's, its thing's): any name changed.
 		if (pending.labels.size > 0 || pending.renamed.size > 0) {
 			for (const list of this.#links) asked.add(list);
@@ -1175,13 +1434,15 @@ export class World {
 			if (keys === undefined) patches.set(list, new Set([key]));
 			else keys.add(key);
 		};
-		for (const thing of pending.shown) {
+		const patchThing = (thing: ThingId) => {
 			const place = this.c.places.get({ thing });
-			if (place === undefined) continue;
+			if (place === undefined) return;
 			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
 				for (const list of this.#listsAt.get(at) ?? []) patch(list, "things", thing);
 			}
-		}
+		};
+		for (const thing of pending.shown) patchThing(thing);
+		for (const thing of pending.judged) patchThing(thing);
 		// A label changed: the rows showing it, by key (a party's own row, and the rows it set: Share's "set by"); a list
 		// not patched by key (the invite links) is asked again whole.
 		const relabelled = new Set<AskedSource>();
@@ -1337,11 +1598,17 @@ export class World {
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
 		if (source.list === "invitePreview" || source.list === "inviteAgents" || source.list === "privateLeaving")
 			this.#previews.add(list);
+		const shared = source.list === "share" && source.thing !== "" ? source.thing : undefined;
+		if (shared !== undefined) addTo(this.#thingShares, shared, list);
 		if (piWide) this.#everywhere.add(list);
 		const rows = list.start();
 		this.#show(list);
 		this.#expiresNext(list);
-		return { value: rows, detach: () => this.#detachList(list) };
+		const detach = () => {
+			if (shared !== undefined) removeFrom(this.#thingShares, shared, list);
+			this.#detachList(list);
+		};
+		return { value: rows, detach };
 	}
 
 	/**
@@ -1357,6 +1624,7 @@ export class World {
 		if (source.kind === "place") return this.#attachPlaced(source, observer);
 		if (source.kind === "inherited") return this.#attachInherited(source, observer);
 		if (source.kind === "roles") return this.#attachRoles(source, observer);
+		if (source.kind === "rolePersons") return this.#attachRolePersons(source, observer);
 		const reads = this.listReads();
 		const { workspace, asker } = source;
 		const spec = {
@@ -1383,6 +1651,23 @@ export class World {
 		const value = this.#fileList(
 			new ValueSource({ workspace: source.workspace, asker: source.asker, compute, ...UNKEYED }, observer),
 		);
+		const answer = value.start();
+		return { value: answer, detach: () => this.#detachList(value) };
+	}
+
+	/**
+	 * Attaches the persons with a role at a live place at or below the source's workspace (`RolePersons`,
+	 * `rolePersons`), filed there and asked again as the Pi-wide lists are (`#everywhere`).
+	 */
+	#attachRolePersons(
+		source: KeyedSource & { readonly kind: "rolePersons" },
+		observer: FollowObserver<unknown>,
+	): FollowAttachment<unknown> {
+		const reads = this.listReads();
+		const workspace = this.#resolved(source.workspace);
+		const compute = () => ({ value: rolePersons(reads, workspace), named: [] });
+		const value = this.#fileList(new ValueSource({ workspace, asker: source.asker, compute, ...UNKEYED }, observer));
+		this.#everywhere.add(value);
 		const answer = value.start();
 		return { value: answer, detach: () => this.#detachList(value) };
 	}
@@ -1476,6 +1761,7 @@ export class World {
 		);
 		this.#hold(callerKeyOf(source.asker));
 		this.#rolePlaces.add(view);
+		if (source.activity) this.#rolePlacesActive.add(view);
 		addTo(this.#rolePlacesOf, partyKey(source.asker), view);
 		const rows = view.start();
 		this.#fileRolePlaces(view);
@@ -1487,6 +1773,7 @@ export class World {
 	#detachRolePlaces(view: RolePlacesView): void {
 		if (!this.#rolePlaces.delete(view)) return;
 		this.#unfileRolePlaces(view);
+		this.#rolePlacesActive.delete(view);
 		removeFrom(this.#rolePlacesOf, partyKey(view.source.asker), view);
 		this.#release(callerKeyOf(view.source.asker));
 	}
@@ -1513,7 +1800,8 @@ export class World {
 	/**
 	 * `apply`'s part for the `RolePlaces` views: each one the commit reaches, by key, takes what changed for it (a role
 	 * row of its caller's parties on a workspace, its caller's groups, a line at, above or below where it is filed
-	 * changed in where it sits, its Private flag or kind, or renamed) and is filed again.
+	 * changed in where it sits, its Private flag or kind, or renamed; a listed line's row facts, for one asking for
+	 * activity) and is filed again.
 	 */
 	#askRolePlaces(lines: readonly CachedChange<WorkspaceLine>[], pending: Pending): void {
 		if (this.#rolePlaces.size === 0) return;
@@ -1521,7 +1809,7 @@ export class World {
 		const change = (view: RolePlacesView) => {
 			let found = changes.get(view);
 			if (found === undefined) {
-				found = { groups: false, at: new Set(), renamed: new Set() };
+				found = { groups: false, at: new Set(), renamed: new Set(), touched: new Set() };
 				changes.set(view, found);
 			}
 			return found;
@@ -1537,7 +1825,13 @@ export class World {
 				change(view).groups = true;
 		for (const { before, after } of lines) {
 			const changed = placesChange(before, after);
-			if (changed === undefined) continue;
+			if (changed === undefined) {
+				// Only its row facts may have changed: the views asking for activity that list it, never a walk of the path.
+				if (this.#rolePlacesActive.size === 0 || !activityChanged(before!, after!)) continue;
+				for (const view of this.#rolePlacesActive)
+					if (view.lists(after!.workspace)) change(view).touched.add(after!.workspace);
+				continue;
+			}
 			for (const line of [before, after]) {
 				if (line === undefined) continue;
 				for (const view of this.#rolePlacesNear(line)) {
@@ -1548,6 +1842,8 @@ export class World {
 		}
 		for (const [view, changed] of changes) {
 			view.apply(changed, this.#context);
+			// Its roots move only with where places sit or whom its caller counts as: a rename or a turn's facts keep them.
+			if (!changed.groups && changed.at.size === 0) continue;
 			this.#unfileRolePlaces(view);
 			this.#fileRolePlaces(view);
 		}
@@ -1819,7 +2115,7 @@ export class World {
 		this.#newestFirst.delete(list);
 		if (list instanceof RowsSource && (this.#links.delete(list) || this.#linkPeople.delete(list)))
 			this.#linkExpiries.dropOwner(list);
-		if (list instanceof RowsSource) this.#everywhere.delete(list);
+		this.#everywhere.delete(list);
 		this.#previews.delete(list);
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);
@@ -2020,30 +2316,21 @@ export class World {
 	 * workspace it lives in that answer for it, its new name read once; each such view patched once, for its own.
 	 */
 	#renamed(things: ReadonlySet<ThingId>, asked: ReadonlySet<View>): void {
-		const renamedIn = new Map<View, ThingId[]>();
 		const names = new Map<ThingId, string | undefined>();
-		for (const thing of things) {
-			const place = this.c.places.get({ thing });
-			if (place === undefined) continue;
-			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
-				for (const view of this.#viewsAt.get(at) ?? []) {
-					if (asked.has(view) || view.last[thing] === undefined) continue;
-					if (!names.has(thing)) names.set(thing, this.c.things.get({ thing })?.name);
-					const renamed = renamedIn.get(view);
-					if (renamed === undefined) renamedIn.set(view, [thing]);
-					else if (renamed.at(-1) !== thing) renamed.push(thing);
-				}
-			}
-		}
-		for (const [view, renamed] of renamedIn) this.#rename(view, renamed, names);
+		const answers = (view: View, thing: ThingId) => view.last[thing] !== undefined;
+		for (const [view, renamed] of this.#routed(things, asked, answers)) this.#rename(view, renamed, names);
 	}
 
-	/** `view`'s answers with each of `things` (each answered for) under its name in `names`; told when one changed. */
-	#rename(view: View, things: readonly ThingId[], names: ReadonlyMap<ThingId, string | undefined>): void {
+	/**
+	 * `view`'s answers with each of `things` (each answered for) under its name, read once into `names` for every view;
+	 * told when one changed.
+	 */
+	#rename(view: View, things: readonly ThingId[], names: Map<ThingId, string | undefined>): void {
 		const before = view.last;
 		let after: Record<string, Answer> | undefined;
 		for (const thing of things) {
 			const answer = before[thing]!;
+			if (!names.has(thing)) names.set(thing, this.c.things.get({ thing })?.name);
 			const name = names.get(thing);
 			if (name === undefined || answer.name === name) continue;
 			after ??= { ...before };
@@ -2226,10 +2513,7 @@ export class World {
 		const answers: Record<string, Answer> = {};
 		let same = true;
 		for (const [thing, given] of access.things) {
-			const name = this.c.things.get({ thing })?.name;
-			if (name === undefined) continue;
-			const ticks = [...this.rules.newAgentsTicks(view.workspace, thing)].sort();
-			const answer = thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, name, kinds);
+			const answer = this.#newAgentsAnswer(view.workspace, thing, given, depths, kinds);
 			if (answer === undefined) continue;
 			const before = view.last[thing];
 			if (sameAnswer(before, answer)) answers[thing] = before!;
@@ -2239,6 +2523,20 @@ export class World {
 			}
 		}
 		return same && Object.keys(answers).length === Object.keys(view.last).length ? view.last : answers;
+	}
+
+	/** Thing `thing`'s answer for a new session's own agents in `workspace` (`NEW_AGENTS`); `undefined`: none. */
+	#newAgentsAnswer(
+		workspace: WorkspaceId,
+		thing: ThingId,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		kinds: Kinds,
+	): Answer | undefined {
+		const name = this.c.things.get({ thing })?.name;
+		if (name === undefined) return undefined;
+		const ticks = [...this.rules.newAgentsTicks(workspace, thing)].sort();
+		return thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, name, kinds);
 	}
 
 	/** Files `view` under `parties` (its caller's now), unfiling those it no longer counts as. */
@@ -2335,6 +2633,12 @@ export class World {
 		if (!state.owner) return false;
 		const line = this.c.workspaces.get({ workspace });
 		if (line === undefined || !this.#seesLine(state, line)) return false;
+		// A thing device policy holds back is in no owner's view (but one whose kind isn't registered, listed as
+		// unavailable); the server's only where the block binds it.
+		const block = this.rules.blocked(row);
+		if (block !== undefined && block.reason !== "unregistered") {
+			if (state.viewer.kind !== "server" || bindsServer(block)) return false;
+		}
 		if (state.viewer.kind === "server") return true;
 		return this.#kinds().tableOf(row.kind).rungs.people[admin].size > 0;
 	}
@@ -2372,6 +2676,11 @@ function placesChange(
 	return before.name === after.name ? undefined : "name";
 }
 
+/** Whether a line's change, in place, changed what a `RolePlaces` row's activity shows (its touch or attention). */
+function activityChanged(before: WorkspaceLine, after: WorkspaceLine): boolean {
+	return before.touchedAt !== after.touchedAt || before.attention !== after.attention;
+}
+
 /** A computed value never patched by key, only asked (`ThingPlace`'s: what a row shows changes nothing of it). */
 const UNKEYED = { shows: undefined, keys: [] } as const;
 
@@ -2386,9 +2695,70 @@ function targetOf(source: KeyedSource & { readonly kind: "locate" }): {
 	return { shows: undefined, keys: [] };
 }
 
-/** Whether a thing's change changes what a list row shows: its name, view or fixed mark. */
+/**
+ * Whether a thing's row changed in what judges it (what it runs, its mark, its keeper): judged again by key. What it
+ * runs is compared by value: the cache decodes a changed row afresh, so any other column's change gives a new object.
+ */
+function judgesOtherwise(before: ThingLine, after: ThingLine): boolean {
+	if (before.runsState !== after.runsState || before.runsMark !== after.runsMark) return true;
+	if (before.keptBy !== after.keptBy || before.keptFile !== after.keptFile) return true;
+	// The column holds only what `RunsFacts` writes: a placed value, or none.
+	const a = before.runs as ThingRuns | undefined;
+	const b = after.runs as ThingRuns | undefined;
+	return a === undefined || b === undefined ? a !== b : !sameRuns(a, b);
+}
+
+/** Every view: `#routed`'s filter when none is turned down. */
+const ANY_VIEW = (): boolean => true;
+
+/** Whether two judgements say the same: the same block (reason and layer) and the same value. */
+function sameJudged(a: Judged, b: Judged): boolean {
+	if (
+		a.block === null || b.block === null
+			? a.block !== b.block
+			: a.block.reason !== b.block.reason || a.block.by !== b.block.by
+	)
+		return false;
+	return a.runs === null || b.runs === null ? a.runs === b.runs : sameRuns(a.runs, b.runs);
+}
+
+/** The judgement of a thing with no live row of the kind asked: gone, whatever the policy. */
+const GONE_JUDGED: Judged = { block: { reason: "gone" }, runs: null };
+
+/** No views. */
+const NO_VIEWS: ReadonlySet<View> = new Set();
+
+/** No views routed to. */
+const NO_ROUTES: ReadonlyMap<View, readonly ThingId[]> = new Map();
+
+/** No depths: nothing read through them. */
+const NO_DEPTHS: ReadonlyMap<WorkspaceId, number> = new Map();
+
+/** No things to answer anew. */
+const NO_THINGS: readonly ThingId[] = [];
+
+/** Whether a re-answer asks a view's own answer (the workspace's, with its `makes`) again too, or keeps it. */
+type OwnAnswer = "again" | "kept";
+
+/** A `ThingBlocks` watcher: its thing and kind, its observer and what it was told last. */
+type JudgedWatch = {
+	readonly thing: ThingId;
+	readonly kind: KindName;
+	readonly observer: FollowObserver<unknown>;
+	last: Judged;
+};
+
+/**
+ * Whether a thing's change changes what a list row shows: its name, view, fixed mark or who keeps it from where (only
+ * a kept thing's layer changes once it is made).
+ */
 function showsOtherwise(before: ThingLine, after: ThingLine): boolean {
-	return before.name !== after.name || before.view !== after.view || before.fixed !== after.fixed;
+	return (
+		before.name !== after.name ||
+		before.view !== after.view ||
+		before.fixed !== after.fixed ||
+		before.keptLayer !== after.keptLayer
+	);
 }
 
 /**
@@ -2437,6 +2807,8 @@ function emptyPending(): Pending {
 		parties: new Set(),
 		labels: new Set(),
 		active: new Set(),
+		judged: new Set(),
+		blocks: new Set(),
 	};
 }
 

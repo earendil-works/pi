@@ -21,22 +21,28 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type EpochMs,
+	EpochMs,
+	editor,
 	epochNow,
 	type FollowAttachment,
 	type FollowObserver,
 	int,
 	type ListHandle,
+	listOf,
+	method,
 	obj,
 	ordered,
+	participant,
 	plugin,
 	Server,
+	type Static,
+	str,
 	TargetNames,
 	Translations,
+	viewer,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Note, type NoteId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -55,27 +61,52 @@ import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { TARGET_NAMES_TEXT } from "../src/things/target-names.ts";
 import { collected } from "./until.ts";
 
+/** An entry of a journal: its id, its text, when it was written (unique in its journal). */
+const Entry = obj({ entry: str(), text: str(), writtenAt: EpochMs });
+
+/** An entry of a journal (see `Entry`). */
+type Entry = Static<typeof Entry>;
+
+/**
+ * A thing kind with a paged list a reader follows (`list`, loaded by `more`) beside a plain state member (`order`):
+ * Read gives both, Write includes Read and adds an entry.
+ */
+const Journal = plugin("test").thing("journal", {
+	version: 1,
+	make: { atLeast: editor },
+	state: { order: str(), list: listOf(Entry) },
+	methods: { more: method(), add: method(obj({ text: str() })) },
+	ticks: {
+		read: {
+			label: { namespace: "test", key: "read", params: [] },
+			gives: ["order", "list", "more"],
+			atLeast: viewer,
+		},
+		write: { label: { namespace: "test", key: "write", params: [] }, gives: ["read", "add"], atLeast: participant },
+	},
+});
+
 const pi = ids.workspace("pi");
-const notebook = ids.thing("plans", NotesKind);
+const journal = ids.thing("plans", Journal);
 
-/** The notebook's notes, the newest first. */
-const NoteOrder = ordered(Note, { key: ["note"], order: ["writtenAt", "note"], direction: "desc" });
+/** The journal's entries, the newest first. */
+const EntryOrder = ordered(Entry, { key: ["entry"], order: ["writtenAt", "entry"], direction: "desc" });
 
-/** Read sets of the notebook, two of them one set in two orders. */
+/** Read sets of the journal, two of them one set in two orders. */
 const SETS = [["list"], ["order"], ["list", "order"], ["order", "list"]] as const;
 
-/** What the probe reads of the notebook: its list, a followed member. */
+/** What the probe reads of the journal: its list, a followed member. */
 const LIST = ["list"] as const;
 
-/** The notebook's hold as the probe reads it. */
-type NotebookHold = Hold<typeof NotesKind.contract, typeof LIST>;
+/** The journal's hold as the probe reads it. */
+type JournalHold = Hold<typeof Journal.contract, typeof LIST>;
 
 /** Every answer the probe got, in order, the renders of its `memo` child, and each render's Read snapshot. */
-const seen = { answers: [] as NotebookHold[], writes: [] as boolean[], reads: [] as unknown[] };
+const seen = { answers: [] as JournalHold[], writes: [] as boolean[], reads: [] as unknown[] };
 
-/** The notebook held reading its list; a bump re-renders it with nothing changed. */
+/** The journal held reading its list; a bump re-renders it with nothing changed. */
 function Probe() {
-	const hold = useThing(NotesKind, pi, notebook, LIST);
+	const hold = useThing(Journal, pi, journal, LIST);
 	const [bumps, setBumps] = useState(0);
 	seen.answers.push(hold);
 	if (hold.kind === "ready") seen.reads.push(hold.held.can.read);
@@ -95,7 +126,7 @@ const Writes = memo(function Writes({ can }: { readonly can: { readonly write?: 
 	return <p data-write={String(can?.write !== undefined)} />;
 });
 
-/** The notebook's section. */
+/** The journal's section. */
 function shown(): HTMLElement {
 	return document.querySelector("section")!;
 }
@@ -107,9 +138,8 @@ describe("a hold as a component reads it", () => {
 		seen.answers = [];
 		seen.writes = [];
 		seen.reads = [];
-		const author = { kind: "server" } as const;
-		const notes = standInRows("notes", NoteOrder, [
-			{ note: "n1" as NoteId, text: "one", writtenAt: epochNow() as EpochMs, author },
+		const entries = standInRows("entries", EntryOrder, [
+			{ entry: "e1", text: "one", writtenAt: epochNow() as EpochMs },
 		]);
 		page = await pageStandIns(
 			{
@@ -117,24 +147,20 @@ describe("a hold as a component reads it", () => {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),
 					name: "Root",
-					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
+					things: [{ thing: journal, kind: Journal.name, name: "Plans", ticks: ["read", "write"] }],
 				},
 				serve: [
-					notes,
-					standIn(NotesKind, ({ self, answer }) => {
-						let loaded: ListHandle<Note> | undefined;
+					entries,
+					standIn(Journal, ({ self, answer }) => {
+						let loaded: ListHandle<Entry> | undefined;
 						return {
 							order: () => constant("newest"),
 							list: () => {
-								loaded = notes.list(self, "list", { first: 50 });
+								loaded = entries.list(self, "list", { first: 50 });
 								return loaded.value;
 							},
 							more: (ctx) => loaded!.more(ctx),
-							page: (args, ctx) => answer("page", args, ctx),
 							add: (args, ctx) => answer("add", args, ctx),
-							edit: (args, ctx) => answer("edit", args, ctx),
-							remove: (args, ctx) => answer("remove", args, ctx),
-							setOrder: (args, ctx) => answer("setOrder", args, ctx),
 						};
 					}),
 				],
@@ -159,7 +185,7 @@ describe("a hold as a component reads it", () => {
 	it("an unavailable hold keeps its identity, and drops the data", async () => {
 		page.render(<Probe />);
 		await waitFor(() => assert.equal(shown().dataset.kind, "ready"));
-		page.behavior.setTicks(notebook, []);
+		page.behavior.setTicks(journal, []);
 		await waitFor(() => assert.equal(shown().dataset.kind, "unavailable"));
 		assert.equal(shown().dataset.rows, "", "nothing of the list shows once unavailable");
 		const before = seen.answers.at(-1);
@@ -179,12 +205,12 @@ describe("a hold as a component reads it", () => {
 	// a reference was ever read with kept its `Held` for the reference's life.
 	it("keeps a reference's `Held` per live read set only: two orders of one set share one, a set left goes", async () => {
 		function Reader({ read }: { readonly read: (typeof SETS)[number] }) {
-			const hold = useThing(NotesKind, pi, notebook, read);
+			const hold = useThing(Journal, pi, journal, read);
 			// Every member read is used.
 			if (hold.kind === "ready") Object.values(hold.held.data);
 			return <p data-reader={hold.kind} data-read={read.join()} />;
 		}
-		const ref = () => heldStoreOf(page.host).peek(NotesKind.contract, paramsKey({ workspace: pi, thing: notebook }))!;
+		const ref = () => heldStoreOf(page.host).peek(Journal.contract, paramsKey({ workspace: pi, thing: journal }))!;
 		for (let round = 0; round < 25; round++)
 			for (const read of SETS) {
 				page.render(<Reader read={read} />);
@@ -202,7 +228,7 @@ describe("a hold as a component reads it", () => {
 	it("a grant withdrawn reaches a memo child given held.can", async () => {
 		page.render(<Probe />);
 		await waitFor(() => assert.equal(document.querySelector("[data-write]")?.getAttribute("data-write"), "true"));
-		page.behavior.setTicks(notebook, ["read"]);
+		page.behavior.setTicks(journal, ["read"]);
 		await waitFor(() => assert.equal(document.querySelector("[data-write]")?.getAttribute("data-write"), "false"));
 		assert.equal(shown().dataset.kind, "ready", "Read still reads the list");
 		const reads = new Set(seen.reads);
@@ -443,21 +469,25 @@ const NO_MEMBERS = [] as const;
 /** A read of one member. */
 const ONE_MEMBER = ["n0"] as const;
 
-/** A source of the notebook's notes whose first attach fails: its list's first run fails, its retry heals it. */
-const FailingNotes = plugin("test").local("failing-notes", { version: 1, params: {}, members: { rows: NoteOrder } });
+/** A source of the journal's entries whose first attach fails: its list's first run fails, its retry heals it. */
+const FailingEntries = plugin("test").local("failing-entries", {
+	version: 1,
+	params: {},
+	members: { rows: EntryOrder },
+});
 
-/** What the notebook's name member reads. */
+/** What the journal's name member reads. */
 const NAME = ["name"] as const;
 
-/** The notebook held reading its name only, as text. */
+/** The journal held reading its name only, as text. */
 function NameText() {
-	const hold = useThing(NotesKind, pi, notebook, NAME);
+	const hold = useThing(Journal, pi, journal, NAME);
 	return <p>{hold.kind === "ready" ? `named ${hold.held.data.name}` : hold.kind}</p>;
 }
 
-/** The notebook's list as text: the hold's kind, and the notes' texts once ready. */
+/** The journal's list as text: the hold's kind, and the entries' texts once ready. */
 function ListText() {
-	const hold = useThing(NotesKind, pi, notebook, LIST);
+	const hold = useThing(Journal, pi, journal, LIST);
 	return (
 		<p>{hold.kind === "ready" ? `ready ${hold.held.data.list.rows.map((row) => row.text).join(",")}` : hold.kind}</p>
 	);
@@ -469,17 +499,16 @@ describe("a held list whose first run fails", () => {
 	let page: PageStandIns;
 	let attaches = 0;
 	let observer: FollowObserver<unknown> | undefined;
-	const author = { kind: "server" } as const;
-	const note = (id: string, text: string): Note => ({ note: id as NoteId, text, writtenAt: 1 as EpochMs, author });
+	const entry = (id: string, text: string): Entry => ({ entry: id, text, writtenAt: 1 as EpochMs });
 
 	beforeEach(async () => {
 		attaches = 0;
 		observer = undefined;
-		const attach = async (given: FollowObserver<unknown>): Promise<FollowAttachment<Note[]>> => {
+		const attach = async (given: FollowObserver<unknown>): Promise<FollowAttachment<Entry[]>> => {
 			attaches++;
-			if (attaches === 1) throw new Error("the notes are down");
+			if (attaches === 1) throw new Error("the entries are down");
 			observer = given;
-			return { value: [note("n1", "one")], detach: () => {} };
+			return { value: [entry("e1", "one")], detach: () => {} };
 		};
 		page = await pageStandIns(
 			{
@@ -487,21 +516,17 @@ describe("a held list whose first run fails", () => {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),
 					name: "Root",
-					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
+					things: [{ thing: journal, kind: Journal.name, name: "Plans", ticks: ["read", "write"] }],
 				},
 				serve: [
-					{ serve: (host) => host.serve(FailingNotes, (_params, self) => ({ rows: self.ordered(attach) })) },
-					standIn(NotesKind, ({ self, answer }) => {
-						const loaded = self.list("list", self.get(FailingNotes, {}).rows, { first: 50 });
+					{ serve: (host) => host.serve(FailingEntries, (_params, self) => ({ rows: self.ordered(attach) })) },
+					standIn(Journal, ({ self, answer }) => {
+						const loaded = self.list("list", self.get(FailingEntries, {}).rows, { first: 50 });
 						return {
 							order: () => constant("newest"),
 							list: () => loaded.value,
 							more: (ctx) => loaded.more(ctx),
-							page: (args, ctx) => answer("page", args, ctx),
 							add: (args, ctx) => answer("add", args, ctx),
-							edit: (args, ctx) => answer("edit", args, ctx),
-							remove: (args, ctx) => answer("remove", args, ctx),
-							setOrder: (args, ctx) => answer("setOrder", args, ctx),
 						};
 					}),
 				],
@@ -512,7 +537,7 @@ describe("a held list whose first run fails", () => {
 
 	afterEach(() => page.close(context));
 
-	// The audit's trace: the notebook is held and live (a reader of none of its lists), then a reader of its list comes,
+	// The audit's trace: the journal is held and live (a reader of none of its lists), then a reader of its list comes,
 	// which follows the list from then on: the list's first run fails on a live reference.
 	it("shows the list once its retry heals it, and every change after", async () => {
 		page.render(<NameText />);
@@ -527,7 +552,7 @@ describe("a held list whose first run fails", () => {
 		// The source attaches again after its backoff (1 s): the hold hears of the healed list.
 		await waitFor(() => assert.ok(document.body.textContent === "named Plansready one"), { timeout: 5_000 });
 		assert.ok(attaches === 2);
-		const rows = [note("n2", "two"), note("n1", "one")];
+		const rows = [entry("e2", "two"), entry("e1", "one")];
 		observer!.advance({ kind: "value", value: rows, ops: [["p", [], 0, 0, [rows[0]!]]], retired: false }, context);
 		await waitFor(() => assert.ok(document.body.textContent === "named Plansready two,one"));
 		// The page's only error is the failed attach, reported once.

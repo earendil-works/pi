@@ -380,7 +380,7 @@ function renewal(url: string, state: EntryState): Replacement {
  * more; the moves after it are still made.
  */
 function refused(error: unknown): void {
-	reportError("p4 web: the browser refused a history write", error, BACKGROUND_CONTEXT);
+	reportError("pi-roam web: the browser refused a history write", error, BACKGROUND_CONTEXT);
 }
 
 /** Whether `a` and `b` are one address of the page: the same origin, path and query (a fragment aside). */
@@ -393,6 +393,6 @@ function deliver(callback: () => void): void {
 	try {
 		callback();
 	} catch (error) {
-		reportError("p4 web: a history callback failed", error, BACKGROUND_CONTEXT);
+		reportError("pi-roam web: a history callback failed", error, BACKGROUND_CONTEXT);
 	}
 }

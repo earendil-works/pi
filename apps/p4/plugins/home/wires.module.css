@@ -1,0 +1,55 @@
+/* The first run's lines (wires.tsx): an SVG over the whole of its box, behind the parts it joins (the tiles and squares
+ * sit above it), never taking a pointer. The ask and the link to the slot are the slot's primary blue, dashed; the
+ * live wire the logo's colours; the link to a thing solid information blue. Elanor's tokens, the logo's among them. */
+
+.wires {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.wires path {
+	fill: none;
+	stroke-width: 2;
+	stroke-linecap: square;
+}
+
+.wires .reveal {
+	stroke: #fff;
+	stroke-width: 8;
+}
+
+.ask {
+	stroke: var(--semantic-color-text-link);
+	stroke-dasharray: 3 5;
+}
+
+.link {
+	stroke: var(--semantic-color-text-link);
+	stroke-dasharray: 2 4;
+}
+
+.wires .link {
+	stroke-width: 1.5;
+}
+
+.link[data-kind="thing"] {
+	stroke: var(--semantic-color-border-information);
+	stroke-dasharray: none;
+}
+
+.coral {
+	stop-color: var(--semantic-color-logo-symbol-2);
+}
+
+.yellow {
+	stop-color: var(--semantic-color-logo-symbol-3);
+}
+
+.blue {
+	stop-color: var(--semantic-color-logo-symbol-1);
+}

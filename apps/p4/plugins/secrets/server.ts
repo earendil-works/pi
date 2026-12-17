@@ -56,6 +56,7 @@ import { creationLock, serveVaultMigration } from "./vault-migration.ts";
 import { serveVaultRecovery } from "./vault-recovery.ts";
 import { keyFor, type RegisteredVault, usesVault } from "./vault-selection.ts";
 import { serveVaultSettings } from "./vault-settings.server.ts";
+import { VaultSettingsKind } from "./vault-settings.ts";
 
 const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
@@ -92,6 +93,7 @@ export function serveSecrets(host: FacetHost<P4Principal>, keychain: VaultBacken
 	serveVaultCarryOver(host, keychain !== undefined);
 	serveVaultRecovery(host);
 	serveVaultSettings(host);
+	thingServer(host, VaultSettingsKind, { implement: () => ({}) });
 	contribute(host, secretsPlugin.id("file-backend"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(

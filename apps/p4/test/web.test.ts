@@ -3,7 +3,7 @@
 // plugin implements renders nothing; an implementation declared with `replaces` (`test/plugins/component-override`,
 // after the probe in plugin order) is the one rendered, with nothing reported (the rule itself: `components.test.ts`),
 // and live, as the owner's overrides are applied and removed: a second reported, the first kept, then the remaining
-// one, then the probe's own, the token mounted all along. `useEvents` (Chord's, through `/v1/web`) on a thing's
+// one, then the probe's own, the page mounted anew at each apply's end (`RemountAtApplies`). `useEvents` (Chord's, through `/v1/web`) on a thing's
 // reference, on the hooks probe (`test/hooks-world.ts`): the latest listener is called for each event
 // while mounted, a new listener per render subscribes nothing again, an event re-renders nothing, unmounting stops it;
 // an `undefined` member (Hear not given) does nothing, and the events come once the tick is given, live. Skipped
@@ -11,11 +11,12 @@
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
+import { pluginFile } from "./support.ts";
 
 describe("component tokens", { skip: BROWSER_SKIP }, () => {
 	it("render the implementation `Components` has, and nothing while none does", async () => {
@@ -67,7 +68,7 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("follows overrides applied and removed live, the token mounted all along, a second override reported", async () => {
+	it("follows overrides applied and removed live, the page mounted anew at each apply, a second override reported", async () => {
 		const page = await openPage(
 			{
 				plugins: ["test/plugins/base-probe"],
@@ -80,18 +81,22 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser, server } = page;
 			await mkdir(server.userRoot, { recursive: true });
-			const first = join(server.userRoot, "z-override.web.tsx");
-			const second = join(server.userRoot, "zz-override.web.tsx");
+			const first = await pluginFile(server.userRoot, "z-override", "web.tsx");
+			const second = await pluginFile(server.userRoot, "zz-override", "web.tsx");
 			const placed = (text: string) =>
 				browser.wait(`document.querySelector("[data-placed]")?.textContent === ${JSON.stringify(text)}`);
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_REPORTS });
 			await page.open("/w/pi?probe=component");
 			await placed("placed");
-			// The probe's element stays the same one: each change below re-renders the token, never remounts the page.
-			await browser.evaluate(`document.querySelector("[data-component-probe]").dataset.kept = "yes"`);
+			// Each apply's end mounts the page anew: the probe's element is another one after it.
+			const mark = `void (document.querySelector("[data-component-probe]").dataset.before = "yes")`;
+			const anew = () =>
+				browser.wait(`document.querySelector("[data-component-probe]")?.dataset.before === undefined`);
+			await browser.evaluate(mark);
 			await writeFile(first, override("z"));
 			await server.apply(context);
 			await placed("placed z");
+			await anew();
 			assert.equal(browser.errors.length, 0, "one override reports nothing");
 			await writeFile(second, override("zz"));
 			await server.apply(context);
@@ -105,13 +110,14 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 					plugins: ["z-override", "zz-override"],
 				},
 			]);
-			await rm(first);
+			await rm(dirname(first), { recursive: true });
 			await server.apply(context);
 			await placed("placed zz");
-			await rm(second);
+			await rm(dirname(second), { recursive: true });
+			await browser.evaluate(mark);
 			await server.apply(context);
 			await placed("placed");
-			assert.equal(await browser.evaluate(`document.querySelector("[data-component-probe]").dataset.kept`), "yes");
+			await anew();
 			assert.equal(browser.errors.length, 1, "nothing reported but the second override");
 			assert.equal(await browser.evaluate("window.reports.length"), 1);
 			assert.deepEqual(server.errors, []);

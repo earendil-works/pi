@@ -124,18 +124,29 @@ function targetOn(group: HTMLElement, element: Element, x: number, y: number): D
 /** How far (px) a pointer moves before it drags. */
 export const DRAG_START = 6;
 
+/** The press a drag begins with: its pointer, where it was, and the element it was on. */
+export type DragPress = {
+	readonly pointerId: number;
+	readonly clientX: number;
+	readonly clientY: number;
+	readonly currentTarget: Element;
+};
+
 /**
  * Follows a pointer drag begun by `event` (its button pressed): `moved` with each position once it passed `DRAG_START`,
  * then `ended` with the last one, or with `undefined` when it was cancelled (Escape, the browser taking the pointer).
- * Captured at the window: a pane's own handlers (a canvas drawing) may stop the pointer's events bubbling. Answers its
- * detach: the drag stops listening and calls nothing more (the layout that began it unmounted).
+ * The pointer is captured by the pressed element: without it a frame under the pointer (a widget's, a page's) takes its
+ * moves and its release, and the drag never ends. Listened to at the window: a pane's own handlers (a canvas drawing)
+ * may stop the pointer's events bubbling. Answers its detach: the drag stops listening and calls nothing more (the
+ * layout that began it unmounted).
  */
 export function followDrag(
-	event: { readonly pointerId: number; readonly clientX: number; readonly clientY: number },
+	event: DragPress,
 	moved: (x: number, y: number) => void,
 	ended: (at: { readonly x: number; readonly y: number } | undefined) => void,
 ): () => void {
-	const { pointerId, clientX, clientY } = event;
+	const { pointerId, clientX, clientY, currentTarget } = event;
+	currentTarget.setPointerCapture(pointerId);
 	let dragging = false;
 	const move = (next: PointerEvent) => {
 		if (next.pointerId !== pointerId) return;
@@ -171,34 +182,31 @@ export function followDrag(
 
 /**
  * Swallows the click a pointer's release makes on `source` (a tab a drag began on, its click its press's show): the
- * next pointer click (`detail` above 0: a keyboard's activation has 0) on it or inside it, and none after the next
- * pointer press, which begins a click of its own.
+ * next pointer click (`detail` above 0: a keyboard's activation has 0) on it or inside it, and none after its next
+ * pointer press, which begins a click of its own. Heard on `source` itself, never the window: a drag released away
+ * from it leaves its listeners on it, gone with it, and nothing else keeps it or this code.
  */
 export function swallowClick(source: Element): void {
 	const done = () => {
-		window.removeEventListener("click", click, true);
-		window.removeEventListener("pointerdown", done, true);
+		source.removeEventListener("click", click, true);
+		source.removeEventListener("pointerdown", done, true);
 	};
-	const click = (event: MouseEvent) => {
-		// The event's target is the DOM's (a trust boundary for its type).
-		if (event.detail === 0 || !(event.target instanceof Node) || !source.contains(event.target)) return;
+	const click = (event: Event) => {
+		// A click is a `MouseEvent`; an element's own listener is typed with plain `Event`.
+		if ((event as MouseEvent).detail === 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		done();
 	};
-	window.addEventListener("click", click, true);
-	window.addEventListener("pointerdown", done, true);
+	source.addEventListener("click", click, true);
+	source.addEventListener("pointerdown", done, true);
 }
 
 /**
  * Starts dragging `drop` (titled `title`) from outside any layout: the layout under the pointer previews it where its
  * host takes outside drops, and takes it on release, at a group's edge or middle (a tab bar counts as the middle).
  */
-export function startPaneDrag(
-	drop: PaneDrop,
-	title: string,
-	event: { readonly pointerId: number; readonly clientX: number; readonly clientY: number },
-): void {
+export function startPaneDrag(drop: PaneDrop, title: string, event: DragPress): void {
 	let shown: Element | undefined;
 	const show = (root: Element | undefined, passing: Preview["passing"]) => {
 		if (shown !== undefined && shown !== root) {

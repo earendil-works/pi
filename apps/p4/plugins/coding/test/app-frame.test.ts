@@ -14,12 +14,12 @@
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import { pluginFile } from "../../../test/support.ts";
 import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
 
@@ -317,7 +317,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld({ ...DESKTOP, height: 220 });
 		try {
 			const { browser } = w.page;
-			await w.page.open("/-/~plugins?app=pi.coding.app");
+			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(shown(`${SIDEBAR} [data-coding-pi-settings]`));
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;
@@ -427,7 +427,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const { browser, server } = w.page;
 			// A plugin whose web facet fails to build: the owner's chip says so from the page's start.
 			await mkdir(server.userRoot, { recursive: true });
-			await writeFile(join(server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await writeFile(await pluginFile(server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await server.apply(context);
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
 			const chip = `${END} [data-plugins-chip]`;
@@ -445,7 +445,13 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(shown(chip)), true);
 			assert.equal(await browser.evaluate(none("[data-coding-start] [data-plugins-chip]")), true);
 			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
+			// The broken facet is reported once, on the web host, by its name: the server's only report.
+			assert.deepEqual(
+				server.errors.map((error) =>
+					error.kind === "plugin_failed" ? [error.kind, error.host, error.plugin] : [error.kind],
+				),
+				[["plugin_failed", "web", "probe"]],
+			);
 		} finally {
 			await w.close();
 		}
@@ -493,34 +499,42 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
-	it("aligns New with a session's mark and label (desktop)", async () => {
+	it("starts a root session's name at New's plus, and a project's rows under its name (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await openSession(w);
-			const row = `[data-coding-row="${w.loose}"]`;
-			await browser.wait(shown(`${row} [data-coding-row-name]`));
-			// An idle session's mark is its kept empty place, the link's icon box (its first `aria-hidden` child; the label
-			// has none): a status mark is drawn centred in it. New's "+" is measured by its path in page coordinates, not its
-			// button or SVG box, whose viewBox has empty space around the glyph.
-			type Columns = readonly [marker: number, label: number];
-			const [session, ...rows] = await browser.evaluate<[Columns, Columns]>(`(() => {
+			const loose = `[data-coding-row="${w.loose}"] [data-coding-row-name]`;
+			await browser.wait(shown(loose));
+			await browser.wait(shown(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`));
+			// A session has no lead: its name starts at its level's edge, where a place's icon (and New's "+")
+			// starts. One level in is one icon and its gap: a project's session starts under the project's name, as
+			// New's label does.
+			const [edge, plus, name, label, child] = await browser.evaluate<number[]>(`(() => {
 				const q = (s) => document.querySelector(s);
-				const ink = (svg) => {
-					const b = svg.getBBox();
-					return new DOMPoint(b.x + b.width / 2, b.y).matrixTransform(svg.getScreenCTM()).x;
-				};
-				const centre = (box) => { const b = box.getBoundingClientRect(); return b.left + b.width / 2; };
 				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
-				const row = q(${JSON.stringify(row)});
-				return [[centre(row.querySelector(':scope > [aria-hidden]')), left(row.querySelector('[data-coding-row-name]'))],
-					[ink(q('[data-coding-new] svg')), left(q('[data-coding-new] span'))]];
+				return [left(q(${JSON.stringify(loose)})), q('[data-coding-new] svg').getBoundingClientRect().left,
+					left(q(${JSON.stringify(`[data-coding-row="${w.p3}"] [data-coding-row-name]`)})), left(q('[data-coding-new] span')),
+					left(q(${JSON.stringify(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`)}))];
 			})()`);
-			for (const columns of rows) {
-				for (const i of [0, 1] as const) {
-					assert.ok(Math.abs(columns[i] - session[i]) < 0.5, `column ${i}: ${columns[i]} vs ${session[i]}`);
-				}
-			}
+			assert.ok(Math.abs(edge - plus) < 0.5, `a root session's name at ${edge}, New's "+" at ${plus}`);
+			assert.ok(Math.abs(label - name) < 0.5, `New's label at ${label}, the project's name at ${name}`);
+			assert.ok(Math.abs(child - name) < 0.5, `the project's session at ${child}, its name at ${name}`);
+			// The Archive empty: its note where an archived row's name would start, under "Archive".
+			await browser.click("[data-coding-archive-fold]");
+			await browser.wait(shown("[data-coding-archive-note]"));
+			const [note, archive] = await browser.evaluate<number[]>(`(() => {
+				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
+				return [left(document.querySelector("[data-coding-archive-note]")), left(document.querySelector("[data-coding-archive-name]"))];
+			})()`);
+			assert.ok(Math.abs(note - archive) < 0.5, `the note at ${note}, "Archive" at ${archive}`);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(`[data-coding-item="${w.loose}"]`)}).querySelector("button[data-coding-fold]")`,
+				),
+				null,
+				"a session has no fold",
+			);
 		} finally {
 			await w.close();
 		}

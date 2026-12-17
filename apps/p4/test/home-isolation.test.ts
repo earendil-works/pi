@@ -1,7 +1,7 @@
 // No test works in the real home: each fixture that starts a server gives This device a home of its own (`testServer`,
-// `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `p4` gets `homeEnv`'s `HOME`). The files
-// using them run in a child whose `HOME` is an empty folder, and whose `XDG_*` variables name folders in another empty
-// folder; both are still empty after (`os.homedir()` reads `HOME`; on Linux a Pi's folders follow the variables).
+// `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `pi-roam` gets `homeEnv`'s `HOME`). The
+// files using them run in a child whose `HOME` (on Windows `USERPROFILE`) is an empty folder, with `LOCALAPPDATA` below
+// it, and whose `XDG_*` variables name folders in another empty folder; both are still empty after.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -12,13 +12,14 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { XDG_VARIABLES } from "../src/files.ts";
+import { envWithHome } from "./support.ts";
 
 /** The app's folder: the child runs there, as `npm test` does. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /**
  * A file per fixture: sessions made (`testServer`, the sessions' world), a machine's folders listed (`testPlugin`, the
- * environments' world), a launched `p4` writing into its home (`launch`, `homeEnv`); `starting`'s home is
+ * environments' world), a launched `pi-roam` writing into its home (`launch`, `homeEnv`); `starting`'s home is
  * `test/server-home.test.ts`'s own case.
  */
 const FILES = [
@@ -43,7 +44,7 @@ it("leaves an empty HOME empty: the fixtures' sessions and listings work in home
 		// A run of its own: `node --test` inside a test reports to its parent's runner when it finds the parent's context.
 		{
 			cwd: APP,
-			env: { ...process.env, ...variables, HOME: home, NODE_TEST_CONTEXT: undefined },
+			env: { ...envWithHome(home), ...variables, LOCALAPPDATA: join(home, "Local"), NODE_TEST_CONTEXT: undefined },
 			stdio: ["ignore", "pipe", "pipe"],
 		},
 	);

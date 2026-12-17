@@ -728,7 +728,7 @@ async function backedUp(world: BackupWorld, t: TestContext): Promise<{ restart: 
 		await rm(state, { recursive: true, force: true });
 	}
 	const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
-	// A server a supervisor runs (`p4 start`): the only one a restore goes on for.
+	// A server a supervisor runs (`pi-roam start`): the only one a restore goes on for.
 	const supervised = runtime as { supervised: boolean };
 	const was = supervised.supervised;
 	supervised.supervised = true;
@@ -810,7 +810,7 @@ describe("a restore whose carry-over's export blocks", () => {
 		await withBackup(
 			async (world) => {
 				const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
-				// A server a supervisor runs (`p4 start`): the only one a restore goes on for.
+				// A server a supervisor runs (`pi-roam start`): the only one a restore goes on for.
 				const supervised = runtime as { supervised: boolean };
 				const was = supervised.supervised;
 				supervised.supervised = true;

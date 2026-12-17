@@ -7,10 +7,11 @@
 // its own variable (left out: the program inherits it), since Pi expands no variables.
 //
 // The project's file may turn a server of the machine's file on or off; it never redefines one. Two servers whose names
-// would give the same tool names (`a-b`, `a_b`) are refused after the first. Pure: the worker's loads read the files,
-// this checks their text.
+// would give the same tool names (`a-b`, `a_b`) are refused after the first. Reasons never quote a value
+// (`file-entries.ts`). Pure: the worker's loads read the files, this checks their text.
 
 import { isMcpServerOverride, STATELESS_PROTOCOL_VERSION, validateMcpServerConfig } from "@earendil-works/p4/v1/worker";
+import { ADDRESS_CREDENTIALS, carriesCredentials, hasVariable, isObject, UNEXPANDED } from "./file-entries.ts";
 
 /**
  * How a file's server is reached: a program started at the location (`stdio`: the program and its arguments, run
@@ -160,8 +161,9 @@ function entriesOf(
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(json);
-	} catch (error) {
-		return { kind: "invalid", reason: `not JSON: ${error instanceof Error ? error.message : String(error)}` };
+	} catch {
+		// Not the parser's message: it quotes the text around the error.
+		return { kind: "invalid", reason: "not valid JSON" };
 	}
 	if (!isObject(parsed) || (parsed.mcpServers !== undefined && !isObject(parsed.mcpServers))) {
 		return { kind: "invalid", reason: 'expected an object with an "mcpServers" object' };
@@ -219,12 +221,8 @@ type Checked = { readonly kind: "transport"; readonly transport: FileTransport }
  * (`user:password@`) is refused without saying them, as it would be shown and reported.
  */
 function httpOf(url: string): Checked {
-	const parsed = new URL(url);
-	if (parsed.username !== "" || parsed.password !== "") {
-		return invalid(`the address carries credentials (user@ or user:password@): ${CREDENTIALS}`);
-	}
-	// Not repeated: an address may carry a key in its query.
-	if (VARIABLE.test(url)) return invalid(`${UNEXPANDED} (in the address)`);
+	if (carriesCredentials(url)) return invalid(`${ADDRESS_CREDENTIALS}: ${CREDENTIALS}`);
+	if (hasVariable(url)) return invalid(`${UNEXPANDED} (in the address)`);
 	return { kind: "transport", transport: { kind: "http", url } };
 }
 
@@ -232,13 +230,14 @@ function httpOf(url: string): Checked {
 function stdioOf(config: StdioConfig): Checked {
 	const args = config.args ?? [];
 	for (const word of [config.command, ...args, ...(config.cwd === undefined ? [] : [config.cwd])]) {
-		if (VARIABLE.test(word)) return invalid(`${UNEXPANDED} (in "${word}")`);
+		if (hasVariable(word)) return invalid(`${UNEXPANDED} (in the command, its arguments or its folder)`);
 	}
 	const env: Record<string, string> = {};
 	for (const [variable, value] of Object.entries(config.env ?? {})) {
 		// Its own variable: the program inherits it from the machine, as an expansion there would give it.
 		if (value === `\${${variable}}`) continue;
-		if (VARIABLE.test(value)) return invalid(`${UNEXPANDED} (env ${variable})`);
+		if (hasVariable(value))
+			return invalid(`${UNEXPANDED} (in an environment value; write "NAME": "\${NAME}" for one the machine sets)`);
 		env[variable] = value;
 	}
 	return { kind: "transport", transport: { kind: "stdio", command: config.command, args, env, cwd: config.cwd } };
@@ -246,12 +245,6 @@ function stdioOf(config: StdioConfig): Checked {
 
 /** A stdio entry as pi-mcp checked it. */
 type StdioConfig = Extract<ReturnType<typeof validateMcpServerConfig>, { kind: "stdio" }>["config"];
-
-/** A variable reference, `${NAME}`. */
-const VARIABLE = /\$\{[^}]*\}/;
-
-/** Why a reference is refused. */
-const UNEXPANDED = `Pi expands no variables in mcp.json files; set the variable on the machine and write "NAME": "\${NAME}" under env, or write the value`;
 
 /**
  * Whether `name` would share its tool names with a server of `servers` (names equal but for what isn't a letter or a
@@ -273,9 +266,4 @@ function namesAlike(a: string, b: string): boolean {
 function sameRecord(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
 	const keys = Object.keys(a);
 	return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
-}
-
-/** Whether `value`, parsed JSON, is an object (trust boundary: a file's text). */
-function isObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -19,7 +19,7 @@
 //   views elsewhere, which a move doesn't reach (budget for the World's part: 40 ms);
 // - counted, on a world of its own that records telemetry (1,000 sessions; 100 quick): the query runs a move adds when
 //   1,000 `Workspace` objects below it are held (budget 0: a held `Workspace` reads its line from the World's cache).
-// Run from apps/p4 with Node 24+, through heavy.sh bench:
+// Run from apps/p4 with Node 24+, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/move.ts
 
 import { mock } from "node:test";

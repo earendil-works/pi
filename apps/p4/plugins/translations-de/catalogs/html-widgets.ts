@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.html-widgets",
 	locale: "de",
 	messages: {
-		plugin: "HTML-Widgets",
 		kindTitle: "Widget",
 		view: "Widget",
 		tickRead: "Lesen",

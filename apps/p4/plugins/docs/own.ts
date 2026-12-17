@@ -11,12 +11,14 @@ import {
 	method,
 	obj,
 	opt,
+	PluginName,
 	Server,
 	SessionId,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/p4/v1";
+import { PluginEntryState } from "@earendil-works/p4/v1/control";
 import { docsPlugin } from "./plugin.ts";
 
 /** A doc's id: a plugin's name (its README), `<name>:<topic>` (a file of its `docs/`), or `pi:<topic>` (the base's). */
@@ -32,7 +34,7 @@ export const DOC_ID_MAX = MANIFEST_BOUNDS.name + 1 + 255;
 export const SECTION_ARG_MAX = 1000;
 
 /**
- * A doc as listed: its id, title (its first `# ` heading, else its id), summary (the paragraph after the title, at most
+ * A doc as listed: its id, title (the `# ` heading on its first non-blank line, else its id), summary (the paragraph after the title, at most
  * `SUMMARY_CHARS`), size in tokens (bytes / 3.5), whether it may be read whole (else by section only), and its file
  * on the server's machine (only for agents with Work on This device); or why it can't be read.
  */
@@ -52,15 +54,33 @@ export const DocRow = union([
 /** A doc as listed (see `DocRow`). */
 export type DocRow = Static<typeof DocRow>;
 
-/** The docs: Pi Roam's own (`pi:<topic>`), in their reading order. */
-export const DocsList = obj({ base: arr(DocRow) });
+/**
+ * A plugin as the docs list it: its manifest's name, title and description, how it stands on the Plugins page (a
+ * chosen plugin: on, off or on its way, never refused or shadowed), its folder (only with Work on This device), and
+ * its docs: its README, then each `docs/<topic>.md` by name.
+ */
+export const PluginDocs = obj({
+	plugin: PluginName,
+	title: str(),
+	description: str(),
+	state: PluginEntryState,
+	folder: opt(str()),
+	docs: arr(DocRow),
+});
+
+/** A plugin as the docs list it (see `PluginDocs`). */
+export type PluginDocs = Static<typeof PluginDocs>;
+
+/** The docs: Pi Roam's own (`pi:<topic>`), in their reading order; then every chosen plugin's, by name. */
+export const DocsList = obj({ base: arr(DocRow), plugins: arr(PluginDocs) });
 
 /** The docs listing (see `DocsList`). */
 export type DocsList = Static<typeof DocsList>;
 
 /**
  * One doc's text or one section's (`section`: the key answered); `chars` the requested span's size; with `part`, the
- * n-th of `parts` lossless pieces (`part` 0: the whole span, asked without a part); its file only with Work.
+ * n-th of `parts` lossless pieces of the decoded text (a UTF-8 byte order mark is no text; `part` 0: the whole span,
+ * asked without a part); its file only with Work.
  */
 export const DocText = obj({
 	kind: lit("text"),
@@ -105,7 +125,7 @@ export const Docs = docsPlugin.remote("docs", {
 	admission: obj({ session: SessionId }),
 	state: {},
 	methods: {
-		list: method(obj({}), DocsList),
+		list: method(obj({ prefix: opt(str({ min: 1, max: DOC_ID_MAX })) }), DocsList),
 		read: method(
 			obj({
 				doc: str<DocId>({ min: 1, max: DOC_ID_MAX }),

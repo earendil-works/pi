@@ -45,7 +45,7 @@ function TeamLine({ row }: { readonly row: RailRow }) {
 	return row.kind === "workspace" && row.presence.kind === "inert" ? <span>{t("onTheWay")}</span> : null;
 }
 
-/** The group in the rail, after Active and before Places. */
+/** The group in the rail, after Pinned and before Places. */
 export const TEAMS_SECTION: CodingRailSection = {
 	id: teamPlugin.id("teams"),
 	title: messages.message("teams"),
@@ -60,7 +60,7 @@ export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIco
 export const OPEN_BOARD: RailAction = {
 	id: teamPlugin.id("open-board"),
 	title: messages.message("openBoard"),
-	order: 60,
+	order: 70,
 	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
 	run: async (row, _ctx, links) =>
 		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),

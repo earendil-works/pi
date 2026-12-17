@@ -14,9 +14,10 @@
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { handedOut, keptError } from "../data/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { type Batch, type Dependent, handedOut, WritableSource } from "../state/internal.ts";
+import { type Batch, type Dependent, WritableSource } from "../state/internal.ts";
 import type { ChordMetrics } from "../telemetry.ts";
 import type { WatchCall, WatchEnd } from "../watch.ts";
 import { nextDelay } from "./backoff.ts";
@@ -548,7 +549,8 @@ export class OrderedSource implements Dependent {
 	#advance(pending: Pending, call: WatchCall<unknown[]>): void {
 		if (this.#movedOn()) return;
 		if (this.#current(pending)) {
-			pending.last = call;
+			// Held until its attachment resolves (it may never): a failure as an inert copy.
+			pending.last = call.kind === "failed" ? { kind: "failed", error: keptError(call.error) } : call;
 			return;
 		}
 		const state = this.#state;
@@ -574,7 +576,8 @@ export class OrderedSource implements Dependent {
 	#end(pending: Pending, end: WatchEnd): void {
 		if (this.#movedOn()) return;
 		if (this.#current(pending)) {
-			pending.end ??= end;
+			// Held until its attachment resolves: a failure as an inert copy.
+			pending.end ??= end.kind === "failed" ? { kind: "failed", error: keptError(end.error) } : end;
 			return;
 		}
 		const state = this.#state;
@@ -632,7 +635,8 @@ export class OrderedSource implements Dependent {
 	 * never in the middle of it); the rows stay as the last ones.
 	 */
 	#failed(error: unknown): void {
-		this.#failure = { error };
+		// Kept until its next value, every failure of the episode: an inert copy; the report gets the error itself.
+		this.#failure = { error: keptError(error) };
 		if (!this.#failing) {
 			this.#failing = true;
 			const owner = this.#owner;

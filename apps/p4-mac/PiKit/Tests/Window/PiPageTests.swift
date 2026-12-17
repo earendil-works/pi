@@ -7,8 +7,7 @@
 // light or dark preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not
 // through anything the process shares (two tests setting a user default at once would overwrite each other's); in
 // `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page passes the
-// directory's refreshPis on to its model, which asks it when the page's Pi does not answer. Only the default Pi's page
-// gets the app's start.
+// directory's refreshPis on to its model, which asks it when the page's Pi does not answer.
 
 import AppKit
 import Foundation
@@ -17,18 +16,6 @@ import Testing
 import WebKit
 
 @testable import PiKit
-
-@Suite @MainActor struct PiPageStartTests {
-	@Test func aNamedPisPageGetsNoStartTheDefaultPisGetsTheApps() throws {
-		// The app starts only the default Pi.
-		let folder = try temporaryDirectory()
-		defer { try? FileManager.default.removeItem(at: folder) }
-		let localPi = LocalPi(dataDirectory: folder, payload: nil, copies: RuntimeCopies(root: folder))
-		#expect(PiPage.start(of: .defaultPi, localPi) === localPi)
-		#expect(PiPage.start(of: .local(name: "dev"), localPi) == nil)
-		#expect(PiPage.start(of: .defaultPi, nil) == nil)
-	}
-}
 
 extension OnScreen {
 	@Suite @MainActor struct PiPageTests {
@@ -65,7 +52,9 @@ extension OnScreen {
 					]))
 			])
 			let host = NSHostingView(
-				rootView: PiPage(pi: .local(name: "test"), route: .constant(nil), windowPage: WindowPage()).environment(
+				rootView: PiPage(
+					pi: .local(name: "test"), route: .constant(nil), windowPage: WindowPage()
+				).environment(
 					directory))
 			window.contentView = host
 			window.orderBack(nil)
@@ -232,9 +221,11 @@ extension OnScreen {
 				backing: .buffered, defer: false)
 			window.isReleasedWhenClosed = false
 			window.contentView = NSHostingView(
-				rootView: PiPage(pi: .local(name: "silent"), route: .constant(nil), windowPage: WindowPage())
-					.environment(directory)
-					.environment(\.refreshPis, RefreshPisAction(directory: directory)))
+				rootView: PiPage(
+					pi: .local(name: "silent"), route: .constant(nil), windowPage: WindowPage()
+				)
+				.environment(directory)
+				.environment(\.refreshPis, RefreshPisAction(directory: directory)))
 			window.orderBack(nil)
 			defer {
 				window.contentView = nil

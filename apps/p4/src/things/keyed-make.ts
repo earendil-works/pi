@@ -9,6 +9,11 @@
 // decides: a live thing is answered, an archived one refuses, and with none the make waits until no run keyed by the
 // id is unsettled. A thing whose workspace a removal cut stands until the removal's sweep reaches it.
 //
+// A keyed make of a live thing takes its live step under the claim (`LiveStep`): a plain one answers the thing as is;
+// a kept one (`kept.ts`) checks the thing is its keeper's from its file and writes its layer when it changed. A live
+// step that finds the thing gone meanwhile (a delete that won the race) has the id's row read again under the same
+// claim, so the make ends in a fresh thing, never in a no-op.
+//
 // A key is the kind's, not the caller's plugin's: a plugin making another plugin's kind qualifies its key with its own
 // name (`<plugin>Plugin.id(...)`), so no other maker of the kind takes its thing.
 //
@@ -37,6 +42,15 @@ import { thingsPlugin } from "./plugin.ts";
 export type KeyedRun =
 	| { readonly phase: "running" | "finishing"; readonly key?: string }
 	| { readonly phase: "blocked" };
+
+/**
+ * A keyed make's step on a live thing of its id, under the claim: answered (`"live"`, changed or not), or gone
+ * meanwhile (`"gone"`: the id's row is read again).
+ */
+export type LiveStep = (thing: ThingId, ctx: Ctx<P4Principal>) => Promise<"live" | "gone">;
+
+/** A plain keyed make's live step: the live thing is answered as it is. */
+export const ANSWER_LIVE: LiveStep = async () => "live";
 
 /** Where a keyed make finds its id's thing on disk: none, a live one, or one an archive took. */
 export type Standing = "none" | "live" | "archived";
@@ -69,18 +83,20 @@ export class KeyedMakes {
 
 	/**
 	 * Makes the thing of kind `kind` kept under `key` through `makeAt` (the make path, given the derived id), one keyed
-	 * make of an id at a time; answers its id, a live one's without making anything (the file's head).
+	 * make of an id at a time; answers its id, a live one's after its `live` step, without making anything (the file's
+	 * head).
 	 */
 	async make(
 		kind: KindName,
 		key: string,
 		makeAt: (thing: ThingId) => Promise<unknown>,
+		live: LiveStep,
 		ctx: Ctx<P4Principal>,
 	): Promise<ThingId> {
 		const thing = derivedId(this.#store.pi(), kind, key);
 		await this.#claim(thing, ctx);
 		try {
-			return await this.#make(thing, makeAt, ctx);
+			return await this.#make(thing, makeAt, live, ctx);
 		} finally {
 			this.#release(thing);
 		}
@@ -124,22 +140,32 @@ export class KeyedMakes {
 	}
 
 	/**
-	 * `make`'s work under the id's claim. Live and archived are decided by the first read: a removal's sweep may take an
+	 * `make`'s work under the id's claim. Live and archived are decided by the read: a removal's sweep may take an
 	 * archived row (and start its retirement) at any time, and only a keyed make under the claim writes the id's row.
-	 * None: made once no run keyed by the id is unsettled, with no second read (no row of the id can appear meanwhile).
+	 * Live: its `live` step; one that found it gone has the row read again. None: made once no run keyed by the id is
+	 * unsettled, with no second read (no row of the id can appear meanwhile).
 	 */
-	async #make(thing: ThingId, makeAt: (thing: ThingId) => Promise<unknown>, ctx: Ctx<P4Principal>): Promise<ThingId> {
-		switch (await this.#store.standing(thing, ctx)) {
-			case "live":
-				return thing;
-			case "archived":
-				throw invalid("args", `things: ${thing} is archived: restore it`, {
-					message: messages.message("keptArchived"),
-				});
-			case "none":
-				await this.#settled(thing, ctx);
-				await makeAt(thing);
-				return thing;
+	async #make(
+		thing: ThingId,
+		makeAt: (thing: ThingId) => Promise<unknown>,
+		live: LiveStep,
+		ctx: Ctx<P4Principal>,
+	): Promise<ThingId> {
+		for (;;) {
+			switch (await this.#store.standing(thing, ctx)) {
+				case "live":
+					// Gone between the read and the step (a delete committed meanwhile): read again under the same claim.
+					if ((await live(thing, ctx)) === "live") return thing;
+					break;
+				case "archived":
+					throw invalid("args", `things: ${thing} is archived: restore it`, {
+						message: messages.message("keptArchived"),
+					});
+				case "none":
+					await this.#settled(thing, ctx);
+					await makeAt(thing);
+					return thing;
+			}
 		}
 	}
 

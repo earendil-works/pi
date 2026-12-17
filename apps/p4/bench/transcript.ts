@@ -13,7 +13,7 @@
 //   the end: the frames dropped (target at most 5 % on the phone);
 // - the page's heap with every entry loaded, over an empty session's page (target at most 60 MiB);
 // and on the worker's side, in Node, the view's mapping (images as references) per commit of a 100-entry window.
-// Run from apps/p4 with Node 26 and CHROMIUM_BIN set, through heavy.sh bench:
+// Run from apps/p4 with Node 26 and CHROMIUM_BIN set, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/transcript.ts
 
 import { performance } from "node:perf_hooks";

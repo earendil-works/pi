@@ -86,6 +86,7 @@ function thingRow(row: ManagedRow, path: readonly WorkspaceId[]): RailRow {
 		from: row.from,
 		letIn: row.letIn,
 		fixed: row.fixed,
+		kept: row.kept !== null,
 		hidden: row.hidden,
 		path,
 	};
@@ -100,5 +101,6 @@ function sessionRow(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 		name: child.name,
 		path: [...path, child.workspace],
 		presence: child.presence,
+		access: child.presence.kind === "present" ? child.presence.access : undefined,
 	};
 }

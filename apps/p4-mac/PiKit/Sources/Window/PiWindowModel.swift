@@ -8,13 +8,18 @@
 // and to the window's drag while the page is on screen; the pointer in the titlebar area goes from the window's drag to
 // the page, the page's answers about it back to the drag. While the page is covered the web view does not keep the
 // keyboard (PageKeyboard.swift). The window starts no Pi: the app's start is LocalPi.swift's, whose end ends the wait
-// for the Pi at once; when the Pi stops answering, the window asks the app's directory of Pis anew.
+// for the Pi at once; when the Pi stops answering, the window asks the app's directory of Pis anew. It tells the page's
+// model who can see the window (the app active, the window not minimized) and when the person turns to it (the window
+// becoming key, the app active): a Pi whose asks cost waits only while someone can (PiConnection.swift, `PiWait`).
 //
 // Back and Forward (PageHistory.swift) go to the page of the Pi right behind or ahead in WebKit's list (`step`, `go`),
 // while the page is shown; found again at each change of the state, of the page's address, and at each `route` the
-// page tells (the bridge's capability `route`: its history entry changed). The mouse's side buttons and the History
-// menu's keys over the window go there too (PageHistory.swift). Home (`goHome`) has the page show the Pi's root through
-// the bridge's `navigate`.
+// page tells (the bridge's capability `route`: its history entry changed). The mouse's side buttons over the window go
+// there too (SideButtons.swift); View › Reload is `PageModel.reload`. Home (`goHome`) has the page show the Pi's root
+// through the bridge's `navigate`.
+//
+// The page's downloads go to the app's (Downloads.swift): the page's host finds its web view in the window as it takes
+// one (Downloads.swift).
 
 import AppKit
 import Observation
@@ -38,7 +43,7 @@ final class PiWindowModel {
 	@ObservationIgnored private(set) var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
 	@ObservationIgnored private(set) var keyboard: PageKeyboard?
-	@ObservationIgnored private(set) var shortcuts: HistoryShortcuts?
+	@ObservationIgnored private(set) var sideButtons: SideButtons?
 	@ObservationIgnored private weak var window: NSWindow?
 	/// The window's close, followed while it is attached.
 	@ObservationIgnored private var closing: Observers<PiWindowModel>?
@@ -55,16 +60,17 @@ final class PiWindowModel {
 
 	/// The model of a window showing the Pi `route` reaches, which `localPi` starts (none: nothing starts it), its page
 	/// loading `shown` once signed in (the route the window last showed of that Pi; none: the Pi's root), asking
-	/// `refreshPis` when the Pi stops answering; a link to another site goes to `open` (the person's browser).
+	/// `refreshPis` when the Pi stops answering; a link to another site goes to `open` (the person's browser), a
+	/// download to `downloads` (none: the page downloads nothing).
 	init(
 		route: Pi.Route, shown: String? = nil, localPi: LocalPi? = nil,
-		refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
+		refreshPis: RefreshPisAction = RefreshPisAction(directory: nil), downloads: Downloads? = nil,
 		open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 	) {
 		self.refreshPis = refreshPis
 		// Made once, for the connection and the store alike.
 		let (connection, storeID) = route.connection()
-		host = PageHost(storeID: storeID, open: open)
+		host = PageHost(storeID: storeID, downloads: downloads, open: open)
 		pageModel = PageModel(
 			WindowMachine(route: shown), connection: connection, storeID: storeID, outbox: host.bridge.outbox)
 		pointer = PagePointer { [outbox = host.bridge.outbox] at, ask in outbox.sendPointer(at: at, ask: ask) }
@@ -72,6 +78,9 @@ final class PiWindowModel {
 			outbox: host.bridge.outbox, origin: { [outbox = host.bridge.outbox] in outbox.origin },
 			isPage: { [store = host.store] in $0.configuration.websiteDataStore === store })
 		tracker.onChange = { [weak self] areas in self?.measured(areas) }
+		host.webView = { [weak self, store = host.store] in
+			self?.window?.contentView?.webView { $0.configuration.websiteDataStore === store }
+		}
 		pageModel.attach(self)
 		host.tell(pageModel)
 		self.localPi = localPi
@@ -112,20 +121,35 @@ final class PiWindowModel {
 		window.tabbingMode = .disallowed
 		window.appearance = Self.look(of: appearance)
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
-		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
-		// window until the page is ready.
+		// opaque over a full-screen window (measured, 2026-11-28). The cover hides the window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window, pointer: pointer)
 		// The page's web view by its data store, the Pi's own.
 		keyboard = PageKeyboard(window: window) { [store = host.store] in $0.configuration.websiteDataStore === store }
 		fileDrag.window = window
-		shortcuts = HistoryShortcuts(window: window) { [weak self] in self?.make($0) }
+		sideButtons = SideButtons(window: window) { [weak self] in self?.go($0) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
 		let closing = Observers(self)
 		closing.observe(.willClose, of: window) { $0.detach() }
+		// Who can see the window, for a Pi whose asks cost (PiWait): its waits pause while no one can, and start again
+		// at once as the person turns to it.
+		closing.observe(.didBecomeKey, of: window) { $0.pageModel.attended() }
+		closing.observe(.didBecomeActive) { model in
+			model.followWatched()
+			model.pageModel.attended()
+		}
+		closing.observe(.didResignActive) { $0.followWatched() }
+		closing.observe(.didMiniaturize, of: window) { $0.followWatched() }
+		closing.observe(.didDeminiaturize, of: window) { $0.followWatched() }
 		self.closing = closing
+		followWatched()
+	}
+
+	/// Tells the page's model whether someone can see the window: the app active, the window not minimized.
+	private func followWatched() {
+		pageModel.follow(watched: NSApp.isActive && window?.isMiniaturized == false)
 	}
 
 	/// Stops following the window: it closed, or it shows another Pi now (PiWindow.swift).
@@ -135,13 +159,13 @@ final class PiWindowModel {
 		forwarder?.stop()
 		drag?.stop()
 		keyboard?.stop()
-		shortcuts?.stop()
+		sideButtons?.stop()
 		// Dropped, not only stopped: an answer or a state change coming before the run ends reaches none of them, nor
 		// does a page's dialog come to the closed window (a fetch's `alert` after the close began a sheet on it).
 		forwarder = nil
 		drag = nil
 		keyboard = nil
-		shortcuts = nil
+		sideButtons = nil
 		host.dialogs.window = nil
 		tracker.detach()
 		closing?.removeAll()
@@ -234,15 +258,6 @@ final class PiWindowModel {
 	/// Pi's home app draws it), in a new history entry, without a reload; Back returns.
 	func goHome() {
 		pageModel.goHome()
-	}
-
-	/// The person's Home, Back or Forward (`move`), from the keys or the mouse's side buttons.
-	func make(_ move: HistoryShortcuts.Move) {
-		switch move {
-		case .home: goHome()
-		case .back: go(.back)
-		case .forward: go(.forward)
-		}
 	}
 
 	/// The person's Back or Forward (`direction`): the page goes to the item that way, if there is one.

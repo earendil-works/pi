@@ -1,14 +1,14 @@
 #!/bin/bash
-# CI's contents report of a packaged Pi.app (ERNDL-1089): scripts/contents.ts's report into <out>, then its diff against
-# the newest earlier signed build's report of the same name (scripts/previous-contents.sh), both added to the job's
-# summary when GitHub gives one. <name> is the artifact the job uploads <out> as: `Pi-contents-build` for the unsigned
-# app, `Pi-contents` for the signed one. <out> must not exist; its folder must.
+# CI's contents report of a packaged Pi Roam.app (ERNDL-1089): scripts/contents.ts's report into <out>, then its diff
+# against the newest earlier signed build's report of the same name (scripts/previous-contents.sh), both added to the
+# job's summary when GitHub gives one. <name> is the artifact the job uploads <out> as: `Pi-contents-build` for the
+# unsigned app, `Pi-contents` for the signed one. <out> must not exist; its folder must.
 #
 # The diff runs whether the report's rules passed or not, so a failed run still says what changed; the exit status is
 # the report's (1 when a rule failed). A previous report that cannot be fetched or read leaves a warning, not a
 # failure: the rules of the report stand on their own.
 #
-#   ./scripts/contents.sh <Pi.app> <out> <name> [<Pi.dmg>] [<Pi.zip>]
+#   ./scripts/contents.sh <Pi Roam.app> <out> <name> [<Pi-Roam.dmg>] [<Pi-Roam.zip>]
 #
 # GH_TOKEN: a token with actions: read, for the diff.
 #
@@ -17,7 +17,7 @@
 set -uo pipefail
 unset CDPATH
 [ $# -ge 3 ] && [ $# -le 5 ] || {
-	echo "usage: contents.sh <Pi.app> <out> <name> [<Pi.dmg>] [<Pi.zip>]" >&2
+	echo "usage: contents.sh <Pi Roam.app> <out> <name> [<Pi-Roam.dmg>] [<Pi-Roam.zip>]" >&2
 	exit 2
 }
 fail() {
@@ -51,12 +51,12 @@ status=$?
 previous="$(mktemp -d)"
 trap 'rm -rf "$previous"' EXIT
 if ! run="$(./scripts/previous-contents.sh "$name" "$previous/report")"; then
-	echo "::warning title=Pi.app's contents::the last signed build's contents report could not be fetched: no diff"
+	echo "::warning title=Pi Roam.app's contents::the last signed build's contents report could not be fetched: no diff"
 	echo "No diff: the last signed build's contents report could not be fetched." >"$out/diff.md"
 elif [ -z "$run" ]; then
 	echo "No diff: no earlier signed build, of any channel, has a contents report." >"$out/diff.md"
 elif ! node scripts/contents.ts diff "$previous/report" "$out"; then
-	echo "::warning title=Pi.app's contents::the contents report of run $run could not be compared: no diff"
+	echo "::warning title=Pi Roam.app's contents::the contents report of run $run could not be compared: no diff"
 	echo "No diff: the contents report of run $run could not be compared." >"$out/diff.md"
 else
 	echo "Compared with the signed build of run $run." >>"$out/diff.md"

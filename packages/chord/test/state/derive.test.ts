@@ -3,9 +3,10 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
-import type { Self } from "../../src/host/index.ts";
+import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import type { JsonValue } from "../../src/json.ts";
+import { defineRegistry } from "../../src/registries/index.ts";
 import { mapShared } from "../../src/state/index.ts";
 import { Batch, Derive, type FramedOwner, FramedSource, Source, type Subscriber } from "../../src/state/internal.ts";
 import type { Watchable, WatchCall } from "../../src/watch.ts";
@@ -510,6 +511,177 @@ describe("GC of handed-out errors", () => {
 		})();
 		expect(kept).toHaveLength(1);
 		await expectCollected(...refs);
+	});
+});
+
+describe("what a failed derive keeps (hot swap)", () => {
+	/** A maker of errors of a class of its own (a plugin's), whose getter keeps `code`: a weak reference to `code`. */
+	function thrower(message: string): { readonly make: () => Error; readonly code: WeakRef<object> } {
+		const code = { message };
+		class ComputeError extends Error {
+			get detail(): string {
+				return code.message;
+			}
+		}
+		return { make: () => new ComputeError(code.message), code: new WeakRef(code) };
+	}
+
+	it("keeps every failure of an episode as an inert copy: what made each is collected while it stays failed", async () => {
+		const reports: unknown[] = [];
+		const batch = new Batch(() => {}, undefined);
+		let make: (() => Error) | undefined;
+		const derived = new Derive(
+			[],
+			() => {
+				throw make!();
+			},
+			batch,
+		);
+		derived.attach(
+			(input) => input as Source,
+			(error) => void reports.push(error),
+		);
+		const fail = (message: string): WeakRef<object> => {
+			const made = thrower(message);
+			make = made.make;
+			derived.invalidate();
+			expect(derived.start().kind).toBe("failed");
+			make = undefined;
+			return made.code;
+		};
+		const first = fail("first");
+		const second = fail("second");
+		// Reported once (the episode's first, the error itself); the second is only kept.
+		expect(reports).toHaveLength(1);
+		reports.length = 0;
+		await expectCollected(first, second);
+		expect(() => derived.value).toThrow("second");
+	});
+
+	it("keeps a source's throw as an inert copy, and the source keeps its own", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let make: (() => Error) | undefined;
+		const source = new Derive(
+			[],
+			() => {
+				throw make!();
+			},
+			batch,
+		);
+		const derived = new Derive([source], ([value]) => value as JsonValue, batch);
+		source.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		derived.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		const code = (() => {
+			const made = thrower("source");
+			make = made.make;
+			expect(derived.start().kind).toBe("failed");
+			make = undefined;
+			return made.code;
+		})();
+		await expectCollected(code);
+		expect(() => derived.value).toThrow("source");
+	});
+});
+
+describe("what a derive's watch is told of a failure (hot swap)", () => {
+	it("a watch busy with an earlier call is told the stored copy: the thrower's code is collected while it waits", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let current: Error | undefined;
+		const source = new Derive(
+			[],
+			() => {
+				if (current !== undefined) throw current;
+				return 1;
+			},
+			batch,
+		);
+		source.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		const watch = await source.watch(context);
+		const code = (() => {
+			const code = { generation: 0 };
+			class OwnError extends Error {
+				get generation(): number {
+					return code.generation;
+				}
+			}
+			current = new OwnError("bad");
+			batch.commit(() => source.invalidate(), context);
+			current = undefined;
+			return new WeakRef(code);
+		})();
+		// The failure call waits for the watch to start: what it holds meanwhile is the copy.
+		await expectCollected(code);
+		const told: unknown[] = [];
+		watch.start(async (call) => {
+			if (call.kind === "failed") told.push(call.error);
+		});
+		await delivered();
+		expect(told.map((error) => [(error as Error).constructor, (error as Error).name])).toEqual([[Error, "Error"]]);
+		await watch.stop();
+	});
+
+	it("a member derived through a registry entry: a listener still busy holds no retired provider's error", async () => {
+		const Command = defineRegistry<() => number, () => number>("gc.command", { version: 1 });
+		const Reader = local("gc.reader", { version: 1, params: {}, members: { n: int() } });
+		const reader = {
+			name: "@gc/reader",
+			facet: defineFacet((h) =>
+				h.serve(Reader, (_, self) => ({ n: self.derive([self.registry(Command)], ([call]) => call()) })),
+			),
+		};
+		const provider = (generation: number) => {
+			const code = { generation };
+			class OwnError extends Error {
+				get generation(): number {
+					return code.generation;
+				}
+			}
+			const run = (): number => {
+				if (code.generation >= 2) throw new OwnError("bad");
+				return code.generation;
+			};
+			const facet = defineFacet((h) => h.serve(Command, { compose: () => run }));
+			return { plugins: [{ name: "@gc/provider", facet }, reader], code: new WeakRef(code) };
+		};
+		const host = createHost({ onError: () => {} });
+		await host.load(provider(0).plugins, context);
+		const ref = await host.get(Reader, {}, context);
+		const watch = await ref.n.watch(context);
+		const busy = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<unknown>();
+		const told = Promise.withResolvers<unknown>();
+		watch.start(async (call) => {
+			if (call.kind === "value") {
+				started.resolve(call.value);
+				await busy.promise;
+			} else told.resolve(call.error);
+		});
+		const reload = async (generation: number): Promise<WeakRef<object>> => {
+			const { plugins, code } = provider(generation);
+			await host.reload(plugins, context);
+			await delivered();
+			return code;
+		};
+		await reload(1);
+		expect(await started.promise).toBe(1);
+		const second = await reload(2);
+		await reload(3);
+		expect(() => ref.n.value).toThrow("bad");
+		await expectCollected(second);
+		busy.resolve();
+		expect(((await told.promise) as Error).constructor).toBe(Error);
+		await watch.stop();
+		ref.release();
+		await host.close(context);
 	});
 });
 

@@ -97,7 +97,7 @@ describe("the corner button on stand-ins", () => {
 		const held = page.frames.holds().length;
 		await press(page, "[data-corner-button]");
 		await waitFor(() => assert.equal(entries().length, 4, "the menu open"));
-		assert.equal(page.frames.holds().length, held, "opening the menu holds nothing");
+		assert.deepEqual(page.frames.holds().slice(held), [], "opening the menu holds nothing");
 		// The nested app at C, which A opens with the test app: the pick shows C in it.
 		await press(page, '[data-corner-popup] [data-switcher-app="p4-test-app.nested"]');
 		await at(page, `/w/${PI}/${A}/${C}?app=p4-test-app.nested`);

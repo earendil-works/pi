@@ -23,6 +23,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type {
+	ChatDigest,
 	ConversationKey,
 	DrawnEntry,
 	ExpandedInput,
@@ -35,7 +36,7 @@ import type {
 import type { HeldThing, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
-export { againWhen } from "./again-when.ts";
+export { againAll, againWhen } from "./again-when.ts";
 // The things a session's agent gets: its kinds' parts, the tools of acting kinds, the session's objects, a make as the
 // agents and a thing opened for one call.
 export {
@@ -62,6 +63,8 @@ export {
 	type InterfaceHeld,
 	type SessionObjects,
 } from "./harness-part.ts";
+// What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).
+export { Shows } from "./shown-things.ts";
 export {
 	type ExactPart,
 	type InterfaceHarness,
@@ -80,6 +83,8 @@ export {
 	thingTools,
 	workspaceTools,
 } from "./thing-tools.ts";
+// A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
+export { type SwitchedNamespace, switchedTools, switchesTools } from "./tool-switches-worker.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
@@ -111,7 +116,7 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
 /**
  * Durable's run settings for the session, read at each use. Each top-level field has one owner: the first contribution
  * by plugin name that sets it; another that sets it too is reported and that field of it left out. An object field
- * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. A field none sets: p4's queue modes
+ * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. A field none sets: Pi Roam's queue modes
  * (`steeringMode` and `followUpMode` `"all"`: queued inputs join together), else Durable's defaults.
  */
 export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
@@ -241,18 +246,23 @@ export type OpenHarness = {
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
 	/**
+	 * Whether some task can run now or runs (Durable's `wake().active`: a run, a background compaction outside one, a
+	 * reconcile not landed yet), live: the reporter sends each change, so the start pass resumes such work after a
+	 * restart.
+	 */
+	readonly active: NativeWatchable<boolean>;
+	/**
 	 * The session's objects the parts and kind tools get (`SessionObjects`), for work done as the agents outside a part
 	 * (a mention's check and expansion): `undefined` while no holding is applied (before the first, once withdrawn).
 	 */
 	readonly objects: SessionObjects | undefined;
 	/**
-	 * Where conversation `conversation` works now: while a run is under way, where that run started (a move applies
-	 * from its next run); else its own location, else its owner's, else the session's.
+	 * Where conversation `conversation` works now: its own location, else its owner's, else the session's (a move
+	 * applies from its next request or tool call, also in a run under way).
 	 */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**
-	 * Where each conversation works now, live, by its key (a JSON record, as every watchable's value): a running one
-	 * where its run started (pinned at the run's first call for its environment, until the run ends), else the root and
+	 * Where each conversation works now, live, by its key (a JSON record, as every watchable's value): the root and
 	 * each conversation with a location of its own where the settings want them; a conversation working nowhere is left
 	 * out. What follows the places the agents work in (the prompt plugin's AGENTS.md loads) opens and closes by it.
 	 */
@@ -272,7 +282,8 @@ export type OpenHarness = {
 	 * conversation's model, and submits that text by `author` to `conversation` (the main one when `undefined`), placed
 	 * as an input entry with the sender block first and the expansions last (`inputDraft`); with `entry`, placed as that
 	 * kind with its data beside the author instead (another plugin's kind, drawn by its `entryRenderer`: a page's send),
-	 * the model's message the same, and no mentions (the types take one or the other). While the conversation works, `whenBusy`
+	 * the model's message the same, and no mentions (the types take one or the other). `chat`, the chat digest people's
+	 * talk since the agent last heard makes, is placed right after the sender block (not with `entry`). While the conversation works, `whenBusy`
 	 * says how the input reaches it (Durable's: `steer`, at its next step; `followUp`, the default, once the run ended).
 	 * One readiness per send; the end of the session's work is checked again at the write.
 	 */
@@ -286,9 +297,10 @@ export type OpenHarness = {
 		} & (
 			| {
 					readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
+					readonly chat?: ChatDigest;
 					readonly entry?: undefined;
 			  }
-			| { readonly entry: DrawnEntry; readonly mentions?: undefined }
+			| { readonly entry: DrawnEntry; readonly mentions?: undefined; readonly chat?: undefined }
 		),
 		context: Context,
 	): Promise<SubmissionId>;
@@ -296,4 +308,5 @@ export type OpenHarness = {
 
 /** The open harness (see `OpenHarness`); `undefined` until it is open. */
 // 2: `submit` takes `entry` (a drawn input): a consumer built against 1 never binds to an open harness that ignores it.
-export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 2 });
+// 3: `active`: a consumer built against 3 never binds to an open harness without it.
+export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 3 });

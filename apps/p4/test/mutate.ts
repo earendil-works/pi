@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12), shared by the packages' runners (`test/things/mutations.ts`,
 // `plugins/harness/test/mutations.ts`): each mutation undoes one rule in a copy of p4 (`copyApp`, rule 9's layout),
 // runs the test files that pin it (type-checks them for a rule of the types), and must make one of them fail; the copy
-// is restored before the next. A runner is run by hand (through `heavy.sh test`), not by `npm test`; with
+// is restored before the next. A runner is run by hand, not by `npm test`; with
 // `--rule=<rule>` (repeatable) only the named mutations run (a round's added or changed rules), each run in a copy of
 // its own, so several such runs go side by side. A mutation naming what its check must print (`fails`) is caught only
 // when the check fails there. It prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that
@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTestTemp } from "../scripts/test-temp.ts";
 import { copyApp } from "./copied.ts";
 
 /** One rule undone: in `file` (under `apps/p4`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
@@ -51,14 +52,15 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 		console.log(`finds: each of ${mutations.length} found once in its file`);
 		return;
 	}
+	// Both copyApp's tmpdir() and every check spawned in the copy use this run's folder.
+	setTestTemp();
 	const copy = await copyApp();
-	// The type checks read the repository's compiler options too: the app's config extends the root's, which extends its
-	// base.
-	for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
-		await cp(fileURLToPath(new URL(`../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
-	}
 	let survived: number | undefined;
 	try {
+		// The app's config extends the root's, which extends its base.
+		for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
+			await cp(fileURLToPath(new URL(`../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
+		}
 		survived = await survivors(copy.app, mutations);
 	} finally {
 		await copy.remove();

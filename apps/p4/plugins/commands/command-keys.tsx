@@ -1,23 +1,28 @@
 // One command's keys in the keys editor (target §21, "Commands and keys"), as a command's row on a desktop and its sheet
 // on a phone show them, on one grid so the acts stand in columns at the end: each key in effect a line, its key caps,
-// where it comes from (Default, From this Pi, Yours) and ×, the first line ending with + (a key recorded by pressing
-// it, or typed by name; "No key" and + the one line of a command with none), then the other commands a key is also on
-// ("Also on: …", information: a key may run different commands in different views); the keys the person removed, each
-// with Restore at the end; why a change of the Pi's (to owners) or the person's for it is skipped; Reset (the person's
-// entry deleted) at the end of a line of its own while there is one. In a desktop's row, × and + show while the row is
-// hovered or holds the focus (`.reveal`), so the keys read clear. × on one of the person's takes it out of their `add`; on a default or one from this Pi it goes into their
-// `remove`. One write at a time per command.
+// what it says besides (the value it hands, "→ 3"; where it comes from unless that is the plugin's default: From this
+// Pi, Yours) and ×, the first line ending with + (a key recorded by pressing it, or typed by name, with its args for a
+// command taking them, `key-args.tsx`; "No key" and + the one line of a command with none); past three keys the rest
+// under "Show all N keys". Then the other commands a key is also on ("Also on: …", information: a key may run
+// different commands in different views); the keys the person removed, each with Restore at the end; why a change of
+// the Pi's (to owners) or the person's for it is skipped; Reset (the person's entry deleted) at the end of a line of its
+// own while there is one. In a desktop's row, × and + show while the row is hovered or holds the focus (`.reveal`), so
+// the keys read clear. × on one of the person's takes it out of their `add`; on a default or one from this Pi it goes
+// into their `remove`. A key added with args the layers below have under the same text replaces theirs (it goes into
+// `remove` too). One write at a time per command.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { type Context, parseKey } from "@earendil-works/p4/v1";
 import { AddIcon, CloseIcon, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type KeyLayer, keyLabel } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
-import type { EditorRow } from "./editor-rows.ts";
+import type { EditorRow, RowKey } from "./editor-rows.ts";
+import { ArgsField, firstDraft, readArgs } from "./key-args.tsx";
 import { KeyCaps } from "./key-caps.tsx";
 import {
 	type KeyEntries,
 	withKey,
+	withKeyArgs,
 	withKeyRemoved,
 	withKeyRestored,
 	withoutEntry,
@@ -41,28 +46,49 @@ export type CommandKeysProps = {
 	readonly write: KeysWrite;
 };
 
+/** A key being added: its recording and the draft of its args. */
+type Adding = { readonly recording: Recording; readonly args: string };
+
+/** The keys a command shows before "Show all N keys". */
+const FOLDED = 3;
+
 /** The command's keys and what can be done with them (see the file's head). */
 export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysProps) {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const [adding, setAdding] = useState<Recording | undefined>(undefined);
+	const [adding, setAdding] = useState<Adding | undefined>(undefined);
 	const [refused, setRefused] = useState<string | undefined>(undefined);
+	const [unfolded, setUnfolded] = useState(false);
 	const { command } = row;
 	const change = (next: (entries: KeyEntries) => KeyEntries) => action.run((ctx) => write(next, ctx));
 	const commit = async () => {
 		const asked = adding;
 		if (asked === undefined) return;
-		const parsed = parseKey(asked.text);
+		const parsed = parseKey(asked.recording.text);
 		if (parsed.kind === "invalid") {
 			setRefused(t("editorNotAKey", parsed.reason));
 			return;
 		}
-		const done = await change((entries) => withKey(entries, command, parsed.text));
-		// Only the recording this add was asked from closes: one started since stays.
+		const args = readArgs(row.args, asked.args);
+		if (args.kind === "needed" || args.kind === "invalid") {
+			setRefused(args.kind === "needed" ? t("editorArgsNeeded") : t("editorArgsRefused", args.reason));
+			return;
+		}
+		// A key of the layers below with this text would stand beside the person's (theirs is left out): it goes.
+		const below = row.keys.some(({ bound }) => bound.text === parsed.text && bound.layer !== "person");
+		const done = await change((entries) =>
+			args.kind === "none"
+				? withKey(entries, command, parsed.text)
+				: withKeyArgs(
+						below ? withKeyRemoved(entries, command, parsed.text) : entries,
+						command,
+						parsed.text,
+						args.value,
+					),
+		);
+		// Only the key this add was asked from closes: one started since stays.
 		if (done.kind === "done") setAdding((now) => (now === asked ? undefined : now));
 	};
-	const sourceOf = (layer: KeyLayer) =>
-		layer === "person" ? t("editorYours") : layer === "pi" ? t("editorFromPi") : t("editorDefault");
 	// + on the first line's end, after the column of ×: one line for a command with no key.
 	const add =
 		adding === undefined ? (
@@ -74,12 +100,14 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 				hierarchy="tertiary"
 				onClick={() => {
 					setRefused(undefined);
-					setAdding(EMPTY_RECORDING);
+					setAdding({ recording: EMPTY_RECORDING, args: firstDraft(row.args) });
 				}}
 			>
 				<AddIcon />
 			</IconButton>
 		) : null;
+	const folds = row.keys.length > FOLDED;
+	const shown = folds && !unfolded ? row.keys.slice(0, FOLDED) : row.keys;
 	return (
 		<div className={styles.keys} data-command-keys={command}>
 			{row.keys.length === 0 ? (
@@ -88,35 +116,46 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 					{add}
 				</div>
 			) : null}
-			{row.keys.map(({ bound, also }, at) => (
-				<div className={styles.key} data-key={bound.text} data-key-layer={bound.layer} key={bound.text}>
-					<KeyCaps apple={apple} className={styles.keyCaps} steps={bound.steps} />
-					<span className={styles.source}>{sourceOf(bound.layer)}</span>
+			{shown.map((key, at) => (
+				<div className={styles.key} data-key={key.bound.text} data-key-layer={key.bound.layer} key={key.bound.text}>
+					<KeyCaps apple={apple} className={styles.keyCaps} steps={key.bound.steps} />
+					<KeyNotes rowKey={key} />
 					<IconButton
-						aria-label={t("editorRemoveKey", keyLabel(bound.steps, apple))}
+						aria-label={t("editorRemoveKey", keyLabel(key.bound.steps, apple))}
 						className={`${styles.touch} ${styles.remove} ${styles.reveal}`}
-						data-key-remove={bound.text}
+						data-key-remove={key.bound.text}
 						density="compact"
 						disabled={action.pending}
 						hierarchy="tertiary"
 						onClick={() =>
 							change((entries) =>
-								bound.layer === "person"
-									? withoutOwnKey(entries, command, bound.text)
-									: withKeyRemoved(entries, command, bound.text),
+								key.bound.layer === "person"
+									? withoutOwnKey(entries, command, key.bound.text)
+									: withKeyRemoved(entries, command, key.bound.text),
 							)
 						}
 					>
 						<CloseIcon />
 					</IconButton>
 					{at === 0 ? add : null}
-					{also.length === 0 ? null : (
+					{key.also.length === 0 ? null : (
 						<span className={styles.also} data-key-also="">
-							{t("editorAlso", also.map(titleOf).join(", "))}
+							{t("editorAlso", key.also.map(titleOf).join(", "))}
 						</span>
 					)}
 				</div>
 			))}
+			{folds ? (
+				<Button
+					className={`${styles.touch} ${styles.fold}`}
+					data-keys-fold={unfolded ? "open" : "folded"}
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => setUnfolded(!unfolded)}
+				>
+					{unfolded ? t("editorShowFewerKeys") : t("editorShowAllKeys", row.keys.length)}
+				</Button>
+			) : null}
 			{row.removed.map((text) => {
 				const parsed = parseKey(text);
 				return (
@@ -138,14 +177,10 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 				);
 			})}
 			{row.problems.map((problem) =>
-				problem.layer === "pi" && !owner ? null : (
+				problem.layer !== "person" && !owner ? null : (
 					<ErrorLine
 						key={`${problem.layer}:${problem.reason}`}
-						text={
-							problem.layer === "pi"
-								? t("editorPiProblem", problem.reason)
-								: t("editorYourProblem", problem.reason)
-						}
+						text={t(PROBLEM_WORDS[problem.layer], problem.reason)}
 					/>
 				),
 			)}
@@ -172,9 +207,17 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 						onCommit={() => void commit()}
 						onRecording={(next) => {
 							setRefused(undefined);
-							setAdding(next);
+							setAdding({ ...adding, recording: next });
 						}}
-						recording={adding}
+						recording={adding.recording}
+					/>
+					<ArgsField
+						args={row.args}
+						draft={adding.args}
+						onDraft={(next) => {
+							setRefused(undefined);
+							setAdding({ ...adding, args: next });
+						}}
 					/>
 					<ErrorLine text={refused} />
 					<div className={styles.acts}>
@@ -189,7 +232,7 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 						<Button
 							className={styles.touch}
 							data-key-save=""
-							disabled={adding.text.trim() === "" || action.pending}
+							disabled={adding.recording.text.trim() === "" || action.pending}
 							hierarchy="primary"
 							onClick={() => void commit()}
 						>
@@ -202,3 +245,28 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 		</div>
 	);
 }
+
+/** What a key line says besides its caps: its args, and where it comes from unless that is the plugin's default. */
+function KeyNotes({ rowKey }: { readonly rowKey: RowKey }) {
+	const { t } = useMessages(messages);
+	const { args, bound } = rowKey;
+	const notes = [
+		args === undefined ? undefined : t("editorWithArgs", args),
+		bound.layer === "default" ? undefined : t(SOURCE_WORDS[bound.layer]),
+	].filter((note) => note !== undefined);
+	return <span className={styles.source}>{notes.join(" · ")}</span>;
+}
+
+/** Where a key comes from, in the editor's words; a default says nothing. */
+const SOURCE_WORDS = {
+	person: "editorYours",
+	pi: "editorFromPi",
+	admin: "editorFromPolicy",
+} as const satisfies Record<Exclude<KeyLayer, "default">, string>;
+
+/** A skipped change's words, by its layer. */
+const PROBLEM_WORDS = {
+	person: "editorYourProblem",
+	pi: "editorPiProblem",
+	admin: "editorPolicyProblem",
+} as const satisfies Record<Exclude<KeyLayer, "default">, string>;

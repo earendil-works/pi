@@ -302,12 +302,14 @@ jobs:
           fi
 
   # The pi-env daemon for every remote system @earendil-works/pi-env supports; the npm package ships them all.
+  # Built once for the whole run, from the release's commit: p4-release takes the same artifacts (`daemons-built`).
   env-daemons:
+    needs: p4-commit
     uses: ./.github/workflows/env-daemons.yml
     permissions:
       contents: read
     with:
-      ref: ${{ github.event.inputs.source_ref || github.event.inputs.tag || github.ref_name }}
+      ref: ${{ needs.p4-commit.outputs.sha }}
 
   publish-npm:
     runs-on: ubuntu-latest
@@ -386,9 +388,10 @@ jobs:
       - name: Publish npm packages
         run: node scripts/publish.mjs
 
-  # p4 (apps/p4) goes to npm with each release, at the packages' version (scripts/sync-versions.js), once they are
-  # published: its dependencies are theirs. The tarball published is the one p4's release test packed, installed and
-  # tested on the release's commit (p4-release.yml), checked by its sha256; npm never packs it again here.
+  # The release's commit, once: the pi-env daemons and p4's release test build from it. p4 (apps/p4) goes to npm with each
+  # release, at the packages' version (scripts/sync-versions.js), once they are published: its dependencies are theirs.
+  # The tarball published is the one p4's release test packed, installed and tested on the release's commit
+  # (p4-release.yml), checked by its sha256; npm never packs it again here.
   p4-commit:
     runs-on: ubuntu-latest
     permissions:
@@ -410,11 +413,12 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   p4-release:
-    needs: p4-commit
+    needs: [p4-commit, env-daemons]
     uses: ./.github/workflows/p4-release.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.p4-commit.outputs.sha }}
       keep-tarball: true
+      daemons-built: true
     permissions:
       contents: read
 

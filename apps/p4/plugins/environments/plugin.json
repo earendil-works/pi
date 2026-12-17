@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.environments",
 	"title": "Machines",
 	"description": "The machine interface, This device and the machine rule, the machine connections and HTTP requests sent from a machine.",

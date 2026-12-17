@@ -1,11 +1,12 @@
-// A kind's end-to-end tests' server: p4's real server (`testServer`) on a copy of the built-in plugins, so a test can
-// edit a kind's facet and apply it as `p4 apply` does; people given Editor in Pi, things of a kind made there, roles
+// A kind's end-to-end tests' server: p4's real server (`testServer`) on the checkout's built-in plugins but a copy of
+// those a test edits, so it can edit a kind's facet and apply it as `pi-roam apply` does (the others load from the
+// checkout, whose builds the run's facet cache serves); people given Editor in Pi, things of a kind made there, roles
 // on them set, clients signed in as those people (over `/chord`, as a page), and `reload`, a real edit of a kind's
 // facet (its server facet by default) and its rollout.
 
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type Context,
@@ -19,15 +20,15 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ApplyResult, RolloutResult } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, type TestServerOptions, testServer, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { BY, type Person } from "./kind-server.ts";
 
-/** p4's real server on a copy of the built-in plugins, and what a kind's end-to-end cases do there. */
+/** p4's real server with copies of the built-in plugins a test edits, and what a kind's end-to-end cases do there. */
 export type KindE2E = {
 	readonly t: TestServer;
-	/** The copy of the built-in plugins the server loads. */
+	/** The folder of the copies of the edited built-in plugins, each by its folder's name. */
 	readonly root: string;
 	/** Pi's workspace, the root. */
 	readonly pi: WorkspaceId;
@@ -40,7 +41,7 @@ export type KindE2E = {
 	/** A client signed in as `principal`. */
 	client(principal: P4Principal): Promise<Host<P4Principal>>;
 	/**
-	 * Edits a facet of the built-in plugin in folder `folder` (Chord's name of it too), its server facet unless `facet`
+	 * Edits a facet of the built-in plugin in folder `folder` (Chord's name of it too; one of `edited`), its server facet unless `facet`
 	 * names another (`web.tsx`), so its built script changes, and applies it: what the apply did. A comment alone would
 	 * build the same script, which reloads nothing.
 	 */
@@ -52,14 +53,29 @@ export type KindE2E = {
 const PLUGINS = fileURLToPath(new URL("../../plugins/", import.meta.url));
 
 /**
- * Starts p4's real server on a copy of the built-in plugins, with the plugins `plugins` names beside them (the test model
- * provider for a `testHarness`).
+ * Starts p4's real server on the built-in plugins, those in the folders `edited` copies (no tests) loaded in their place
+ * as Pi's own (`shipped`),
+ * with the plugins `plugins` names beside them (the test model provider for a `testHarness`). `leaveOut` names more
+ * built-ins to omit; `bases` has `testServer`'s meaning.
  */
-export async function kindE2E(context: Context, plugins: readonly string[] = []): Promise<KindE2E> {
+export async function kindE2E(
+	edited: readonly string[],
+	context: Context,
+	plugins: readonly string[] = [],
+	{ leaveOut = [], ...options }: Pick<TestServerOptions, "leaveOut" | "bases"> = {},
+): Promise<KindE2E> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-kind-e2e-"));
-	const root = join(dir, "built-in");
-	await cp(PLUGINS, root, { recursive: true });
-	const t = await testServer({ builtIn: root, plugins }, context).catch(async (error: unknown) => {
+	const root = join(dir, "edited");
+	for (const folder of edited)
+		await cp(join(PLUGINS, folder), join(root, folder), {
+			recursive: true,
+			filter: (path) => basename(path) !== "test",
+		});
+	const copies = edited.map((folder) => join(root, folder));
+	const t = await testServer(
+		{ ...options, plugins, shipped: copies, leaveOut: [...edited, ...leaveOut] },
+		context,
+	).catch(async (error: unknown) => {
 		await rm(dir, { recursive: true, force: true });
 		throw error;
 	});

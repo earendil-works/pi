@@ -154,7 +154,7 @@ function ControlledComposer({ session }: { readonly session: SessionId }) {
 							return new Promise(() => undefined);
 						}
 			}
-			send={(parts, whenBusy) =>
+			send={(parts, { whenBusy }) =>
 				new Promise((resolve, reject) => {
 					const text = parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
 					window.sentAs[text] = whenBusy;

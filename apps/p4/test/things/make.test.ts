@@ -893,6 +893,12 @@ describe("things a workspace is made with", () => {
 				throw new Error("reached the commit");
 			},
 			refuseWrite: () => {},
+			configCurrent: () => {
+				throw new Error("reached a kept make's fence");
+			},
+			policy: () => {
+				throw new Error("reached device policy's judgement");
+			},
 			asServer: async () => {
 				throw new Error("reached a check");
 			},

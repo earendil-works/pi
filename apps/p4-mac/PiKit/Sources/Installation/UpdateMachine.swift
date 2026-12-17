@@ -73,7 +73,7 @@ struct UpdateMachine: Equatable {
 
 	/// Where the reminder of the update that waits is.
 	enum Reminder: Equatable {
-		/// The question is asked once its time came and Pi is the active app: the updater tells `reminderDue`.
+		/// The question is asked once its time came and Pi Roam is the active app: the updater tells `reminderDue`.
 		case scheduled
 		/// The question `question` is asked: the updater tells its answer.
 		case asking(question: Int)
@@ -87,7 +87,7 @@ struct UpdateMachine: Equatable {
 		case downloaded(version: String, install: UpdateInstall)
 		/// The update driver ended with an error.
 		case aborted
-		/// The reminder's time came, and Pi is the active app.
+		/// The reminder's time came, and Pi Roam is the active app.
 		case reminderDue
 		/// The person answered the question `question`.
 		case answered(ReminderAnswer, question: Int)
@@ -97,7 +97,8 @@ struct UpdateMachine: Equatable {
 
 	/// What the updater does for a transition.
 	enum Effect: Equatable {
-		/// Replace the reminder's schedule with one `after` from now, then `reminderDue` once Pi is the active app.
+		/// Replace the reminder's schedule with one `after` from now, then `reminderDue` once Pi Roam is the active
+		/// app.
 		case remind(after: Duration)
 		/// Ask the question `question`, then `answered` with its number.
 		case ask(question: Int)

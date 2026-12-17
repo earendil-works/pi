@@ -4,9 +4,9 @@
 // segment boundary (the base itself is `/`) and the query; the fragment is dropped. Anything else is no address of the
 // page's: a URL elsewhere, one only starting like the base, one that does not parse, one that is not http(s) (`blob:`,
 // `javascript:`), one whose address is not one local path (`//`, `//host/x`, `//host/w/pi`), and an address the router
-// does not read (`/x/<plugin>/…`, `/_p4/…`, `/fonts/…`, on the origin or under the base), but for a modal route over
-// the page shown (`here`), whatever that page is (one at an address the router does not read too). A base that is a
-// bare origin takes every path on it.
+// does not read (`/x/<plugin>/…`, `/_pi-roam/…`, `/fonts/…`, on the origin or under the base), but for a modal route
+// over the page shown (`here`), whatever that page is (one at an address the router does not read too). A base that is
+// a bare origin takes every path on it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -57,9 +57,9 @@ const CASES: readonly Case[] = [
 	},
 	{
 		name: "home's piece on the origin",
-		url: `${ORIGIN}/-/~plugins?app=pi.coding.app`,
+		url: `${ORIGIN}/-/~settings?app=pi.coding.app`,
 		base: BASE,
-		expected: "/-/~plugins?app=pi.coding.app",
+		expected: "/-/~settings?app=pi.coding.app",
 	},
 	{ name: "the base is home", url: BASE, base: BASE, expected: "/" },
 	{ name: "the base with its slash is home", url: `${BASE}/`, base: BASE, expected: "/" },
@@ -98,10 +98,20 @@ const CASES: readonly Case[] = [
 	{ name: "a blob: URL of the origin", url: `blob:${ORIGIN}/w/pi`, base: BASE, expected: undefined },
 	{ name: "a blob: URL of the origin naming //host", url: `blob:${ORIGIN}//host/x`, base: BASE, expected: undefined },
 	{ name: "a javascript: URL", url: "javascript:void(0)", base: BASE, expected: undefined },
-	{ name: "a plugin's route on the origin", url: `${ORIGIN}/x/pi.notes/export`, base: BASE, expected: undefined },
-	{ name: "a plugin's route under the base", url: `${BASE}/x/pi.notes/export`, base: BASE, expected: undefined },
-	{ name: "the base's route on the origin", url: `${ORIGIN}/_p4/signed-in`, base: BASE, expected: undefined },
-	{ name: "the base's route under the base", url: `${BASE}/_p4/signed-in`, base: BASE, expected: undefined },
+	{
+		name: "a plugin's route on the origin",
+		url: `${ORIGIN}/x/pi.markdown-documents/save`,
+		base: BASE,
+		expected: undefined,
+	},
+	{
+		name: "a plugin's route under the base",
+		url: `${BASE}/x/pi.markdown-documents/save`,
+		base: BASE,
+		expected: undefined,
+	},
+	{ name: "the base's route on the origin", url: `${ORIGIN}/_pi-roam/signed-in`, base: BASE, expected: undefined },
+	{ name: "the base's route under the base", url: `${BASE}/_pi-roam/signed-in`, base: BASE, expected: undefined },
 	{ name: "a font on the origin", url: `${ORIGIN}/fonts/elanor/niphra-sans.css`, base: BASE, expected: undefined },
 	{ name: "an address the router does not read on the origin", url: `${ORIGIN}/me`, base: BASE, expected: undefined },
 	{
@@ -138,7 +148,7 @@ const CASES: readonly Case[] = [
 	},
 	{
 		name: "a modal route over a plugin's route",
-		url: `${ORIGIN}/x/pi.notes/export?modal=pi.chrome.me`,
+		url: `${ORIGIN}/x/pi.markdown-documents/save?modal=pi.chrome.me`,
 		base: null,
 		expected: undefined,
 	},

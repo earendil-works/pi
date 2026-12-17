@@ -1,8 +1,9 @@
 // The sessions plugin's tools for a session's agents (target §6, §9, §20): session defaults' (the session kind's own
 // are `session-tools.ts`'s). Session defaults are never made in a session: they shape only sessions made below their
 // place. Agents make one only with Admin there, and edit an agent's only at Admin. A location is placed first, so the
-// make is one write and nothing is made when it can't be placed. `edit` changes only the fields given, in the store's
-// commit, so a script's edits at once all hold. Nothing is held for them.
+// make is one write and nothing is made when it can't be placed. `configure` changes only the fields given, in the store's
+// commit, so a script's edits at once all hold. Nothing is held for them. Beside them, the extension that archives the
+// session once a run its agents marked answered (`archive-own.ts`).
 
 import {
 	agentTool,
@@ -19,11 +20,12 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
-import { chord, placedFolder } from "@earendil-works/p4/v1/worker";
+import { chord, placedFolder, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
 	defineTool,
 	getThingWith,
+	HarnessPlugins,
 	inEffectAt,
 	MAKER_NOTE,
 	makeAsAgents,
@@ -35,6 +37,7 @@ import {
 	WORKSPACE_FROM,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker/harness";
+import { archiveOwnExtension } from "./archive-own.ts";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
@@ -43,16 +46,22 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "./contract.ts";
-import { withPlacedLocation } from "./placed-fields.ts";
+import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { sessionToolsOf } from "./session-tools.ts";
+
+/** What a defaults' `location` holds, as the tools' descriptions say it. */
+const LOCATION_NOTE =
+	'`location` is where new sessions work: `{ kind: "folder", location: { machine, folder } }`, or ' +
+	'`{ kind: "scratch", machine }` (a new empty folder made for each session on that machine); `null` is a scratch ' +
+	"folder on This device.";
 
 /** Where a Defaults' id comes from, as the tools' descriptions say it. */
 const DEFAULTS_FROM = `\`defaults\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /**
  * Gives the session's agents the sessions plugin's tools, from an object of their own on `host` (the session's tools
- * read the worker's settings: a registry is read from an object).
+ * read the worker's settings: a registry is read from an object), and the extension archiving their own session.
  */
 export function sessionTools(host: FacetHost<P4Principal>): void {
 	contribute(host, sessionsPlugin.id("tools"), (self) => {
@@ -62,6 +71,7 @@ export function sessionTools(host: FacetHost<P4Principal>): void {
 			tools: ({ here }) => [makeDefaults(here, harness), readDefaults(), editDefaults()],
 		});
 		workspaceTools(self, SessionWorkspace, sessionToolsOf(self.registry(SessionSettings)));
+		self.contribute(HarnessPlugins, [archiveOwnExtension(self.registry(WorkerRuntime).value.session)]);
 	});
 }
 
@@ -76,11 +86,11 @@ function makeDefaults(here: SessionObjects["here"], harness: { readonly value: O
 		description:
 			`Makes session defaults in a place (${WORKSPACE_FROM}): they shape the sessions made below it, so never in a ` +
 			"session; one place holds one: if one lives there, edit it. Starts from those in effect there; the fields " +
-			`you give replace theirs. Answers \`{ defaults }\`. ${MAKER_NOTE}`,
+			`you give replace theirs. ${LOCATION_NOTE} Answers \`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
 		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
-			const placed = await withPlacedLocation(given, (location) => placedByAgents(harness.value, location, context));
+			const placed = await withPlacedChoice(given, (location) => placedByAgents(harness.value, location, context));
 			const defaults = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
 				const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;
@@ -115,10 +125,10 @@ async function placedByAgents(
 	return { machine: location.machine, folder: folder.value };
 }
 
-/** `read`: session defaults' values. */
+/** `config`: session defaults' values. */
 function readDefaults() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads session defaults' values (${DEFAULTS_FROM}).`,
 		parameters: obj({ defaults: SessionDefaultsId }),
 		structuredOutputSchema: SessionDefaults,
@@ -133,13 +143,13 @@ function readDefaults() {
 	});
 }
 
-/** `edit`: session defaults' values changed, those left out kept: in the store's commit, so edits at once both hold. */
+/** `configure`: session defaults' values changed, those left out kept: in the store's commit, so edits at once both hold. */
 function editDefaults() {
 	return defineTool({
-		name: "edit",
+		name: "configure",
 		description:
 			`Changes session defaults you may edit (${DEFAULTS_FROM}): the fields you give replace theirs, the others ` +
-			"stay. Answers the values as set.",
+			`stay. ${LOCATION_NOTE} Answers the values as set.`,
 		parameters: obj({ defaults: SessionDefaultsId, ...DefaultsFields }),
 		structuredOutputSchema: SessionDefaults,
 		execute: async ({ defaults, ...given }, _api, context) =>

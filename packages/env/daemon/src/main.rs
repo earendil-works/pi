@@ -40,12 +40,17 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 const PROTOCOL: u64 = 1;
-/// Operations added after protocol 1's first release; clients check `hello.features` before using them. Kept
-/// terminals (`keptPty`) need Unix.
-#[cfg(unix)]
-const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search", "keptPty"];
-#[cfg(not(unix))]
-const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search"];
+/// Operations added after protocol 1's first release; clients check `hello.features` before using them. `pty` marks
+/// terminals on every system (Windows' daemons before it answered `pty` with `ENOTSUP`), `keptPty` kept terminals
+/// (Windows' daemons before it had none).
+const FEATURES: &[&str] = &[
+    "listFiles",
+    "process",
+    "fsyncdir",
+    "search",
+    "pty",
+    "keptPty",
+];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
 const SCAN_CHUNK: usize = 64 * 1024;
@@ -99,7 +104,7 @@ struct Server {
 
 /// The answer to `hello`, in every mode: the machine, this binary and the operations `features` names.
 fn hello(tmpdir: &str, features: &[&str]) -> Value {
-    json!({
+    let mut hello = json!({
         "protocol": PROTOCOL,
         "version": VERSION,
         "os": env::consts::OS,
@@ -113,7 +118,13 @@ fn hello(tmpdir: &str, features: &[&str]) -> Value {
         // How a client starts this binary's other modes (`pi-env http`); absent if the system cannot tell.
         "exe": env::current_exe().ok().map(|path| path.to_string_lossy().into_owned()),
         "features": features,
-    })
+    });
+    // Windows: where the user's local data is, which places Pi's folders there (docs/paths.md). Left out elsewhere and
+    // when unset, as clients read an absent field.
+    if let Some(data_home) = env::var("LOCALAPPDATA").ok().filter(|_| cfg!(windows)) {
+        hello["dataHome"] = json!(data_home);
+    }
+    hello
 }
 
 fn field<'a>(json: &'a Value, key: &str) -> Result<&'a str, Failure> {
@@ -632,7 +643,6 @@ fn main() {
             std::process::exit(0);
         }
         Some("--version") => println!("pi-env {VERSION}"),
-        #[cfg(unix)]
         Some("hold") => std::process::exit(kept::hold(&args[2..])),
         Some(command @ ("agent" | "install" | "enroll" | "status" | "uninstall" | "paths")) => {
             std::process::exit(agent::main(command, &args[2..]));

@@ -1,13 +1,16 @@
 // A doc's text rules (`doc-text.ts`): a head's title and summary; headings outside fenced code with their keys `h<n>`;
 // a section by key or by its one heading's text, to the next heading of its level; a section-only doc's title answering
-// only its introduction (against the real `target-api.md`, `things.md`, `sessions.md`); lossless parts (the real
-// `recipes.md`, a section of it, one 100,000-character line with surrogate pairs); outlines whose sizes add up to the
-// doc, paged within their limit, long headings cut; one short refusal for an unknown section.
+// only its introduction, and every section within one method answer (against the real `target-api.md`, `things.md`,
+// `sessions.md`); lossless parts (the real `recipes.md`, a section of it, one 100,000-character line with surrogate
+// pairs); outlines whose sizes add up to the doc, paged within their limit, long headings cut; one short refusal for an
+// unknown section.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { isChordError } from "@earendil-works/p4/v1";
+import { SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+import { Marked } from "marked";
 import {
 	HEADING_CHARS,
 	headOf,
@@ -23,6 +26,12 @@ import {
 
 /** A doc of p4's `docs/`. */
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
+
+/**
+ * One method answer's bound (the plugin-file reader's text bound): a section-only doc is read as large as it is, and
+ * each of its sections, answered whole, keeps within this.
+ */
+const ANSWER_MAX = 1024 * 1024;
 
 /** Every part of `text`, in order. */
 function allParts(text: string): string[] {
@@ -68,6 +77,102 @@ describe("headings", () => {
 			],
 		);
 	});
+
+	it("a line four columns in is indented code: it opens no fence and hides no later heading", () => {
+		const tree = treeOf("# Guide\n\nHere is how to open a JS fence:\n\n    ```js\n\n## Examples\n");
+		assert.deepEqual(
+			tree.headings.map(({ title }) => title),
+			["Guide", "Examples"],
+		);
+	});
+
+	it("a fence line four columns in closes no fence, so a comment in the code is no heading", () => {
+		const text = "# Guide\n\n## Install\n```sh\ncat <<'EOF'\n    ```\n# example\nEOF\n```\n\n## Run\nStart.\n";
+		const tree = treeOf(text);
+		assert.deepEqual(
+			tree.headings.map(({ title }) => title),
+			["Guide", "Install", "Run"],
+		);
+		assert.equal(sectionOf(tree, "Install", true).end, text.indexOf("## Run"));
+	});
+
+	it("a fence inside a list item opens past three columns of the top level, relative to the item's content", () => {
+		const text = "# Steps\n\n- Run:\n\n    ```sh\n    # a comment\n    ```\n\n## After\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ title }) => title),
+			["Steps", "After"],
+		);
+	});
+
+	for (const [rule, sample] of [
+		[
+			"a closing fence four columns in closes a list item's opener two columns in",
+			"- Run:\n\n  ```sh\n  echo OK\n    ```",
+		],
+		[
+			"an opening fence four columns in pairs with a closer two columns in",
+			"- Run:\n\n    ```sh\n    echo OK\n  ```",
+		],
+		["a fence opens on the list item's marker line", "- ```sh\n  # comment\n  ```"],
+		["a list item's fence ends where the item does", "- Run:\n\n  ```sh\n  echo OK"],
+		[
+			"a fence in a nested list item is read at the nested item's content",
+			"1. One\n   - Two:\n\n     ```sh\n     # x\n       ```",
+		],
+	] as const)
+		it(`in a list, ${rule}, as Marked reads it`, () => {
+			const text = `# Steps\n\n## Install\n\n${sample}\n\n## After\nNext.\n`;
+			const marked = new Marked().lexer(text).flatMap((token) => (token.type === "heading" ? [token.text] : []));
+			assert.deepEqual(marked, ["Steps", "Install", "After"]);
+			const tree = treeOf(text);
+			assert.deepEqual(
+				tree.headings.map(({ title }) => title),
+				marked,
+			);
+			assert.equal(sectionOf(tree, "Install", true).end, text.indexOf("## After"));
+		});
+
+	it("a thematic break is no list item, and a marker with no space after it none either", () => {
+		const text = "# A\n\n- - -\n\n```\n# in code\n```\n\n-1 is a number\n## B\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ title }) => title),
+			["A", "B"],
+		);
+	});
+
+	it("a backtick fence's info string holds no backtick; a tilde fence's may; a shorter run closes nothing", () => {
+		const text = "# A\n``` js`x\n## B\n~~~~ a`b\n# not\n~~~\n# still not\n~~~~\n## C\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ title }) => title),
+			["A", "B", "C"],
+		);
+	});
+
+	it("lines end at CRLF, LF or a lone CR, the offsets the text's own", () => {
+		const text = "# Guide\r\r## Install\r\nSteps.\n## Run\r";
+		const tree = treeOf(text);
+		assert.deepEqual(
+			tree.headings.map(({ title, at }) => [title, at]),
+			[
+				["Guide", 0],
+				["Install", text.indexOf("## Install")],
+				["Run", text.indexOf("## Run")],
+			],
+		);
+		assert.equal(headOf(text, "x").title, "Guide");
+	});
+
+	for (const { topic } of SHIPPED_DOCS)
+		it(`in pi:${topic}, are the top-level ATX headings Marked reads`, async () => {
+			const text = await doc(topic);
+			const ours = treeOf(text).headings.map(({ at }) => text.slice(at).split(/\r\n|\n|\r/, 1)[0]);
+			const marked = new Marked()
+				.lexer(text)
+				.flatMap((token) =>
+					token.type === "heading" && /^ {0,3}#/.test(token.raw) ? [token.raw.split(/\r\n|\n|\r/, 1)[0]] : [],
+				);
+			assert.deepEqual(ours, marked);
+		});
 
 	it("ignore developing.md's shell comments in fences", async () => {
 		const tree = treeOf(await doc("developing"));
@@ -132,6 +237,8 @@ describe("a section-only doc", () => {
 			for (const { key } of tree.headings) {
 				const any = sectionOf(tree, key, false);
 				assert.ok(any.end - any.start < text.length, key);
+				const bytes = Buffer.byteLength(text.slice(any.start, any.end));
+				assert.ok(bytes <= ANSWER_MAX, `${name}'s section ${key} (${bytes} bytes) is answered whole: split it`);
 			}
 		});
 });

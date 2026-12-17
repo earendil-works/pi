@@ -1,6 +1,6 @@
 // The coding app (`coding-app.tsx`) drawing the address on page stand-ins, with the chrome's, the things' and the
-// coding plugin's real page facets: a subagent's conversation (`~c/<conversation>`) named on a focus that is no session
-// (a project) falls back to the main area in place, so the project's own view moves again (page audit round 2, coding
+// coding plugin's real page facets: a session area's view (`~side/<part>`) named on a focus that is no session (a
+// project) falls back to the main area in place, so the project's own view moves again (page audit round 2, coding
 // D5: it drew the hosted view with an empty piece whose every move was refused). At home with Pi refused, the app says
 // "Not available" (D2: it drew nothing). In the coding app's world (`coding-stand-ins.tsx`; moved from the browser's
 // `coding-app.test.ts`, ERNDL-1768): the start screen draws nothing above its composer, and the title bar holds no app
@@ -63,9 +63,9 @@ function Page() {
 }
 
 describe("the coding app's address", () => {
-	it("replaces a conversation named on a focus that is no session with the main area, in place", async () => {
+	it("replaces a session area's view named on a focus that is no session with the main area, in place", async () => {
 		const project = targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP);
-		const stray = targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP, ["~c", "7"]);
+		const stray = targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP, ["~side", "pi.files.pane"]);
 		page = await pageStandIns(
 			{
 				tree: TREE,
@@ -231,9 +231,7 @@ describe("the coding app's main area on stand-ins", () => {
 			context,
 		);
 		await present(`[data-coding-rail="${P3}"]`);
-		await page.user.click(
-			await present('[data-coding-pi-settings][aria-label="Global settings"][aria-pressed="false"]'),
-		);
+		await page.user.click(await present('[data-coding-pi-settings][aria-label="Settings"][aria-pressed="false"]'));
 		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${PI}"]`);
 		await page.user.click(await present('[data-coding-pi-settings][aria-pressed="true"]'));
 		await waitFor(() => assert.equal(page!.history.url, session));

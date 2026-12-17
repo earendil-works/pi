@@ -1,12 +1,13 @@
 // The browser driver (`src/api/v1/testing/browser.ts`) and a page test's start (`src/api/v1/testing/open-page.ts`), on the test page
 // probe (`test/plugins/page-probe/`): `openPage` signs the page in (the page shows its root, not "Signed out"); size
-// and colour scheme reach the page; a wheel turn scrolls at each corner of the viewport (the window holds it); click
+// and colour scheme reach the page; a desktop has a mouse, a phone touch; a wheel turn scrolls at each corner; click
 // and type are real input; Back, Forward and reload step through the history as the browser's buttons do; a screenshot
 // is written; the page's errors are kept; the close ends browser and server. The process's Chromium (ERNDL-1587): two
 // pages at once share no cookies or storage and both have focus; a closed page's context is gone and the next page
 // works; one Chromium serves a process's pages, a new one starts once it died, and each one's profile is removed by the
-// file's end; one still starting then is cancelled (also one that exited or never answers on DevTools), and none starts
-// after it (`test/process-chromium/`, run as a test file of its own).
+// file's end, once no process runs on it (none killed, a process naming it waited for up to the close's grace, one
+// naming another path never); one still starting then is cancelled (also one that exited or never answers on
+// DevTools), and none starts after it (`test/process-chromium/`, run as a test file of its own).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -48,6 +49,19 @@ async function probing(options: Partial<Parameters<typeof openPage>[0]>, fn: (pa
 }
 
 describe("the browser driver", { skip: BROWSER_SKIP }, () => {
+	it("gives a desktop a hovering mouse and a phone a touch screen", async () => {
+		for (const viewport of [DESKTOP, PHONE]) {
+			const browser = await Browser.start();
+			try {
+				await browser.size(viewport);
+				const query = viewport.phone ? "(hover: none) and (pointer: coarse)" : "(hover: hover) and (pointer: fine)";
+				assert.equal(await browser.evaluate(`matchMedia("${query}").matches`), true, query);
+			} finally {
+				await browser.close();
+			}
+		}
+	});
+
 	it("opens a page signed in, at the viewport and colour scheme asked for", async () => {
 		await probing({ viewport: PHONE, colorScheme: "dark" }, async ({ browser, open }) => {
 			await open("/w/pi");
@@ -292,6 +306,23 @@ describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
 			for (const profile of profiles) {
 				await assert.rejects(stat(profile), { code: "ENOENT" }, `the profile ${profile} is removed`);
 			}
+		});
+	});
+
+	it("removes a profile once no process runs on it, killing none found by it: a bystander waited for up to the close's grace, another profile's never", async (t) => {
+		if (process.platform === "win32") return t.skip("no pgrep on Windows: a profile is removed without waiting");
+		await launching(async (launches) => {
+			const { code, output } = await alone("bystanders.ts", "plain", launches, t.signal);
+			assert.equal(code, 0, output);
+			const [, closed, exact, other] = /closed (\d+) exact (\w+) other (\w+)/.exec(output) ?? [];
+			assert.equal(exact, "true", `a process naming the profile is not killed: ${output}`);
+			assert.equal(other, "true", `nor one naming another path: ${output}`);
+			assert.ok(Number(closed) >= 5_000, `waited for the one naming the profile up to the grace: ${output}`);
+			assert.ok(Number(closed) < 10_000, `and no longer: ${output}`);
+			// One pid: the process naming another profile's path is never among those waited for.
+			assert.match(output, /Browser: processes \d+ still run on /, "reported, alone");
+			const [profile] = await profilesOf(launches);
+			await assert.rejects(stat(profile!), { code: "ENOENT" }, "the profile removed all the same");
 		});
 	});
 

@@ -20,9 +20,11 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 		.sort();
 }
 
-// These packages install under apps/p4 to resolve p4’s version of the Marked peer.
+// These packages install under apps/p4 to resolve p4’s version of the Marked peer, and Elanor's React at p4's version
+// while p2 pins another at the root.
 const PINNED = [
 	"node_modules/@earendil-works/elanor-markdown/",
+	"node_modules/@earendil-works/elanor-react/",
 	"node_modules/marked/",
 	"node_modules/marked-cjk-friendly/",
 ];

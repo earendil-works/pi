@@ -1,6 +1,7 @@
-/* The Plugins page (plugins-page.tsx) on the thing Settings frame: one column at most a readable width, the head (an
- * icon in a soft square, the title, the status line), the Apply button at the rows' inset, the rows; a plugin's sheet
- * its failure lines wrapping. Elanor's tokens only. */
+/* The Plugins page (plugins-page.tsx), the chrome's Plugins app: one column at most a readable width, the head (an
+ * icon in a soft square, the title, the status line), the Apply button at the rows' inset, the rows; a plugin's view
+ * (plugin-view.tsx) the same column: its way up at the start, its facts, failure lines wrapping, its texts rendered at
+ * the rows' inset. Elanor's tokens only. */
 
 .page {
 	display: flex;
@@ -54,12 +55,9 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* The status line alone, when the host's header names the page. */
-.hostStatus {
-	padding-block: var(--semantic-dimension-space-padding-small);
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+/* The Plugins app: the page below the title bar, as home's. */
+.app {
+	padding-block: var(--semantic-dimension-space-padding-large);
 }
 
 .problem {
@@ -107,4 +105,18 @@
 	overflow-wrap: anywhere;
 	font: var(--semantic-typography-ui-secondary);
 	font-family: monospace;
+}
+
+/* A plugin's view: "‹ Plugins" at the column's start. */
+.up {
+	align-self: flex-start;
+}
+
+/* A plugin's README, Changelog or topic, rendered: selectable, at the rows' inset. */
+.markdown {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
 }

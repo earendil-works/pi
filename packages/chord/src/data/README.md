@@ -51,7 +51,10 @@ try {
 - `sameJson(kept, value, skip?)`: whether a plain JSON value is one read before (as canonical JSON's texts were the
   same), without making text, nested any depth.
 - `invalid`, `asChordError`, `chordErrorFromJson`, `PROTOCOL_VERSION`, `CHORD_ERROR_REASONS`;
-  `openFailure(thrown, label)`.
+  `openFailure(thrown, label)`; `stackless(init, options?)` and `withoutStack(make)`: errors made without a stack.
+- How an error is kept past its call (design §5, "A kept error keeps no code"): `handedOut(error)` for one handed to
+  app code now (the original, its stack and its causes' made text); `keptError(error)` and `keptCause(cause)` for one
+  Chord stores (an inert copy: the platform's error class, stack text, JSON data, causes copied alike).
 
 Rules:
 

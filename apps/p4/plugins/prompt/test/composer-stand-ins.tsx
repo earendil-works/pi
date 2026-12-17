@@ -163,7 +163,7 @@ export async function promptComposer(
 					},
 				},
 				standIn(SessionDefaultsKind, ({ answer }) => ({
-					defaults: () => constant({ ...FIRST_DEFAULTS, location }),
+					defaults: () => constant({ ...FIRST_DEFAULTS, location: { kind: "folder", location } }),
 					setFields: (args, ctx) => answer("setFields", args, ctx),
 				})),
 				standIn(AgentKind, ({ self, answer }) => ({

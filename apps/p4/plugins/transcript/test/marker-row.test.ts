@@ -36,7 +36,7 @@ describe("the handoff marker on a page", { skip: BROWSER_SKIP }, () => {
 						workspace: store.pi,
 						by: page.as,
 						// The faux provider selects by the number of answers in context, zero again after the handoff.
-						script: ["Ready.", callAnswer("history_handoff", { text: NOTE })],
+						script: ["Ready.", callAnswer("handoff", { text: NOTE })],
 					},
 					context,
 				);

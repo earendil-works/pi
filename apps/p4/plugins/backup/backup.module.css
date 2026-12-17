@@ -12,7 +12,7 @@
 }
 
 .error {
-	color: var(--semantic-color-foreground-danger);
+	color: var(--semantic-color-text-negative);
 }
 
 .fold {
@@ -54,6 +54,6 @@
 }
 
 .detail {
-	color: var(--semantic-color-foreground-secondary);
+	color: var(--semantic-color-text-secondary);
 	overflow-wrap: anywhere;
 }

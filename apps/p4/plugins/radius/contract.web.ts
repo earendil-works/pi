@@ -7,7 +7,9 @@ import { plugin } from "@earendil-works/p4/v1/web";
 const radiusWeb = plugin("pi.radius");
 
 /**
- * The owner's Radius card: sign in, then reach the Pi from anywhere, then its page at Radius; nothing for anyone else.
- * Its card draws no padding: the drawer's box pads it (Home's setup boxes).
+ * Radius's symbol (`radius-symbol.tsx`), decorative (its name stands beside it), in the page's four logo tokens, at the
+ * place's `--provider-mark-size`, else the icon size: the brand only this plugin supplies, which the providers' marks
+ * draw for pi-ai's built-in provider type `radius` (absent with this plugin off: they draw its letter or the brain
+ * icon instead).
  */
-export const RadiusSetup = radiusWeb.component<Record<never, never>>("setup");
+export const RadiusMark = radiusWeb.component<Record<never, never>>("mark");

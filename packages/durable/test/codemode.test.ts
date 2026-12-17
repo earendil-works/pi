@@ -8,6 +8,8 @@ import {
 	defineExtension,
 	defineTool,
 	type Harness,
+	type JsonObject,
+	MemoryStorage,
 	type TaskId,
 	type ToolRegistration,
 	ToolResultEntry,
@@ -21,6 +23,7 @@ import {
 	CodemodeJournalDoc,
 	CodemodeRunDoc,
 	type CodemodeToolDetails,
+	createCodemodeExtension,
 	createCodemodeTool,
 } from "../src/codemode/codemode.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
@@ -67,7 +70,7 @@ async function sqlitePath(): Promise<string> {
  * - `hold` (replay-safe) waits for `holds.gate` while `holds.block` is set, then returns `held <id>`;
  * - `slow` returns `slow <id>` once `slows.release(id)` was called.
  */
-function codemodeChat(globals: CodemodeGlobal[] = []) {
+function codemodeChat(globals: CodemodeGlobal[] = [], maxOutputTokens?: number) {
 	const setup = chatSetup();
 	const sandbox = new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 });
 	const vm: { starts: number; onStart?: (run: CodemodeRun) => void } = { starts: 0 };
@@ -78,7 +81,10 @@ function codemodeChat(globals: CodemodeGlobal[] = []) {
 		vm.onStart?.(run);
 		return run;
 	};
-	addTool(setup.registry, createCodemodeTool({ sandbox, globals }));
+	addTool(
+		setup.registry,
+		createCodemodeTool({ sandbox, globals, ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }) }),
+	);
 	const echo = new Map<string, number>();
 	addTool(
 		setup.registry,
@@ -1123,6 +1129,19 @@ describe("durable code mode output and tool search", () => {
 		expect(await readFile(path!, "utf8")).toBe(`BEGIN${"x".repeat(1000)}END`);
 	});
 
+	it("takes the tool's own default token budget for a script that sets none, a script's own winning", async () => {
+		const cut = await runScript(`text("BEGIN" + "x".repeat(1000) + "END");`, codemodeChat([], 20));
+		expect(cut.text).toContain("Warning: truncated output");
+		expect(cut.message.details?.fullOutputPath).toBeDefined();
+		const own = await runScript(
+			`// @options: {"max_output_tokens": 2000}
+			text("BEGIN" + "x".repeat(1000) + "END");`,
+			codemodeChat([], 20),
+		);
+		expect(own.text).not.toContain("Warning: truncated output");
+		expect(own.text).toContain(`BEGIN${"x".repeat(1000)}END`);
+	});
+
 	it("keeps a result inside the tool's output limits whatever max_output_tokens says, spilling the rest", async () => {
 		// 6 MiB of text: over the Harness's 4 MiB limit, which would cut it without a spill file.
 		const big = await runScript(
@@ -1365,5 +1384,87 @@ describe("durable code mode output and tool search", () => {
 				'// best matches for "issues"\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;',
 			].join("\n\n"),
 		});
+	});
+});
+
+describe("durable code mode's hint on direct calls of script-only tools", () => {
+	const HINT =
+		"Tool grep is not available as a direct tool call: call it from a codemode script, as `await tools.grep(args)`";
+
+	/**
+	 * What the model gets for its call `call`, in a chat with the `codemode` extension and `grep`, which only scripts
+	 * may call: the text of its result and its diagnostics. `modelTools` filters what the model is offered; `respond`
+	 * runs as the model answers.
+	 */
+	async function modelCall(
+		call: { name: string; arguments?: JsonObject },
+		options: { modelTools?: readonly ToolRegistration[]; respond?: (setup: ChatSetup) => void } = {},
+	) {
+		const setup = chatSetup();
+		setup.registry.install(createCodemodeExtension({ sandbox: new CodemodeSandbox(), models: false }));
+		addTool(setup.registry, { ...tool("grep", async () => ({ output: [] })), callers: ["tools"] });
+		setup.faux.setResponses([
+			() => {
+				options.respond?.(setup);
+				return fauxAssistantMessage([fauxToolCall(call.name, call.arguments ?? {}, { id: "d1" })], {
+					stopReason: "toolUse",
+				});
+			},
+			DONE,
+		]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		if (options.modelTools !== undefined) await root.configure({ modelTools: options.modelTools }, context);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
+		await harness.close(context);
+		const message = entry.model![0]!;
+		return {
+			text:
+				message.role === "toolResult"
+					? message.content.map((item) => (item.type === "text" ? item.text : "")).join("")
+					: "",
+			diagnostics: entry.data.diagnostics.map(({ message }) => message),
+		};
+	}
+
+	it("tells the model to call a tool only scripts may call from a code mode script", async () => {
+		expect(await modelCall({ name: "grep" })).toEqual({
+			text: `<harness>\n[error] ${HINT}\n</harness>`,
+			diagnostics: [HINT],
+		});
+	});
+
+	it("leaves a tool no one may call as it was", async () => {
+		expect((await modelCall({ name: "nope" })).diagnostics).toEqual(["Tool nope is not available"]);
+	});
+
+	it("leaves a script-only tool as it was where the model is not offered code mode", async () => {
+		expect((await modelCall({ name: "grep" }, { modelTools: [] })).diagnostics).toEqual([
+			"Tool grep is not available",
+		]);
+	});
+
+	it("leaves a tool installed during the run as it was: the next request offers it", async () => {
+		const late = tool("late", async () => ({ output: [] }));
+		const { diagnostics } = await modelCall({ name: "late" }, { respond: (setup) => addTool(setup.registry, late) });
+		expect(diagnostics).toEqual(["Tool late is not available"]);
+	});
+
+	it("leaves a script's call that fails tool_unavailable as it was", async () => {
+		// A script-only tool answering as an unavailable one would: only the call being nested keeps the hint away.
+		const unavailable = {
+			severity: "error",
+			code: "tool_unavailable",
+			message: "Tool proxied is not available",
+		} as const;
+		const respond = (setup: ChatSetup) =>
+			addTool(setup.registry, {
+				...tool("proxy", async () => ({ output: [], isError: true, diagnostics: [unavailable] })),
+				callers: ["tools"],
+			});
+		const code = "return await tools.proxy({}).catch((error) => error.message);";
+		const { text } = await modelCall({ name: "codemode", arguments: { code } }, { respond });
+		expect(text).toContain("Tool proxied is not available");
+		expect(text).not.toContain("direct tool call");
 	});
 });

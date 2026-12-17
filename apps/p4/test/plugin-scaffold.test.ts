@@ -1,19 +1,25 @@
-// `p4 plugin new`'s scaffold (`src/plugin-kit/`): the files it writes (the counter recipe renamed, and nothing else
-// changed in it; the manifest and the maker naming one plugin, A's name reader judging the maker), the one input check
-// the command and the agents' tool share, a target never replaced, and its staging: two scaffolds of one target, a
-// file written into the claimed target, a failed write and a cancelled call each leave only what was there. The
+// `pi-roam plugin new`'s scaffold (`src/plugin-kit/`): the files it writes (the counter recipe renamed, and nothing
+// else changed in it; the manifest and the maker naming one plugin, A's name reader judging the maker), the one input
+// check the command and the agents' tool share, a target never replaced, and its staging: two scaffolds of one target,
+// a file written into the claimed target, a failed write and a cancelled call each leave only what was there. The
 // longest name formats and checks clean with the repository's Biome (its type check: the release test).
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	dashedNameWarning,
+	type NewPluginArgs,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { ROOT, version } from "../src/install.ts";
-import { dashedNameWarning, type NewPlugin, newPluginProblems } from "../src/plugin-kit/input.ts";
+import { newPluginProblems } from "../src/plugin-kit/input.ts";
 import { scaffoldPlugin } from "../src/plugin-kit/scaffold.ts";
 import {
 	derivedTitle,
@@ -51,8 +57,8 @@ const FILES = [
 ];
 
 /** A request for `name` into `folder`. */
-function request(folder: string, name = "acme.reading-list", extra: Partial<NewPlugin> = {}): NewPlugin {
-	return { folder, name, description: "Links to read later, for people and agents.", ...extra } as NewPlugin;
+function request(folder: string, name = "acme.reading-list", extra: Partial<NewPluginArgs> = {}): NewPluginArgs {
+	return { folder, name, description: "Links to read later, for people and agents.", ...extra } as NewPluginArgs;
 }
 
 /** A scratch folder, removed after the test. */
@@ -157,15 +163,21 @@ describe("the files", () => {
 });
 
 describe("the input", () => {
-	const problems = (extra: Partial<NewPlugin>) => newPluginProblems(request("/tmp/x/new", "acme.polls", extra));
+	const problems = (extra: Partial<NewPluginArgs>) => newPluginProblems(request("/tmp/x/new", "acme.polls", extra));
 
 	it("refuses a reserved, a malformed and a too long name; takes 128 characters", () => {
-		assert.match(problems({ name: "pi.polls" as NewPlugin["name"] }).join(), /Pi's own/);
-		assert.match(problems({ name: "earendil.x" as NewPlugin["name"] }).join(), /Pi's own/);
-		assert.match(problems({ name: "Acme.Polls" as NewPlugin["name"] }).join(), /kebab-case/);
+		assert.match(
+			problems({ name: "pi.polls" as NewPluginArgs["name"] }).join(),
+			/reserved for Pi Roam's shipped plugins/,
+		);
+		assert.match(
+			problems({ name: "earendil.x" as NewPluginArgs["name"] }).join(),
+			/reserved for Pi Roam's shipped plugins/,
+		);
+		assert.match(problems({ name: "Acme.Polls" as NewPluginArgs["name"] }).join(), /kebab-case/);
 		const longest = `acme.${"a".repeat(123)}`;
-		assert.deepEqual(problems({ name: longest as NewPlugin["name"] }), []);
-		assert.match(problems({ name: `${longest}b` as NewPlugin["name"] }).join(), /longer than 128/);
+		assert.deepEqual(problems({ name: longest as NewPluginArgs["name"] }), []);
+		assert.match(problems({ name: `${longest}b` as NewPluginArgs["name"] }).join(), /longer than 128/);
 	});
 
 	it("refuses an empty, a two-line or a too long title or description, and a derived title past 200", () => {
@@ -176,10 +188,30 @@ describe("the input", () => {
 		assert.match(problems({ description: "a\r\nb" }).join(), /description: one line/);
 		assert.match(problems({ description: "a".repeat(601) }).join(), /description: longer than 600/);
 		assert.deepEqual(problems({ title: "a".repeat(200), description: "a".repeat(600) }), []);
+		// Counted as the schema and the manifest count: code points (Astra's final review, must 7).
+		assert.deepEqual(problems({ title: `${"A".repeat(199)}𐐀` }), []);
+		assert.match(problems({ title: " Polls" }).join(), /title: no space at its start or end/);
+		assert.match(problems({ description: "Polls. " }).join(), /description: no space at its start or end/);
+		// The README's summary: a paragraph, never a heading; `#general` is no heading.
+		assert.match(problems({ description: "# Polls" }).join(), /not a Markdown heading/);
+		assert.deepEqual(problems({ description: "#general polls for the team." }), []);
 	});
 
 	it("refuses a folder that names no new folder, as typed, before any resolve", () => {
-		for (const folder of ["code/x", "~", "~/", "/", "/tmp/x/", "/tmp/x/.", "/tmp/x/..", "new/.", "~/new/.."])
+		// A last name with space at an edge: a plugin source's text is read trimmed (Astra's final review, must 3).
+		for (const folder of [
+			"code/x",
+			"~",
+			"~/",
+			"/",
+			"/tmp/x/",
+			"/tmp/x/.",
+			"/tmp/x/..",
+			"new/.",
+			"~/new/..",
+			"~/new ",
+			"~/ new",
+		])
 			assert.match(newPluginProblems(request(folder)).join(), /folder/, folder);
 		for (const folder of ["/tmp/x/new", "~/code/new", "/tmp/../tmp/new"])
 			assert.deepEqual(newPluginProblems(request(folder)), [], folder);
@@ -198,7 +230,7 @@ describe("writing", () => {
 	it("writes the repository into a new folder and answers its real path; ~/ reads in the home given", async (t) => {
 		const dir = await scratch(t);
 		await mkdir(join(dir, "home", "code"), { recursive: true });
-		const made = await scaffoldPlugin(request("~/code/reading-list"), join(dir, "home"), P4, context);
+		const made = await scaffoldPlugin(request("~/code/reading-list"), join(dir, "home"), P4, [], context);
 		assert.deepEqual(made, { folder: join(dir, "home", "code", "reading-list"), files: FILES });
 		assert.deepEqual((await readdir(join(dir, "home", "code"))).sort(), ["reading-list"], "no staging folder left");
 		assert.match(await readFile(join(made.folder, "plugin.ts"), "utf8"), /plugin\("acme\.reading-list"\)/);
@@ -213,7 +245,7 @@ describe("writing", () => {
 		await symlink(join(dir, "nowhere"), join(dir, "link"));
 		for (const name of ["file", "empty", "full", "link"])
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(join(dir, name)), dir, P4, context)),
+				await refusal(() => scaffoldPlugin(request(join(dir, name)), dir, P4, [], context)),
 				/already exists/,
 			);
 		assert.equal(await readFile(join(dir, "file"), "utf8"), "kept");
@@ -222,21 +254,53 @@ describe("writing", () => {
 		assert.deepEqual((await readdir(dir)).sort(), ["empty", "file", "full", "link"]);
 	});
 
+	it("refuses a target holding a plugin root not made yet (~/.config/pi below a home with no Pi), writing nothing", async (t) => {
+		const dir = await scratch(t);
+		await mkdir(join(dir, ".config"));
+		const roots = [join(dir, ".config", "pi", "plugins")];
+		assert.match(
+			await refusal(() => scaffoldPlugin(request(join(dir, ".config", "pi")), dir, P4, roots, context)),
+			/holds the plugin root/,
+		);
+		assert.deepEqual(await readdir(join(dir, ".config")), []);
+	});
+
+	it("refuses a target inside a plugin root, the root itself or below it, before writing anything", async (t) => {
+		const dir = await scratch(t);
+		await mkdir(join(dir, "plugins", "inner"), { recursive: true });
+		const roots = [join(dir, "plugins")];
+		for (const target of [
+			join(dir, "plugins"),
+			join(dir, "plugins", "polls"),
+			join(dir, "plugins", "inner", "polls"),
+		])
+			assert.match(
+				await refusal(() => scaffoldPlugin(request(target), dir, P4, roots, context)),
+				/is in or holds the plugin root .*: new makes a plugin as a source in a folder of its own/,
+				target,
+			);
+		assert.deepEqual((await readdir(join(dir, "plugins"))).sort(), ["inner"]);
+		assert.deepEqual(await readdir(join(dir, "plugins", "inner")), []);
+	});
+
 	it("refuses a parent that is missing or no folder", async (t) => {
 		const dir = await scratch(t);
 		await writeFile(join(dir, "file"), "");
 		assert.match(
-			await refusal(() => scaffoldPlugin(request(join(dir, "gone", "x")), dir, P4, context)),
+			await refusal(() => scaffoldPlugin(request(join(dir, "gone", "x")), dir, P4, [], context)),
 			/does not exist/,
 		);
-		assert.match(await refusal(() => scaffoldPlugin(request(join(dir, "file", "x")), dir, P4, context)), /no folder/);
+		assert.match(
+			await refusal(() => scaffoldPlugin(request(join(dir, "file", "x")), dir, P4, [], context)),
+			/no folder/,
+		);
 	});
 
 	it("two scaffolds of one target at once: one made, one refused, no staging folder left", async (t) => {
 		const dir = await scratch(t);
 		const results = await Promise.allSettled([
-			scaffoldPlugin(request(join(dir, "polls")), dir, P4, context),
-			scaffoldPlugin(request(join(dir, "polls")), dir, P4, context),
+			scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], context),
+			scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], context),
 		]);
 		assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
 		assert.deepEqual(await readdir(dir), ["polls"]);
@@ -252,7 +316,7 @@ describe("writing", () => {
 		await chmod(join(dir, "locked"), 0o500);
 		try {
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(join(dir, "locked", "polls")), dir, P4, context)),
+				await refusal(() => scaffoldPlugin(request(join(dir, "locked", "polls")), dir, P4, [], context)),
 				/EACCES/,
 			);
 		} finally {
@@ -261,8 +325,25 @@ describe("writing", () => {
 		assert.deepEqual(await readdir(join(dir, "locked")), []);
 		const cancelled = withCancel(context);
 		cancelled.cancel(new Error("stopped"));
-		await refusal(() => scaffoldPlugin(request(join(dir, "polls")), dir, P4, cancelled.context));
+		await refusal(() => scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], cancelled.context));
 		assert.deepEqual((await readdir(dir)).sort(), ["locked"]);
+	});
+
+	// Astra's final review, must 6: a Stop seen only once the rename published the repository is no failure.
+	it("a stop after the rename committed still answers the made folder", async (t) => {
+		const dir = await scratch(t);
+		const folder = join(dir, "project");
+		const stop = withCancel(context);
+		const late = Object.create(context, {
+			abortSignal: {
+				get() {
+					if (existsSync(join(folder, "plugin.json"))) stop.cancel(new Error("stopped"));
+					return stop.context.abortSignal;
+				},
+			},
+		});
+		const made = await scaffoldPlugin(request(folder), dir, P4, [], late);
+		assert.equal(made.folder, folder);
 	});
 });
 
@@ -284,7 +365,7 @@ describe("the longest name", () => {
 		const dir = await scratch(t);
 		const name = `acme.${"a".repeat(60)}-${"b".repeat(62)}`;
 		assert.equal(name.length, 128);
-		const made = await scaffoldPlugin(request(join(dir, "long"), name), dir, P4, context);
+		const made = await scaffoldPlugin(request(join(dir, "long"), name), dir, P4, [], context);
 		// The repository's Biome base, as an install has it.
 		await mkdir(join(made.folder, "node_modules", "@earendil-works"), { recursive: true });
 		await symlink(APP, join(made.folder, "node_modules", "@earendil-works", "p4"));
@@ -299,10 +380,31 @@ describe("the longest name", () => {
 });
 
 describe("the example", () => {
+	// Astra's final review, must 4: only the checked-in example is ever replaced.
+	it("examples:write --out writes into a new folder and refuses one that holds anything, deleting nothing", async (t) => {
+		const dir = await scratch(t);
+		const script = join(APP, "scripts", "write-examples.ts");
+		const write = (out: string) =>
+			new Promise<number>((done) =>
+				execFile(
+					process.execPath,
+					["--conditions=source", "--disable-warning=ExperimentalWarning", script, "--out", out],
+					{ timeout: 60_000, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+					(error) => done(error === null ? 0 : typeof error.code === "number" ? error.code : -1),
+				),
+			);
+		assert.equal(await write(join(dir, "fresh")), 0);
+		assert.ok((await readdir(join(dir, "fresh"))).includes("plugin.json"));
+		await mkdir(join(dir, "kept"));
+		await writeFile(join(dir, "kept", "unrelated"), "keep");
+		assert.notEqual(await write(join(dir, "kept")), 0);
+		assert.deepEqual(await readdir(join(dir, "kept")), ["unrelated"]);
+	});
+
 	it("examples/hello is the scaffold's output for acme.hello, byte for byte", async (t) => {
 		const dir = await scratch(t);
 		const p4 = { kind: "published", root: ROOT, version: version() } as const;
-		const made = await scaffoldPlugin({ ...HELLO, folder: join(dir, "hello") }, dir, p4, context);
+		const made = await scaffoldPlugin({ ...HELLO, folder: join(dir, "hello") }, dir, p4, [], context);
 		const example = join(APP, "examples", "hello");
 		const stale =
 			"examples/hello is not the scaffold's output: run npm run examples:write (in apps/p4) and commit it";

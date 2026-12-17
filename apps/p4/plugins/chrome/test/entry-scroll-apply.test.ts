@@ -79,7 +79,10 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 		recursive: true,
 		filter: (source) => !relative(plugins, source).split(sep).includes("test"),
 	});
-	const page = await openPage({ viewport, as: owner, builtIn, leaveOut: ["home"], plugins: PLUGINS }, context);
+	const page = await openPage(
+		{ viewport, as: owner, builtIn, leaveOut: ["home", "onboarding"], plugins: PLUGINS },
+		context,
+	);
 	try {
 		const { browser } = page;
 		const { pi } = await thingsStore(page.server.host, context);

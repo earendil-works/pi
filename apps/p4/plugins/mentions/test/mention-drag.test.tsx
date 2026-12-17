@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { dragData } from "../../../test/drag-data.ts";
@@ -16,11 +16,11 @@ import { carriesMentions, dragMentions, droppedMentions } from "../mention-drag.
 /** The page's own type: the wire's name, as another page writes it. */
 const MENTIONS = "application/x-pi-mentions+json";
 
-const notebook = ids.thing("n1", NotesKind);
+const plan = ids.thing("n1", DocumentKind);
 const team = ids.workspace("team");
 
-/** A notebook's mention, as a row of notebooks drags it. */
-const NOTEBOOK = mentionPart(thingMentionType(NotesKind), { workspace: team, thing: notebook }, "Ideas");
+/** A document's mention, as a row of documents drags it. */
+const DOCUMENT = mentionPart(thingMentionType(DocumentKind), { workspace: team, thing: plan }, "Ideas");
 
 /** A workspace's mention. */
 const TEAM = mentionPart(WorkspaceMention, { workspace: team }, "Team");
@@ -36,8 +36,8 @@ describe("mentions on a drag", () => {
 
 	it("reads back at the drop as put, with the workspace it started in, its text for other targets, copying", () => {
 		const data = dragData();
-		dragMentions(data as DataTransfer, { from: team, mentions: [NOTEBOOK, TEAM] }, "Ideas, Team");
-		assert.deepEqual(droppedMentions(data as DataTransfer), { from: team, mentions: [NOTEBOOK, TEAM] });
+		dragMentions(data as DataTransfer, { from: team, mentions: [DOCUMENT, TEAM] }, "Ideas, Team");
+		assert.deepEqual(droppedMentions(data as DataTransfer), { from: team, mentions: [DOCUMENT, TEAM] });
 		assert.equal(data.getData("text/plain"), "Ideas, Team");
 		assert.equal(data.effectAllowed, "copy");
 		assert.ok(page.errors.length === 0);
@@ -46,9 +46,9 @@ describe("mentions on a drag", () => {
 	it("says while dragged that it carries mentions, and which types", () => {
 		const data = dragData();
 		assert.equal(carriesMentions(data as DataTransfer), false, "nothing put yet");
-		dragMentions(data as DataTransfer, { from: team, mentions: [NOTEBOOK, TEAM] }, "Ideas, Team");
+		dragMentions(data as DataTransfer, { from: team, mentions: [DOCUMENT, TEAM] }, "Ideas, Team");
 		assert.equal(carriesMentions(data as DataTransfer), true);
-		assert.equal(carriesMentions(data as DataTransfer, [thingMentionType(NotesKind).name]), true, "a notebook");
+		assert.equal(carriesMentions(data as DataTransfer, [thingMentionType(DocumentKind).name]), true, "a document");
 		assert.equal(carriesMentions(data as DataTransfer, [PartyMention.name, WorkspaceMention.name]), true);
 		assert.equal(carriesMentions(data as DataTransfer, [PartyMention.name]), false, "no person");
 		assert.equal(carriesMentions(data as DataTransfer, []), false);

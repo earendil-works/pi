@@ -7,8 +7,8 @@
 // a long parking episode.
 
 import type { Context } from "../context/index.ts";
-import { ChordError, type FailureCause, isChordError } from "../data/index.ts";
-import { asChordError, waitingFor } from "../data/internal.ts";
+import { type ChordError, type FailureCause, isChordError } from "../data/index.ts";
+import { asChordError, keptError, stackless, waitingFor } from "../data/internal.ts";
 import type { RegistryValueSource } from "../registries/internal.ts";
 import type { ChordObject } from "./object.ts";
 import { type Failed, LOADING, type RefState } from "./ref-state.ts";
@@ -66,7 +66,13 @@ export type Parking =
 
 const LIVE: Check = { kind: "live" };
 
-/** Checks `dependencies` in declaration order (the first failed one is the one the attempt names). */
+/**
+ * Checks `dependencies` in declaration order (the first failed one is the one the attempt names). What the attempt
+ * shows of a dependency's failure is an inert copy (`keptError`), never the dependency's error: a parked or broken
+ * attempt keeps it (a cause compared by value keeps the first), and through the error the code that raised it (a
+ * provider's or a plugin's error class, the causes it chains) across every reload of that code that fails alike. The
+ * failure itself stays at the dependency.
+ */
 export function checkDependencies(dependencies: readonly Dependency[]): Check {
 	let failed: Failed | undefined;
 	let firstPass = true;
@@ -79,7 +85,7 @@ export function checkDependencies(dependencies: readonly Dependency[]): Check {
 			const start = value.start();
 			if (start.kind === "value" || start.last !== undefined) continue;
 			const label = `registry ${value.name}`;
-			failed ??= waitingOn(label, asChordError(start.error, label));
+			failed ??= waitingOn(label, keptError(asChordError(start.error, label)));
 			blocker ??= { label, state: "failed" };
 			parked = true;
 			continue;
@@ -90,17 +96,21 @@ export function checkDependencies(dependencies: readonly Dependency[]): Check {
 			case "live":
 				continue;
 			case "ended":
-				return { kind: "broken", error: state.error };
+				return { kind: "broken", error: keptError(state.error) };
 			case "failed": {
 				const { error } = state.cause;
 				parked = true;
 				// Before `healsNever`: a denial's error is `forbidden`, and it heals when the dependency is admitted.
 				if (state.cause.kind === "denied") {
-					failed ??= { kind: "failed", cause: state.cause, retryAt: undefined };
+					failed ??= {
+						kind: "failed",
+						cause: { kind: "denied", error: keptError(error) },
+						retryAt: undefined,
+					};
 					continue;
 				}
-				if (healsNever(error)) return { kind: "broken", error };
-				failed ??= waitingOn(binding.label, error);
+				if (healsNever(error)) return { kind: "broken", error: keptError(error) };
+				failed ??= waitingOn(binding.label, keptError(error));
 				blocker ??= { label: binding.label, state: "failed" };
 				// Parked `waiting` on something here still in its first attempt: no first outcome yet (fix round 1).
 				if (binding.target?.blocksFirstPass === true) firstPass = false;
@@ -134,7 +144,8 @@ export function parkedCause(check: Extract<Check, { readonly kind: "parked" }>):
 	const { shown } = check;
 	if (shown.kind === "failed") return shown.cause;
 	const label = check.loadingOn ?? "a dependency";
-	return waitingFor(label, new ChordError({ code: "unavailable", message: `${label} is loading` }));
+	// A state, not a throw: no stack (`waitingFor`'s rule).
+	return waitingFor(label, stackless({ code: "unavailable", message: `${label} is loading` }));
 }
 
 /** A parked attempt's state for a blocker `label` that failed with `error`. */
@@ -161,7 +172,7 @@ export async function pinKeys(
 			await pinning;
 		} catch (error) {
 			long.blockedBy({ label, state: "failed" });
-			return waitingOn(label, asChordError(error, label));
+			return waitingOn(label, keptError(asChordError(error, label)));
 		}
 	}
 	return undefined;

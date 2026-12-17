@@ -428,12 +428,12 @@ function LinksProbe() {
 				</a>
 			</li>
 			<li>
-				<a data-link="plugin" href="/x/pi.notes/export">
+				<a data-link="plugin" href="/x/pi.markdown-documents/save">
 					a plugin's route
 				</a>
 			</li>
 			<li>
-				<a data-link="base-route" href="/_p4/probe">
+				<a data-link="base-route" href="/_pi-roam/probe">
 					the base's route
 				</a>
 			</li>

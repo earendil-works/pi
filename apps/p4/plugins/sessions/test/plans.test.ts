@@ -14,7 +14,6 @@ import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
-	defineFacet,
 	openStore,
 	type P4Principal,
 	Server,
@@ -24,7 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
-import { callerKey, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { assertPlans, first, pages, recorded } from "../../../test/things/plans.ts";
 import { THINGS } from "../../../test/things/world.ts";
@@ -33,7 +32,7 @@ import { DefaultsStore } from "../defaults.ts";
 import { sessionChoices } from "../references.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
-import { SESSIONS } from "./sessions.ts";
+import { SESSIONS, storeBase } from "./sessions.ts";
 
 const A = "pi.sessions.store:pi.sessions.agents";
 const C = "pi.sessions.store:pi.sessions.conversations";
@@ -70,20 +69,9 @@ describe("the plans of the agent thing's store's reads", () => {
 			onError: (error) => assert.fail(error.kind),
 		});
 		const current = new Map<SessionId, string>();
-		const base = defineFacet((facet) => {
-			facet.serve(ServerRuntime, {
-				compose: () =>
-					({
-						machine: { user: "ann", hostname: "test" },
-						currentWorker: (session: SessionId) => current.get(session),
-					}) as unknown as ServerRuntime,
-			});
-			// No runner: the start pass waits for one.
-			facet.serve(WorkerRunners, { compose: () => undefined });
-		});
 		try {
 			await host.load(
-				[THINGS, { name: "pi.server", facet: base }, { name: SESSIONS, facet: sessionsFacet }],
+				[THINGS, storeBase((session) => current.get(session)), { name: SESSIONS, facet: sessionsFacet }],
 				context,
 			);
 			const agents = await host.get(AgentStore, {}, context);
@@ -117,6 +105,7 @@ describe("the plans of the agent thing's store's reads", () => {
 							lastMessageAt: ids.epochMs(0),
 							answeredAt: ids.epochMs(0),
 							wakeAt: ids.epochMs(100),
+							active: false,
 						},
 					},
 					context,
@@ -137,7 +126,10 @@ describe("the plans of the agent thing's store's reads", () => {
 			const defaults = await host.get(DefaultsStore, {}, context);
 			for (const sessionDefaults of [D1, D2]) {
 				await defaults.set(
-					{ sessionDefaults, defaults: { model: MODEL, location: AT, shared: true, opensWith: null } },
+					{
+						sessionDefaults,
+						defaults: { model: MODEL, location: { kind: "folder", location: AT }, shared: true, opensWith: null },
+					},
 					context,
 				);
 			}
@@ -261,21 +253,8 @@ describe("the plans of the agent thing's store's reads", () => {
 			store,
 			onError: (error) => assert.fail(error.kind),
 		});
-		const base = defineFacet((facet) => {
-			facet.serve(ServerRuntime, {
-				compose: () =>
-					({
-						machine: { user: "ann", hostname: "test" },
-						currentWorker: () => undefined,
-					}) as unknown as ServerRuntime,
-			});
-			facet.serve(WorkerRunners, { compose: () => undefined });
-		});
 		try {
-			await host.load(
-				[THINGS, { name: "pi.server", facet: base }, { name: SESSIONS, facet: sessionsFacet }],
-				context,
-			);
+			await host.load([THINGS, storeBase(() => undefined), { name: SESSIONS, facet: sessionsFacet }], context);
 			const agents = await host.get(AgentStore, {}, context);
 			// Every statement of the store's prepared from here, by SQLite's count of virtual machine steps: what a read
 			// visits, not how long it takes.

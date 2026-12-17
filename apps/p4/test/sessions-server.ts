@@ -35,7 +35,16 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { AgentKind, type AgentThingId, SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, type KindServer, pluginFacet, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import fauxServer from "../src/api/v1/testing/faux-model-provider/server.ts";
 import type { ThingsHost } from "../src/api/v1/testing/things-host.ts";
 import { usedRunner } from "../src/server.ts";
@@ -206,6 +215,7 @@ export async function sessionsServer(
 	const base: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((facet) => {
+			serveConfigFiles(facet);
 			facet.serve(ServerRuntime, {
 				// What the sessions, things, environments and providers plugins read of it: the machine, This device's home,
 				// Pi's data, state and cache directories, the current workers, and the host the start pass starts workers through
@@ -213,6 +223,7 @@ export async function sessionsServer(
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						home,
 						dataDir: join(own, "data"),
 						stateDir: join(own, "state"),

@@ -1,12 +1,12 @@
-// An apply after an edit of p4's own code: on a copy of p4 (`copied.ts`) launched as `p4 server`, with the
-// probe in its user root holding a session's worker (`probe.start`), each case edits the copy's base files as an owner
-// editing p4 does and asks the server to apply over its data directory's socket. A base file's edit answers "restart
+// An apply after an edit of p4's own code: each case launches the copy (`copied.ts`) as a fresh `pi-roam server` for
+// its first apply. It edits the copy as an owner editing p4 does and asks the server to apply over its data directory's
+// socket. Only the held worker case needs the probe (`probe.start`). A base file's edit answers "restart
 // needed" with the file (the workers' base, the page's, the server's own code with its start script; a file `/v1`
 // shares named once), nothing is restarted (the held worker keeps its pid), and a file removed counts as gone; a broken
 // server file is "base not compared" with its error until it is fixed; a plugin's edit applies live with no restart; a
 // restart takes the edit, after which it is no longer named. A page-base edit before the first apply is no change while
 // no page request built the page's base (that apply builds it from the edit), and a change once a page was served. The
-// answer's lines are what `p4 apply` prints.
+// answer's lines are what `pi-roam apply` prints.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -15,13 +15,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { inOneDirectory } from "../src/files.ts";
 import { askServer, type ServerStatus } from "../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "./copied.ts";
-import { homeEnv, type Launched, launch, PROBE } from "./support.ts";
+import { homeEnv, type Launched, launch, PROBE, REQUIRED_BUILT_INS } from "./support.ts";
+import { warmWorkers } from "./worker-cache.ts";
 
 /**
- * The guard of a case whose work is builds, CPU-bound: each case launches a copied p4 and applies: 4-8 s alone, up to
- * 117 s in the gates (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ * Each launch builds the real page and scans both Node bases. With all plugins, 4-8 s alone and up to 117 s in
+ * the gates; a smaller plugin set still pays for all three builds. A hang still fails it.
  */
 const BUILDS = { timeout: 600_000 };
 
@@ -41,11 +43,20 @@ after(async () => {
 /** Session counter: each case's data directory its own. */
 let cases = 0;
 
-/** The copy's `p4 server` on a new data directory with the probe in its user root, stopped after the case. */
-async function launched(t: { after(fn: () => Promise<void>): void }): Promise<Launched> {
+/**
+ * Narrow the copy's plugin list, leaving all contracts available. Control serves `apply`; `probe.start` also
+ * makes a session and holds its worker, where sessions contributes to mentions and the harness.
+ */
+async function launched(t: { after(fn: () => Promise<void>): void }, probe?: "probe.start"): Promise<Launched> {
+	// The plugins Pi can't run without, and those the probe's session needs.
+	const plugins = probe ? [...REQUIRED_BUILT_INS, "sessions", "harness", "mentions"] : [...REQUIRED_BUILT_INS];
+	await writeFile(file("plugins/package.json"), JSON.stringify({ type: "module", chord: { plugins } }));
 	const dataDir = join(tmpdir(), `p4-apply-${process.pid}-${++cases}`);
-	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+	if (probe) {
+		await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		await warmWorkers(inOneDirectory(dataDir).cache);
+	}
 	const server = await launch(copy.command, dataDir, await homeEnv(t));
 	t.after(async () => {
 		await server.stop();
@@ -54,7 +65,7 @@ async function launched(t: { after(fn: () => Promise<void>): void }): Promise<La
 	return server;
 }
 
-/** The server's answer to the command `apply`, as `p4 apply` gets it. */
+/** The server's answer to the command `apply`, as `pi-roam apply` gets it. */
 async function apply(server: Launched): Promise<ApplyAnswer> {
 	const reply = await askServer(server.dataDir, { kind: "command", name: "apply" }, ASK_MS);
 	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
@@ -62,7 +73,7 @@ async function apply(server: Launched): Promise<ApplyAnswer> {
 	return reply.answer.value as ApplyAnswer;
 }
 
-/** The pids of the server's session workers (`p4 status`). */
+/** The pids of the server's session workers (`pi-roam status`). */
 async function workers(server: Launched): Promise<readonly number[]> {
 	const reply = await askServer(server.dataDir, { kind: "status" }, ASK_MS);
 	assert.ok(reply.kind === "answered", JSON.stringify(reply));
@@ -101,7 +112,7 @@ async function edit(t: { after(fn: () => Promise<void>): void }, path: string, t
 
 describe("an apply after an edit of p4's own code", () => {
 	it("names a workers' base file and restarts nothing: the held worker keeps its pid", BUILDS, async (t) => {
-		const server = await launched(t);
+		const server = await launched(t, "probe.start");
 		const started = await askServer(server.dataDir, { kind: "command", name: "probe.start" }, ASK_MS);
 		assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
 		const pids = await workers(server);
@@ -112,7 +123,7 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.deepEqual(answer.comparison, { kind: "compared" });
 		assert.ok(
 			answer.lines.includes(
-				`restart needed: ${file("src/worker.ts")} (p4 restart applies it once the checkout is installed and built)`,
+				`restart needed: ${file("src/worker.ts")} (pi-roam restart applies it once the checkout is installed and built)`,
 			),
 			answer.lines.join("\n"),
 		);
@@ -218,7 +229,11 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.deepEqual((await apply(first)).restartNeeded, [file("src/api/v1/worker.ts")]);
 		await first.stop();
 		const again = await launch(copy.command, first.dataDir, first.env);
-		t.after(() => again.stop());
-		assert.deepEqual((await apply(again)).restartNeeded, []);
+		try {
+			assert.deepEqual((await apply(again)).restartNeeded, []);
+		} finally {
+			// Finish writing the apply record before the first launch's teardown removes the data directory.
+			await again.stop();
+		}
 	});
 });

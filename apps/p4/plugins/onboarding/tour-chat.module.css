@@ -1,0 +1,14 @@
+/* The session embedded in the card (tour-chat.tsx): a column filling its place (the card's frame around it gives it the
+ * room left), the transcript filling what the composer leaves and scrolling, as the reference's embedded view.
+ * Elanor's tokens. */
+
+.chat {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: hidden;
+	text-align: start;
+}

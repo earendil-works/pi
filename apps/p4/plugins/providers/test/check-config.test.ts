@@ -3,7 +3,8 @@
 // route never set; the compatible kind's API among the five and an address for every model, a file's listing at least
 // one model and an app-made one none yet; a built-in kind's custom model on its provider's own API or a compatible one;
 // the key, `oauth` and the provider's headers refused in the app's configuration; a literal key refused in the admin's
-// file; model headers plain only; `oauth` in a file applied without it and said; a model listed twice; an entry's name.
+// file; model headers plain only; `oauth` in a file applied without it and said; a model listed twice (by its place);
+// an entry's name; a credential in a model or an override.
 // Every refusal is value-free: no sentinel from the configuration in it.
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: pi's `${NAME}` is a text the file holds, not a template.
@@ -152,10 +153,37 @@ describe("the kinds' rules", () => {
 		assert.equal(refusal(checkConfig(COMPATIBLE, { baseUrl: "http://x" }, APP)), "checkCompatibleApi");
 	});
 
-	it("refuse a model listed twice", () => {
+	it("give the compatible kind an http or https address only, on the provider and on a model", () => {
+		const api = "openai-completions";
+		assert.equal(refusal(checkConfig(COMPATIBLE, { baseUrl: "ftp://x", api }, APP)), "checkAddress");
+		assert.equal(refusal(checkConfig(COMPATIBLE, { baseUrl: "not an address", api }, APP)), "checkAddress");
+		const model = { id: "m", api, baseUrl: "file:///etc" };
 		assert.equal(
-			refusal(checkConfig(ANTHROPIC, { models: [{ id: "m" }, { id: "m" }], baseUrl: "https://x" }, PI)),
-			"checkModelTwice",
+			refusal(checkConfig(COMPATIBLE, { baseUrl: "https://x", api, models: [model] }, APP)),
+			"checkAddress",
 		);
+		assert.equal(checkConfig(COMPATIBLE, { baseUrl: "https://x", api }, APP).kind, "ok");
+	});
+
+	it("refuse a model listed twice, naming it by its place, not its id", () => {
+		const checked = checkConfig(
+			ANTHROPIC,
+			{ models: [{ id: SENTINEL }, { id: SENTINEL }], baseUrl: "https://x" },
+			PI,
+		);
+		assert.equal(refusal(checked), "checkModelTwice");
+	});
+});
+
+describe("a credential in a model or an override", () => {
+	// A reviewer's reproduction: pi's model entries are open, so a misplaced key would travel as configuration.
+	it("is refused, from the file and from the app; an unknown field stays open", () => {
+		for (const from of [PI, APP]) {
+			const model = { models: [{ id: "m", apiKey: SENTINEL }], baseUrl: "https://x" };
+			assert.equal(refusal(checkConfig(ANTHROPIC, model, from)), "checkModelKey");
+			const override = { modelOverrides: { m: { oauth: SENTINEL } }, baseUrl: "https://x" };
+			assert.equal(refusal(checkConfig(ANTHROPIC, override, from)), "checkModelKey");
+		}
+		assert.equal(checkConfig(ANTHROPIC, { models: [{ id: "m", future: 1 }], baseUrl: "https://x" }, PI).kind, "ok");
 	});
 });

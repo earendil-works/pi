@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
 	chmod,
+	chown,
 	type FileHandle,
 	mkdir,
 	mkdtemp,
@@ -28,28 +29,47 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { completeStaged, stagedDir, unmarkStaged } from "@earendil-works/p4/v1/server";
+import { userPrivateGroup } from "../src/config/places.ts";
 import {
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
 	insideFolder,
 	isPiName,
-	keepPort,
-	keptPort,
+	keepPickedPort,
 	openDataDir,
 	openPiDirs,
 	openPrivateStore,
 	type PiDirs,
+	pickedPort,
 	piDirsOn,
 	pis,
 	pisDirsOn,
-	readConfig,
 	takeStaged,
+	undeclaredPort,
 	writePrivate,
 	XDG_VARIABLES,
 } from "../src/files.ts";
 import { MAX_SOCKET_PATH_BYTES } from "../src/local-socket.ts";
 import { piDirsIn, pisDirsIn, temporaryHome, withoutXdg, written } from "./support.ts";
+
+/** The user's private group here, if its primary group is one (`userPrivateGroup`). */
+const PRIVATE_GROUP = await userPrivateGroup();
+
+/** A folder of another user's (neither root's nor this user's) under `/var/lib`, if there is one. */
+const OTHERS_FOLDER = await othersFolder("/var/lib");
+
+async function othersFolder(parent: string): Promise<string | undefined> {
+	for (const name of await readdir(parent).catch(() => [])) {
+		const stats = await stat(join(parent, name)).catch(() => undefined);
+		if (stats?.isDirectory() === true && stats.uid !== 0 && stats.uid !== process.getuid?.())
+			return join(parent, name);
+	}
+	return undefined;
+}
+
+/** A group of the user's besides its primary one, if any: one others are in too. */
+const SHARED_GROUP = process.getgroups?.().find((group) => group !== process.getgid?.());
 
 let home: string;
 
@@ -117,7 +137,7 @@ const REFUSED: readonly {
 			await mkdir(dirs.config, { recursive: true });
 			await chmod(dirs.config, 0o777);
 		},
-		error: /others may write to .* \(mode 777\), which holds code p4 runs/,
+		error: /holds what Pi Roam reads and runs: owned by uid \d+, mode 777: others may write it; chmod o-w it/,
 		left: async (dirs) => assert.equal(await modeOf(dirs.config), 0o777, "the refused config is left as it was"),
 	},
 	{
@@ -126,7 +146,7 @@ const REFUSED: readonly {
 			await mkdir(join(dirs.config, "plugins"), { recursive: true });
 			await chmod(join(dirs.config, "plugins"), 0o777);
 		},
-		error: /others may write to .*plugins \(mode 777\)/,
+		error: /plugins holds what Pi Roam reads and runs: .*mode 777: others may write it/,
 	},
 	// Astra, review of the config paths: a refused family folder had the Pi's own config made and made private below it.
 	{
@@ -135,9 +155,9 @@ const REFUSED: readonly {
 			await mkdir(dirname(dirs.plugins[1]!), { recursive: true });
 			await chmod(dirname(dirs.plugins[1]!), 0o777);
 		},
-		error: /others may write to .* \(mode 777\), which holds code p4 runs/,
+		error: /holds what Pi Roam reads and runs: owned by uid \d+, mode 777: others may write it; chmod o-w it/,
 		left: async (dirs) =>
-			assert.equal(existsSync(dirs.config), false, "nothing is made below a refused family folder"),
+			assert.equal(existsSync(dirs.data), false, "nothing is made when the family folder is refused"),
 	},
 	{
 		what: "the family folder's plugin root others may write to",
@@ -146,17 +166,17 @@ const REFUSED: readonly {
 			await mkdir(root, { recursive: true });
 			await chmod(root, 0o777);
 		},
-		error: /others may write to .*plugins \(mode 777\)/,
+		error: /plugins holds what Pi Roam reads and runs: .*mode 777: others may write it/,
 	},
 	// Astra, review of the platform paths: a plugin root linked to another user's folder passed.
 	{
-		what: "a plugin root of another user's",
-		skip: process.getuid?.() === 0 && "root owns the folder",
+		what: "a plugin root of another user's (root's is fine: a folder Nix made)",
+		skip: OTHERS_FOLDER === undefined && "no folder of another user's here",
 		setUp: async (dirs) => {
 			await mkdir(dirs.config, { recursive: true });
-			await symlink("/usr", join(dirs.config, "plugins"));
+			await symlink(OTHERS_FOLDER!, join(dirs.config, "plugins"));
 		},
-		error: /\/usr belongs to another user/,
+		error: /holds what Pi Roam reads and runs: owned by uid \d+, mode \d+: not owned by uid/,
 	},
 	// Astra, review of the platform paths: a cache that was a link to another folder of the owner's, which others may
 	// write to, had that folder emptied.
@@ -176,7 +196,8 @@ const REFUSED: readonly {
 				"a linked cache's target is left as it was",
 			),
 	},
-	...(["config", "state", "cache"] as const).map((kind) => ({
+	// The config is the person's own: a parent others may change is the config reader's refusal (its walk judges it).
+	...(["state", "cache"] as const).map((kind) => ({
 		what: `the ${kind} directory in a parent other users may change`,
 		setUp: async (dirs: PiDirs) => {
 			await mkdir(dirname(dirs[kind]), { recursive: true });
@@ -216,15 +237,30 @@ describe("a Pi's directories", () => {
 		}
 	});
 
-	it("are made private at every open, each a real path, also when one existed looser", async () => {
+	it("are made private at every open, each a real path, also when one existed looser; the config is left alone", async () => {
 		const loose = dirsOf({ pi: "loose" });
 		await mkdir(loose.config, { recursive: true, mode: 0o755 });
 		await chmod(loose.config, 0o755);
-		const opened = await openPiDirs(loose);
+		const opened = await openPiDirs(loose, loose.plugins);
 		assert.deepEqual(opened, loose);
-		for (const dir of [opened.config, opened.data, opened.state, opened.cache]) {
-			assert.equal(await modeOf(dir), 0o700, dir);
-		}
+		for (const dir of [opened.data, opened.state, opened.cache]) assert.equal(await modeOf(dir), 0o700, dir);
+		assert.equal(await modeOf(opened.config), 0o755, "p4 never changes the config folder's mode");
+	});
+
+	it("never make the config folder: an absent one is fine", async () => {
+		const dirs = dirsOf({ pi: "unmade" });
+		const opened = await openPiDirs(dirs, dirs.plugins);
+		assert.equal(opened.config, dirs.config, "the config stays the logical path");
+		assert.equal(existsSync(dirs.config), false, "the config folder is not made");
+	});
+
+	it("take a config folder that is a link, as a logical path", async () => {
+		const dirs = dirsOf({ pi: "linked" });
+		const target = join(dirname(dirs.config), "elsewhere");
+		await mkdir(target, { recursive: true, mode: 0o755 });
+		await symlink(target, dirs.config);
+		const opened = await openPiDirs(dirs, dirs.plugins);
+		assert.equal(opened.config, dirs.config, "not made real");
 	});
 
 	// Review of the platform paths: with --dir the cache is <dir>/cache, a name the owner may use; all of it was removed.
@@ -233,22 +269,44 @@ describe("a Pi's directories", () => {
 		await written(join(dirs.cache, "node", "planted"), "planted");
 		await written(join(dirs.cache, "mine"), "mine");
 		await chmod(dirs.cache, 0o777);
-		const opened = await openPiDirs(dirs);
+		const opened = await openPiDirs(dirs, dirs.plugins);
 		assert.deepEqual(await readdir(opened.cache), ["mine"], "only p4's compile cache is removed");
 		assert.equal(await modeOf(opened.cache), 0o700);
 	});
 
 	// Review of the platform paths: a umask of 002 (Ubuntu, Fedora) makes a cloned plugin root 0775, which was refused.
-	it("take a config, plugin root and cache its group may write to, made private", async () => {
-		const dirs = dirsOf({ pi: "grouped" });
-		await written(join(dirs.config, "plugins", "mine", "plugin.ts"), "");
-		await written(join(dirs.cache, "node", "kept"), "kept");
-		for (const dir of [dirs.config, join(dirs.config, "plugins"), dirs.cache]) await chmod(dir, 0o775);
-		const opened = await openPiDirs(dirs);
-		assert.equal(await modeOf(opened.config), 0o700);
-		assert.equal(await modeOf(opened.cache), 0o700);
-		assert.deepEqual(await readdir(join(opened.cache, "node")), ["kept"], "a group's cache is kept");
-	});
+	it(
+		"take a config and plugin root the user's private group may write to, left as they are",
+		{ skip: PRIVATE_GROUP === undefined && "the user's primary group is not a group of its own here" },
+		async () => {
+			const dirs = dirsOf({ pi: "grouped" });
+			await written(join(dirs.config, "plugins", "mine", "plugin.ts"), "");
+			await written(join(dirs.cache, "node", "kept"), "kept");
+			for (const dir of [dirs.config, join(dirs.config, "plugins"), dirs.cache]) await chmod(dir, 0o775);
+			const opened = await openPiDirs(dirs, dirs.plugins);
+			assert.equal(await modeOf(opened.config), 0o775, "the config is left as it is");
+			assert.equal(await modeOf(opened.cache), 0o700);
+			assert.deepEqual(await readdir(join(opened.cache, "node")), ["kept"], "a group's cache is kept");
+		},
+	);
+
+	it(
+		"refuse a config another group of the user's may write to",
+		{ skip: SHARED_GROUP === undefined && "the user is in no group but its own" },
+		async (t) => {
+			const own = await temporaryHome("p4-shared-group-");
+			t.after(() => rm(own, { recursive: true, force: true }));
+			const dirs = piDirsIn(own, "shared");
+			await mkdir(dirs.config, { recursive: true });
+			await chown(dirs.config, process.getuid!(), SHARED_GROUP!);
+			await chmod(dirs.config, 0o775);
+			await assert.rejects(
+				openPiDirs(dirs, dirs.plugins),
+				/holds what Pi Roam reads and runs: .*group \d+ may write it; chmod g-w it/,
+				"a config another group may write is refused",
+			);
+		},
+	);
 
 	for (const [i, { what, skip, setUp, error, left }] of REFUSED.entries()) {
 		it(`refuse ${what}`, { skip }, async (t) => {
@@ -257,14 +315,14 @@ describe("a Pi's directories", () => {
 			t.after(() => rm(own, { recursive: true, force: true }));
 			const dirs = piDirsIn(own, "refused");
 			await setUp(dirs);
-			await assert.rejects(openPiDirs(dirs), error, `${what} is refused`);
+			await assert.rejects(openPiDirs(dirs, dirs.plugins), error, `${what} is refused`);
 			await left?.(dirs);
 		});
 	}
 
 	it("check only the data directory's path for its sockets", async () => {
 		const long = join(home, "l".repeat(MAX_SOCKET_PATH_BYTES));
-		await openPiDirs({ ...dirsOf({ pi: "long" }), config: long, state: long, cache: long });
+		await openPiDirs({ ...dirsOf({ pi: "long" }), config: long, state: long, cache: long }, []);
 	});
 });
 
@@ -290,15 +348,17 @@ describe("a Pi", () => {
 		]);
 	});
 
-	it("takes 8799 at its first start when it is the default one, else a free one, then keeps its own", async () => {
-		const defaultDirs = await openPiDirs(dirsOf({}));
-		const work = await openPiDirs(dirsOf({ pi: "work" }));
+	it("takes 8799 at its first start when it is the default one, else a free one, then keeps it in its data", async () => {
+		const defaultDirs = await openPiDirs(dirsOf({}), []);
+		const work = await openPiDirs(dirsOf({ pi: "work" }), []);
 		assert.equal(DEFAULT_PORT, 8799);
-		assert.deepEqual(await keptPort(defaultDirs), { port: 8799, kept: false });
-		assert.deepEqual(await keptPort(work), { port: 0, kept: false });
-		await keepPort(work.config, 41_000);
-		assert.deepEqual(JSON.parse(await readFile(join(work.config, "pi.json"), "utf8")), { port: 41_000 });
-		assert.deepEqual(await keptPort(work), { port: 41_000, kept: true });
+		assert.deepEqual(await undeclaredPort(defaultDirs.data), { port: 8799, picked: false });
+		assert.deepEqual(await undeclaredPort(work.data), { port: 0, picked: false });
+		await keepPickedPort(work.data, 41_000);
+		assert.deepEqual(JSON.parse(await readFile(join(work.data, "port.json"), "utf8")), { port: 41_000 });
+		assert.equal(await pickedPort(work.data), 41_000);
+		assert.deepEqual(await undeclaredPort(work.data), { port: 41_000, picked: true });
+		assert.equal(existsSync(join(work.config, "pi.json")), false, "nothing is written into the config");
 	});
 
 	// Opus (N1) and Fable (S10), review round 2: with `HOME` reached through a link, the default Pi was not known
@@ -308,36 +368,28 @@ describe("a Pi", () => {
 		await symlink(home, linked);
 		process.env.HOME = linked;
 		try {
-			const dirs = await openPiDirs(dirsOf({}));
+			const dirs = await openPiDirs(dirsOf({}), []);
 			assert.equal(dirs.data, piDirsIn(home).data);
-			assert.deepEqual(await keptPort(dirs), { port: DEFAULT_PORT, kept: false });
+			assert.deepEqual(await undeclaredPort(dirs.data), { port: DEFAULT_PORT, picked: false });
 		} finally {
 			process.env.HOME = home;
 		}
 	});
 
-	it("refuses a config whose port is no port number", async () => {
-		const configDir = join(home, "config");
-		await mkdir(configDir);
+	it("refuses a picked port that is no port number", async () => {
+		const dataDir = join(home, "picked");
+		await mkdir(dataDir);
 		for (const port of ["0", "65536", "1.5", '"80"', "null"]) {
-			await writeFile(join(configDir, "pi.json"), `{ "port": ${port} }`);
-			await assert.rejects(readConfig(configDir), /"port" must be a port number/, port);
+			await writeFile(join(dataDir, "port.json"), `{ "port": ${port} }`);
+			await assert.rejects(
+				pickedPort(dataDir),
+				/"port" must be a port number/,
+				`a picked port of ${port} is refused`,
+			);
 		}
-		await writeFile(join(configDir, "pi.json"), "{}");
-		assert.deepEqual(await readConfig(configDir), {});
+		await rm(join(dataDir, "port.json"));
+		assert.equal(await pickedPort(dataDir), undefined);
 	});
-
-	it(
-		"fails on a config it cannot read, rather than taking it for none",
-		{ skip: process.getuid?.() === 0 && "root reads any file" },
-		async () => {
-			const configDir = join(home, "unreadable");
-			await mkdir(configDir);
-			await writeFile(join(configDir, "pi.json"), "{}");
-			await chmod(join(configDir, "pi.json"), 0o000);
-			await assert.rejects(readConfig(configDir), /EACCES/, "an unreadable config is an error, not none");
-		},
-	);
 });
 
 describe("a data directory", () => {
@@ -355,11 +407,11 @@ describe("a data directory", () => {
 
 	// Opus, review round 2 (B1, M10).
 	it("refuses the home directory, a file system's root and another user's directory, also through a link", async () => {
-		await assert.rejects(openDataDir(home), /must be a directory of p4's own/);
-		await assert.rejects(openDataDir("/"), /must be a directory of p4's own/);
+		await assert.rejects(openDataDir(home), /must be a directory of Pi Roam's own/);
+		await assert.rejects(openDataDir("/"), /must be a directory of Pi Roam's own/);
 		const link = join(home, "home-link");
 		await symlink(home, link);
-		await assert.rejects(openDataDir(link), /must be a directory of p4's own/);
+		await assert.rejects(openDataDir(link), /must be a directory of Pi Roam's own/);
 		if (process.getuid?.() !== 0) await assert.rejects(openDataDir("/usr"), /belongs to another user/);
 	});
 
@@ -398,7 +450,7 @@ describe("a data directory", () => {
 	// checked, and signalled the pids its answers named.
 	it("is inside the Windows profile only below it, whatever the letters' case", () => {
 		const profile = "C:\\Users\\ann";
-		assert.equal(insideFolder("C:\\Users\\ann\\AppData\\Local\\Pi\\Pis\\default", profile), true);
+		assert.equal(insideFolder("C:\\Users\\ann\\AppData\\Local\\Pi\\pis\\default", profile), true);
 		assert.equal(insideFolder("c:\\users\\ANN\\pi", profile), true, "Windows names files whatever their case");
 		assert.equal(insideFolder(profile, profile), false, "the profile itself");
 		assert.equal(insideFolder("C:\\Users\\anna\\pi", profile), false, "a sibling sharing its prefix");
@@ -412,7 +464,7 @@ describe("a data directory", () => {
 		assert.equal(await existingDataDir(path), path);
 		await chmod(path, 0o755);
 		await assert.rejects(existingDataDir(path), /is not private \(mode 755/);
-		await assert.rejects(existingDataDir(home), /must be a directory of p4's own/);
+		await assert.rejects(existingDataDir(home), /must be a directory of Pi Roam's own/);
 		if (process.getuid?.() !== 0) await assert.rejects(existingDataDir("/usr"), /belongs to another user/);
 	});
 });

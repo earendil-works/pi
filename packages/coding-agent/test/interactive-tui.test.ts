@@ -1,9 +1,18 @@
 import type { Component, Terminal, TUI, WheelScrollLines } from "@earendil-works/pi-tui";
-import { Container, getKeybindings, isViewportTUI, ScrollView, setKeybindings, Text } from "@earendil-works/pi-tui";
+import {
+	Container,
+	Editor,
+	getKeybindings,
+	isViewportTUI,
+	ScrollView,
+	setKeybindings,
+	Text,
+} from "@earendil-works/pi-tui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import type { FullscreenExitOutput, TuiMode } from "../src/core/settings-manager.ts";
+import { createChatViewport } from "../src/modes/interactive/chat-viewport.ts";
 import {
 	BranchSummaryStatusIndicator,
 	CompactionStatusIndicator,
@@ -12,12 +21,13 @@ import {
 	type StatusIndicatorKind,
 	WorkingStatusIndicator,
 } from "../src/modes/interactive/components/status-indicator.ts";
+import * as externalEditor from "../src/modes/interactive/external-editor.ts";
 import {
 	createInteractiveTui,
 	createInteractiveTuiReference,
 	InteractiveMode,
 } from "../src/modes/interactive/interactive-mode.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
+import { getEditorTheme, initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 const clipboardMocks = vi.hoisted(() => ({
 	copyToClipboard: vi.fn<(text: string) => Promise<void>>(),
@@ -178,6 +188,55 @@ describe("createInteractiveTui", () => {
 
 		expect(stableUi.mode).toBe("fullscreen");
 		expect([terminal.startCount, terminal.stopCount]).toEqual([2, 2]);
+	});
+});
+
+describe("InteractiveMode external editor", () => {
+	it("prints one full transcript for each launch and resumes fullscreen with the edited prompt", async () => {
+		initTheme("dark");
+		const terminal = new RecordingTerminal(60, 10);
+		const renderer = createInteractiveTui({
+			tuiMode: "fullscreen",
+			showHardwareCursor: false,
+			logDirectory: "/tmp",
+			terminal,
+		});
+		const ui = createInteractiveTuiReference(() => renderer);
+		const editor = new Editor(ui, getEditorTheme());
+		const messages = Array.from({ length: 30 }, (_, i) => `message ${i}`);
+		const parts = {
+			document: new Text(messages.join("\n"), 0, 0),
+			pendingMessages: new Container(),
+			status: new Container(),
+			editor,
+			footer: new Text("footer", 0, 0),
+		};
+		for (const part of Object.values(parts)) ui.addChild(part);
+		renderer.setLayoutRoot(createChatViewport(parts).root);
+		ui.setFocus(editor);
+		const context = { ui, editor, settingsManager: { getExternalEditorCommand: () => "editor" } };
+		const { handleOpenExternalEditor } = InteractiveMode.prototype as unknown as {
+			handleOpenExternalEditor(this: typeof context): Promise<void>;
+		};
+		const launch = vi.spyOn(externalEditor, "editInExternalEditor");
+		ui.start();
+		try {
+			await terminal.waitForRender();
+			for (const prompt of ["first edit", "second edit"]) {
+				launch.mockImplementationOnce(async () => {
+					await terminal.flush();
+					const rows = terminal.getScrollBuffer().filter((line) => line.startsWith("message "));
+					expect(rows.map((line) => line.trimEnd())).toEqual(messages);
+					return { status: "complete", content: prompt };
+				});
+				await handleOpenExternalEditor.call(context);
+				await terminal.waitForRender();
+				expect(terminal.getViewport().join("\n")).toContain(prompt);
+				expect(terminal.getScrollBuffer()).toHaveLength(terminal.rows);
+			}
+		} finally {
+			ui.stop({ preserveScreen: true });
+		}
 	});
 });
 

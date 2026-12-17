@@ -1,14 +1,15 @@
-// The Radius plugin on the server: the Pi's sign-in to Radius, Radius's models, machines and MCP server, remote access.
-// And the sign-in carried over a restore (`restore-carry-over.ts`).
+// The Radius plugin on the server: the Pi's sign-in to Radius, its models, machines and MCP server, and remote access.
+// It syncs the connected organization's people and groups (`roster-sync.ts`) and carries the sign-in over a restore
+// (`restore-carry-over.ts`), and tells each person whether they are linked to Radius (`my-link.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
-import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";
+import type { Connection } from "@earendil-works/p4/v1/server";
 import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { type MachineHost, MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { serveAccount } from "./account.ts";
 import { type AccountAccess, RADIUS_SIGN_IN, RadiusAccountSignIn, serveAccountSignIn } from "./account-sign-in.ts";
-import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
+import { serveCommands } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { serveCredential } from "./credential.ts";
@@ -18,12 +19,15 @@ import { RadiusChannels, serveChannels } from "./machine-channels.ts";
 import { serveMachineForwards } from "./machine-forwards.ts";
 import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
+import { serveMyLink } from "./my-link.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
 import { RADIUS_MODEL_DEFINITIONS, serveRadiusModels } from "./radius-models.ts";
 import { serveRemote } from "./remote.ts";
+import { serveReportedAccess } from "./reported-access.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
+import { serveRosterSync } from "./roster-sync.ts";
 import { serveStore } from "./store.ts";
 import { serveSync } from "./sync.ts";
 import { serveTargets } from "./targets.ts";
@@ -53,6 +57,9 @@ export default defineFacet((host, self) => {
 	serveMcpSync(host);
 	serveDeviceForwards(host);
 	serveRemote(host);
+	serveReportedAccess(host);
+	serveRosterSync(host);
+	serveMyLink(host);
 	host.serve(RadiusAccess, {
 		compose: ([first, ...others], { report }) => {
 			for (const other of others)
@@ -79,13 +86,7 @@ export default defineFacet((host, self) => {
 		object.on(signIn.access, ({ value }) => follow(value));
 		object.contribute(RadiusAccess, access);
 	});
-	// One contribution per object and registry: an object per command.
-	for (const command of RADIUS_COMMANDS) {
-		contribute(host, radiusPlugin.id(command.name), (object) => {
-			const signIn = object.get(RadiusAccountSignIn, {});
-			object.contribute(ServerCommands, { name: command.name, run: (ctx) => runCommand(command, signIn, ctx) });
-		});
-	}
+	serveCommands(host);
 });
 
 /** Sign-in `value` as `RadiusAccess` gives it: its gateway, its organization, and its fresh access tokens. */

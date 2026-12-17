@@ -42,8 +42,10 @@ trap 'rm -rf "$work"' EXIT
 [ "$(jq -r .sha "$manifest")" = "$sha" ] || fail "$manifest is not $sha's: $(jq -r .sha "$manifest")"
 build="$(jq -r .build "$manifest")"
 [[ "$build" =~ ^[0-9]{12}$ ]] || fail "$manifest names no build: $build"
-# Every piece, `<file> <sha256> <size>` per line: the p4 piece, then each system's Node and pi-env pieces.
-jq -r '[.pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "\(.file) \(.sha256) \(.size)"' "$manifest" \
+# Every piece, `<file> <sha256> <size>` per line: the Pi Roam piece, then each system's Node and pi-env pieces. The
+# Pi Roam piece is `pieces.p4` in a manifest of format 1: CI runs this script of the workflow's revision on the build of
+# the commit it picked, which may be older than the piece's renaming (format 2).
+jq -r '[.pieces["pi-roam"] // .pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "\(.file) \(.sha256) \(.size)"' "$manifest" \
 	>"$work/pieces"
 while read -r file hash size; do
 	[[ "$file" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || fail "$manifest names a piece $file"
@@ -69,7 +71,8 @@ put() {
 	for attempt in 1 2 3; do
 		bearer="$(token)"
 		rm -f "$work/answer"
-		status="$(curl -sS --max-time 900 -o "$work/answer" -w '%{http_code}' -H "Authorization: Bearer $bearer" \
+		status="$(curl -sS --max-time 900 -A 'pi-release/publish-pieces' -o "$work/answer" -w '%{http_code}' \
+			-H "Authorization: Bearer $bearer" \
 			-H "x-content-sha256: $(shasum -a 256 "$1" | cut -c1-64)" --upload-file "$1" "$2?sha=$sha")" || status=none
 		case "$status" in
 			2??) cat "$work/answer" && return ;;
@@ -88,7 +91,7 @@ done <"$work/pieces"
 answer="$(put "$manifest" "$manifest_url")"
 [ "$(jq -r .sha <<<"$answer")" = "$sha" ] && [ "$(jq -r .version <<<"$answer")" = "$build" ] ||
 	fail "the channel has $(jq -r .sha <<<"$answer") at $(jq -r .version <<<"$answer"), not $sha at $build: $answer"
-curl -sSf --retry 3 --max-time 120 -H 'Cache-Control: no-cache' -o "$work/served.json" "$manifest_url" ||
-	fail "cannot read $manifest_url"
+curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish-pieces' -H 'Cache-Control: no-cache' \
+	-o "$work/served.json" "$manifest_url" || fail "cannot read $manifest_url"
 cmp -s "$work/served.json" "$manifest" || fail "$manifest_url is not the manifest published"
 echo "publish-pieces: $manifest_url has $sha, build $build"

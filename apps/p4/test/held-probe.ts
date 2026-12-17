@@ -2,11 +2,11 @@
 // go: how many references linger, the page's eviction of them (`HeldStore.drain`), and the state of one object's
 // reference (`undefined`: the page holds it no more). The store is the page host's own, as the page's hooks take it.
 
-import type { Contract, ParamsOf, RefState } from "@earendil-works/p4/v1";
-import { type HoldingHost, heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
+import type { Contract, Host, ParamsOf, Principal, RefState } from "@earendil-works/p4/v1";
+import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 
 /** What the page of `host` holds: `lingering`, `drain()`, and `state(Type, params)` of one object's reference. */
-export function heldProbe(host: HoldingHost) {
+export function heldProbe<P extends Principal>(host: Host<P>) {
 	const store = heldStoreOf(host);
 	return {
 		/** How many references no component uses still linger. */

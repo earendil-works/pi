@@ -1,5 +1,5 @@
 // The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`, `test/web.test.ts`,
-// `hook-identity.test.ts`, `hook-fresh.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test
+// `hook-identity.test.ts`, `hook-fresh.test.ts`, `plugins/markdown-documents/test/document-view.test.ts`): a test
 // server with the hooks probe (`test/plugins/hooks-probe/`), the chrome left out; a workspace Team right below Pi where
 // Anna is an Editor, and Secret beside it, where she has no role; the page signed in as Anna, or as the machine's owner
 // (`owner`); the things the cases make there are the real store's, which the World serves (`Locate` for `ThingPart`:
@@ -150,7 +150,7 @@ export async function hooksWorld(
 	const page = await openPage(
 		{
 			plugins: ["test/plugins/hooks-probe", TEST_PLACES, ...(options.plugins ?? [])],
-			leaveOut: ["chrome", "home", ...(options.leaveOut ?? [])],
+			leaveOut: ["chrome", "home", "onboarding", ...(options.leaveOut ?? [])],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>

@@ -1,5 +1,5 @@
 // The team plugin on the server: the team workspace kind (a quiet team starts without things from above), the hub
-// (opening with the hub app), the message of the day (one in Pi, made when the kind registers), a notebook filed by
+// (opening with the hub app), the message of the day (one in Pi, made when the kind registers), a document filed by
 // server code, the owners-only settings.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,7 +13,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	builtInPlugin,
@@ -28,7 +28,7 @@ import {
 import { type World, world } from "../../../../test/things/world.ts";
 import { eventually } from "../../../../test/until.ts";
 import { Hub, HubApp, MotdKind, Team } from "../contract.ts";
-import { fileNotebook } from "../filing.ts";
+import { fileDocument } from "../filing.ts";
 import { opensOnBoard } from "../move-board.ts";
 import { teamPlugin } from "../plugin.ts";
 import teamServer from "../server.ts";
@@ -40,7 +40,7 @@ let w: World;
 let pi: WorkspaceId;
 beforeEach(async () => {
 	w = await world(context, [
-		await pluginFacet(builtInPlugin("notes"), "server", context),
+		await pluginFacet(builtInPlugin("markdown-documents"), "server", context),
 		{ name: teamPlugin.name, facet: teamServer },
 	]);
 	pi = await (await w.host.get(Things, {}, context)).pi({}, context);
@@ -82,18 +82,18 @@ describe("the message of the day", () => {
 });
 
 describe("filing from server code", () => {
-	it("makes a notebook as the plugin, with its first note", async () => {
+	it("makes a document as the plugin, with its first text", async () => {
 		const things = await w.host.get(Things, {}, context);
-		const thing = await fileNotebook(things, { workspace: pi, name: "Inbox", text: "hello" }, context);
+		const thing = await fileDocument(things, { workspace: pi, name: "Inbox", markdown: "hello" }, context);
 		const first = await w.host.root(
 			async (ctx) => {
-				const read = withTicks(await ctx.get(NotesKind.contract, { workspace: pi, thing }), "read");
-				return (await read!.page({}, ctx)).rows[0]?.text;
+				const read = withTicks(await ctx.get(DocumentKind.contract, { workspace: pi, thing }), "read");
+				return await read!.readText({}, ctx);
 			},
 			context,
 			{ principal: await owner(w, context) },
 		);
-		assert.equal(first, "hello");
+		assert.equal(first.markdown, "hello");
 	});
 });
 

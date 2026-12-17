@@ -5,7 +5,8 @@
 // workspace holds; read from the store at the list's opening and again after a commit that reaches it (the
 // archive-family writes, a role row of the reader's at, above or below it, a line there moved, gone or made private, the
 // person's groups), nothing read for a commit that doesn't, once per write; nobody but a person or a session's agents
-// holds it, and a caller off every path to their presence is denied.
+// holds it, and a caller off every path to their presence is denied. One archived workspace's place (`ArchivedPlace`)
+// by the same rule: its parent and name where an archive list shows it, one denial otherwise, live as it is restored.
 
 import assert from "node:assert/strict";
 import { StatementSync } from "node:sqlite";
@@ -22,6 +23,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
+import { ArchivedPlace } from "../../src/things/archived-place.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { ArchivedList } from "../../src/things/lists.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
@@ -252,7 +254,7 @@ describe("the archive lists, told by the writes that change them", () => {
 			const weak = await (async () => {
 				const observer = { advance() {}, end() {} };
 				const fold = await engine.attachArchived(
-					{ workspace: team, caller: { kind: "person", person: ann } },
+					{ kind: "below", workspace: team, caller: { kind: "person", person: ann } },
 					observer,
 				);
 				fold!.detach();
@@ -674,5 +676,89 @@ describe("the archive list, across the subtree", () => {
 		}
 		// 101 rows, a page binding one agent's key: pages of a hundred rows (Chord's `rows`), two statements.
 		assert.equal(sql.length, 2, sql.join("\n"));
+	});
+});
+
+describe("one archived workspace's place", () => {
+	/** Runs `fn` as `principal` holding archived workspace `workspace`'s place. */
+	const placing = (
+		principal: P4Principal,
+		workspace: WorkspaceId,
+		fn: (place: Reference<typeof ArchivedPlace>, ctx: Ctx<P4Principal>) => Promise<void>,
+	) => w.host.root(async (ctx) => fn(await ctx.get(ArchivedPlace, { workspace }), ctx), context, { principal });
+
+	/** What `principal` learns of `workspace`'s place: its name and parent, or `"denied"` (refused `forbidden`). */
+	async function placeOf(principal: P4Principal, workspace: WorkspaceId): Promise<string> {
+		let found = "denied";
+		try {
+			await placing(principal, workspace, async (place) => {
+				found = `${place.name.value} in ${place.parent.value}`;
+			});
+		} catch (error) {
+			await refused(Promise.reject(error), "forbidden");
+		}
+		return found;
+	}
+
+	it("answers its parent and name where an archive list shows it, one denial for every other case", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const open = await workspace(team, "Open");
+		const hidden = await workspace(team, "Hidden");
+		await store.setRole({ workspace: hidden, party: ann.party, role: "none", source: BY, by: BY }, context);
+		const old = await workspace(team, "Old");
+		const inside = await workspace(old, "Inside", TestLeaf.name);
+		const live = await workspace(team, "Live");
+		await store.setArchived({ parent: old, workspace: inside, archived: true }, context);
+		for (const each of [open, hidden, old]) {
+			await store.setArchived({ parent: team, workspace: each, archived: true }, context);
+		}
+		const dana = await person("Dana");
+		assert.deepEqual(
+			[
+				await placeOf(ann.principal, open),
+				await placeOf(ann.principal, hidden),
+				await placeOf(ann.principal, inside),
+				await placeOf(ann.principal, live),
+				await placeOf(ann.principal, ids.workspace("w-nothing")),
+				await placeOf(dana.principal, open),
+			],
+			[`Open in ${team}`, "denied", "denied", "denied", "denied", "denied"],
+			"an archived workspace's place only where an archive list shows it",
+		);
+	});
+
+	it("lets a session's agents in as a person, never the server", async () => {
+		const team = await workspace(pi, "Team");
+		const gone = await workspace(team, "Gone");
+		await store.setRole(
+			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		await store.setArchived({ parent: team, workspace: gone, archived: true }, context);
+		const agent = { kind: "worker", session: ids.session("s1") } as const;
+		assert.equal(await placeOf(agent, gone), `Gone in ${team}`);
+		await refused(
+			w.host.root(async (ctx) => {
+				await ctx.get(ArchivedPlace, { workspace: gone });
+			}, context),
+			"forbidden",
+		);
+	});
+
+	it("denies its holder once it is restored", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const old = await workspace(team, "Old");
+		await store.setArchived({ parent: team, workspace: old, archived: true }, context);
+		await placing(ann.principal, old, async (place, ctx) => {
+			assert.equal(place.parent.value, team);
+			await store.setArchived({ parent: team, workspace: old, archived: false }, context);
+			await until(
+				place.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("denied once restored", ctx),
+			);
+		});
 	});
 });

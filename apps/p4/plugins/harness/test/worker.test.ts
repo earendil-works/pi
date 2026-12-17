@@ -17,10 +17,10 @@ const HARNESS = join(PLUGINS, "harness");
 
 /**
  * What the core may import: the API and other plugins' contracts (`/v1*`), Durable's types (its environment's too),
- * Elanor (its cards), and its own files.
+ * Elanor and React (its cards and Settings parts), and its own files.
  */
 const ALLOWED =
-	/^(@earendil-works\/p4\/v1(\/[a-z-]+){0,2}|@earendil-works\/pi-durable(\/env)?|@earendil-works\/elanor-react|\.\/[a-z-]+(\.worker|\.module)?\.(ts|tsx|css))$/;
+	/^(@earendil-works\/p4\/v1(\/[a-z-]+){0,2}|@earendil-works\/pi-durable(\/env)?|@earendil-works\/elanor-react|react|\.\/[a-z-]+(\.worker|\.module)?\.(ts|tsx|css))$/;
 
 /** The source files of `dir` (its `test/` folder left out), with their text. */
 async function sources(dir: string): Promise<{ path: string; text: string }[]> {
@@ -50,7 +50,7 @@ describe("the harness core", () => {
 			for (const [, short] of text.matchAll(/\b\w+Plugin\.(?:thing|interface|workspace)(?:<[^>]*>)?\(\s*"([^"]+)"/g))
 				kinds.add(`${pkg}.${short}`);
 		}
-		assert.ok(kinds.has("pi.notes.notes"), "the scan finds the plugins' kinds");
+		assert.ok(kinds.has("pi.markdown-documents.document"), "the scan finds the plugins' kinds");
 		for (const { path, text } of await sources(HARNESS)) {
 			for (const kind of kinds) assert.ok(!text.includes(`"${kind}"`), `${path} names the kind ${kind}`);
 			for (const [, from] of text.matchAll(/^import[^;]*?from "([^"]+)";/gms)) {

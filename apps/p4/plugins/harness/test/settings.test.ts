@@ -4,8 +4,8 @@
 // written into its agent when they change, a model once the models have it, each follow from the settings and models
 // it started with; a compaction cleared while the worker was down is written at its first follow; a changed session
 // model reaches new conversations only, and a root without a model; a conversation works at its own location, else its
-// owner's, else the session's; where each conversation works now (`locationsOf`: a run's pin wins, ERNDL-1417; the pin
-// itself is the runtime's test, on real runs).
+// owner's, else the session's; where each conversation works now (`locationsOf`); an extension the registry replaced
+// since the last selection and follow is let go (GC).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -24,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { defineExtension, defineTask, defineTool, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
+import { collected } from "../../../test/until.ts";
 import { conversationKey, type ModelChoice } from "../contract.ts";
 import type { KnownSettings } from "../contract.worker.ts";
 import { ConversationSettings, locationsOf } from "../settings.ts";
@@ -67,7 +68,6 @@ async function opened(initial: KnownSettings | undefined | null) {
 		codemode: () => CODEMODE,
 		registry,
 		durable: () => durable!,
-		pinsChanged: () => {},
 	});
 	durable = await Harness.open(
 		new MemoryStorage(),
@@ -616,6 +616,24 @@ describe("a conversation's own choice", () => {
 	});
 });
 
+describe("the installed extensions", () => {
+	// Hot swap: the settings kept the registry state of their last selection and of their last follow, so an extension
+	// replaced since (a plugin's, applied anew) stayed, with that plugin's old code, until the next run or follow.
+	it("keeps none the registry replaced since the last selection and follow", async () => {
+		const t = await opened(settingsOf(CHOICE));
+		t.compose();
+		const replaced = (() => {
+			const first = defineExtension({ name: "test.applied" });
+			t.registry.install(first);
+			return new WeakRef(first);
+		})();
+		assert.equal(t.settings.selection(t.registry.snapshot(), true).length, 1);
+		await t.settings.follow(context);
+		t.registry.install(defineExtension({ name: "test.applied" }));
+		assert.ok(await collected([replaced]), "the replaced extension collected");
+	});
+});
+
 describe("a conversation's location", () => {
 	it("is its own, else its owner conversation's, else the session's; null: nowhere", async () => {
 		const t = await opened(settingsOf(null));
@@ -632,34 +650,28 @@ describe("a conversation's location", () => {
 	});
 });
 
-describe("where each conversation works (`locationsOf`, ERNDL-1417)", () => {
-	const MOVED = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/moved") };
+describe("where each conversation works (`locationsOf`)", () => {
 	const OWN = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/own") };
 	const SUB = conversationKey(7 as ConversationId);
 
-	it("is the main conversation's and each own location as the settings want them; a run's pin wins; nowhere is left out", () => {
-		assert.deepEqual(locationsOf(settingsOf(null), {}), { [ROOT_CONVERSATION]: MACHINE });
+	it("is the main conversation's and each own location as the settings want them; nowhere is left out", () => {
+		assert.deepEqual(locationsOf(settingsOf(null)), { [ROOT_CONVERSATION]: MACHINE });
 		const own = settingsOf(null, new Map([[SUB, { location: OWN }]]));
-		assert.deepEqual(locationsOf(own, {}), { [ROOT_CONVERSATION]: MACHINE, [SUB]: OWN });
-		assert.deepEqual(
-			locationsOf(own, { [ROOT_CONVERSATION]: MOVED }),
-			{ [ROOT_CONVERSATION]: MOVED, [SUB]: OWN },
-			"a running run's pinned location, not the desired one",
-		);
+		assert.deepEqual(locationsOf(own), { [ROOT_CONVERSATION]: MACHINE, [SUB]: OWN });
 		const nowhere = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: null }]]));
-		assert.deepEqual(locationsOf(nowhere, {}), {}, "a conversation working nowhere has no location");
-		assert.deepEqual(locationsOf(null, {}), {});
+		assert.deepEqual(locationsOf(nowhere), {}, "a conversation working nowhere has no location");
+		assert.deepEqual(locationsOf(null), {});
 	});
 
 	it("is the main conversation's the settings name: the session's location goes to it, the root keeps its own", () => {
 		const forked = conversationKey(9 as ConversationId);
 		assert.deepEqual(
-			locationsOf({ ...settingsOf(null), main: forked }, {}),
+			locationsOf({ ...settingsOf(null), main: forked }),
 			{ [forked]: MACHINE },
 			"the session's location goes to the main conversation the settings name",
 		);
 		const rootOwn = { ...settingsOf(null, new Map([[ROOT_CONVERSATION, { location: OWN }]])), main: forked };
-		assert.deepEqual(locationsOf(rootOwn, {}), { [forked]: MACHINE, [ROOT_CONVERSATION]: OWN });
+		assert.deepEqual(locationsOf(rootOwn), { [forked]: MACHINE, [ROOT_CONVERSATION]: OWN });
 	});
 });
 
@@ -679,9 +691,12 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		t.registry.install(defineExtension({ name: "test.direct", tools: [tool("read"), tool("bash")] }));
 		t.registry.install(
 			defineExtension({
-				name: "test.notes",
-				namespace: { name: "pi__notes__notes", description: "Notebooks." },
-				tools: [member("pi__notes__notes__read"), member("pi__notes__notes__add")],
+				name: "test.documents",
+				namespace: { name: "pi__markdown_documents__document", description: "Documents." },
+				tools: [
+					member("pi__markdown_documents__document__read"),
+					member("pi__markdown_documents__document__write"),
+				],
 			}),
 		);
 		t.registry.install(defineExtension({ name: "test.subagents", tools: [tool("subagent")] }));
@@ -700,11 +715,17 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		await t.durable.root(context);
 		const sub = await subagentOf(t.durable);
 		const own = (tools: string[] | null) => settingsOf(null, new Map([[conversationKey(sub), { tools }]]));
-		t.state.settings = own(["read", "pi__notes__notes"]);
+		t.state.settings = own(["read", "pi__markdown_documents__document"]);
 		await t.settings.follow(context);
 		assert.deepEqual(
 			await t.enabled(sub),
-			["codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			[
+				"codemode",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
+				"read",
+				"subagent",
+			],
 			"the allowlist's tools, a namespace's whole, code mode with them and subagent",
 		);
 		const sections = async () =>
@@ -721,19 +742,33 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		await t.settings.follow(context);
 		assert.deepEqual(await t.enabled(sub), ["subagent"], "none but subagent: no code mode");
 		assert.ok(!(await sections()).includes("codemode"), "no code mode section");
-		t.state.settings = own(["pi__notes__notes__read"]);
+		t.state.settings = own(["pi__markdown_documents__document__read"]);
 		await t.settings.follow(context);
 		assert.deepEqual(await t.enabled(sub), ["subagent"], "whole namespaces only: a member's own name grants nothing");
 		t.state.settings = own(null);
 		await t.settings.follow(context);
 		assert.deepEqual(
 			await t.enabled(sub),
-			["bash", "codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			[
+				"bash",
+				"codemode",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
+				"read",
+				"subagent",
+			],
 			"cleared: everything the main agent has",
 		);
 		assert.deepEqual(
 			await t.enabled(ROOT_CONVERSATION_ID),
-			["bash", "codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			[
+				"bash",
+				"codemode",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
+				"read",
+				"subagent",
+			],
 			"the main conversation untouched",
 		);
 	});
@@ -743,21 +778,27 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		install(t);
 		await t.durable.root(context);
 		const sub = await subagentOf(t.durable);
-		t.state.settings = settingsOf(null, new Map([[conversationKey(sub), { tools: ["pi__notes__notes"] }]]));
+		t.state.settings = settingsOf(
+			null,
+			new Map([[conversationKey(sub), { tools: ["pi__markdown_documents__document"] }]]),
+		);
 		await t.settings.follow(context);
 		t.registry.install(
 			defineExtension({
-				name: "test.notes",
-				namespace: { name: "pi__notes__notes", description: "Notebooks." },
+				name: "test.documents",
+				namespace: { name: "pi__markdown_documents__document", description: "Documents." },
 				tools: [
-					member("pi__notes__notes__read"),
-					member("pi__notes__notes__add"),
-					member("pi__notes__notes__order"),
+					member("pi__markdown_documents__document__read"),
+					member("pi__markdown_documents__document__write"),
+					member("pi__markdown_documents__document__edit"),
 				],
 			}),
 		);
 		assert.ok(t.settings.allowlists(), "a change of the installed tools makes a follow while there is an allowlist");
 		await t.settings.follow(context);
-		assert.ok((await t.enabled(sub)).includes("pi__notes__notes__order"), "a tool installed later in its namespace");
+		assert.ok(
+			(await t.enabled(sub)).includes("pi__markdown_documents__document__edit"),
+			"a tool installed later in its namespace",
+		);
 	});
 });

@@ -10,11 +10,11 @@
 #
 #   APPLE_NOTARY_KEY=<base64 of the .p8> APPLE_NOTARY_KEY_ID=<key id> APPLE_NOTARY_ISSUER=<issuer id> \
 #     ./scripts/notarize.sh submit <zip or dmg>
-#   ./scripts/notarize.sh staple <Pi.app or dmg>
+#   ./scripts/notarize.sh staple <Pi Roam.app or dmg>
 #
 # Needs the network: the upload (Amazon S3), the service, and CloudKit for the ticket. Nothing submitted runs here.
 set -euo pipefail
-usage="usage: notarize.sh submit <zip or dmg> | staple <Pi.app or dmg>"
+usage="usage: notarize.sh submit <zip or dmg> | staple <Pi Roam.app or dmg>"
 fail() {
 	echo "notarize: $*" >&2
 	exit 1

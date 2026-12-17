@@ -1,6 +1,6 @@
 // The session frame (`session-frame.tsx`) on page stand-ins (`coding-stand-ins.tsx`), its session's conversations
 // Durable's own (`test/conversation-stand-in.ts`): in the coding app no header, the session's presence held (the reader
-// is here); placed by another app (`test/plugins/coding-frame-probe`) its own header with every plugin's header items
+// is here, alone: the who-is-here chip only its share stand-in); placed by another app (`test/plugins/coding-frame-probe`) its own header with every plugin's header items
 // in plugin order and no gear, a transcript a plugin swaps in through `Components` (`replaces`) used with nothing reported, and the
 // default composer (no plugin swaps it), the model its own (with no model here, its state above the field), no model
 // chip in the header; Quote on an answer quotes it into the frame's composer for a reader who may write. The frame in a
@@ -70,8 +70,10 @@ describe("the session frame", () => {
 				"the session's presence held",
 			),
 		);
-		for (const header of ["[data-coding-session-header]", "[data-test-header]", "[data-coding-here]"])
+		for (const header of ["[data-coding-session-header]", "[data-test-header]"])
 			assert.ok(document.querySelector(header) === null, `no ${header}`);
+		const chip = await present("[data-coding-here]");
+		assert.ok(chip.hasAttribute("data-coding-here-share"), "alone: the share stand-in");
 		assert.deepEqual(page.errors, []);
 	});
 

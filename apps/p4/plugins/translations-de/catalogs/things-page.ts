@@ -4,12 +4,51 @@ import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p
 import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 
 export const catalog = {
 	namespace: "pi.things.page",
 	locale: "de",
 	messages: {
 		general: "Allgemein",
+		requestReviewRole: "Rolle vergeben…",
+		requestRoleTitle: (role: string) => `Rolle „${role}“ für einen Agenten`,
+		requestRoleBeneficiary: (asker: string) => `Rolle für: ${asker}`,
+		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
+		requestGiveRole: "Rolle vergeben",
+		requestRoleElectorate: "Wer darf antworten: Admins des angefragten Arbeitsbereichs (sonst der Pi-Inhaber).",
+		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
+			const grant = place ? `${role} in ${place}` : role;
+			return `${name ? `${name} hat ${grant} bestätigt` : `Bestätigt: ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
+		},
+		requestReviewMake: "Erstellen…",
+		requestMakeTitle: (name: string) => (name ? `${name} erstellen` : "Etwas erstellen"),
+		requestWhere: "Wo",
+		requestKind: "Art",
+		requestAnswered: "Du hast bereits geantwortet",
+		requestSettled: "Abgeschlossen",
+		requestReadOnly: "Eine Antwort ist nicht möglich",
+		requestOtherType: "Diese Art von Anfrage kannst du noch nicht im Posteingang beantworten.",
+		questionCard: "Frage",
+		requestLoading: "Wird geladen…",
+		requestAgent: "Agent",
+		requestTitle: "Anfrage",
+		requestAsked: "Agent hat eine Anfrage gestellt",
+		requestOpen: "Wartet auf eine Antwort",
+		requestResolved: "Beantwortet",
+		requestDeclined: "Abgelehnt",
+		requestExpired: "Abgelaufen",
+		requestClosed: "Abgeschlossen",
+		requestAllow: "Erlauben",
+		requestYes: "Ja",
+		requestNo: "Nein",
+		requestAnswerFailed: "Deine Antwort konnte nicht gesendet werden. Prüfe die Anfrage und versuche es erneut.",
+		requestInvalidAnswer: "Gib eine Antwort mit 1 bis 4.000 Zeichen ein oder wähle eine der vorgegebenen Antworten.",
+		questionAnswer: "Deine Antwort",
+		questionSubmit: "Absenden",
+		questionSubmitting: "Wird abgesendet…",
+		requestDecline: "Ablehnen",
+		requestSendFailed: "Deine Rückmeldung konnte nicht gesendet werden. Prüfe die Anfrage und versuche es erneut.",
 		name: "Name",
 		rename: "Umbenennen",
 		opensWith: "Öffnen mit",
@@ -33,13 +72,43 @@ export const catalog = {
 		showHere: "Aktivieren",
 		thisPi: "Dieses Pi",
 		ownersOnly: "nur Eigentümer",
-		startApp: "Start-App",
-		startAppLine: "Was alle unter der Adresse dieses Pi sehen",
 		noneFoundHere: "Nichts gefunden.",
 		topFixed: "Oberste Ebene dieses Pi: Kann nicht verschoben oder archiviert werden.",
 		hidden: "Deaktiviert",
 		fixed: "Teil seines Arbeitsbereichs",
 		fixedLine: "Teil dieses Arbeitsbereichs: Kann nicht entfernt oder verschoben werden.",
+		keptPi: (file: string) =>
+			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
+		keptAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
+		keptOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
+		blockedByPolicy: (by: string) =>
+			by === "organization"
+				? "Von der Richtlinie deiner Organisation nicht erlaubt"
+				: "Von der Geräterichtlinie nicht erlaubt",
+		blockedChecking: "Wird geprüft",
+		blockedApplying: "Wird angewendet",
+		blockedUnapplied: (by: string) =>
+			by === "organization"
+				? "Die Richtlinie deiner Organisation kann nicht angewendet werden"
+				: "Die Geräterichtlinie kann nicht angewendet werden",
+		blockedNotAppliedHere: (by: string) =>
+			by === "pi"
+				? "Hier nicht angewendet: in pi.json festgelegt"
+				: by === "organization"
+					? "Hier nicht angewendet: durch die Richtlinie deiner Organisation festgelegt"
+					: "Hier nicht angewendet: durch die Geräterichtlinie festgelegt",
+		lockedBy: (by: string) =>
+			by === "pi"
+				? "In pi.json festgelegt"
+				: by === "organization"
+					? "Durch die Richtlinie deiner Organisation festgelegt"
+					: "Durch die Geräterichtlinie festgelegt",
+		defaultsFrom: (by: string, fields: string) =>
+			by === "pi"
+				? `Standard aus pi.json: ${fields}`
+				: by === "organization"
+					? `Standard aus der Richtlinie deiner Organisation: ${fields}`
+					: `Standard aus der Geräterichtlinie: ${fields}`,
 		notAvailable: "Nicht verfügbar",
 		appCannotShow: (app: string, place: string) => `${app} kann ${place} nicht anzeigen.`,
 		openDefault: "Mit Standardansicht öffnen",
@@ -56,6 +125,7 @@ export const catalog = {
 		overrideOffer: (title: string) => `${title} · Hier überschreiben`,
 		make: "Erstellen",
 		nameMissing: "Gib einen Namen ein.",
+		nameTooLong: (max: number) => `Verwende für den Namen höchstens ${max} Zeichen.`,
 		allKinds: "Alle Typen",
 		notOffered: "Du darfst dies hier nicht erstellen.",
 		privateChoice: "Privat",
@@ -80,7 +150,7 @@ export const catalog = {
 		roleAdmin: "Admin",
 		and: " und ",
 		party: "Wer",
-		inviteTitle: (name: string) => `Zu ${name} einladen`,
+		inviteTitle: "Einladen zu",
 		inviteNoteLabel: "Notiz",
 		inviteNotePlaceholder: "Leo",
 		inviteNoteLine: "Die Eingeladenen sehen sie als Namensvorschlag, die Admins hier als Namen des Links.",
@@ -91,9 +161,12 @@ export const catalog = {
 		groupNone: "Keine",
 		createLink: "Link erstellen",
 		inviteLinkOnce: "Kopiere ihn jetzt: Der Link wird nur einmal angezeigt.",
+		inviteLinkLocal:
+			"Dieser Link funktioniert nur auf diesem Gerät: Dieses Pi hat keine Adresse, die andere erreichen.",
 		inviteLink: "Der Einladungslink",
 		inviteLinkFor: (note: string) => `Der Einladungslink (${note})`,
 		copy: "Kopieren",
+		qrCodeLabel: "Der Einladungslink als QR-Code",
 		share: "Teilen",
 		copyLink: "Link kopieren",
 		shareCommand: "Teilen…",
@@ -101,17 +174,31 @@ export const catalog = {
 		inviteAs: "Einen Link kopieren, der einlädt als",
 		inviteDefaults: "eine Person, 7 Tage gültig",
 		shareOf: (name: string) => `${name} teilen`,
-		addPeople: "Personen hinzufügen",
-		addPeoplePeople: "Personen und Gruppen",
-		addPeopleAgents: "Agenten",
-		addPeopleFind: "Personen und Gruppen suchen",
-		addAgentsFind: "Agenten suchen",
-		addPeopleAmong: "Wer",
-		addPeopleRole: "Ihre Rolle",
-		addPeopleMissing: "Wähle zuerst jemanden aus.",
-		addPeopleGo: "Hinzufügen",
-		addAgentPrivate: (name: string) =>
-			`${name} wird privat: Personen mit geerbten Rollen sehen es nicht mehr, außer Admins.`,
+		peopleWithAccess: "Personen mit Zugriff",
+		sharingOptions: "Freigabeoptionen",
+		addPeople: "Zugriff hinzufügen",
+		addPeopleBack: "Zurück zur Freigabe",
+		grantAccess: "Zugriff gewähren",
+		pickerRecipientType: "Empfängertyp",
+		pickerPeople: "Personen",
+		pickerAgents: "Agenten",
+		pickerSearchPeople: "Personen suchen",
+		pickerSearchGroups: "Gruppen suchen",
+		pickerSearchSessions: "Sitzungen suchen",
+		pickerSearchWorkspaces: "Sitzungen oder Arbeitsbereiche suchen",
+		pickerBrowseWorkspaces: "Nach Arbeitsbereich durchsuchen",
+		pickerAllSessions: "Alle Sitzungen",
+		pickerOtherSessions: "Andere Sitzungen",
+		pickerBackToTab: (tab: string) => `Zurück: ${tab}`,
+		pickerBackWorkspaces: "Zurück zu den Arbeitsbereichen",
+		pickerBackSessions: "Zurück zu den Sitzungen",
+		pickerSessionStarted: (at: number) => `Beginn: ${formatTime(at, UNTIL)}`,
+		pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
+		pickerMemberCount: (count: number) => (count === 1 ? "1 Mitglied" : `${count} Mitglieder`),
+		pickerAgentScope: "Der Zugriff gilt für den Hauptagenten und die Unteragenten dieser Sitzung.",
+		clearRecipientSearch: "Empfängersuche leeren",
+		addAgentPrivate:
+			"Pi macht diese Sitzung privat, um einzuschränken, wer die neuen Berechtigungen der Agenten nutzen kann. Nur Admins behalten geerbten Zugriff.",
 		inviteLinkOpen: "Einladungslink",
 		roleOf: (name: string) => `Rolle von ${name}`,
 		useInherited: (role: string, from: string) => `Geerbte Rolle verwenden (${role} ${from})`,
@@ -150,6 +237,7 @@ export const catalog = {
 		linkShownOnce: "Der Link selbst wurde einmal angezeigt, als er erstellt wurde.",
 		revoke: "Widerrufen",
 		revokeOpen: "Widerrufen…",
+		revokeLink: (name: string) => `„${name}“ widerrufen…`,
 		revokeTitle: (name: string) => `„${name}“ widerrufen?`,
 		revokeText: "Niemand kann ihn mehr verwenden.",
 		revokePeople: (count: number) =>
@@ -221,6 +309,14 @@ export const catalog = {
 			`Die Rollen und Gruppenmitgliedschaften von ${name} werden entfernt, die offenen Einladungslinks widerrufen und die Anmeldungen beendet. Was die Person erstellt hat, bleibt erhalten, ebenso die Rollen, die sie anderen gegeben hat.`,
 		removeAct: "Entfernen",
 		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten; was sie erstellt hat, bleibt erhalten.",
+		revokeDirectAccess: "Direkten Zugriff entziehen",
+		revokeDirectAccessTitle: (name: string) => `Direkten Zugriff für ${name} entziehen?`,
+		revokeDirectAccessText: (provider: string) =>
+			`Dadurch werden direkte Berechtigungen in diesem Pi entfernt, auch für einzelne Objekte. Über Gruppen kann die Person weiterhin Zugriff haben. Synchronisierte Mitgliedschaften werden in ${provider} verwaltet.`,
+		managedRosterPerson: (provider: string) =>
+			`Verwaltet von ${provider}. Ändere dort die Organisationsmitgliedschaft.`,
+		managedRosterGroup: (provider: string) =>
+			`Verwaltet von ${provider}. Ändere dort die Gruppe und ihre Mitglieder.`,
 		ownerNotManaged: "Eigentümer können nicht entfernt oder abgemeldet werden. Entferne sie zuerst als Eigentümer.",
 		makeOwner: "Zum Eigentümer machen",
 		makeOwnerTitle: (name: string) => `${name} zum Eigentümer machen?`,
@@ -291,7 +387,9 @@ export const catalog = {
 		deleteGroupText: (name: string, members: number) =>
 			`${members === 0 ? `Niemand ist in ${name}.` : members === 1 ? "Das Mitglied bleibt in diesem Pi und verlässt die Gruppe." : `Die ${members} Mitglieder bleiben in diesem Pi und verlassen die Gruppe.`} Die Rollen und offenen Einladungslinks von ${name} entfallen. Das lässt sich nicht rückgängig machen.`,
 		account: "Konto",
-		yourSignIns: "Deine Anmeldungen",
+		profile: "Profil",
+		preferences: "Präferenzen",
+		yourAccount: "Dein Konto",
 		managedByNamed: (name: string) => `Verwaltet von ${name}`,
 		managedElsewhere: "Von einem anderen Arbeitsbereich verwaltet",
 		managedByOwners: "Von den Eigentümern verwaltet",

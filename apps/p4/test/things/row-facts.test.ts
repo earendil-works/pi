@@ -471,19 +471,19 @@ describe("a fact write and the summary in use", () => {
 	});
 });
 
-describe("a fact write while the store's registry handler is busy", () => {
+describe("a fact write while another kind's seed is being made", () => {
 	it("one staged before its kind's summary was registered anew is refused at its turn, nothing written", async (t) => {
 		const busy = await busyRegistryHandler(t);
 		const set = RowFacts.prototype.set;
 		t.mock.method(RowFacts.prototype, "set", async function (this: RowFacts, ...args: Parameters<typeof set>) {
 			const staged = await set.apply(this, args);
-			// Between the body and its commit step: v2 registered, but not judged (the handler is busy), so the
-			// summary in use and the recorded form still say v1.
+			// Between the body and its commit step: v2 registered, and judged at once though the seeding is held open
+			// (the registry handler never waits for it).
 			await busy.register(Noted.evolve((e) => e, { summary: NotedV2 }));
 			return staged;
 		});
 		await refused(setRowFacts(busy.things, Noted, { row: busy.row, summary: { title: "stale" } }, context));
-		assert.equal(busy.engine.views.summaryIn(Noted.name), NotedV1);
+		assert.equal(busy.engine.views.summaryIn(Noted.name), NotedV2);
 		assert.equal(busy.versionOf(busy.row), 0);
 	});
 
@@ -522,10 +522,10 @@ const Waiting = testNames.thing("one-waiting", {
 });
 
 /**
- * A things host whose store's registry handler is busy: a plugin's kind waits in its one thing's `making`, which the
- * handler awaits (`seeding.all`), so it folds the registries' later changes until the test ends (Chord §14). A noted
- * thing is made first (the test's own World stopped); `register` reloads the noted plugin with `kind` and waits until
- * the registry declares it.
+ * A things host whose kinds' seeding is held open: a plugin's kind waits in its one thing's `making` until the test
+ * ends (the store's seeding routine folds the later asks; its registry handler goes on). A noted thing is made first
+ * (the test's own World stopped); `register` reloads the noted plugin with `kind` and waits until the registry
+ * declares it.
  */
 async function busyRegistryHandler(t: TestContext) {
 	// The test's own World stops first: no commit of its reaches the engine captured below.

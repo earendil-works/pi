@@ -1,4 +1,4 @@
-// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker (Where, the folder picker, where a session runs).
+// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker (where a session runs, read only).
 // A popover on a wide viewport, a sheet on a phone (its own history entry: Back closes it first). The sheet stays a
 // sheet when the viewport widens, so the person never loses their place; a popover closes when it narrows. A press on
 // an element the choices replaced at that press (a step's row) is inside, not outside: the popover stays.

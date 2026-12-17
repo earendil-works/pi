@@ -4,7 +4,7 @@
  * and the file tools' ⋯, a failure of theirs under them. Then the commands in groups, each under its plugin's small
  * heading, the groups set apart by room above each heading: on a desktop a command a row of four columns as a
  * setting's, its title over the first two (on the line of its first key), its keys in the last; each key a line of its
- * caps, its source and ×, the first ending with +, so the acts stand in columns at the end, × and + shown on the row a
+ * caps, its notes (args, a source not the default's) and ×, the first ending with +, so the acts stand in columns at the end, × and + shown on the row a
  * pointer is over (or the focus is in); a hairline between two rows where their text starts and ends. On a phone the
  * kit's rows, a command's caps at the end. Elanor's tokens only.
  */
@@ -115,6 +115,19 @@
 	display: contents;
 }
 
+/*
+ * Each line starts in the first column: a line without + (every key's but the first) leaves the last column empty, and
+ * the next key's caps would flow into it. Without weight of its own (`:where`): "No key" and a removed key's line span
+ * more columns, below.
+ */
+.key > :where(:first-child) {
+	grid-column: 1;
+}
+
+.source {
+	grid-column: 2;
+}
+
 .source,
 .removed,
 .noKey {
@@ -147,6 +160,11 @@
 .restore.restore {
 	grid-column: 3 / -1;
 	justify-self: end;
+}
+
+/* "Show all N keys": a line of its own under the keys shown, at their start. */
+.fold.fold {
+	justify-self: start;
 }
 
 /* "Also on: …": its own line under the key. */

@@ -1,12 +1,13 @@
 // Code mode's numbers (ERNDL-1252), every number a metric of the result format (`support/result.ts`), in two parts.
-// - Session workers of a launched `p4 server` (this checkout's source, or the release with `--release <dir>`), with the
-//   bench plugin (`plugins/cmbench/`: pi-ai's faux model running the scripts the bench sends and checking their
-//   results, a tool that parks until stopped, one that marks a call): idle with code mode installed and unused; each
-//   worker's first script (it compiles the wasm and starts the first thread), send to its first call and send to
+// - Session workers of a launched `pi-roam server` (this checkout's source, or the release with `--release <dir>`),
+//   with the bench plugin (`plugins/cmbench/`: pi-ai's faux model running the scripts the bench sends and checking
+//   their results, a tool that parks until stopped, one that marks a call): idle with code mode installed and unused;
+//   each worker's first script (it compiles the wasm and starts the first thread), send to its first call and send to
 //   settled; later scripts, send to settled (a failed script fails the bench, it is never timed); settled after 1, 10,
-//   50 and 100 scripts (measured once at 29 to 41 MiB against 20 idle, moving with no trend); one and three scripts computing at once, and one and three waiting on a parked nested call, each settled
-//   while they run (a worker thread with its VM each: no parking); another conversation's answer while three scripts
-//   compute, against one while none does; settled once they ended.
+//   50 and 100 scripts (measured once at 29 to 41 MiB against 20 idle, moving with no trend); one and three scripts
+//   computing at once, and one and three waiting on a parked nested call, each settled while they run (a worker thread
+//   with its VM each: no parking); another conversation's answer while three scripts compute, against one while none
+//   does; settled once they ended.
 // - In this process, Durable with code mode (`plugins/harness/codemode.ts`) on SQLite: a script that made 10 or 100
 //   calls, cut off by a close in its next call (not safe to replay: it answers `interrupted`), from the reopen until
 //   the script makes its next call live (the journal replayed).
@@ -16,7 +17,7 @@
 // without it: a script's thread is held only while it runs or waits.
 // A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays. Its first line
 // names the checkout's commit (and whether its tree is clean) and Node.
-// Run from apps/p4, with Node 26, through heavy.sh bench:
+// Run from apps/p4, with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/codemode.ts [--release <dir>]
 
 import { execFileSync } from "node:child_process";
@@ -46,11 +47,11 @@ import { benchResults, failOverBudget } from "./support/result.ts";
 
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
 
-/** Node's arguments that run `p4`: the release installed in `--release`, else this checkout's source. */
+/** Node's arguments that run `pi-roam`: the release installed in `--release`, else this checkout's source. */
 const P4 =
 	release === undefined
 		? COMMAND
-		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
+		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "pi-roam.js")];
 /** The checkout's head commit, and whether its tree differs from it: the run's numbers are that commit's only if clean. */
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const head = `${git("rev-parse", "--short", "HEAD")} (${git("status", "--porcelain").length === 0 ? "clean" : "modified"})`;
@@ -200,7 +201,12 @@ async function replay(file: string, calls: number): Promise<number> {
 	faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" })]);
 	const open = async () => {
 		const registry = createRegistry();
-		registry.install(sessionCodemode(() => workerSandbox({ worker: undefined })));
+		registry.install(
+			sessionCodemode(
+				() => workerSandbox({ worker: undefined }),
+				() => undefined,
+			),
+		);
 		registry.install(tools);
 		const models = createModels();
 		models.setProvider(faux.provider);

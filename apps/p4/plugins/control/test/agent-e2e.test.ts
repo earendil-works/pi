@@ -1,10 +1,10 @@
 // The agents' apply and restart end to end (`worker.ts`, `agent-plugins.ts`; target §6): a copy of p4
-// (`test/copied.ts`) started as `p4 start`, under its supervisor, with the test model provider in its user root and the
-// test's plugin (`test/plugins/agent-restart/`) making one in Pi whose first answer is a script. The owner signs in in a
-// browser through the owner link and starts a session on the coding app's start screen; the session's worker (a
-// process of the launched server's runner) runs the script. Apply: a worker facet written into the user root after the
-// start is applied from the script (the apply reloads the very worker whose script asked for it) and named in the
-// answer. Restart: the server restarts (a new server pid) and the worker with it; the restart's call answers on the
+// (`test/copied.ts`) started as `pi-roam start`, under its supervisor, with the test model provider in its user root
+// and the test's plugin (`test/plugins/agent-restart/`) making one in Pi whose first answer is a script. The owner
+// signs in in a browser through the owner link and starts a session on the coding app's start screen; the session's
+// worker (a process of the launched server's runner) runs the script. Apply: a worker facet written into the user root
+// after the start is applied from the script (the apply reloads the very worker whose script asked for it) and named in
+// the answer. Restart: the server restarts (a new server pid) and the worker with it; the restart's call answers on the
 // next worker and the run goes on after it. In both the script's one call did not fail and the model's next answer
 // reaches the transcript. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
@@ -19,6 +19,7 @@ import { BROWSER_SKIP, Browser, callAnswer, DESKTOP } from "@earendil-works/p4/v
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
 import { askServer } from "../../../test/local-socket.ts";
 import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
+import { manifestOf, written } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 
 /**
@@ -62,9 +63,9 @@ after(async () => {
 type Ran = { readonly pi: SupervisedPi; readonly before: number; readonly browser: Browser };
 
 /**
- * Starts the copy as `p4 start` (`supervisedPi`: its ordered teardown) on a data directory of the case's own with the
- * test model provider answering `script`; once it runs, writes `edits` into its user root (plugins the turn applies);
- * signs the owner in and starts a session on the coding app's start screen at Pi.
+ * Starts the copy as `pi-roam start` (`supervisedPi`: its ordered teardown) on a data directory of the case's own with
+ * the test model provider answering `script`; once it runs, writes `edits` into its user root (plugins the turn
+ * applies); signs the owner in and starts a session on the coding app's start screen at Pi.
  */
 async function startedTurn(
 	t: { after(fn: () => Promise<void>): void },
@@ -74,10 +75,15 @@ async function startedTurn(
 ): Promise<Ran> {
 	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	// The copy's own test model provider, and the test's plugin making one in Pi.
-	await cp(join(copy.app, "src/api/v1/testing/faux-model-provider"), join(dataDir, "plugins", "faux-model-provider"), {
-		recursive: true,
-	});
+	// The copy's own test model provider, one of its shipped plugins (it is named `pi.test-model-provider`, a name only
+	// Pi's own plugins take), and the test's plugin making one in Pi.
+	await cp(
+		join(copy.app, "src/api/v1/testing/faux-model-provider"),
+		join(copy.app, "plugins", "faux-model-provider"),
+		{
+			recursive: true,
+		},
+	);
 	await cp(AGENT_RESTART, join(dataDir, "plugins", "agent-restart"), { recursive: true });
 	await writeFile(join(dataDir, "agent-restart-script.json"), JSON.stringify(script));
 	const pi = await supervisedPi(t, copy.command, dataDir, ASK_MS);
@@ -87,7 +93,7 @@ async function startedTurn(
 	const { pi: piId } = setup.answer.value as { readonly pi: string };
 	const before = await pi.serverPid();
 	assert.ok(before !== undefined);
-	for (const [file, text] of Object.entries(edits)) await writeFile(join(dataDir, "plugins", file), text);
+	for (const [file, text] of Object.entries(edits)) await written(join(dataDir, "plugins", file), text);
 	const browser = await Browser.start();
 	pi.closeFirst(() => browser.close());
 	await browser.size(DESKTOP);
@@ -108,7 +114,7 @@ async function startedTurn(
 
 /**
  * Rejects once the server restarts a second time (a third server after `before`); once `settled` aborts it stops
- * polling and stays pending. Polls `p4 status` as `eventually` does.
+ * polling and stays pending. Polls `pi-roam status` as `eventually` does.
  */
 async function restartedAgain(pi: SupervisedPi, before: number, settled: AbortSignal): Promise<never> {
 	const servers = new Set([before]);
@@ -154,10 +160,10 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 		async (t) => {
 			const code = `
 			const { plugins } = await tools.pi__control__plugins__apply({});
-			if (!plugins.includes("edited")) throw new Error("not applied: " + plugins.join(", "));
+			if (!plugins.includes("edited (edited)")) throw new Error("not applied: " + plugins.join(", "));
 		`;
 			// A worker facet: the apply reloads the session's worker too, the one whose script asked for it.
-			const edits = { "edited.worker.ts": WORKER_OK };
+			const edits = { "edited/plugin.json": manifestOf("edited"), "edited/worker.ts": WORKER_OK };
 			const { browser } = await startedTurn(t, "apply", [callAnswer("codemode", { code }), AFTER_APPLY], edits);
 			assert.equal(
 				await ranThrough(

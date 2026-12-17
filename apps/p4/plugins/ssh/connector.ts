@@ -11,6 +11,7 @@ import {
 	piEnvDaemons,
 	placedFolder,
 	RemoteExecutionEnv,
+	remoteUploadsDir,
 	sshConnection,
 } from "@earendil-works/p4/v1/server";
 import {
@@ -47,13 +48,15 @@ async function connectHost(
 	const { revision } = target;
 	let opened: ReturnType<typeof connectTo> | undefined;
 	let home: FolderPath;
+	let uploads: string;
 	let env: RemoteExecutionEnv;
 	try {
 		opened = connectTo(target, { sshConnection, piEnvDaemons });
-		const said = (await opened.connection.info(context.abortSignal)).home;
+		const info = await opened.connection.info(context.abortSignal);
+		uploads = remoteUploadsDir(info);
 		env = new RemoteExecutionEnv({ connection: opened.connection, id: filesOf(machine), cwd: ROOT });
 		// The account's home as the host spells it (`$HOME` can name it through a link), once per connect.
-		const placed = await placedFolder(env, said, context);
+		const placed = await placedFolder(env, info.home, context);
 		if (!placed.ok) throw placed.error;
 		home = placed.value;
 	} catch (error) {
@@ -68,7 +71,7 @@ async function connectHost(
 	const terminals = keptTerminals(connection);
 	const http = connectionFetch(connection);
 	return {
-		host: { env, hidden: [], platform, home, terminals, fetch: http.fetch },
+		host: { env, hidden: [], platform, home, uploads, terminals, fetch: http.fetch },
 		close: () => {
 			http.close();
 			connection.close();

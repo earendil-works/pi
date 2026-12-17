@@ -78,7 +78,7 @@ async function pickerPage(look: (typeof LOOKS)[number]): Promise<OpenedPage> {
 		// order, is home's where no default is set).
 		{
 			plugins: [PICKER_PAGE],
-			leaveOut: ["home"],
+			leaveOut: ["home", "onboarding"],
 			as: { kind: "person", person: ids.person("ann"), name: "Ann" },
 			...look,
 		},

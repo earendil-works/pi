@@ -1,7 +1,8 @@
 // The backup plugin's store, once per server, and the only writer of its data: the Pi's backup and sessions' states.
 // A session's state belongs to one target: a state reported for another target, or before another one was chosen, says
 // nothing of this one (a new target's sessions are not backed up there yet), so it is neither counted nor listed, and a
-// late report of the target before is dropped.
+// late report of the target before is dropped. The Pi's switch and target may be locked by the config files: each write
+// of them is checked at its commit (`checkLocks`).
 
 import {
 	and,
@@ -32,12 +33,21 @@ import {
 	type Static,
 	str,
 	type TableItem,
+	type Tx,
 	union,
 	unknown,
 	uuidv7,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
-import { BackupState, BackupStatus, BackupTargetId, ChosenTarget, Counts, TargetChoice } from "./contract.ts";
+import { checkLocks, OneThing, policySnapshot, Things } from "@earendil-works/p4/v1/server";
+import {
+	BackupKind,
+	BackupState,
+	BackupStatus,
+	BackupTargetId,
+	ChosenTarget,
+	Counts,
+	TargetChoice,
+} from "./contract.ts";
 import { messages, stoppedMessage } from "./messages.ts";
 import { SessionBackupRow, StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -209,6 +219,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// after this factory ran.
 		const picksSaved = self.document(TargetPicks);
 		let picksAsked: number | undefined;
+		// The files may lock the Pi's backup (`enabled`, `target`): each write is checked at its commit against the
+		// installed policy, on the Pi's backup thing (the kind's seeded one).
+		const policy = policySnapshot(self);
+		const seed = self.get(OneThing, { kind: BackupKind.name });
+		/** Refuses, at the commit, a change of `field` from `from` to `to` that a lock forbids. */
+		const checkLock = (tx: Tx, field: "enabled" | "target", from: JsonValue, to: JsonValue) =>
+			tx.check(() => checkLocks(policy, BackupKind.name, seed.thing.value, [{ field, from, to }]));
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
@@ -227,12 +244,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			}, ctx);
 		return {
 			enabled: self.derive([settings], ([value]) => value.enabled),
-			setEnabled: async (on, ctx) => {
-				await settings.change((draft) => {
+			setEnabled: (on, ctx) =>
+				self.tx(async (tx) => {
+					const draft = await tx.draft(settings);
+					checkLock(tx, "enabled", draft.enabled, on);
 					draft.enabled = on;
-				}, ctx);
-				return null;
-			},
+					return null;
+				}, ctx),
 			target: self.derive([targetRow], ([found]) => {
 				const row = found[0];
 				// A json column holds JSON.
@@ -254,6 +272,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							message: messages.message("targetSuperseded"),
 						});
 					picks.saved = pick;
+					const stored = await tx.get(targetRows, PI);
+					// As `read` answers it: the type and settings, without the target's own id.
+					checkLock(
+						tx,
+						"target",
+						stored === undefined ? null : placeOf(stored),
+						choice === null ? null : placeOf(choice),
+					);
 					if (choice === null) {
 						// No target: no session has a state anywhere.
 						if ((await tx.get(targetRows, PI)) !== undefined) Object.assign(await tx.draft(counts), NONE_COUNTED);
@@ -372,6 +398,11 @@ async function checkedChoice(
 	}
 	// Checked against the type's schema just now.
 	return { ...choice, settings: opened.settings as TargetChoice["settings"] };
+}
+
+/** Where backups go as a lock compares it: the type and its settings (a JSON column holds JSON). */
+function placeOf({ type, settings }: { readonly type: string; readonly settings: unknown }): JsonValue {
+	return { type, settings: settings as JsonValue };
 }
 
 /** Whether `a` and `b` are the same state: the same kind, reason and problem. */

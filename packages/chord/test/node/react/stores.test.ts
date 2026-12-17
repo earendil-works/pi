@@ -9,6 +9,7 @@ import {
 	constant,
 	createHost,
 	defineFacet,
+	defineRegistry,
 	type FollowAttachment,
 	type FollowObserver,
 	followMembers,
@@ -24,7 +25,7 @@ import {
 	str,
 } from "../../../src/index.ts";
 import { watchStore } from "../../../src/react/stores.ts";
-import { fakeTimers } from "../../support.ts";
+import { expectCollected, fakeTimers, flushed } from "../../support.ts";
 
 const Notes = local("test.notes", { version: 1, params: {}, members: { text: str(), write: method(str()) } });
 
@@ -298,6 +299,59 @@ describe("a watch store over a member whose first outcome is a failure (ERNDL-17
 		store.subscribe(() => calls++);
 		await advance();
 		expect([calls, store.snapshot()]).toEqual([0, 1]);
+		await host.close(context);
+	});
+});
+
+// Hot swap (design §11, §23): a registry value's store follows it without a watch and keeps no value of its own.
+describe("a registry value's store", () => {
+	const Fns = defineRegistry<() => number, readonly (() => number)[]>("stores.fns", { version: 1 });
+	const provider = {
+		name: "@test/provider",
+		facet: defineFacet((h) => h.serve(Fns, { compose: (table) => table.map(({ value }) => value) })),
+	};
+	/** A plugin generation contributing a function of a token of its own; the caller keeps only the weak reference. */
+	const generation = (n: number) => {
+		const token = { n };
+		const facet = defineFacet((_h, self) => self.contribute(Fns, () => token.n));
+		return { ref: new WeakRef(token), plugin: { name: "@test/source", facet } };
+	};
+	const empty = { name: "@test/source", facet: defineFacet(() => {}) };
+
+	it("keeps no lost value while subscribed: the retired code goes with the registry's value", async () => {
+		const host = createHost({ onError: () => {} });
+		const ref = await (async () => {
+			const { ref, plugin } = generation(0);
+			await host.load([provider, plugin], context);
+			return ref;
+		})();
+		const store = watchStore(await host.registry(Fns, context));
+		expect(store.snapshot()?.map((fn) => fn())).toEqual([0]);
+		let calls = 0;
+		const unsubscribe = store.subscribe(() => calls++);
+		await host.reload([empty], context);
+		await flushed();
+		expect([calls, store.snapshot()]).toEqual([1, undefined]);
+		await expectCollected(ref);
+		unsubscribe();
+		await host.close(context);
+	});
+
+	it("subscribed while the registry has no value, sees its recovery", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([provider, generation(1).plugin], context);
+		const value = await host.registry(Fns, context);
+		const store = watchStore(value);
+		// Lost between the render that read it and the subscription.
+		await host.reload([generation(1).plugin], context);
+		expect(store.snapshot()).toBeUndefined();
+		let calls = 0;
+		const unsubscribe = store.subscribe(() => calls++);
+		await host.reload([provider, generation(2).plugin], context);
+		await flushed();
+		expect(calls).toBe(1);
+		expect(store.snapshot()?.map((fn) => fn())).toEqual([2]);
+		unsubscribe();
 		await host.close(context);
 	});
 });

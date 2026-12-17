@@ -74,6 +74,6 @@ export class Reports {
 	}
 
 	#tell(key: string, error: unknown): void {
-		reportError(`p4 harness: session ${this.#session}: ${key}`, error, BACKGROUND_CONTEXT);
+		reportError(`pi-roam harness: session ${this.#session}: ${key}`, error, BACKGROUND_CONTEXT);
 	}
 }

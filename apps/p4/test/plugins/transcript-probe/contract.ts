@@ -1,6 +1,6 @@
 // The transcript's page tests' probe: a session worker's object that writes a conversation as Durable would (a fixture
 // of entries, a streaming answer through `pi.live`, a run going on, a queued input, inputs by their senders, a
-// compaction, a stop), so a page test drives the real feed, rows and list without a model; and an entry kind of its
+// compaction, a stop, a chat message), so a page test drives the real feed, rows and list without a model; and an entry kind of its
 // own, drawn by its renderer.
 
 import {
@@ -18,7 +18,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV4, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV5, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
@@ -27,7 +27,7 @@ import { transcriptProbePlugin } from "./plugin.ts";
  * probe lets it (`letAnswer`).
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV4,
+	implements: ModelProviderV5,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
@@ -110,16 +110,19 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 */
 		drawn: method(obj({ from: InputAuthor, note: str(), text: str(), queued: bool() })),
 		/**
-		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
-		 * in one commit, as a compaction its generation owns ends.
+		 * Starts a compaction (its status in `pi.live.compactions`, as task `task`, else 7; one started while another
+		 * runs takes its place), or ends it: its entry appended and its status gone in one commit, as a compaction its
+		 * generation owns ends.
 		 */
-		compaction: method(obj({ step: oneOf("start", "end") })),
+		compaction: method(obj({ step: oneOf("start", "end"), task: opt(int({ min: 1 })) })),
 		/** Appends an answer stopped while it was written: `text` so far, its stop reason `aborted`. */
 		stopped: method(obj({ text: str() })),
 		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */
 		failed: method(obj({ error: str() })),
 		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */
 		note: method(obj({ from: str(), text: str() })),
+		/** Appends a chat message (chat mode, the sessions plugin's `ChatEntry`) by person `from` saying `text`. */
+		chat: method(obj({ from: InputAuthor, text: str() })),
 		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
 		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
 		/**

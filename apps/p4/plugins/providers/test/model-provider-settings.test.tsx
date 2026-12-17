@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
+import { allow, type Context, constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -27,12 +27,38 @@ import {
 	type ModelProviderInfo,
 	ModelProviderPromptCache,
 	type ModelsRefreshedAt,
+	NO_CONFIG,
 	type PromptCache,
 	type PromptCacheTier,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
+
+/** A stand-in's configuration members (a built-in kind's Configure and Sign in): none set, each call answered as told. */
+function configStandIn(answer: (method: string, args: unknown, context: Context) => Promise<never>) {
+	return {
+		problem: constant(null),
+		config: () => constant(NO_CONFIG_VIEW),
+		model: (args: unknown, ctx: Context) => answer("model", args, ctx),
+		setConnection: (args: unknown, ctx: Context) => answer("setConnection", args, ctx),
+		setHeader: (args: unknown, ctx: Context) => answer("setHeader", args, ctx),
+		setModel: (args: unknown, ctx: Context) => answer("setModel", args, ctx),
+		setOverride: (args: unknown, ctx: Context) => answer("setOverride", args, ctx),
+		replaceConfig: (args: unknown, ctx: Context) => answer("replaceConfig", args, ctx),
+		signInAt: (args: unknown, ctx: Context) => answer("signInAt", args, ctx),
+	};
+}
+
+/** No configuration, as Configure shows it. */
+const NO_CONFIG_VIEW = {
+	connection: {},
+	headers: [],
+	models: [],
+	modelOverrides: {},
+	problems: [],
+	revision: NO_CONFIG,
+};
 
 const pi = ids.workspace("pi");
 
@@ -128,6 +154,7 @@ describe("a Radius model provider", () => {
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 						promptCache: constant(DEFAULT_PROMPT_CACHE),
 						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+						...configStandIn(answer),
 					})),
 				],
 			},
@@ -189,86 +216,6 @@ describe("a Radius model provider", () => {
 	});
 });
 
-// The browser's `sign-in-form.test.ts` made the login from the login import's hand-over on the real server; what the
-// Status part says of it is the part's alone (ERNDL-1768).
-describe("a login following an environment variable", () => {
-	const Anthropic = builtInKindOf("anthropic")!;
-	const env = ids.thing("env", Anthropic);
-	let page: PageStandIns;
-	/** The login's source: the variable it follows, and whether the server follows it now. */
-	const source = standInValue<{ readonly kind: "env"; readonly variable: string; readonly followed: boolean }>({
-		kind: "env",
-		variable: "ANTHROPIC_API_KEY",
-		followed: true,
-	});
-
-	const models = standInRows("anthropic-models", ModelRows, []);
-
-	beforeEach(async () => {
-		source.set({ kind: "env", variable: "ANTHROPIC_API_KEY", followed: true });
-		page = await pageStandIns(
-			{
-				tree: {
-					workspace: pi,
-					kind: Pi.name,
-					name: "Root",
-					things: [{ thing: env, kind: Anthropic.name, name: "Anthropic", ticks: ["manage", "read"] }],
-				},
-				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
-				components: [componentOf(SignInForm, FinishedSignIn)],
-				serve: [
-					models,
-					tiersOf(NO_TIERS),
-					standIn(Anthropic, ({ self, answer }) => ({
-						info: constant({
-							providerType: own.providerType("anthropic"),
-							providerName: "Anthropic",
-							method: "api_key",
-							status: "signedIn",
-							catalog: { kind: "listed" },
-						}),
-						models: models.list(self, "models").value,
-						source: source.watch(self),
-						modelsRefreshedAt: constant(NOT_YET),
-						authorize: (args, ctx) => answer("authorize", args, ctx),
-						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
-						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
-						promptCache: constant(DEFAULT_PROMPT_CACHE),
-						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
-					})),
-				],
-			},
-			context,
-		);
-	});
-
-	afterEach(() => page.close(context));
-
-	/** The Status part's words, once they say `words`. */
-	const status = (words: RegExp) =>
-		waitFor(() => assert.match(document.querySelector("[data-providers-status]")?.textContent ?? "", words));
-
-	it("says so in its status, by the variable's name", async () => {
-		page.render(<ThingPart part="Status" thing={env} workspace={pi} />);
-		await status(/Signed in · From environment variable ANTHROPIC_API_KEY$/);
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("says changes aren't picked up while the variable isn't followed", async () => {
-		page.render(<ThingPart part="Status" thing={env} workspace={pi} />);
-		await status(/ANTHROPIC_API_KEY$/);
-		source.set({ kind: "env", variable: "ANTHROPIC_API_KEY", followed: false });
-		await waitFor(() =>
-			assert.ok(document.querySelector('[data-providers-followed="false"]') !== null, "not followed shown"),
-		);
-		assert.equal(
-			document.querySelector("[data-providers-status]")?.textContent,
-			"Signed in · From environment variable ANTHROPIC_API_KEY · changes aren't picked up until Pi restarts",
-		);
-		assert.deepEqual(page.errors, []);
-	});
-});
-
 describe("a provider with a live catalog", () => {
 	const Anthropic = builtInKindOf("anthropic")!;
 	const work = ids.thing("work", Anthropic);
@@ -309,6 +256,7 @@ describe("a provider with a live catalog", () => {
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 						promptCache: constant(DEFAULT_PROMPT_CACHE),
 						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+						...configStandIn(answer),
 					})),
 				],
 				answers: ({ method }) => {
@@ -413,6 +361,7 @@ describe("a provider's prompt cache settings", () => {
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+						...configStandIn(answer),
 					})),
 				],
 				answers: ({ method, args }) => {

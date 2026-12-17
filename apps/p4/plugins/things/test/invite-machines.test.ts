@@ -5,9 +5,9 @@
 // `invite-sheet.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { holder, openInvite, pick } from "./share-page.ts";
+import { holder, openInvite, pick, unfoldPreview } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -29,10 +29,11 @@ for (const [form, viewport] of [
 					await w.thing("Box", { workspace: chat, kind });
 					const idle = await w.thing("No work", { workspace: chat, kind });
 					await w.role({ kind: "agent", session: ids.session(chat) }, "none", { workspace: chat, thing: idle });
-					await w.thing("Plan", { kind: NotesKind.name, workspace: chat });
+					await w.thing("Plan", { kind: DocumentKind.name, workspace: chat });
 					await w.probe("share", { w: chat });
 					await holder(w);
 					await openInvite(w);
+					await unfoldPreview(w);
 					await w.page.browser.wait(
 						`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box, This device"`,
 					);

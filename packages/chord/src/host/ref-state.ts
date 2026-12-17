@@ -3,6 +3,7 @@
 
 import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import type { ChordError, FailureCause } from "../data/index.ts";
+import { keptCause } from "../data/internal.ts";
 import { type Batch, NativeSource } from "../state/internal.ts";
 import { NativeWatch } from "../watch.ts";
 
@@ -31,6 +32,13 @@ export type Ended = Extract<RefState, { readonly kind: "ended" }>;
 export const LOADING: RefState = { kind: "loading" };
 
 export const LIVE: RefState = { kind: "live" };
+
+/** `state` as a store keeps it: a failure's error an inert copy (`keptCause`), any other state as it is. */
+export function keptState(state: RefState): RefState {
+	if (state.kind !== "failed") return state;
+	const cause = keptCause(state.cause);
+	return cause === state.cause ? state : { kind: "failed", cause, retryAt: state.retryAt };
+}
 
 /**
  * `ref.state`, a native source: its value is the reference's state, read through `read`; each watch gets every new

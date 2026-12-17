@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.sign-in",
 	"title": "Sign-in",
 	"description": "Sign-ins by token, the owner's link and the invite page.",

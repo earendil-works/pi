@@ -383,7 +383,28 @@ describe("a scope's messages", () => {
 		expect(changes).toBe(1);
 		await h.close(context);
 	});
+	it("keeps no language of its own: one the host replaced is collected while the scope lives (hot swap)", async () => {
+		const h = await host();
+		const notes = defineMessages("notes", { en: { title: "Notes" }, de: { title: "Notizen" } });
+		const scope = new TuiScope(h, () => {});
+		const t = scope.messages(notes);
+		const first = setLanguage(h, "en");
+		expect(t("title")).toBe("Notes");
+		// Replaced with no call since: nothing of the scope keeps the one `t` last rendered in.
+		setLanguage(h, "de");
+		await expectCollected(first);
+		expect(t("title")).toBe("Notizen");
+		scope.dispose();
+		await h.close(context);
+	});
 });
+
+/** Sets `host`'s language to a new one for `locale`; a weak reference to it. */
+function setLanguage(host: Parameters<typeof hostLanguage>[0], locale: string): WeakRef<object> {
+	const language = createLanguage(locale, NO_TRANSLATIONS, () => {});
+	hostLanguage(host).set(language);
+	return new WeakRef(language);
+}
 
 describe("live after a link drop before a redraw (review round 2, Sol 5)", () => {
 	it("returns the reference loading again after it was live, though no redraw read it live", async () => {

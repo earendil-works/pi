@@ -2,7 +2,8 @@
 // in-memory link to a server serving the scripts object: the initial scripts loaded with the core facets, a new set
 // applied in place (only changed scripts fetched; a failed one keeps its old facet and is tried again by the next set
 // that has it), the stylesheets loaded before the reload and settled after it, a new base or an outdated server ending
-// the client.
+// the client. Hot swap: nothing of the client keeps a replaced plugin's first script (a static client keeps none), and
+// the host's reload state moves around each apply.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -18,6 +19,8 @@ import {
 	local,
 	memoryLinkPair,
 	type RegisteredScript,
+	type ReloadState,
+	reloadState,
 	type ScriptSet,
 	type ScriptsState,
 	type SocketEvents,
@@ -26,6 +29,7 @@ import {
 	WebScripts,
 } from "../../src/index.ts";
 import { scriptsFacet } from "../../src/node/surfaces/current.ts";
+import { expectCollected } from "../support.ts";
 
 type TestPrincipal = { readonly kind: "server" } | { readonly kind: "user"; readonly id: string };
 
@@ -527,6 +531,54 @@ describe("a static client (follow: false)", () => {
 		sockets[0]!.link.close();
 		await until(() => sockets.length === 2);
 		expect([asked, outdated]).toEqual([[], []]);
+		await client.stop(context);
+		await server.close(context);
+	});
+});
+
+describe("the initial scripts and the reloads (hot swap)", () => {
+	/** A client started with plugin `@test/a`'s first script, of which only a weak reference to its function is kept. */
+	async function startedWithFirst(available: readonly RegisteredScript[], more: { readonly follow?: false } = {}) {
+		const first = script("@test/a", "d1", "hello");
+		const run = new WeakRef(first.run);
+		return { run, ...(await setup([first], available, more)) };
+	}
+
+	it("keeps no replaced plugin's first script: its function is collected once the new one runs", async () => {
+		const { run, client, server } = await startedWithFirst([script("@test/a", "d2", "hello again")]);
+		const greeting = await client.host.get(Greeting, {}, context);
+		await show(server, setOf("B1", [script("@test/a", "d2", "hello again")]));
+		await until(() => greeting.text.value === "hello again");
+		greeting.release();
+		await expectCollected(run);
+		await client.stop(context);
+		await server.close(context);
+	});
+
+	it("a static client keeps none of its scripts' functions while their plugins run", async () => {
+		const { run, client, server } = await startedWithFirst([], { follow: false });
+		const greeting = await client.host.get(Greeting, {}, context);
+		await expectCollected(run);
+		expect(greeting.text.value).toBe("hello");
+		greeting.release();
+		await client.stop(context);
+		await server.close(context);
+	});
+
+	it("moves the host's reload state before an apply's reload and once it settled", async () => {
+		const a2 = script("@test/a", "d2", "hello again");
+		const { client, server } = await setup([script("@test/a", "d1", "hello")], [a2]);
+		const greeting = await client.host.get(Greeting, {}, context);
+		const state = reloadState(client.host);
+		const seen: ReloadState[] = [];
+		state.subscribe(() => seen.push(state.read()));
+		await show(server, setOf("B1", [a2]));
+		await until(() => seen.length === 2);
+		expect(seen).toEqual([
+			{ revision: 1, applying: true },
+			{ revision: 2, applying: false },
+		]);
+		await until(() => greeting.text.value === "hello again");
 		await client.stop(context);
 		await server.close(context);
 	});

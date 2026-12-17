@@ -7,16 +7,21 @@
 // finished answer an article of its own, its foot Copy, Quote, then its time; the loading skeleton of question bubbles
 // and answer lines; a quote as a short reference in plain text, the code after it the author's; the sender line of each
 // kind of sender; a failed answer a notice, never an alert; an empty conversation its start; a reference in another
-// block resolved on commit and on reopening; a compaction one marker breathing while it runs, a stop a marker at the
-// start; another plugin's entry kind drawn by its renderer, none for a kind none draws; tool cards' words and results,
-// live, then settled; a call's result after the turn's answer or in place. Scrolling, geometry, paint, the reader's motion setting, the production build's renders and the real link's
-// timing stay in the browser: `transcript-view.test.ts` (ERNDL-1768).
+// block resolved on commit and on reopening; a compaction one marker breathing while it runs (its Cancel for a reader
+// with Stop, naming its task, a later task in the same marker a Cancel of its own), a stop a marker at the start;
+// another plugin's entry kind drawn by its renderer, none for a kind none draws; a chat message as its person's message,
+// marked Chat; tool cards' words and results, live,
+// then settled; a call's result after the turn's answer or in place. Scrolling, geometry, paint, the reader's motion
+// setting, the production build's renders and the real link's timing stay in the browser: `transcript-view.test.ts`
+// (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, deny, Request } from "@earendil-works/p4/v1";
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
+import type { StandInAnswers } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import type { ConversationTick } from "../../../test/conversation-stand-in.ts";
 import type { ProbeWrites } from "../../../test/plugins/transcript-probe/writes.ts";
 import {
 	party,
@@ -29,6 +34,75 @@ import {
 const deploy = ids.workspace("deploy-fix");
 const other = ids.workspace("other");
 const leo = ids.person("leo");
+
+it("renders committed replies and neutral request status even with the ask refused, and defers queued system replies", async () => {
+	const world = await transcriptWorld(
+		{
+			sessions: [{ session: deploy, name: "Deploy fix" }],
+			query: `?session=${deploy}`,
+			builtIns: ["things", "translations-de"],
+			serve: [
+				{
+					serve: (host) =>
+						host.serve(Request, () => assert.fail("the request is refused"), {
+							admit: () => constant(deny("the transcript alone gives no Request holder")),
+						}),
+				},
+			],
+		},
+		context,
+	);
+	w = world;
+	const { harness, probe } = world.conversations.get(deploy)!;
+	const root = await harness.root(context);
+	const reference = { request: "request-only-on-disk", toolCall: "call-only-on-disk" };
+	const ask = { kind: "pi.things.request", data: reference };
+	const reply = {
+		kind: "pi.things.reply",
+		data: { ...reference, status: "resolved", answer: { text: "<em>Tuesday</em>" } },
+	};
+	const content = 'Question status update (JSON): {"serverOnly": "never display"}';
+	await root.submit({ type: "write", entry: ask }, context);
+	await probe.busy({ on: true }, context);
+	const queued = await root.submit({ type: "input", entry: reply, content, whenBusy: "steer" }, context);
+	const status = { kind: "pi.things.request-status", data: { request: reference.request, status: "resolved" } };
+	const statusNotice = await root.submit({ type: "input", entry: status, content, whenBusy: "steer" }, context);
+	await probe.foreign({ text: "Ordinary queued input", queued: true }, context);
+	world.show();
+	await world.page.screen.findByText("Agent sent a request");
+	await world.page.screen.findByText("Ordinary queued input");
+	assert.ok(document.querySelector('[data-transcript-entry="pi.things.reply"]') === null);
+	assert.ok(document.querySelector('[data-transcript-entry="pi.things.request-status"]') === null);
+	assert.doesNotMatch(document.body.textContent!, /serverOnly|Tuesday|only-on-disk/);
+
+	await harness.abortSubmission(queued.id, context, root.id);
+	await harness.abortSubmission(statusNotice.id, context, root.id);
+	await harness.commit(async (tx) => {
+		await tx.appendEntry(root.id, { kind: ask.kind, data: { request: true, toolCall: "another-call" } });
+		await tx.appendEntry(root.id, {
+			...reply,
+			model: [{ role: "user", content, timestamp: 1 }],
+		});
+		await tx.appendEntry(root.id, { kind: reply.kind, data: { ...reference, status: "declined" } });
+		await tx.appendEntry(root.id, { ...status, model: [{ role: "user", content, timestamp: 2 }] });
+		await tx.appendEntry(root.id, {
+			kind: reply.kind,
+			data: { ...reference, status: "resolved", answer: { text: 10 } },
+		});
+	}, context);
+	const answer = await world.page.screen.findByText("<em>Tuesday</em>");
+	assert.ok(answer.querySelector("em") === null);
+	await world.page.screen.findByText("Question declined");
+	await world.page.screen.findByText("Request resolved");
+	assert.equal(world.page.screen.getAllByText("Question reply").length, 2, "readable and malformed reply labels");
+	assert.equal(world.page.screen.getAllByText("Agent sent a request").length, 2, "refused and malformed asks");
+	assert.equal(document.querySelectorAll('[data-transcript-entry="pi.things.reply"]').length, 3);
+	assert.doesNotMatch(document.body.textContent!, /serverOnly|only-on-disk/);
+	assert.ok(answer.closest("[data-transcript-user]") === null, "the reply has no attributed sender");
+	world.page.behavior.setLanguage("de");
+	await world.page.screen.findByText("Anfrage abgeschlossen");
+	assert.deepEqual(world.page.errors, []);
+});
 
 let w: TranscriptWorld | undefined;
 
@@ -44,6 +118,8 @@ async function world(
 		readonly more?: readonly TranscriptSession[];
 		readonly people?: TranscriptSession["people"];
 		readonly phone?: true;
+		readonly ticks?: readonly ConversationTick[];
+		readonly answers?: StandInAnswers;
 	} = {},
 ): Promise<TranscriptWorld> {
 	w = await transcriptWorld(
@@ -53,11 +129,13 @@ async function world(
 					session: deploy,
 					name: "Deploy fix",
 					...(options.people === undefined ? {} : { people: options.people }),
+					...(options.ticks === undefined ? {} : { ticks: options.ticks }),
 				},
 				...(options.more ?? []),
 			],
 			query,
 			...(options.phone === undefined ? {} : { viewport: PHONE }),
+			...(options.answers === undefined ? {} : { answers: options.answers }),
 		},
 		context,
 	);
@@ -81,6 +159,11 @@ function present(selector: string): Promise<HTMLElement> {
 /** Waits until nothing matches `selector`. */
 function gone(selector: string): Promise<void> {
 	return waitFor(() => assert.ok(document.querySelector(selector) === null, `${selector} gone`));
+}
+
+/** The arguments of the page's `cancelCompaction` calls so far, in order. */
+function cancelled(): unknown[] {
+	return w!.page.log.calls.filter(({ method }) => method === "cancelCompaction").map(({ args }) => args);
 }
 
 /** Every value `attribute` takes on the page from now on, each element's at its insertion and at each change. */
@@ -497,6 +580,72 @@ describe("the transcript on page stand-ins", () => {
 		assert.deepEqual(w!.page.errors, []);
 	});
 
+	it("a running compaction's marker has Cancel for a reader with Stop, which cancels its task", async () => {
+		(await world(undefined, { answers: ({ method }) => (method === "cancelCompaction" ? null : undefined) })).show();
+		await present("[data-transcript-edge='start']");
+		await probe().say({ from: READER, text: "tidy up" }, context);
+		await probe().compaction({ step: "start" }, context);
+		const cancel = await present("[data-transcript-marker=compacted] [data-transcript-cancel-compaction]");
+		assert.equal(cancel.getAttribute("aria-label"), "Cancel compaction");
+		assert.equal(cancel.textContent, "Cancel");
+		await w!.page.user.click(cancel);
+		// The probe's compaction runs as task 7.
+		await waitFor(() => assert.deepEqual(cancelled(), [{ task: 7 }]));
+		// Over before the cancel took: "Context compacted", nothing to cancel.
+		await probe().compaction({ step: "end" }, context);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-transcript-marker=compacted]")?.textContent?.includes("Context compacted"),
+			),
+		);
+		await gone("[data-transcript-cancel-compaction]");
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("a later task in the same marker gets a Cancel of its own, sent while the earlier task's cancel is out", async () => {
+		const held = Promise.withResolvers<null>();
+		try {
+			const answers: StandInAnswers = ({ method, args }) => {
+				if (method !== "cancelCompaction") return undefined;
+				// Task 7's cancel held out; any other's answered at once.
+				return (args as { task: number }).task === 7 ? held.promise : null;
+			};
+			(await world(undefined, { answers })).show();
+			await present("[data-transcript-edge='start']");
+			await probe().say({ from: READER, text: "tidy up" }, context);
+			await probe().compaction({ step: "start" }, context);
+			const first = await present("[data-transcript-marker=compacted] [data-transcript-cancel-compaction]");
+			const marker = document.querySelector("[data-transcript-marker=compacted]");
+			await w!.page.user.click(first);
+			await waitFor(() => assert.deepEqual(cancelled(), [{ task: 7 }]));
+			await probe().compaction({ step: "start", task: 8 }, context);
+			await waitFor(() =>
+				assert.ok(document.querySelector("[data-transcript-cancel-compaction]") !== first, "a new Cancel"),
+			);
+			assert.ok(document.querySelector("[data-transcript-marker=compacted]") === marker, "the same marker");
+			await w!.page.user.click(document.querySelector<HTMLElement>("[data-transcript-cancel-compaction]")!);
+			await waitFor(() => assert.deepEqual(cancelled(), [{ task: 7 }, { task: 8 }]));
+			assert.deepEqual(w!.page.errors, []);
+		} finally {
+			// The page's close waits on the held call.
+			held.resolve(null);
+		}
+	});
+
+	it("a running compaction's marker has no Cancel for a reader without Stop", async () => {
+		(await world(undefined, { ticks: ["read", "send"] })).show();
+		await present("[data-transcript-edge='start']");
+		await probe().say({ from: READER, text: "tidy up" }, context);
+		await probe().compaction({ step: "start" }, context);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-transcript-marker=compacted]")?.textContent?.includes("Compacting context"),
+			),
+		);
+		assert.ok(document.querySelector("[data-transcript-cancel-compaction]") === null, "no Cancel without Stop");
+		assert.deepEqual(w!.page.errors, []);
+	});
+
 	it("draws another plugin's entry kind with its renderer, and nothing for a kind none draws", async () => {
 		await world();
 		await probe().say({ from: READER, text: "hello" }, context);
@@ -508,6 +657,21 @@ describe("the transcript on page stand-ins", () => {
 			document.querySelector('[data-transcript-entry="probe.unknown"]') === null,
 			"nothing for a kind none draws",
 		);
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("draws a chat message as its person's message, marked Chat", async () => {
+		await world();
+		await probe().chat({ from: { kind: "person", person: leo, name: "Leo" }, text: "lunch?" }, context);
+		await probe().chat({ from: READER, text: "at noon" }, context);
+		w!.show();
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user]").length, 2));
+		const [leos, own] = [...document.querySelectorAll("[data-transcript-user]")];
+		assert.equal(leos?.getAttribute("data-transcript-user"), "person");
+		assert.ok(leos?.textContent?.includes("Leo"), "under Leo's sender line");
+		assert.ok(leos?.textContent?.includes("lunch?"));
+		assert.ok(leos?.textContent?.includes("Chat"), "marked Chat");
+		assert.equal(own?.getAttribute("data-transcript-user"), "own");
 		assert.deepEqual(w!.page.errors, []);
 	});
 

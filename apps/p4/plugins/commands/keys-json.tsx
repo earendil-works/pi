@@ -27,7 +27,7 @@ import styles from "./keys-editor.module.css";
 import { messages } from "./messages.ts";
 
 /** The schema a file names (`keybindings.json`'s and an export's). */
-const SCHEMA = "https://pi.dev/schemas/p4-keys.json";
+const SCHEMA = "https://pi.dev/schemas/pi-roam-keys.schema.json";
 
 /** The tools' menu, the failure of a read or a copy, and their sheets while open. */
 export function KeysJson({
@@ -267,14 +267,12 @@ function ChangeWords({ change, apple }: { readonly change: EntryChange; readonly
 		const parsed = parseKey(text);
 		return parsed.kind === "key" ? keyLabel(parsed.steps, apple) : text;
 	};
-	// A key with extras says them, so a change of its args or its flag alone shows too.
+	// A key with args says them, so a change of its args alone shows too.
 	const added = (change.after.add ?? []).map((binding) => {
 		if (typeof binding === "string") return label(binding);
-		const extras = [
-			binding.inKeptViews === true ? t("editorInKeptViews") : undefined,
-			binding.args === undefined ? undefined : t("editorWithArgs", JSON.stringify(binding.args)),
-		].filter((part) => part !== undefined);
-		return extras.length === 0 ? label(binding.key) : `${label(binding.key)} (${extras.join(", ")})`;
+		return binding.args === undefined
+			? label(binding.key)
+			: `${label(binding.key)} (${t("editorWithArgs", JSON.stringify(binding.args))})`;
 	});
 	const removed = (change.after.remove ?? []).map(label);
 	return [

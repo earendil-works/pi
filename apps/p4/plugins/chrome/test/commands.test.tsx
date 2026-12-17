@@ -2,19 +2,21 @@
 // from the command menu: Theme shows a page of System, Light and Dark, the current one checked (drawn with an icon),
 // the query narrowing it, a pick writing the person's Theme; Language a page of the browser's language and each offered
 // one, a pick writing the person's Language; Open your settings opens the person's own modal route over the page shown,
-// Home goes home (a page step, leaving the modal route behind); Sign out is offered to a person; Switch app (the
+// Home goes home (a page step, leaving the modal route behind); Sign out is offered to a person, but not where the
+// page's host keeps its sign-in; Switch app (the
 // frame's) a page of the apps the switcher lists, a pick moving to the shown target in that app, or home in it where
 // the page shows none (at home). The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, openMenu, pickRow, menuRows as rows } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { Language } from "../language-preference.ts";
 import { Theme } from "../preferences.ts";
-import { A, C, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
+import { A, C, chromeStandIns, HOST_KEEPS, PI } from "./chrome-stand-ins.tsx";
 
 const AT_C = `/w/${PI}/${A}/${C}?app=p4-test-app.app`;
 
@@ -35,21 +37,20 @@ function written(page: PageStandIns, name: string): readonly JsonValue[] {
 }
 
 let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
 
 describe("the chrome's commands", () => {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+
 	it("Theme shows the themes, the current one checked, and a pick writes the person's Theme", async () => {
 		page = await chromeStandIns({ address: AT_C, commands: true }, context);
 		await openMenu(page);
@@ -89,6 +90,13 @@ describe("the chrome's commands", () => {
 		);
 		assert.ok(!page.history.url.includes("modal="), page.history.url);
 		await waitFor(() => assert.ok(document.querySelector("[data-me]") === null, "the modal route closed"));
+	});
+
+	it("offers no Sign out where the page's host keeps its sign-in", async () => {
+		page = await chromeStandIns({ address: AT_C, commands: true, facets: [HOST_KEEPS] }, context);
+		// Your settings is offered once the page knows who signed in, as Sign out would be.
+		await openMenu(page, "Open your settings");
+		assert.ok(!rows().includes("Sign out"), rows().join(", "));
 	});
 
 	it("Switch app lists the switcher's apps, and a pick moves to the shown target in that app", async () => {

@@ -5,9 +5,9 @@
 // later one ends; the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
 // never edited here; the same lists again publish nothing), the page's step's record listing the load failures the
 // owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first
-// step builds nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its
-// end under the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits
-// on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
+// step builds nothing and records nothing; the rollout of one aborted during it runs to its end under the server's
+// own context, is recorded and answered (`PluginChanges` ends only the requester's wait); the server's close ends
+// it; an apply in flight says what it waits on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
 // scan's deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface,
 // applies roll out while the page's build runs past its deadline, the page's host failed without waiting for that build
 // and its plugins dirty, and the first apply after the build ended publishes them; and the page's step publishes
@@ -33,6 +33,7 @@ import {
 import { type SurfaceBuilt, type WebSurface, webSurface } from "@earendil-works/chord/surfaces";
 import {
 	type ApplyRecord,
+	type ApplyScope,
 	createHost,
 	epochNow,
 	type HostFailures,
@@ -47,8 +48,17 @@ import { Applying, PAGE_BASE_CHANGED } from "../src/applying.ts";
 import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
 import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
+import { PluginSelection } from "../src/plugin-selection.ts";
+import { SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
 import { recording } from "./observer.ts";
+
+/** The manifest of the test's plugin `p`. */
+const P_MANIFEST = JSON.stringify({ name: "p", version: "1.0.0", title: "P", description: "The test's plugin." });
+
 import { deadlines, eventually } from "./until.ts";
+
+/** The origin of a plugin of the sources' root: none is configured here. */
+const NO_SOURCES_ROOT = (): never => assert.fail("no root here gives its plugins' origins one by one");
 
 /** A reload report with `changed` reloaded and `failed` failing. */
 const report = (changed: readonly string[], failed: readonly string[] = []) => ({
@@ -71,6 +81,9 @@ function step(name: string, host: string, reloaded: ReturnType<typeof report>, g
 
 /** Chord's list of base files that differ: its comparison (`changedBaseNow`) keeps `app.ts`, whose code changed. */
 const CHORD_NAMED = ["/p4/src/app.ts", "/p4/src/comment-only.ts"];
+
+/** What the fake rollout ships: nothing built, nothing removed. */
+const NOTHING_BUILT: Built = { facets: [], plugins: {}, removed: [] };
 
 /**
  * Chord's apply as far as the path relies on it: one rollout at a time in call order, its turn, then each step in
@@ -105,7 +118,7 @@ function chordApply(
 				for (const each of steps) {
 					ctx.abortSignal?.throwIfAborted();
 					ran.push(each.name);
-					done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
+					done.push({ name: each.name, hosts: (await each.reload(NOTHING_BUILT, ctx)).hosts });
 					if (more.stops?.(call) === true) {
 						const stopped = { step: each.name, error: new Error("the rollout stopped") };
 						return { steps: done, stopped, restartNeeded: CHORD_NAMED };
@@ -115,6 +128,12 @@ function chordApply(
 			})();
 			rolling = rolled.catch(() => {});
 			return rolled;
+		},
+		/** The names a targeted apply took, each in a set of its Chord names as asked: what it would build. */
+		taken: [] as ((name: string) => boolean)[],
+		applyOnly: (which: (name: string) => boolean, steps: readonly RolloutStep[], ctx: Context) => {
+			chord.taken.push(which);
+			return chord.apply(steps, ctx);
 		},
 	};
 	return chord;
@@ -156,6 +175,8 @@ function applying(
 			}),
 			records,
 			failures,
+			prepare: async () => {},
+			delivered: () => {},
 			onWaiting: (waiting) => told.push(waiting.on),
 		},
 		own.context,
@@ -196,11 +217,30 @@ function baseRecords(dir: string, page: BaseRecordsOptions["page"]) {
 	return { bases, recorded };
 }
 
-/** Chord's plugins component over `dir`'s `plugins` root, building the page's web scripts. */
-function webPlugins(dir: string) {
+/** The observed component over `dir`'s `plugins` root, its folders judged as someone's own by the selection's hook. */
+function observedWeb(dir: string): ObservedPlugins {
+	const selection = new PluginSelection(
+		[{ path: join(dir, "plugins"), origin: "yours", required: false, layer: undefined, installed: false }],
+		NO_SOURCES_ROOT,
+		"9.9.9",
+	);
+	const hook = new SelectionHook(selection, NOTHING_SWITCHED);
+	return new ObservedPlugins(webPlugins(dir, hook), failures, hook);
+}
+
+/** No switch set: every plugin on by its default. */
+const NOTHING_SWITCHED: SelectionInputs = {
+	denied: new Map(),
+	file: { off: new Map(), on: new Map() },
+	switches: new Map(),
+};
+
+/** Chord's plugins component over `dir`'s `plugins` root, building the page's web scripts, `hook` choosing. */
+function webPlugins(dir: string, hook: SelectionHook) {
 	return createPlugins(
 		{
 			roots: [{ path: join(dir, "plugins"), required: false }],
+			select: hook.select,
 			kinds: { web: { platform: "browser", hostPackages: [] } },
 			onError: () => {},
 		},
@@ -333,6 +373,8 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -357,6 +399,8 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -386,6 +430,8 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -504,6 +550,8 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -558,7 +606,7 @@ describe("the one apply path", () => {
 		assert.equal(records.followed.value, null);
 	});
 
-	it("ends only the wait of a requester gone during the rollout: the rollout runs on and is recorded", async () => {
+	it("runs the rollout of a requester gone during it on to its end, records it and answers it", async () => {
 		const workers = Promise.withResolvers<void>();
 		const chord = chordApply(Promise.resolve());
 		const requester = withCancel(context);
@@ -569,14 +617,11 @@ describe("the one apply path", () => {
 			(ran) => ran.includes("workers"),
 		);
 		requester.cancel(new Error("the control object restarted"));
-		await assert.rejects(applied, /the control object restarted/);
 		workers.resolve();
-		const recorded = await eventually(
-			() => records.followed.value,
-			(last) => last !== null,
-		);
+		const { record } = await applied;
 		assert.deepEqual(chord.ran, ["server", "workers", "web"]);
-		assert.equal(recorded?.steps.length, 3);
+		assert.equal(record.steps.length, 3);
+		assert.equal(records.followed.value, record);
 	});
 
 	it("rolls out an apply whose base scan hangs, at the scan's deadline, the base not compared; the next compares it", async (t) => {
@@ -616,8 +661,9 @@ describe("the one apply path", () => {
 		await promisify(execFile)("mkfifo", [join(dir, "held.ts")]);
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
+		await writeFile(join(dir, "plugins", "p", "plugin.json"), P_MANIFEST);
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
-		const plugins = new ObservedPlugins(webPlugins(dir), failures);
+		const plugins = observedWeb(dir);
 		const web = webSurface({ plugins, entry: join(dir, "main.ts"), routes: false }, own.context);
 		try {
 			const { bases } = baseRecords(dir, { entry: join(dir, "main.ts"), build: () => web.build() });
@@ -629,6 +675,8 @@ describe("the one apply path", () => {
 					steps: () => ({ server: idle("server"), workers: idle("workers"), web: web.step("web") }),
 					records,
 					failures,
+					prepare: async () => {},
+					delivered: () => {},
 					onWaiting: () => {},
 				},
 				own.context,
@@ -674,8 +722,9 @@ describe("the one apply path", () => {
 		await writeFile(api, "export const api = 1;\n");
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
+		await writeFile(join(dir, "plugins", "p", "plugin.json"), P_MANIFEST);
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
-		const plugins = new ObservedPlugins(webPlugins(dir), failures);
+		const plugins = observedWeb(dir);
 		const web = webSurface<P4Principal>({ plugins, entry: main, routes: false }, own.context);
 		const served = await servedBy(web);
 		try {
@@ -698,6 +747,8 @@ describe("the one apply path", () => {
 					steps: () => ({ server: idle("server"), workers: idle("workers"), web: web.step("web") }),
 					records,
 					failures,
+					prepare: async () => {},
+					delivered: () => {},
 					onWaiting: () => {},
 				},
 				own.context,
@@ -743,5 +794,21 @@ describe("the one apply path", () => {
 		turn.resolve();
 		await assert.rejects(applied, /the server closed/);
 		assert.equal(records.followed.value, null);
+	});
+});
+
+describe("a targeted apply", () => {
+	it("rolls out what its predicate takes and records its scope; Apply's record has none", async () => {
+		const chord = chordApply(Promise.resolve());
+		const path = applying(chord);
+		const scope: ApplyScope = { kind: "switch", plugins: [ids.plugin("acme.polls")] };
+		const targeted = await path.applyOnly(scope, (name) => name === "polls", context);
+		assert.deepEqual(targeted.record.scope, scope, "the targeted apply's scope recorded");
+		assert.deepEqual(
+			chord.taken.map((which) => [which("polls"), which("ports")]),
+			[[true, false]],
+		);
+		const full = await path.apply(context);
+		assert.equal(full.record.scope, undefined);
 	});
 });

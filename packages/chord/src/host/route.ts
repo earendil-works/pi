@@ -14,7 +14,7 @@ import { type Context, withTelemetry } from "../context/index.ts";
 import type { Address, HostKind, KindShape } from "../contracts/index.ts";
 import { kindParams, type ParamsData } from "../contracts/internal.ts";
 import { ChordError, forbidden, type Principal } from "../data/index.ts";
-import { asChordError, checkAddress, invalid } from "../data/internal.ts";
+import { asChordError, checkAddress, invalid, keptError } from "../data/internal.ts";
 import type { Codec, Link, PartLimits } from "../link/index.ts";
 import { type HostLink, Path, type PathEvent, type Upstream } from "../remote/internal.ts";
 import { capped, OpenSpan, spanFailed, spanMessage, untraced } from "../telemetry.ts";
@@ -399,8 +399,10 @@ export class Route {
 	 */
 	#settle(routed: Routed, error: ChordError): void {
 		if (this.#forgetIfUnused(routed)) return;
-		routed.failure = error;
-		routed.path.unreachable(error);
+		// Kept for its holders until its next link: an inert copy (a resolver's throw keeps the code it called).
+		const kept = keptError(error);
+		routed.failure = kept;
+		routed.path.unreachable(kept);
 	}
 }
 

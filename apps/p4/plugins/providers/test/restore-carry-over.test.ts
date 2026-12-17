@@ -1,10 +1,10 @@
 // The model providers' part of a restore's carry-over (`restore-carry-over.ts`), on the providers' test server with the
 // carry-over registry served by the test: the export carries every login whose credential can be read (its name,
-// provider type, variable and credential), nothing with none; the apply puts a login into the model provider of its type
-// whose credential can't be used (its id works again, its source kept), leaves one that holds it as it is (so a second
-// run changes nothing), and makes a new model provider in Pi for a login with no such provider, never replacing a
-// working one with another credential; two logins of the same key from different sources get one each. Only Pi's own
-// model providers count: a project's is neither carried nor replaced.
+// provider type and credential), nothing with none; the apply puts a login into the model provider of its type whose
+// credential can't be used (its id works again), leaves one that holds it as it is (so a second run changes nothing),
+// and makes a new model provider in Pi for a login with no such provider, never replacing a working one with another
+// credential; two logins of the same key get one each. Only Pi's own model providers count: a project's is neither
+// carried nor replaced.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -20,7 +20,7 @@ import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Things } from "@earendil-works/p4/v1/server";
 import { type RestoreCarryOver, RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { BUILT_IN_MODEL_PROVIDERS, type ProviderId, type ProviderTypeId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, NO_CONFIG, type ProviderId, type ProviderTypeId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer, storedProviderIds } from "./server-world.ts";
 
@@ -74,7 +74,7 @@ const unreadable = (provider: ThingId) =>
 
 /**
  * The owner makes a model provider of `Kind` named `name` in `workspace` (Pi) with API key `key` (a credential as
- * given), following `variable` if given.
+ * given).
  */
 async function made(
 	Kind: typeof Anthropic,
@@ -83,7 +83,6 @@ async function made(
 		| string
 		| { readonly type: "api_key"; readonly env: Record<string, string> }
 		| { readonly type: "oauth"; readonly access: string; readonly refresh: string; readonly expires: number },
-	variable?: string,
 	workspace: WorkspaceId = s.pi,
 ): Promise<ProviderId> {
 	const person = await asServer(async (ctx) => (await ctx.get(Things, {})).owner({}, ctx));
@@ -93,7 +92,6 @@ async function made(
 			person,
 			flow: flowOf(Kind),
 			credential: typeof key === "string" ? { type: "api_key", key } : key,
-			...(variable === undefined ? {} : { source: { kind: "env", variable } }),
 			provider: "" as ProviderId,
 			providerType: "" as ProviderTypeId,
 		},
@@ -108,8 +106,8 @@ async function made(
 }
 
 describe("the export", () => {
-	it("carries every login whose credential can be read, with its name, type, variable and credential", async () => {
-		const work = await made(Anthropic, "Work key", "sk-work", "ANTHROPIC_API_KEY");
+	it("carries every login whose credential can be read, with its name, type and credential", async () => {
+		const work = await made(Anthropic, "Work key", "sk-work");
 		const gone = await made(OpenAI, "Old key", "sk-old");
 		await unreadable(gone);
 		const record = await asServer(async (ctx) => (await carryOver()).exported(ctx));
@@ -117,7 +115,6 @@ describe("the export", () => {
 			{
 				provider: work,
 				providerType: "anthropic",
-				variable: "ANTHROPIC_API_KEY",
 				credential: { type: "api_key", key: "sk-work" },
 				name: "Work key",
 			},
@@ -127,7 +124,7 @@ describe("the export", () => {
 	it("carries only Pi's own model providers, never a private project's", async () => {
 		const project = await s.workspace("Private project");
 		await s.things.setPrivate({ workspace: project, private: true }, context);
-		await made(Anthropic, "Project key", "sk-project", undefined, project);
+		await made(Anthropic, "Project key", "sk-project", project);
 		assert.equal(await asServer(async (ctx) => (await carryOver()).exported(ctx)), null);
 	});
 
@@ -138,12 +135,11 @@ describe("the export", () => {
 
 describe("the apply", () => {
 	/** A carried API-key login of the Anthropic kind. */
-	const carried = (key: string, variable = ""): JsonValue => [
+	const carried = (key: string): JsonValue => [
 		{
 			provider: "new-pi-provider",
 			name: "First start key",
 			providerType: "anthropic",
-			variable,
 			credential: { type: "api_key", key },
 		},
 	];
@@ -151,14 +147,9 @@ describe("the apply", () => {
 	it("puts a login into the model provider of its type that can't be used: its id works again", async () => {
 		const restored = await made(Anthropic, "Restored key", "sk-restored");
 		await unreadable(restored);
-		await asServer(async (ctx) => (await carryOver()).apply(carried("sk-carried", "ANTHROPIC_API_KEY"), ctx));
+		await asServer(async (ctx) => (await carryOver()).apply(carried("sk-carried"), ctx));
 		assert.equal(await apiKeyOf(restored), "sk-carried", "the restored model provider signs in with the carried key");
 		assert.deepEqual([...(await providers()).keys()], [restored], "no model provider is made");
-		const source = await asServer(
-			async (ctx) =>
-				(await (await ctx.get(ModelProviderStore, {})).rows.one.page({ provider: restored }, 1, ctx)).items,
-		);
-		assert.deepEqual(source[0]?.source, { kind: "env", variable: "ANTHROPIC_API_KEY" }, "its source is carried");
 	});
 
 	it("leaves a model provider that holds the login as it is, and a second run changes nothing", async () => {
@@ -173,8 +164,8 @@ describe("the apply", () => {
 	it("leaves a private project's model provider alone, even one that can't be used: Pi gets its own", async () => {
 		const project = await s.workspace("Private project");
 		await s.things.setPrivate({ workspace: project, private: true }, context);
-		const theirs = await made(Anthropic, "Project key", "sk-carried", undefined, project);
-		const broken = await made(Anthropic, "Broken project key", "sk-broken", undefined, project);
+		const theirs = await made(Anthropic, "Project key", "sk-carried", project);
+		const broken = await made(Anthropic, "Broken project key", "sk-broken", project);
 		await unreadable(broken);
 		await asServer(async (ctx) => (await carryOver()).apply(carried("sk-carried"), ctx));
 		const after = storedProviderIds(s.w).filter((provider) => provider !== theirs && provider !== broken);
@@ -195,7 +186,6 @@ describe("the apply", () => {
 				provider: "new-pi-provider",
 				name: "Home profile",
 				providerType: "amazon-bedrock",
-				variable: "",
 				credential: { type: "api_key", env: { AWS_PROFILE: "home" } },
 			},
 		];
@@ -228,125 +218,28 @@ describe("the apply", () => {
 		assert.equal((await providers()).size, 2, "a second run finds both held");
 	});
 
-	it("gives a model provider holding the same key the carried login's source", async () => {
-		const restored = await made(Anthropic, "Typed key", "sk-same");
-		await asServer(async (ctx) => (await carryOver()).apply(carried("sk-same", "ANTHROPIC_API_KEY"), ctx));
-		assert.deepEqual([...(await providers()).keys()], [restored], "no model provider is made");
-		const rows = await asServer(
-			async (ctx) =>
-				(await (await ctx.get(ModelProviderStore, {})).rows.one.page({ provider: restored }, 1, ctx)).items,
-		);
-		assert.deepEqual(rows[0]?.source, { kind: "env", variable: "ANTHROPIC_API_KEY" });
-	});
-
-	it("gives a typed key and a copy following a variable one model provider each, stable on a second run", async () => {
-		const login = (provider: string, variable: string) => ({
+	it("puts two logins into two model providers of their type that can't be used, one each", async () => {
+		const first = await made(Anthropic, "First key", "sk-old-first");
+		const second = await made(Anthropic, "Second key", "sk-old-second");
+		await unreadable(first);
+		await unreadable(second);
+		const login = (provider: string, key: string) => ({
 			provider,
-			name: variable === "" ? "Typed key" : "Following key",
+			name: "First start key",
 			providerType: "anthropic",
-			variable,
-			credential: { type: "api_key", key: "sk-same" },
+			credential: { type: "api_key", key },
 		});
-		const both = [login("typed-provider", ""), login("following-provider", "ANTHROPIC_API_KEY")];
-		const apply = () => asServer(async (ctx) => (await carryOver()).apply(both, ctx));
-		const sources = () =>
-			asServer(async (ctx) => {
-				const store = await ctx.get(ModelProviderStore, {});
-				const found = new Map<ProviderId, string>();
-				for (const provider of storedProviderIds(s.w)) {
-					const [row] = (await store.rows.one.page({ provider }, 1, ctx)).items;
-					found.set(provider, row?.source?.kind === "env" ? row.source.variable : "");
-				}
-				return found;
-			});
-		await apply();
-		const first = await sources();
-		assert.deepEqual([...first.values()].sort(), ["", "ANTHROPIC_API_KEY"], "one model provider per source");
-		await apply();
-		assert.deepEqual(await sources(), first, "a second run changes nothing");
-		const changed = await asServer(async (ctx) =>
-			(await ctx.get(ModelProviderStore, {})).keyChanged({ variable: "ANTHROPIC_API_KEY", key: "sk-rotated" }, ctx),
-		);
-		assert.equal(changed.changed, true);
-		const typed = [...first].find(([, variable]) => variable === "")![0];
-		const following = [...first].find(([, variable]) => variable !== "")![0];
-		assert.equal(await apiKeyOf(typed), "sk-same", "the typed login keeps its key");
-		assert.equal(await apiKeyOf(following), "sk-rotated", "only the following login takes the variable's key");
+		await asServer(async (ctx) => (await carryOver()).apply([login("a", "sk-a"), login("b", "sk-b")], ctx));
+		assert.deepEqual([...(await providers()).keys()].sort(), [first, second].sort(), "no model provider is made");
+		assert.deepEqual([await apiKeyOf(first), await apiKeyOf(second)].sort(), ["sk-a", "sk-b"], "one login each");
 	});
 
-	for (const order of ["typed first", "following first"] as const) {
-		it(`gives a login following a variable the model provider following it, the typed one another (${order})`, async () => {
-			const following = await made(Anthropic, "Following key", "sk-old-following", "ANTHROPIC_API_KEY");
-			const typed = await made(Anthropic, "Typed key", "sk-old-typed");
-			await unreadable(following);
-			await unreadable(typed);
-			const login = (provider: string, key: string, variable: string) => ({
-				provider,
-				name: "First start key",
-				providerType: "anthropic",
-				variable,
-				credential: { type: "api_key", key },
-			});
-			const both = [
-				login("typed-provider", "sk-typed", ""),
-				login("following-provider", "sk-following", "ANTHROPIC_API_KEY"),
-			];
-			if (order === "following first") both.reverse();
-			await asServer(async (ctx) => (await carryOver()).apply(both, ctx));
-			assert.deepEqual(
-				[...(await providers()).keys()].sort(),
-				[following, typed].sort(),
-				"no model provider is made",
-			);
-			assert.equal(await apiKeyOf(following), "sk-following", "the one following the variable takes its login");
-			assert.equal(await apiKeyOf(typed), "sk-typed", "the typed login takes the other");
-		});
-	}
-
-	for (const order of ["first variable's login first", "other variable's login first"] as const) {
-		it(`reserves each login's own variable before another's key match (${order})`, async () => {
-			// A typed key that works, and one following the first variable that can't be used.
-			const typed = await made(Anthropic, "Typed key", "sk-same");
-			const following = await made(Anthropic, "Following key", "sk-old", "ANTHROPIC_API_KEY");
-			await unreadable(following);
-			const login = (provider: string, variable: string) => ({
-				provider,
-				name: "First start key",
-				providerType: "anthropic",
-				variable,
-				credential: { type: "api_key", key: "sk-same" },
-			});
-			const both = [login("first-provider", "ANTHROPIC_API_KEY"), login("other-provider", "OTHER_API_KEY")];
-			if (order === "other variable's login first") both.reverse();
-			await asServer(async (ctx) => (await carryOver()).apply(both, ctx));
-			assert.deepEqual(
-				[...(await providers()).keys()].sort(),
-				[typed, following].sort(),
-				"no model provider is made",
-			);
-			const sourceOf = (provider: ProviderId) =>
-				asServer(async (ctx) => {
-					const store = await ctx.get(ModelProviderStore, {});
-					const [row] = (await store.rows.one.page({ provider }, 1, ctx)).items;
-					return row?.source?.kind === "env" ? row.source.variable : "";
-				});
-			assert.equal(
-				await sourceOf(following),
-				"ANTHROPIC_API_KEY",
-				"the one following the variable keeps following it",
-			);
-			assert.equal(await apiKeyOf(following), "sk-same", "and takes its login");
-			assert.equal(await sourceOf(typed), "OTHER_API_KEY", "the typed key takes the other login's source");
-		});
-	}
-
-	it("gives two carried logins of the same key and source one model provider each, never one between them", async () => {
+	it("gives two carried logins of the same key one model provider each, never one between them", async () => {
 		const restored = await made(Anthropic, "Restored key", "sk-same");
 		const login = (provider: string) => ({
 			provider,
 			name: "First start key",
 			providerType: "anthropic",
-			variable: "",
 			credential: { type: "api_key", key: "sk-same" },
 		});
 		const apply = () => asServer(async (ctx) => (await carryOver()).apply([login("first"), login("second")], ctx));
@@ -378,5 +271,55 @@ describe("the apply", () => {
 		assert.equal(name, "First start key", "named as on the new Pi");
 		await apply();
 		assert.equal((await providers()).size, 2, "a second run makes none");
+	});
+});
+
+describe("a carried login's key and route", () => {
+	// A reviewer's reproduction: an owner's key value has no stored secret, and was taken for an unusable login.
+	it("never replaces an owner's working key value", async () => {
+		const provider = await made(Anthropic, "Configured", "test-key");
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.setKeyValue({ provider, keyValue: "!echo test-owner", revision: NO_CONFIG }, context);
+		const other = [
+			{
+				provider: "new-pi-provider",
+				name: "First start",
+				providerType: "anthropic",
+				credential: { type: "api_key", key: "test-carried" },
+			},
+		];
+		await asServer(async (ctx) => (await carryOver()).apply(other, ctx));
+		assert.equal((await store.rows.one.page({ provider }, 1, context)).items[0]?.keyFrom, "config-value");
+	});
+
+	// A reviewer's reproduction: a proxy's credential came back on the default route.
+	it("keeps a login signed in for a proxy off the default route", async () => {
+		const provider = await made(Anthropic, "Configured", "test-key");
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		const config = await store.setConnection(
+			{ provider, owner: true, patch: { baseUrl: "https://proxy.example/" } },
+			context,
+		);
+		const person = await asServer(async (ctx) => (await ctx.get(Things, {})).owner({}, ctx));
+		const signIn = await holdProviderSignIn(
+			s.host,
+			{
+				person,
+				provider,
+				providerType: "anthropic" as ProviderTypeId,
+				flow: flowOf(Anthropic),
+				credential: { type: "api_key", key: "test-proxy" },
+			},
+			context,
+		);
+		await store.signInAt({ signIn, revision: config.revision }, context);
+		const carried = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		assert.ok(carried !== null);
+		await s.things.remove({ workspace: s.pi, thing: provider }, context);
+		await asServer(async (ctx) => (await carryOver()).apply(carried, ctx));
+		for (const row of (await providers()).keys()) {
+			const login = (await store.rows.one.page({ provider: row }, 1, context)).items[0];
+			assert.equal(login?.signedFor?.baseUrl, "https://proxy.example/", "never on the default route");
+		}
 	});
 });

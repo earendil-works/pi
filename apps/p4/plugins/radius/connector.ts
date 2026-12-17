@@ -6,12 +6,19 @@
 // keeps each connection by host for the machine's forward carrier. The keeper closes what a connect opened.
 
 import { BACKGROUND_CONTEXT, type Context, type FolderPath, type Reference } from "@earendil-works/p4/v1";
-import { Connection, connectionFetch, placedFolder, RemoteExecutionEnv } from "@earendil-works/p4/v1/server";
+import {
+	Connection,
+	connectionFetch,
+	placedFolder,
+	RemoteExecutionEnv,
+	remoteUploadsDir,
+} from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
 	type MachineConnector,
 	type MachineHost,
+	type MachinePlatform,
 } from "@earendil-works/p4/v1/server/environments";
 import { RadiusMachine, type RadiusMachineId } from "./contract.ts";
 import type { RadiusChannels } from "./machine-channels.ts";
@@ -47,11 +54,13 @@ async function connectMachine(
 			relayed(await channels.target({ machine, holder }, BACKGROUND_CONTEXT), token, events),
 	});
 	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
-	let os: string;
+	let platform: MachinePlatform;
 	let home: FolderPath;
+	let uploads: string;
 	try {
 		const info = await connection.info(context.abortSignal);
-		os = info.os;
+		platform = info.os === "windows" ? "windows" : "posix";
+		uploads = remoteUploadsDir(info);
 		// The account's home as the machine spells it (`$HOME` can name it through a link), once per connect.
 		const placed = await placedFolder(env, info.home, context);
 		if (!placed.ok) throw placed.error;
@@ -64,8 +73,9 @@ async function connectMachine(
 	const host: MachineHost = {
 		env,
 		hidden: [],
-		platform: os === "windows" ? "windows" : "posix",
+		platform,
 		home,
+		uploads,
 		terminals: keptTerminals(connection),
 		fetch: http.fetch,
 	};

@@ -107,7 +107,8 @@ function main(): void {
 		if (unreadable.length > 0) {
 			for (const file of unreadable)
 				console.log(`check:machine-paths: ${shown(file)}: can't be read, yet a page or worker facet imports it`);
-			process.exit(1);
+			process.exitCode = 1;
+			return;
 		}
 		if (missing.length === 0) break;
 		for (const file of missing) given.add(file);
@@ -115,7 +116,8 @@ function main(): void {
 	for (const { file, line, rule, text } of findings) console.log(`${shown(file)}:${line}: ${rule}: ${text.trim()}`);
 	if (findings.length > 0) {
 		console.log(`check:machine-paths: ${findings.length} finding(s); docs/plugins.md §7, "Store only placed paths"`);
-		process.exit(1);
+		// Let stdout drain: process.exit can cut off the last findings when the report goes to a pipe.
+		process.exitCode = 1;
 	}
 }
 

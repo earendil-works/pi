@@ -11,6 +11,7 @@ import { int, local, obj, str, unknown } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import { FollowSource } from "../../src/host/follow.ts";
+import { followOver } from "../../src/host/follow-over.ts";
 import type { ChordHost } from "../../src/host/host.ts";
 import {
 	createHost,
@@ -21,9 +22,12 @@ import {
 	type FollowObserver,
 	type HostError,
 } from "../../src/host/index.ts";
+import type { JsonValue } from "../../src/json.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { Batch } from "../../src/state/batch.ts";
 import { constant } from "../../src/state/index.ts";
+import { WritableSource } from "../../src/state/internal.ts";
+import { chordMetrics } from "../../src/telemetry.ts";
 import type { NativeWatchable, Watchable, WatchEnd } from "../../src/watch.ts";
 import { changesOf, delivered, expectCollected, instancesOf, loaded, metered, valuesOf, waitLive } from "../support.ts";
 
@@ -163,6 +167,23 @@ describe("calls", () => {
 		await delivered();
 		expect(calls).toEqual([{ kind: "failed", error: new Error("lost") }, replaced(4)]);
 		expect(view.state.value).toEqual({ kind: "live" });
+		await host.close(context);
+	});
+});
+
+describe("a failed member's kept error (hot swap)", () => {
+	it("keeps its error's stack as text: the code that made it is collected while the member stays failed", async () => {
+		const { host, view, a } = await served();
+		const code = (() => {
+			const token = { message: "lost" };
+			const fail = (): Error => new Error(token.message, { cause: new Error(`${token.message} below`) });
+			for (const observer of a.observers) observer.advance({ kind: "failed", error: fail() }, context);
+			return new WeakRef(token);
+		})();
+		await delivered();
+		expect(() => view.a.value).toThrow("lost");
+		await expectCollected(code);
+		expect(() => view.a.value).toThrow("lost");
 		await host.close(context);
 	});
 });
@@ -2485,4 +2506,66 @@ describe("over a changing source: a throwing detach on every path", () => {
 			});
 		},
 	);
+});
+
+describe("a failure before the attachment resolved (hot swap)", () => {
+	/** A failure call made by a closure over its own code (a runtime's), sent to `observer`; a weak reference to the code. */
+	function failTo(observer: FollowObserver<JsonValue>): WeakRef<object> {
+		const code = { message: "transient" };
+		const make = (): Error => new Error(code.message);
+		observer.advance({ kind: "failed", error: make() }, context);
+		return new WeakRef(code);
+	}
+
+	it("a followed source keeps it as an inert copy while it attaches", async () => {
+		const gate = Promise.withResolvers<{ readonly value: JsonValue; detach(): void }>();
+		let observer: FollowObserver<JsonValue> | undefined;
+		const source = new FollowSource(
+			(given) => {
+				observer = given;
+				return gate.promise;
+			},
+			{ label: "pending", context, ended() {} },
+			new Batch(() => {}, undefined),
+		);
+		const attaching = source.attach(context).catch(() => {});
+		await delivered();
+		const code = failTo(observer!);
+		await expectCollected(code);
+		gate.resolve({ value: 1, detach() {} });
+		await attaching;
+		source.detach();
+	});
+
+	it("a source followed over a changing one keeps it as an inert copy while it attaches again", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const over = new WritableSource<unknown>(1, { context, assertUsable() {} }, batch);
+		const gate = Promise.withResolvers<{ readonly value: JsonValue; detach(): void }>();
+		let observer: FollowObserver<JsonValue> | undefined;
+		const owner = {
+			label: "pending",
+			context,
+			metrics: chordMetrics(undefined),
+			live: () => true,
+			report() {},
+			waiting() {},
+		};
+		const attach = followOver(
+			over,
+			(n, given) => {
+				if (n === 1) return Promise.resolve({ value: 1, detach() {} });
+				observer = given;
+				return gate.promise;
+			},
+			owner,
+		);
+		const attached = await attach({ advance() {}, end() {} }, context);
+		over.set(2);
+		await delivered();
+		const code = failTo(observer!);
+		await expectCollected(code);
+		gate.resolve({ value: 2, detach() {} });
+		await delivered();
+		attached?.detach();
+	});
 });

@@ -2,7 +2,8 @@
 // `Workspace` (its info, what the person may make there, the places right below, its row's facts), the things lists
 // (`ThingsList`, `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`,
 // `TargetNames`, `Me` (who the page is signed in as: their row of the Pi's people while it has one, live), `MyMarks`,
-// `DefaultApp` (Set for an owner, live), `ThingKindsView` (the kinds the test names, `kinds.ts`), the person's
+// `DefaultApp` (Set for an owner, live), `ThingKindsView` (the kinds the test names, `kinds.ts`),
+// `FilePolicy` (the seeded kinds' locks and defaults), `PublicOrigin` (where others reach the Pi), the person's
 // preferences (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model
 // gives them there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page
 // sees the grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every
@@ -34,6 +35,7 @@ import {
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
 import { DENIED } from "../../../../things/admission.ts";
 import { DefaultApp } from "../../../../things/default-app.ts";
+import { FilePolicy, type FilePolicyRow } from "../../../../things/file-policy.ts";
 import { ThingKindsView } from "../../../../things/kinds-view.ts";
 import {
 	ChildRowOrder,
@@ -46,6 +48,7 @@ import {
 import { Locate } from "../../../../things/locate.ts";
 import { MyMarks } from "../../../../things/marks.ts";
 import { Me, MeValue } from "../../../../things/me.ts";
+import { PublicOrigin } from "../../../../things/public-origin.ts";
 import { SELECTION_PAGE } from "../../../../things/selection-list.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
@@ -163,18 +166,23 @@ export function admitOwner(_params: unknown, _principal: P4Principal, self: Admi
 
 /**
  * Serves the things layer's objects from `model` on `host`, the person `person`, their methods through `calls`, the
- * kinds `kinds` names in `ThingKindsView`.
+ * kinds, file policy and public origin as the test seeds them.
  */
 export function serveStandIns(
 	host: FacetHost<P4Principal>,
 	model: StandInModel,
 	person: StandInPerson,
 	calls: StandInCalls,
-	kinds: { readonly kinds: readonly AnyKind[]; readonly workspaceKinds: readonly WorkspaceKind[] },
+	seed: {
+		readonly kinds: readonly AnyKind[];
+		readonly workspaceKinds: readonly WorkspaceKind[];
+		readonly filePolicy: readonly FilePolicyRow[];
+		readonly publicOrigin: string | null;
+	},
 ): void {
 	host.serve(PlaceGrants, ({ workspace }, self) => ({ grant: model.grant(workspace).watch(self) }));
 	host.serve(ThingGrants, ({ workspace, thing }, self) => ({ grant: model.thingGrant(workspace, thing).watch(self) }));
-	serveWorkspace(host, model, calls, containerKinds(kinds.workspaceKinds));
+	serveWorkspace(host, model, calls, containerKinds(seed.workspaceKinds));
 	serveLists(host, model, calls);
 	host.serve(
 		Locate,
@@ -223,12 +231,16 @@ export function serveStandIns(
 				self.derive([self.get(SignedInRows, {}).me], ([me]) => allow({ granted: ownerOf(me) ? SET : NO_TICKS })),
 		},
 	);
-	const view = kindsViewOf(kinds.kinds, kinds.workspaceKinds);
+	const view = kindsViewOf(seed.kinds, seed.workspaceKinds);
 	host.serve(ThingKindsView, () => ({
 		kinds: constant(view.kinds),
 		workspaceKinds: constant(view.workspaceKinds),
 		interfaces: constant(view.interfaces),
+		// No device policy in a page stand-in: nothing is refused.
+		policies: constant({}),
 	}));
+	host.serve(FilePolicy, () => ({ kinds: constant([...seed.filePolicy]) }));
+	host.serve(PublicOrigin, () => ({ origin: constant(seed.publicOrigin) }));
 	host.serve(
 		MyPreferences,
 		({ key }, _principal, _admitted, self) => ({
@@ -271,6 +283,7 @@ function serveWorkspace(
 				makes: () => model.makes(workspace).watch(self),
 				activity: () => model.activity(workspace).watch(self),
 				roles: () => model.roles(workspace).watch(self),
+				raise: answer("raise"),
 				makeThing: answer("makeThing"),
 				makeWorkspace: answer("makeWorkspace"),
 				removeThing: answer("removeThing"),

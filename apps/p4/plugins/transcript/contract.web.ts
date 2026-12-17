@@ -13,15 +13,14 @@ import type {
 	JsonObject,
 	JsonValue,
 	MessageData,
-	PersonId,
 	SessionId,
 	TableItem,
 	ThingId,
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
-import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import type { MentionAvailability, MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import type { ImageReference, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
+import type { ImageReference, SendPart, SendTo, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
 	namedContext,
@@ -39,6 +38,8 @@ import { transcriptWeb } from "./web-plugin.ts";
 
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
 export { useMarkRead } from "./mark-read.ts";
+// The same optimistic model pick wherever a view can change a conversation's model.
+export { type ModelSetter, useModelChoice } from "./model-choice.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -56,6 +57,8 @@ export type TranscriptProps = {
 	readonly conversation: ConversationKey | undefined;
 	/** Reveal this committed entry once in the named conversation, or say it is unavailable. */
 	readonly revealEntry?: EntryId | undefined;
+	/** Where the exact entry is revealed (`main` by default); moving it to a different pane places it anew. */
+	readonly revealPlacement?: "main" | "side";
 	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
 	readonly onPickModel?: () => void;
@@ -101,15 +104,17 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * What the composer is placed with. Layout for the placing view: the composer fills its place, its field's frame on
  * the place's edges, as Elanor's composer lines up with the content around it. `--transcript-composer-hang: 1`
  * (inherited) on a place with room at its sides hangs the field out of it by its text inset (Elanor's `--composer-hang`
- * set to its `--composer-text-inset`, 16px), so its text and the footer's line up with the content around it; a
- * conversation's view places it in `TranscriptDock`, which sets it in a wide view. Attributes for the placing view's
- * own rules: `data-composer` on the panel, `data-composer-field` on the field (the frame around the text and its
- * buttons) and `data-composer-footer` on the row below it. On a device worked by touch alone, the field focused means
- * the on-screen keyboard is up: the footer hides (but for the composer's parts' buttons in it, pressed while writing),
+ * set to its `--composer-text-inset`, 16px), so its text and the footer's line up with the content around it; the
+ * conversation's column (`TranscriptColumn`) sets it in a wide view, and a conversation's view places the composer in
+ * `TranscriptDock`, in that column. Attributes for the placing view's own rules: `data-composer` on the panel,
+ * `data-composer-field` on the field (the frame around the text and its buttons) and `data-composer-footer` on the row
+ * below it. On a device worked by touch alone, with the field focused and the on-screen keyboard up (the viewport
+ * shorter by it; the panel then carries `data-keyboard-up`): the footer hides (but for the composer's parts' buttons in it, pressed while writing),
  * and `TranscriptDock` leaves out its room below it, so the field stands 6px above the keyboard (the 6px the composer
  * keeps above and below itself). A press of a control inside the composer (a part's button, a notice's ×, Retry or
  * action) keeps the focus in the text, so the keyboard stays up and nothing moves under the tap (a notice's text still
- * selects); both come back at once when the field loses the focus.
+ * selects); both come back at once when the field loses the focus or the keyboard goes down (Android's Back keeps the
+ * focus in the field).
  */
 export type ComposerProps = {
 	/**
@@ -138,8 +143,9 @@ export type ComposerProps = {
 	readonly placeholder?: string | undefined;
 	/**
 	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text), and how it
-	 * reaches an agent that is working: Send and Enter steer, Alt+Enter queues it as a follow-up, and in a session
-	 * (`where.session`) Send's menu (a right click, a long press) offers both. The field empties at once; a rejected
+	 * goes (`SendHow`): Send and Enter steer, Alt+Enter queues it as a follow-up, and in a session (`where.session`)
+	 * Send's menu (a right click, a long press) offers both; with `chat`, to the people while chat mode is on, else to
+	 * the agent, and Send to Pi / Send to people (Mod+Enter, and Send's menu) the other way. The field empties at once; a rejected
 	 * send comes back before what was written since (several in the order they were sent), with the reason above the
 	 * field. Until it settles the message lives only in the page (a page load before then loses it). A message holding
 	 * files still uploading leaves the field too, and is sent once they landed, as their mentions (one failing puts it
@@ -148,12 +154,7 @@ export type ComposerProps = {
 	 * the send uploads them into the session it makes and sends what `files.upload` answers instead of `parts` (which
 	 * name each file by its name). Read at send time: a new function each render is fine.
 	 */
-	readonly send: (
-		parts: readonly SendPart[],
-		whenBusy: WhenBusy,
-		context: Context,
-		files?: FilesAtSend,
-	) => Promise<unknown>;
+	readonly send: (parts: readonly SendPart[], how: SendHow, context: Context, files?: FilesAtSend) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
 	 * stops then (not while something is written). Read when pressed, as `send`.
@@ -188,9 +189,21 @@ export type ComposerProps = {
 	 * the composer's root again.
 	 */
 	readonly footer?: ReactNode;
+	/**
+	 * Chat mode, the person's own choice in this composer (given only where people can talk to each other: a session's
+	 * main conversation): whether it is on, and its switch. A toggle beside Attach shows and switches it (and
+	 * Mod+Shift+Enter in the field); while it is on, a send goes to the people (`SendHow.to`).
+	 */
+	readonly chat?: ComposerChat | undefined;
 	/** Receives this composer's own handle (not another composer's of the same draft), to quote into it. */
 	readonly ref?: Ref<ComposerHandle> | undefined;
 };
+
+/** How a message goes: how it reaches an agent that is working, and whom it goes to (chat mode: `people`). */
+export type SendHow = { readonly whenBusy: WhenBusy; readonly to: SendTo };
+
+/** Chat mode in a composer (see `ComposerProps.chat`): whether it is on, and its switch (one function while it stays). */
+export type ComposerChat = { readonly on: boolean; readonly toggle: () => void };
 
 /**
  * A send's files still to upload (a composer outside a session that attaches: `ComposerProps.slots`): `upload` uploads
@@ -224,6 +237,11 @@ export type ComposerHandle = {
 	 * view (`AttachDrop`).
 	 */
 	readonly insert: (value: string | readonly ComposerSegment[]) => void;
+	/**
+	 * Replaces the draft's whole content with `text` (the empty text empties it), the caret at its end, and focuses the
+	 * text, but on a touch screen: a prompt a guide puts in the box for the person to send (the onboarding tour's).
+	 */
+	readonly fill: (text: string) => void;
 };
 
 /**
@@ -239,11 +257,29 @@ export type AttachDropProps = {
  * The conversation's view as a drop zone for files (Max's Composer spec, "Files dragged over the view"): while files
  * are dragged over it and its composer can attach (`ComposerHandle.attach`), a scrim over it with "Drop files to
  * attach" in a dashed outline; dropped, they go to the composer at its caret (dropped on the field, Elanor's own drop
- * takes them). Mentions dragged from this page's origin (`dragMentions`, a file's row in the Files pane) show "Drop to
- * mention" the same way and go in as chips at the caret, also dropped on the field. Dragged text shows nothing. It lays
- * its children out as a column filling its place (`data-attach-drop`).
+ * takes them). Mentions dragged from this page's origin (`dragMentions`, a file's row in the Files pane, a row of the
+ * coding rail) show "Drop to mention" the same way and go in as chips at the caret, also dropped on the field. Dragged
+ * text shows nothing. It lays its children out as a column filling its place (`data-attach-drop`).
  */
 export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
+
+/** What stands in the conversation's column. */
+export type TranscriptColumnProps = {
+	readonly children: ReactNode;
+};
+
+/**
+ * The conversation's column (Max's Transcript spec, "Column"): `children` at most the medium content width plus the
+ * column's padding (832px), centred in their place, padded 12px at each side, 32px where the place is wider than 42rem.
+ * The transcript's rows and its dock stand in it; a plugin stands what must line up with them there (the coding app's
+ * start composer, so its composer stands where a session's does). Where wide, it sets `--transcript-composer-hang`, so
+ * a `Composer` in it hangs its field out by its text inset (its text and the footer's on the keylines), and
+ * `--transcript-composer-hang-inset`, the length that field hangs out by: what stands beside the composer and should
+ * line up with the field's edges takes `margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px))` (none
+ * where narrow); a place that sets `--transcript-composer-hang` itself hangs the field but not what stands beside it.
+ * It fills its place's width: its host is an inline-size container, so a place sized to its content gives it none.
+ */
+export const TranscriptColumn = transcriptWeb.component<TranscriptColumnProps>("transcript-column");
 
 /** What goes below a conversation's transcript in its dock: its subagents' bar and its composer. */
 export type TranscriptDockProps = {
@@ -251,13 +287,13 @@ export type TranscriptDockProps = {
 };
 
 /**
- * The transcript's dock: the area below the transcript's list that holds `children` (Max's Transcript spec, "Dock"), as
- * wide as the list's column and padded as it is (32px at each side in a view wider than 42rem, 12px in a narrower one),
- * so `children` stand on the rows' keylines; in a wide view the composer's field hangs out of it by its text inset
- * (`--transcript-composer-hang`). Its foot is the room below the composer to the window's bottom edge (16px; 24px in a
- * narrow view on a touch screen; the bottom safe area an app's host gives and 6px where that is more; none with an
- * on-screen keyboard up, the field then 6px above it): it carries the chrome's `data-main-foot`, so the host leaves out
- * its own bottom padding. A conversation's view puts it last, after the transcript.
+ * The transcript's dock: the area below the transcript's list that holds `children` (Max's Transcript spec, "Dock"), in
+ * the conversation's column (`TranscriptColumn`), so `children` stand on the rows' keylines; in a wide view the
+ * composer's field hangs out of it by its text inset (`--transcript-composer-hang`). Its foot is the room below the
+ * composer to the window's bottom edge (16px; 24px in a narrow view on a touch screen; the bottom safe area an app's
+ * host gives and 6px where that is more; none with an on-screen keyboard up, the field then 6px above it): it carries
+ * the chrome's `data-main-foot`, so the host leaves out its own bottom padding. A conversation's view puts it last,
+ * after the transcript.
  */
 export const TranscriptDock = transcriptWeb.component<TranscriptDockProps>("transcript-dock");
 
@@ -401,11 +437,6 @@ export type CardCall = {
 	/** The session's id: `useThing(Kind, call.session, thing)` in a card. */
 	readonly session: SessionId;
 	/**
-	 * Who started the turn the call is in: the author of the input that began it, as the loaded entries show it (absent
-	 * while that input lies above them, after a gap, or for a turn no input began).
-	 */
-	readonly turn?: InputAuthor;
-	/**
 	 * A settled script's call: what it acted on, as its tool's `subject()` kept it from the call's final arguments (a file
 	 * tool's `{ path }`, authoritative over `args`, which are the script's request and may be cut); `null` when the
 	 * script's list kept none (a tool without one, a script whose stored list has no subjects). Absent for any other
@@ -531,26 +562,22 @@ export type ToolCard = {
 	/**
 	 * Called once for each call of the tool, top-level or a script's, that ends without error while a transcript of its
 	 * conversation is shown that saw it running: never for calls already over when the transcript came, so a reload
-	 * calls nothing. `reader` is the person reading (none for an agent), `side` the side pane of the session frame
-	 * around the transcript (`useSessionSide`).
+	 * calls nothing. `side` is the side pane of the session frame around the transcript (`useSessionSide`). An extension
+	 * point: no built-in card uses it now (the agents' `open` reaches every page viewing the session by an event).
 	 */
-	arrived?(
-		call: ArrivedCall,
-		at: { readonly reader: PersonId | undefined; readonly side: SessionSide | undefined },
-	): void;
+	arrived?(call: ArrivedCall, at: { readonly side: SessionSide | undefined }): void;
 };
 
 /**
  * A call that ended while its transcript was shown (`ToolCard.arrived`): its arguments, its last `details()` as the
  * transcript saw them (a script's call may end in the same moment as its script, whose result keeps none: then the
- * last ones seen, or none), and who began its turn (`CardCall.turn`).
+ * last ones seen, or none).
  */
 export type ArrivedCall = {
 	readonly name: string;
 	readonly session: SessionId;
 	readonly args: JsonObject;
 	readonly details: JsonValue | undefined;
-	readonly turn: InputAuthor | undefined;
 };
 
 /** One tool's card, as `ToolCards` keeps it. */
@@ -560,7 +587,7 @@ export type ToolCardEntry = { readonly tool: string; readonly card: ToolCard };
 export const ToolCards = transcriptPlugin.registry<
 	readonly ToolCardEntry[],
 	ReadonlyMap<string, TableItem<ToolCardEntry>>
->("tool-cards", { version: 1 });
+>("tool-cards", { version: 2 });
 
 /** Gives tool `tool`'s calls the card `card` in every transcript. */
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
@@ -832,13 +859,10 @@ export function useSessionSide(): SessionSide | undefined {
 }
 
 /**
- * Shows one of the session's conversations, as the host that draws them does (the session's own view, the coding app's
- * frame): in place of the one shown, where a subagent's transcript is a step of the history and the main conversation a
- * step back to it (in place when the entry below it isn't the main conversation's); `"beside"`, a subagent's beside
- * the one shown where the host has an area (a tab of it, the subagents plugin's `SubagentPane`), else in place as
- * without.
+ * Opens a subagent's conversation in its tab of the host's area (the subagents plugin's `SubagentPane`), the one way a
+ * subagent is viewed; the main conversation's focuses the host's transcript.
  */
-export type OpenConversation = (conversation: ConversationKey, where?: "beside") => void;
+export type OpenConversation = (conversation: ConversationKey) => void;
 
 /** The host's conversation opener around a component; none outside one (named, as `SessionSideContext`). */
 const OpenConversationContext = namedContext<OpenConversation | undefined>(
@@ -851,7 +875,8 @@ export const OpenConversationProvider = OpenConversationContext.Provider;
 
 /**
  * The conversation opener of the host around the caller (a subagent's tool card, the subagents' bar and list):
- * `undefined` outside a host that shows the session's conversations, so the caller offers no opening.
+ * `undefined` outside a host with an area for subagents' tabs (the session's own view has none), so the caller offers
+ * no opening.
  */
 export function useOpenConversation(): OpenConversation | undefined {
 	return useContext(OpenConversationContext);
@@ -932,17 +957,19 @@ export type TextItem = {
 
 /**
  * One contribution to the composer, by the slot it prefers: a button beside Send (`controls`: voice), one in the row
- * below the field (`footer`), completions at a typed trigger (`suggestions`): mention chips of every mention type or
- * of the named ones, or plain text from a source of its own; or how files from the browser attach (`attach`: pasted,
- * dropped or picked with the composer's Attach button, uploaded at once in a session, at the send outside one, the
- * first part in plugin order that reports an `Attach` taking them). Every entry of a slot is used, in plugin order; a
- * composer takes the slots it has room for. The entries of one trigger character merge into one list (its groups in
- * plugin order); one whose character an earlier entry took with another `position` or `spaces` is reported and left
- * out.
+ * below the field (`footer`), one in the row of chips under the composer's frame (`below`: centred, wrapping, all of
+ * them at every width; a new session's Show me around, its ideas), completions at a typed trigger (`suggestions`):
+ * mention chips of every mention type or of the named ones, or plain text from a source of its own; or how files from
+ * the browser attach (`attach`: pasted, dropped or picked with the composer's Attach button, uploaded at once in a
+ * session, at the send outside one, the first part in plugin order that reports an `Attach` taking them). Every entry
+ * of a slot is used, in plugin order; a composer takes the slots it has room for. The entries of one trigger character
+ * merge into one list (its groups in plugin order); one whose character an earlier entry took with another `position`
+ * or `spaces` is reported and left out.
  */
 export type ComposerPart =
 	| { readonly slot: "controls"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "footer"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "below"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "attach"; readonly part: string; readonly attacher: ComponentType<AttacherProps> }
 	| {
 			readonly slot: "suggestions";

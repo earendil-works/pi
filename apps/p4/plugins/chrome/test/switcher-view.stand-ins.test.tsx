@@ -5,12 +5,13 @@
 // Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, openMenu, pickRow } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { A, C, chromeStandIns, N, O, PI } from "./chrome-stand-ins.tsx";
 
 const NESTED = "p4-test-app.nested";
@@ -44,21 +45,20 @@ async function openById(page: PageStandIns, id: string): Promise<void> {
 }
 
 let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
 
 describe("a place shown in another app, on stand-ins", () => {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+
 	for (const viewport of [DESKTOP, PHONE])
 		it(`shows the place in that app; moves stay in it until a place opening with another app; Back steps back (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const p = await chromeStandIns({ address: `/w/${PI}/${A}/${C}`, viewport, commands: true }, context);

@@ -10,9 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { builtInPlugin, kindServer, pluginFacet, thingsStore, workerScripts } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../src/things/contract.server.ts";
+import { manifestOf } from "./support.ts";
 import { world } from "./things/world.ts";
 
 it("thingsStore binds the things store once per host, however often a test asks", async () => {
@@ -37,6 +38,8 @@ it("pluginFacet names and builds a plugin as its root does: a scoped repository'
 		await mkdir(join(suite, "stats"));
 		await writeFile(join(suite, "package.json"), JSON.stringify({ chord: { plugins: ["polls", "stats"] } }));
 		await writeFile(join(suite, "shared.ts"), `export { defineFacet } from "@earendil-works/p4/v1";\n`);
+		for (const name of ["polls", "stats"])
+			await writeFile(join(suite, name, "plugin.json"), manifestOf(`acme.${name}`));
 		await writeFile(
 			join(suite, "polls/worker.ts"),
 			`import { defineFacet } from "../shared.ts";\nexport default defineFacet(() => {});\n`,
@@ -69,7 +72,7 @@ it("pluginFacet finds a plugin in the root its test names, past a repository lis
 });
 
 it("pluginFacet takes a built-in from the built-in plugins' root and a lone folder as a root of its own", async () => {
-	assert.equal((await pluginFacet(builtInPlugin("notes"), "server", context)).name, "notes");
+	assert.equal((await pluginFacet(builtInPlugin("markdown-documents"), "server", context)).name, "markdown-documents");
 	assert.equal((await pluginFacet("test/plugins/box-machine", "server", context)).name, "box-machine");
 });
 
@@ -82,7 +85,7 @@ it("kindServer leaves nothing behind when its plugin's setup fails", async () =>
 		const broken = defineFacet(() => {
 			throw new Error("bad setup");
 		});
-		await assert.rejects(kindServer({ name: "test.broken", root: temp, server: broken }, NotesKind, context), {
+		await assert.rejects(kindServer({ name: "test.broken", root: temp, server: broken }, DocumentKind, context), {
 			message: /plugins failed/,
 		});
 		assert.deepEqual(await readdir(temp), []);

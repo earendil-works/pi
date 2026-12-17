@@ -1,7 +1,10 @@
-// The boot smoke: a Pi launched as `p4` launches it, on a fresh data directory. `p4` prints the owner link; the link's
-// page posts its fragment's token to the owner provider, which answers a sign-in token (no cookie set); a client links
-// with that token as its link's second subprotocol, as the page does; `Me` answers the owner's person; a notebook made
-// by server code in Pi (the boot plugin's command) is readable and writable by the owner.
+// The boot smoke: a Pi launched as `pi-roam` launches it, on a fresh data directory. `pi-roam` prints the owner link;
+// the link's page posts its fragment's token to the owner provider, which answers a sign-in token (no cookie set); a
+// client links with that token as its link's second subprotocol, as the page does; `Me` answers the owner's person; a
+// document made by server code in Pi (the boot plugin's command) is readable and writable by the owner. The base's
+// routes answer under `/_pi-roam/` and under the old prefix `/_p4/` alike (step 1 of the rename: the owner link points
+// there, as the desktop apps released before it take no other, and pages loaded before the upgrade ask there), and a
+// sign-out there ends the sign-in.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -19,7 +22,7 @@ import {
 	webSocketLink,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { LINK_PROTOCOL } from "../src/app.ts";
 import { COMMAND } from "../src/install.ts";
@@ -29,10 +32,13 @@ import { envWithHome, piDirsIn, temporaryHome } from "./support.ts";
 
 const run = promisify(execFile);
 
-/** The boot plugin (`test/plugins/boot/`): its command makes a notebook in Pi by server code. */
+/** The owner link's route under `/_pi-roam/`, where the owner link points from step 2 of the rename on. */
+const OWNER_PATH = "/_pi-roam/sign-in/owner/";
+
+/** The boot plugin (`test/plugins/boot/`): its command makes a document in Pi by server code. */
 const BOOT = fileURLToPath(new URL("./plugins/boot/", import.meta.url));
 
-it("signs the owner in through the owner link of a fresh Pi, who reads and writes a notebook server code made in Pi", async (t) => {
+it("signs the owner in through the owner link of a fresh Pi, who reads and writes a document server code made in Pi", async (t) => {
 	const home = await temporaryHome("p4-boot-");
 	const env = envWithHome(home);
 	const p4 = async (...args: string[]) =>
@@ -45,17 +51,20 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	await mkdir(configDir, { recursive: true, mode: 0o700 });
 	await cp(BOOT, join(configDir, "plugins", "boot"), { recursive: true });
 
-	// `p4` starts the Pi and prints its owner link.
+	// `pi-roam` starts the Pi and prints its owner link, under the old prefix until step 2 of the rename.
 	const started = await p4("--port", "0");
 	const printed = /port (\d+)\. Open (http:\/\/127\.0\.0\.1:\d+(\/_p4\/sign-in\/owner\/)#(\S+))$/m.exec(started);
 	assert.ok(printed !== null, started);
 	const [, port, , path, fragment] = printed;
 	const origin = `http://127.0.0.1:${port}`;
 
-	// The link's page (signed out), then its script's post of the fragment's token: a sign-in token, no cookie.
-	const page = await fetch(`${origin}${path}`);
-	assert.equal(page.status, 200);
-	assert.match(await page.text(), /<script nonce=/);
+	// The link's page (signed out), under both prefixes; then the post of the fragment's token to the link's address, as
+	// the desktop apps post it: a sign-in token, no cookie.
+	for (const at of [path, OWNER_PATH]) {
+		const page = await fetch(`${origin}${at}`);
+		assert.equal(page.status, 200, at);
+		assert.match(await page.text(), /<script nonce=/);
+	}
 	const posted = await fetch(`${origin}${path}`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
@@ -64,15 +73,23 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	assert.equal(posted.status, 200);
 	assert.equal(posted.headers.get("set-cookie"), null);
 	const { token } = (await posted.json()) as { token: string };
-	// The link is used up.
-	const again = await fetch(`${origin}${path}`, {
+	// The link is used up, under the new prefix too.
+	const again = await fetch(`${origin}${OWNER_PATH}`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ token: fragment }),
 	});
 	assert.equal(again.status, 403);
+	// The base's other routes under both prefixes: the sign-in check, the invite page and its files.
+	for (const prefix of ["/_pi-roam/", "/_p4/"]) {
+		const signedIn = await fetch(`${origin}${prefix}signed-in`, { headers: { authorization: `Bearer ${token}` } });
+		assert.equal(signedIn.status, 200, prefix);
+		for (const at of ["invite/", "invite/link.css", "invite/tokens.css"]) {
+			assert.equal((await fetch(`${origin}${prefix}${at}`)).status, 200, `${prefix}${at}`);
+		}
+	}
 
-	// A notebook made by server code in Pi (Pi's id read from the launched store, see the boot plugin).
+	// A document made by server code in Pi (Pi's id read from the launched store, see the boot plugin).
 	const store = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
 	const pi = (
 		store.prepare(`SELECT workspace FROM "pi.things.store:pi.things.workspaces" WHERE parent = ''`).get() as {
@@ -81,9 +98,9 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	).workspace;
 	store.close();
 	await writeFile(join(dataDir, "boot-pi"), pi);
-	const made = await exchange(serverSocket(dataDir), { kind: "command", name: "boot.notebook" }, 30_000);
+	const made = await exchange(serverSocket(dataDir), { kind: "command", name: "boot.document" }, 30_000);
 	assert.equal(made.kind, "answered", JSON.stringify(made));
-	const { notebook } = (made as { answer: { value: { notebook: string } } }).answer.value;
+	const { document } = (made as { answer: { value: { document: string } } }).answer.value;
 
 	// The owner links as the page does: the token as the link's second subprotocol.
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]);
@@ -95,17 +112,23 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	const person = me.me.value;
 	assert.equal(person.kind, "person");
 	assert.equal(person.kind === "person" && person.owner, true);
-	const notes = await client.get(
-		NotesKind.contract,
-		{ workspace: ids.workspace(pi), thing: ids.thing(notebook) },
+	const doc = await client.get(
+		DocumentKind.contract,
+		{ workspace: ids.workspace(pi), thing: ids.thing(document) },
 		context,
 	);
-	const write = withTicks(notes, "write");
-	const read = withTicks(notes, "read");
-	assert.ok(write !== undefined && read !== undefined, JSON.stringify([...notes.granted]));
-	await write.add({ text: "booted" }, context);
-	assert.deepEqual(
-		(await read.page({}, context)).rows.map((note) => note.text),
-		["booted"],
-	);
+	const write = withTicks(doc, "write");
+	const read = withTicks(doc, "read");
+	assert.ok(write !== undefined && read !== undefined, JSON.stringify([...doc.granted]));
+	// A make with no Markdown starts with an empty text: the owner's whole write makes it theirs.
+	assert.equal((await read.readText({}, context)).markdown, "");
+	await write.writeText({ markdown: "booted" }, context);
+	assert.equal((await read.readText({}, context)).markdown, "booted");
+
+	// A sign-out under the old prefix ends the sign-in (the client closed first: the sign-out closes its link).
+	await client.close(context);
+	const out = await fetch(`${origin}/_p4/sign-out`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+	assert.equal(out.status, 204);
+	const ended = await fetch(`${origin}/_pi-roam/signed-in`, { headers: { authorization: `Bearer ${token}` } });
+	assert.equal(ended.status, 401);
 });

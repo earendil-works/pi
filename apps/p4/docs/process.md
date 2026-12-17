@@ -1,6 +1,6 @@
 # How we work
 
-Small changes, straight to main, seen running before they land. The truth about how p4 works is this folder and the
+Small changes, straight to main, seen running before they land. The truth about how Pi Roam works is this folder and the
 code; a commit says what changed and why. Linear (team ERNDL; the first release's features are the project
 [Pi first release](https://linear.app/earendil/project/pi-first-release-b29eee33869c), one issue per feature) holds the
 bigger topics and the backlog, never a change's design: what a change decides goes into the docs it touches, in the
@@ -36,24 +36,34 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
 - UI: desktop and phone, Back right everywhere ([page.md](page.md)).
 - **Stored data changes bump the version**, with a migration and a test that opens the old store
   ([data.md](data.md)). Your own Pi's data is the old store your next start opens.
+- **Hot swap:** nothing your code starts outlives it (a listener, a timer, a subscription, a value kept from another
+  plugin's registry): [plugins.md](plugins.md) §7, checked by `hotSwapProbe` ([testing.md](testing.md) "Hot swap").
+  A landing's `--changed` run takes the `together`, `idle` and `alone` lanes only for changes to plugin loading,
+  facet builds or applies in the base or Chord, the runner plugin, the probe, its test plugins or the lanes themselves.
 - **Docs change with the code**, in the same commit. A doc found wrong or silent is fixed in the commit that shows it.
   Docs cite a file and a name (a function, a type, a test's title), never line numbers: lines move with every commit.
   Comments and docs say why, never history (issue keys, review rounds).
 
 ## Check
 
-While working, only what the change touches; every command is in [testing.md](testing.md) "Commands".
+Each test runs once per change, not once per person. While building, the builder runs only the test files of what
+it changes. Whoever lands it runs the final tests once, after rebasing onto the newest main: `npm test -- --changed
+--range origin/main..HEAD` (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, so the browser files the change needs run
+too; testing.md "Running the suite"), plus the gating tests; green, it pushes. A push that loses a race to another
+push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over touch the
+same files. Reviewers read and probe; they don't rerun the suite ("Review"). Every command is in
+[testing.md](testing.md) "Commands".
 
 | When | Run |
 | --- | --- |
-| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes p4's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the gating tests below, the test files of what you changed |
-| every commit, the gating tests (fast, no browser) | `node --conditions=source --disable-warning=ExperimentalWarning --test test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, every text translated |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
+| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
 | a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
 | a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
 | a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |
-| after pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable | the whole p4 suite with its browser tests, `npm test`, in the background, not a condition for the push (a failure it finds is fixed at once); for Chord or Durable their own suites before the push (root `AGENTS.md`, "Commands") |
+| a change to Chord or Durable | their own suites before the push (root `AGENTS.md`, "Commands") |
 | a change about cost | its bench against main, `npm run bench:compare` ([performance.md](performance.md)) |
 
 A test waits on effects, never on time; every external step (`npm`, a browser, a download) has a hard timeout. A
@@ -69,21 +79,31 @@ The loop, for every change a person sees:
 3. **Look at it running:** the person who asked tries it there, desktop and phone (Safari on iOS, Chrome or Firefox
    on Android), and asks for changes.
 4. **Iterate** live the same way until it's right.
-5. **Then the review rounds**, for code in the base, `/v1*`, the things layer, the harness, Chord or Durable: two
-   fresh agents read the whole change with the area's guide. **Opus**: fit with the design, clean and simple code
-   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, at present
-   `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures, cost). Bugs and
-   design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
-   Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.
+5. **Then the review rounds**, for every change: base, `/v1*`, the things layer, the harness, Chord, Durable, plugins
+   and pages (their tests too). Two fresh agents read the whole change with the area's guide. **Opus**: fit with the
+   design, clean and simple code (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex
+   where it's available, at present `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures,
+   cost). Bugs and design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after
+   its rule.
+   A reviewer reads the code and probes it: a failing test for each finding it can show, and it runs only those; it
+   never reruns the existing tests, which the landing ran.
+
+**An agent given a task** (a review, a build, a fix): reads the area's guide ([README.md](README.md) gives the reading
+path) and the change in full first; replies with the task in a few sentences and its open questions before it works;
+works in the worktree of the work it is given (a reviewer in the builder's: its probes in files of its own, removed
+when it reports; it changes no file of the builder's and runs no git command that writes); backs each finding with a
+failing test where one can show it; runs every command with a timeout, and nothing long in the foreground (start it
+in the background, read its log).
+Brief Astra as a correctness and robustness reviewer, never as an attacker: its provider refuses such sessions.
 
 ## Land
 
-- Commit small: one change a commit, by explicit paths, message `feat(p4): …`, `fix(p4): …`, `docs(p4): …`; a Linear
-  key at the end of the first line when the change belongs to a backlog issue (`… (ERNDL-1061)`), never Linear's
-  closing words (`fixes`, `closes`) next to it.
+- Commit small: one change a commit, by explicit paths, message `feat(pi-roam): …`, `fix(pi-roam): …`,
+  `docs(pi-roam): …`; a Linear key at the end of the first line when the change belongs to a backlog issue
+  (`… (ERNDL-1061)`), never Linear's closing words (`fixes`, `closes`) next to it.
   ```sh
-  git add apps/p4/plugins/notes/notes-view.tsx apps/p4/plugins/notes/test/notes-view.test.ts
-  git commit -m "fix(p4): a note's date shows in the reader's time zone"
+  git add apps/p4/plugins/markdown-documents/document-view.tsx apps/p4/plugins/markdown-documents/test/document-view.test.ts
+  git commit -m "fix(pi-roam): a document's version date shows in the reader's time zone"
   git pull --rebase && git push origin HEAD:main
   ```
 - Main stays green: a push breaks no check and no test it touches. Something you broke is fixed or reverted at once,
@@ -91,7 +111,7 @@ The loop, for every change a person sees:
 - The root `AGENTS.md` "Git" rules hold: never `git add -A`, `git add .`, `git stash`, `reset --hard`, `checkout .`,
   `clean -fd`, `--no-verify` or a force push; several sessions may work in one checkout. A conflict in a file you did
   not change: stop and ask.
-- Branches only for work that can't land in steps (a change across Chord and p4 waiting for Mario's yes): its own
+- Branches only for work that can't land in steps (a change across Chord and Pi Roam waiting for Mario's yes): its own
   worktree (`git worktree add ../pi-<topic> origin/main`), rebased often, removed once it landed.
 
 ## Linear and writing

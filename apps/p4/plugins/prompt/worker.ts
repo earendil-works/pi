@@ -1,4 +1,5 @@
-// The prompt plugin on a session's worker: its four kinds' harness parts, the skill mention's expansion, the templates.
+// The prompt plugin on a session's worker: its four kinds' harness parts and tools, the skill mention's expansion, the
+// templates.
 // The first three parts go in the order their sections reach the prompt (AGENTS.md files, instructions, skills). The
 // server's machine is read through an environment of its own, this worker running there. The loads and the skills lists
 // follow where the conversations work (the open harness's `locations`, across a reload of the harness) through one
@@ -22,6 +23,7 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { SlashRewrites } from "@earendil-works/p4/v1/worker/mentions";
+import { agentTools } from "./agent-tools.ts";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "./contract.ts";
 import { AgentsLoads } from "./loads.ts";
 import { promptPlugin } from "./plugin.ts";
@@ -55,6 +57,8 @@ export default defineFacet((host, self) => {
 		ready: (context) => skills.ready(context),
 	}));
 	thingHarness(self, TemplatesKind, () => ({}));
+	// The kinds' own tools: make, read and change them (`agent-tools.ts`).
+	agentTools(self);
 	// The skill mention's expansion and the template rewrite read the switches from the holding: a registry is read
 	// from an object's `self`.
 	contribute(host, promptPlugin.id("at-send"), (part) => {

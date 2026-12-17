@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "p4-test-coding-frame-probe",
+	"version": "0.0.0",
+	"title": "Coding frame probe",
+	"description": "A test plugin of p4's suite: coding frame probe."
+}

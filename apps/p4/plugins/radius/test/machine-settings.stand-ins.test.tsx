@@ -45,7 +45,7 @@ const row = (status: RadiusMachineRow["status"]): RadiusMachineRow => ({
 function Settings({ readOnly }: { readonly readOnly: boolean }) {
 	const hold = useThing(RadiusMachine, pi, box, MACHINE_READ);
 	if (hold.kind !== "ready") return null;
-	const props = { held: hold.held, readOnly, route: NO_ROUTE, thing: box, workspace: pi };
+	const props = { held: hold.held, readOnly, kept: null, route: NO_ROUTE, thing: box, workspace: pi };
 	return (
 		<>
 			<RadiusMachineStatus {...props} />

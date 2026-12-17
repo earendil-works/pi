@@ -3,9 +3,11 @@
 // session defaults in a session would shape nothing). The make catalog is built once per registries' generation;
 // `makes` is computed from it and the caller's rung, never stored.
 
-import { arr, KindName, type Static, type TableItem } from "@earendil-works/p4/v1";
+import { arr, type ConfigLayer, KindName, type Static, type TableItem } from "@earendil-works/p4/v1";
 import { covers } from "./declaration.ts";
 import type { KindInfo, Make } from "./kind.ts";
+import type { KindFacts } from "./kind-facts.ts";
+import type { PolicyNow } from "./policy.ts";
 import type { Audience } from "./rung-table.ts";
 import { type Role, type Rung, reaches } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -37,6 +39,8 @@ export type CatalogKind = {
 	readonly name: KindName;
 	readonly make: Make | undefined;
 	readonly agents: boolean;
+	/** Why the installed policy refuses making one (`undefined`: it doesn't). */
+	readonly policy: PolicyRefusal | undefined;
 } & (
 	| { readonly kind: "thing"; readonly override: boolean; readonly appliesOnlyBelow: boolean }
 	| { readonly kind: "workspace"; readonly workspace: CatalogWorkspaceKind }
@@ -53,10 +57,14 @@ export type MakeCatalog = {
 	kind(kind: KindName): CatalogKind | undefined;
 };
 
-/** The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds). */
+/**
+ * The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds) under the
+ * installed policy `now`.
+ */
 export function catalogOf(
-	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
+	kinds: ReadonlyMap<KindName, TableItem<KindInfo & { readonly policy: KindFacts }>>,
 	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
+	now: PolicyNow,
 ): MakeCatalog {
 	const listed: CatalogKind[] = [];
 	const byWorkspaceKind = new Map<KindName, CatalogWorkspaceKind>();
@@ -67,6 +75,7 @@ export function catalogOf(
 			name: value.name,
 			make: value.make,
 			agents,
+			policy: policyRefusalOf(now, value.policy),
 			override: value.override,
 			appliesOnlyBelow: value.appliesOnlyBelow,
 		});
@@ -80,6 +89,7 @@ export function catalogOf(
 			name: value.name,
 			make: value.make,
 			agents: true,
+			policy: undefined,
 			workspace,
 		});
 	}
@@ -91,6 +101,19 @@ export function catalogOf(
 		workspaceKind: (kind) => byWorkspaceKind.get(kind),
 		kind: (kind) => byName.get(kind),
 	};
+}
+
+/**
+ * Why the installed policy `now` refuses making a thing of kind `facts` over the wire: blocked whole (`invalid`), no
+ * make, only what files list (a caller's make never is), or locked.
+ */
+export function policyRefusalOf(now: PolicyNow, facts: KindFacts): PolicyRefusal | undefined {
+	const lock = now.gates.get(facts.kind) ?? now.locked.get(facts.kind);
+	const p = now.compiled.of(facts);
+	if (p?.invalid !== undefined) return { key: "policyInvalid", by: p.invalid.by };
+	if (p?.make.rule === "none") return { key: "policyNoMake", by: p.make.by };
+	if (p?.make.rule === "listed") return { key: "policyNotListed", by: p.make.by };
+	return lock === undefined ? undefined : { key: "policyLocked", by: lock.by };
 }
 
 /**
@@ -132,6 +155,7 @@ export function mayMakeKind(kind: CatalogKind, role: Role, audience: Audience, h
  * for `makeNeedsRung`).
  */
 export type MakeRefusal =
+	| PolicyRefusal
 	| {
 			readonly key:
 				| "mayNotMake"
@@ -142,6 +166,12 @@ export type MakeRefusal =
 				| "oneHere";
 	  }
 	| { readonly key: "makeNeedsRung"; readonly rung: Rung };
+
+/** Why the installed policy refuses a kind's make, and the layer that does (a message key of the things layer's). */
+export type PolicyRefusal = {
+	readonly key: "policyInvalid" | "policyNoMake" | "policyNotListed" | "policyLocked";
+	readonly by: ConfigLayer;
+};
 
 /**
  * Why a caller of `audience` with role `role` may not make `kind` (`undefined`: none, or a kind no plugin registers)
@@ -157,6 +187,7 @@ export function makeRefusalOf(
 	holdsWorkspaces: boolean,
 	oneHere: boolean,
 ): MakeRefusal | undefined {
+	if (kind?.policy !== undefined) return kind.policy;
 	const make = kind?.make;
 	if (kind === undefined || make === undefined || role === "none") return { key: "mayNotMake" };
 	if (!covers(make.for, audience)) return { key: make.for === "people" ? "makePeopleOnly" : "mayNotMake" };
@@ -168,21 +199,31 @@ export function makeRefusalOf(
 	return undefined;
 }
 
-/** Whether two catalogs say the same of what `makes` reads: field by field. */
-export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
-	if (a.kinds.length !== b.kinds.length) return false;
+/**
+ * The kinds whose policy refusal differs between catalogs `a` and `b` of the same registrations; `undefined` when they
+ * differ in anything else (another registration: every reader asked, `World.catalogChanged`).
+ */
+export function policyChangesOf(a: MakeCatalog, b: MakeCatalog): ReadonlySet<KindName> | undefined {
+	if (a.kinds.length !== b.kinds.length) return undefined;
+	const changed = new Set<KindName>();
 	for (let i = 0; i < a.kinds.length; i++) {
 		const x = a.kinds[i]!;
 		const y = b.kinds[i]!;
-		if (x.name !== y.name || x.agents !== y.agents || !sameMake(x.make, y.make)) return false;
-		if (x.kind === "thing") {
-			if (y.kind !== "thing" || x.override !== y.override || x.appliesOnlyBelow !== y.appliesOnlyBelow) return false;
-			continue;
-		}
-		if (y.kind !== "workspace" || x.workspace.leaf !== y.workspace.leaf || x.workspace.agent !== y.workspace.agent)
-			return false;
+		if (x.name !== y.name || x.agents !== y.agents || !sameMake(x.make, y.make)) return undefined;
+		if (
+			x.kind === "thing"
+				? y.kind !== "thing" || x.override !== y.override || x.appliesOnlyBelow !== y.appliesOnlyBelow
+				: y.kind !== "workspace" || x.workspace.leaf !== y.workspace.leaf || x.workspace.agent !== y.workspace.agent
+		)
+			return undefined;
+		if (x.policy?.key !== y.policy?.key || x.policy?.by !== y.policy?.by) changed.add(x.name);
 	}
-	return true;
+	return changed;
+}
+
+/** Whether two catalogs say the same of what `makes` reads: field by field. */
+export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
+	return a === b || policyChangesOf(a, b)?.size === 0;
 }
 
 /** Whether two `make`s say the same: both absent, or the same `for` and rung per party kind. */

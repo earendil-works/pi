@@ -12,7 +12,6 @@ import {
 	ErrorLine,
 	type Held,
 	useAction,
-	useMe,
 	useMessages,
 	useRegistry,
 	useScreenId,
@@ -79,7 +78,7 @@ export type TranscriptParts = {
 	readonly models: ConversationModels;
 	readonly heights: KeptHeights;
 	readonly estimator: RowEstimator;
-	readonly visits: Map<string, "pending" | "placed">;
+	readonly visits: Map<string, RevealVisit>;
 };
 
 /** The transcript of a session's conversation (see the file's head). */
@@ -116,6 +115,11 @@ type HeldProps = TranscriptProps & {
 	readonly model: ConversationModel;
 };
 
+type RevealVisit = {
+	readonly placement: NonNullable<TranscriptProps["revealPlacement"]>;
+	readonly kind: "pending" | "placed";
+};
+
 type MessageRequest = {
 	readonly entry: EntryId;
 	readonly attempt: number;
@@ -138,6 +142,7 @@ function HeldConversation(props: HeldProps) {
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const {
 		revealEntry,
+		revealPlacement: placement = "main",
 		session,
 		conversation,
 		parts: { visits },
@@ -145,29 +150,31 @@ function HeldConversation(props: HeldProps) {
 	const screen = useScreenId();
 	const visitKey = revealEntry === undefined ? undefined : `${screen}/${session}/${conversation}/${revealEntry}`;
 	const [attempt, retry] = useState(0);
-	const request = useMemo<MessageRequest | undefined>(
-		() =>
-			visitKey === undefined || revealEntry === undefined
-				? undefined
-				: {
-						entry: revealEntry,
-						attempt,
-						resume: visits.get(visitKey) === "pending",
-						isPlaced: () => visits.get(visitKey) === "placed",
-						placed: () => {
-							visits.set(visitKey, "placed");
-						},
-					},
-		[revealEntry, visitKey, visits, attempt],
-	);
-	// This survives a remount of the same screen. Back to a pending visit still owes its message a placement.
+	const request = useMemo<MessageRequest | undefined>(() => {
+		if (visitKey === undefined || revealEntry === undefined) return undefined;
+		const previous = visits.get(visitKey);
+		return {
+			entry: revealEntry,
+			attempt,
+			resume: previous !== undefined && (previous.kind === "pending" || previous.placement !== placement),
+			isPlaced: () => {
+				const visit = visits.get(visitKey);
+				return visit?.kind === "placed" && visit.placement === placement;
+			},
+			placed: () => {
+				visits.set(visitKey, { placement, kind: "placed" });
+			},
+		};
+	}, [revealEntry, visitKey, visits, placement, attempt]);
+	// Back to a pending visit still owes a jump. Switching the conversation between main and side takes the same
+	// visit to a different scroller, so the old scroller's placement does not count there.
 	useLayoutEffect(() => {
 		if (visitKey === undefined) return;
 		const previous = visits.get(visitKey);
 		visits.delete(visitKey);
-		visits.set(visitKey, previous ?? "pending");
+		visits.set(visitKey, previous?.placement === placement ? previous : { placement, kind: "pending" });
 		if (visits.size > KEPT_VISITS) visits.delete(visits.keys().next().value!);
-	}, [visitKey, visits]);
+	}, [visitKey, visits, placement]);
 	const run = useEffectEvent(overlap);
 	const [reveal, setReveal] = useState<{
 		readonly model: ConversationModel;
@@ -334,8 +341,6 @@ function Conversation(
 	const [waiting] = useState(() => new WaitingLines());
 	// Before the rows render: an answer added at the end since the last render is written in.
 	reveals.arrived(committed);
-	// While a text on screen is still written in, the turn is not over for the reader: the list holds its end.
-	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
 	const keys = useMemo(() => {
 		const held = new Set(committed.map((row) => row.key));
 		for (const row of committed) {
@@ -490,7 +495,6 @@ function Conversation(
 									anchorAliasOf={scrollAnchorAlias}
 									restoreAnchor={restoreAnchor}
 									reveal={reveal}
-									holding={busy || writing}
 									deferEarlier={deferEarlier}
 									onEarlier={onEarlier}
 									toEndLabel={t("toEnd")}
@@ -510,8 +514,8 @@ function Conversation(
 }
 
 /**
- * Tells each card with `arrived` of its calls that end while this transcript is shown (`Arrivals`), with the reader and
- * the session area around it, both read when a call ends.
+ * Tells each card with `arrived` of its calls that end while this transcript is shown (`Arrivals`), with the session
+ * area around it, read when a call ends.
  */
 function useArrivals(
 	model: ConversationModel,
@@ -519,11 +523,10 @@ function useArrivals(
 	committed: readonly Row[],
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
 ): void {
-	const me = useMe();
 	const side = useSessionSide();
-	const latest = useRef({ me, side, cards });
+	const latest = useRef({ side, cards });
 	useLayoutEffect(() => {
-		latest.current = { me, side, cards };
+		latest.current = { side, cards };
 	});
 	const arrivals = useMemo(
 		() =>
@@ -531,11 +534,8 @@ function useArrivals(
 				session,
 				(tool) => latest.current.cards?.get(tool)?.value.card.arrived !== undefined,
 				(call) => {
-					const { me: reader, side: around, cards: now } = latest.current;
-					now?.get(call.name)?.value.card.arrived?.(call, {
-						reader: reader?.kind === "person" ? reader.person : undefined,
-						side: around,
-					});
+					const { side: around, cards: now } = latest.current;
+					now?.get(call.name)?.value.card.arrived?.(call, { side: around });
 				},
 			),
 		[session],

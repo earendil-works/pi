@@ -1,15 +1,17 @@
 // This device's forwards on the host link (`remote-forward.ts`, `remote-link.ts`) on p4's real server against a fake
 // relay (`remote-world.ts`), with a program of the case's own on a port of `localhost`: the owner reaches a forward,
 // HTTP and WebSocket, bodies both ways, the program seeing its own host and origin, the public origin forwarded, its
-// cookies and its `Set-Cookie`; a redirect to the program's own address points at the forward's origin; nobody signed
+// cookies and its `Set-Cookie` (never its own `x-radius-admit`); a redirect to the program's own address points at the forward's origin; nobody signed
 // in reaches only a public forward, anyone else none, and an unknown forward or p4's own port looks unknown (404,
 // 1008); another page's WebSocket or post is refused with the owner's access; a visitor's channels end once the forward
 // is private, and visitors hold at most 8 WebSockets at once; a port nothing listens on answers 502.
+// One Pi and host link: no case changes the registration or the relay. Each starts its own program and closes
+// its forwards afterwards (a later program may get the same port).
 
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { Forward, Opened } from "@earendil-works/p4/v1/ports";
@@ -18,25 +20,35 @@ import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/p4/v1/serv
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { DeviceForwardsStore } from "../device-forwards.ts";
 import { VISITORS } from "../remote-forward.ts";
 import { forwardOrigin, named, OWNER, type SocketAnswer } from "./fake-relay.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
 import { type RemoteWorld, remoteWorld } from "./remote-world.ts";
 
 let w: RemoteWorld;
 let program: Program;
 
-beforeEach(async () => {
-	w = await remoteWorld();
-	program = await startProgram();
+before(async () => {
+	w = await remoteWorld({ leaveOut: onlyBuiltIns(...RADIUS_BUILT_INS) });
 	await w.online();
+});
+
+after(() => w?.close());
+
+beforeEach(async () => {
+	program = await startProgram();
 });
 
 afterEach(async () => {
 	try {
-		await program?.close();
+		const { carrier, machine } = await device();
+		for (const { forward } of (await carrier.read(machine, context)).forwards)
+			await carrier.close(machine, forward, context);
+		assert.deepEqual(w.t.errors, []);
 	} finally {
-		await w?.close();
+		await program?.close();
 	}
 });
 
@@ -111,6 +123,7 @@ describe("the owner's channels", () => {
 			bytes: 300 * 1024,
 		});
 		assert.equal(answer.kind === "response" && answer.headers.get("set-cookie"), "app=2; Path=/");
+		assert.equal(answer.kind === "response" && answer.headers.get("x-radius-admit"), null, "a forward admits no one");
 		const big = await w.relay.http({ method: "GET", path: "/big" }, { open: toForward(forward), window: 64 * 1024 });
 		assert.equal(big.kind === "response" && big.body.byteLength, 1024 * 1024, "a body larger than the window back");
 	});
@@ -251,7 +264,11 @@ async function startProgram(): Promise<Program> {
 				return void response.writeHead(302, { location: `http://localhost:${port}/next?a=1` }).end();
 			}
 			const header = (name: string) => request.headers[name] ?? null;
-			response.writeHead(200, { "content-type": "application/json", "set-cookie": "app=2; Path=/" });
+			response.writeHead(200, {
+				"content-type": "application/json",
+				"set-cookie": "app=2; Path=/",
+				"x-radius-admit": "forged",
+			});
 			response.end(
 				JSON.stringify({
 					method: request.method,

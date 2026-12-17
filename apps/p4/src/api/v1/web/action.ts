@@ -152,9 +152,9 @@ type Warned = { warned: boolean };
 function warnBusy(visit: Warned): void {
 	if (visit.warned) return;
 	visit.warned = true;
-	const site = siteOf(new Error("p4: where run answered busy"), "a component");
+	const site = siteOf(new Error("pi-roam: where run answered busy"), "a component");
 	reportWarning(
-		`p4: ${site}: run answered busy: a call of this visit was still out. A call meant to overlap uses action.overlap.`,
+		`pi-roam: ${site}: run answered busy: a call of this visit was still out. A call meant to overlap uses action.overlap.`,
 		BACKGROUND_CONTEXT,
 	);
 }

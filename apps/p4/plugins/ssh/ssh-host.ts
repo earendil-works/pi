@@ -48,6 +48,8 @@ export function serveSshHost(host: FacetHost<P4Principal>): void {
 		};
 	});
 	thingServer(host, SshHost, {
+		// Device policy may restrict making machines (`make`, by the kind's entry or the machines' interface).
+		policy: { restrict: {} },
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(SshStore, {});
 			const access = self.get(SshAccess, {});

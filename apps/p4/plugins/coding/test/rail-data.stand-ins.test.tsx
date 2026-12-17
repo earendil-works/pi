@@ -4,7 +4,9 @@
 // and the project the person was in stays expanded when they open a session outside it); the holds: one `Workspace`
 // per present place row shown (expanding it adds none), none per session row or below a folded level; things off hold
 // no things list, an expanded level with things on holds one management listing, a session's only while it is
-// expanded (its listing alone). The rest in a browser on the real server: `rail-data.test.ts` (ERNDL-1768).
+// expanded (its listing alone); a row's Copy link copies its link at the Pi's public origin (`usePublicHref`; offered only
+// once that origin is known: `rail-states.test.tsx`). The rest in a browser on the real server: `rail-data.test.ts`
+// (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -95,7 +97,7 @@ describe("the rail's expansion", () => {
 });
 
 describe("the rail's holds", () => {
-	it("holds a level's things only while it is expanded and things are on, a session's only while expanded (desktop)", async () => {
+	it("holds a level's things only while it is expanded and things are on, never a session's (desktop)", async () => {
 		page = await codingStandIns(
 			{
 				address: at([PI]),
@@ -128,18 +130,13 @@ describe("the rail's holds", () => {
 		await present(`[data-coding-level='${PI}'] [data-coding-thing]`);
 		await effectsRun();
 		assert.deepEqual(listings(), [PI]);
-		// p3 expanded: its listing; its session folded: nothing of the session's.
+		// p3 expanded: its listing; its session has no fold and nothing of it is held (its things are its header's).
 		await page.user.click(await present(`[data-coding-fold='${P3}']`));
-		await present(`[data-coding-fold='${DEPLOY_FIX}']`);
+		await present(`[data-coding-row='${DEPLOY_FIX}']`);
 		await effectsRun();
 		assert.deepEqual(listings(), [PI, P3]);
-		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a folded session's");
-		// The session expanded: its listing alone (its agent thing listed).
-		await page.user.click(await present(`[data-coding-fold='${DEPLOY_FIX}']`));
-		await present(`[data-coding-level='${DEPLOY_FIX}'] [data-coding-thing]`);
-		await effectsRun();
-		assert.deepEqual(listings(), [PI, P3, DEPLOY_FIX]);
-		assert.deepEqual(holdsOf(DEPLOY_FIX), [ManagedThingsList.name], "the session's listing alone");
+		assert.ok(document.querySelector(`[data-coding-fold='${DEPLOY_FIX}']`) === null, "a session has no fold");
+		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a session's");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -162,6 +159,20 @@ describe("the rail's holds", () => {
 		await effectsRun();
 		assert.equal(workspaces(P3), 1);
 		assert.equal(workspaces(DEPLOY_FIX), 0);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the rail's Copy link", () => {
+	it("copies a row's link at the Pi's public origin (desktop)", async () => {
+		const origin = "https://pi.relay.test";
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicOrigin: origin }, context);
+		await page.user.click(await present(`[data-coding-item='${P3}'] [data-coding-more]`));
+		await page.user.click(await present("[data-coding-action='pi.coding.copy-link']"));
+		await waitFor(async () => {
+			const copied = await navigator.clipboard.readText();
+			assert.ok(copied.startsWith(`${origin}/`) && copied.includes(P3), copied);
+		});
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -110,6 +110,7 @@ export type TerminalEvent =
 	| { type: "attached"; terminal: TerminalInfo }
 	| { type: "changed"; terminal: TerminalInfo }
 	| { type: "closed"; terminalId: string }
+	// `program` absent: the machine can't tell whether one runs (Windows).
 	| { type: "busy"; terminalId: string; program?: string }
 	| { type: "error"; message: string }
 	| { type: "hello"; version: string; running: number; pid: number }

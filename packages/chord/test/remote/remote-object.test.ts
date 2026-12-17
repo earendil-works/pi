@@ -1987,6 +1987,49 @@ describe('references sharing one wire hold (decision "References share one wire 
 			expect(refs[0].state.value).toMatchObject({ cause: { error: { message: "no address now" } } });
 			for (const ref of refs) ref.release();
 		});
+
+		/** What a failing placement throws: a ChordError, an Error (kept as its wrapper's cause), or a ChordError over one. */
+		const thrown: readonly [string, () => Error, string][] = [
+			["a ChordError", () => new ChordError({ code: "unavailable", message: "no address now" }), "no address now"],
+			[
+				"an Error, kept as the cause of its ChordError",
+				() => new Error("no address now"),
+				"app.gen: no address now",
+			],
+			[
+				"a ChordError with an Error as its cause",
+				() => new ChordError({ code: "unavailable", message: "no address now" }, { cause: new Error("below") }),
+				"no address now",
+			],
+		];
+		for (const [what, make, message] of thrown) {
+			for (const which of [0, 1] as const) {
+				it(`a retry whose placement throws ${what} keeps none of its frames (generation ${which} retries)`, async () => {
+					const { refs } = await sharedTooLarge();
+					// Made by a closure over `scope`: an unformatted stack (its own or a cause's) keeps that frame's function.
+					const scope = (() => {
+						const scope = { thrown: 0 };
+						placing.set(which, () => {
+							scope.thrown++;
+							throw make();
+						});
+						return new WeakRef(scope);
+					})();
+					refs[which].retry();
+					placing.delete(which);
+					expect([refs[which].state.value, refs[1 - which].state.value.kind]).toEqual([
+						expect.objectContaining({
+							kind: "failed",
+							cause: { kind: "broken", error: expect.objectContaining({ message }) },
+						}),
+						"failed",
+					]);
+					await expectCollected(scope);
+					expect(refs[which].state.value).toMatchObject({ cause: { error: { message } } });
+					for (const ref of refs) ref.release();
+				});
+			}
+		}
 	});
 
 	describe("seen members", () => {

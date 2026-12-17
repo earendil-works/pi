@@ -87,7 +87,7 @@ async function skillsWorld(viewport: Viewport): Promise<SkillsWorld> {
 								workspace: project,
 								name: "Fix",
 								input: {
-									location: { machine, folder: ids.folder(work) },
+									location: { kind: "folder", location: { machine, folder: ids.folder(work) } },
 								},
 								by: BY,
 							},

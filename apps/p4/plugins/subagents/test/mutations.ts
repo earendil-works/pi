@@ -1,14 +1,12 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the subagents plugin's rules (target §9, "Subagents").
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/subagents/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const S = "plugins/subagents";
 const WORKER = [`${S}/test/worker.test.ts`];
-const PAGE = [`${S}/test/page.test.ts`];
 const PAGE_STAND_INS = [`${S}/test/page.stand-ins.test.tsx`];
-const STATES = [`${S}/test/states.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -165,35 +163,18 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "its instructions, as written",
 	},
 	{
-		rule: "subagents: a row of the list opens the subagent's transcript in place",
+		rule: "subagents: a row of the list opens the subagent's tab",
 		file: `${S}/subagents-bar.tsx`,
-		find: "open?.(conversation);",
+		find: "open(conversation);",
 		replace: "",
-		// The list opens from "+N", which shows only when the pills overflow their line: a browser's.
-		tests: PAGE,
-		fails: "data-subagent-title",
-	},
-	{
-		rule: "subagents: a subagent its worker never reported is starting",
-		file: `${S}/agent-list.tsx`,
-		find: 'return groupOf(row) === "running" ? t("starting") : t("answered");',
-		replace: 'return t("answered");',
-		tests: STATES,
-		fails: "starting, before its worker reported it",
-	},
-	{
-		rule: "subagents: Files in a subagent's view opens at its folder, archived too",
-		file: "plugins/files/start.tsx",
-		find: "					: where.chosen;",
-		replace: "					: undefined;",
-		tests: STATES,
-		fails: "data-files-path",
+		tests: PAGE_STAND_INS,
+		fails: "at its tab's address",
 	},
 	{
 		rule: "subagents: a subagent's composer names it",
 		file: "plugins/transcript/session-composer.tsx",
-		find: 'placeholder={name === undefined ? undefined : t("placeholderTo", name)}',
-		replace: "placeholder={undefined}",
+		find: 'const placeholder = name === undefined ? undefined : t("placeholderTo", name);',
+		replace: "const placeholder = undefined;",
 		tests: PAGE_STAND_INS,
 		fails: "its composer names it",
 	},
@@ -256,7 +237,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a person's Stop is counted before its abort",
 		file: "plugins/sessions/stop.ts",
-		find: "(await tx.doc(StopsDoc, id)).count++;",
+		find: "stops.count++;",
 		replace: "",
 		tests: WORKER,
 		fails: "once for the run",
@@ -347,7 +328,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const conversation = resolved(call);",
 		replace: "const conversation: ConversationKey | undefined = undefined;",
 		tests: PAGE_STAND_INS,
-		fails: "~c/",
+		fails: "the call's tab",
 	},
 	{
 		rule: "subagents: each sender of a run's messages hears its answer",

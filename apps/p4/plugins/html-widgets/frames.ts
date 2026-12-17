@@ -65,7 +65,8 @@ const FrameCaller = { widget: WidgetId, frame: FrameId, owner: str<CallerKey>() 
 
 /** Every widget's open frames and the asks waiting in them, by widget and by frame (see the file's head). */
 export const OpenFrames = htmlWidgetsPlugin.local("open-frames", {
-	version: 1,
+	// 2: `claims`, `values` and `present`.
+	version: 2,
 	params: {},
 	members: {
 		/** The open frames of each widget, by widget id, in the order their holds came. */
@@ -162,7 +163,7 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 				claim?.widget === widget &&
 				!closed.has(frame) &&
 				said.has(frame) &&
-				references.value.some((held) => heldBy(held, claim))
+				references.value.some((held) => heldBy(held, frame, claim))
 			);
 		};
 		// A hold that went (a closed tab, a dropped link, Read withdrawn) settles its frame's asks at once and is
@@ -170,7 +171,7 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 		self.on(references, ({ value: held }) => {
 			let dropped = false;
 			for (const [frame, claim] of claims) {
-				if (held.some((one) => heldBy(one, claim))) continue;
+				if (held.some((one) => heldBy(one, frame, claim))) continue;
 				settleFrame(frame, "html-widgets: the frame closed");
 				setValue(claim.widget, frame, null);
 				claims.delete(frame);
@@ -303,9 +304,13 @@ function withoutAsk(by: AsksByFrame, frame: FrameId, id: AskId): AsksByFrame {
 	return left.length === 0 ? rest : { ...rest, [frame]: left };
 }
 
-/** Whether `held` is the hold `claim` names: its widget, its person. */
-function heldBy(held: Presence<typeof WidgetFrame, P4Principal>, claim: Claim): boolean {
+/**
+ * Whether `held` is frame `frame`'s hold that `claim` names: that frame, its widget, its person (another frame of the
+ * same person keeps no claim of a frame whose hold went).
+ */
+function heldBy(held: Presence<typeof WidgetFrame, P4Principal>, frame: FrameId, claim: Claim): boolean {
 	return (
+		held.params.frame === frame &&
 		held.params.widget === claim.widget &&
 		held.principal?.kind === "person" &&
 		callerKey(held.principal) === claim.owner
@@ -341,7 +346,7 @@ function byWidget(
 		const claim = claims.get(params.frame);
 		const own = said.get(params.frame);
 		if (principal?.kind !== "person" || own === undefined || closed.has(params.frame)) continue;
-		if (claim === undefined || claim.widget !== params.widget || !heldBy(one, claim)) continue;
+		if (claim === undefined || !heldBy(one, params.frame, claim)) continue;
 		const row: FrameRow = {
 			frame: params.frame,
 			by: callerOfPrincipal(principal),

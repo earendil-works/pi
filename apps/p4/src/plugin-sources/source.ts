@@ -3,6 +3,7 @@
 // name of its symlink in the sources root.
 
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -115,6 +116,12 @@ export function sourceLabel(spec: SourceSpec, home: string): string {
 	}
 }
 
+/**
+ * Why an entry is no source, free of its text (a refusal's own words may quote it, and an entry may hold a
+ * credential): what a file's entry that doesn't parse is reported with.
+ */
+export const NOT_A_SOURCE = "no plugin source: write npm:<package>, git:<host>/<path>, a git URL or a folder";
+
 /** What a raw entry that is no source is shown as: never its text, which may hold a credential. */
 const INVALID_SOURCE = "invalid source";
 
@@ -168,6 +175,22 @@ const RESERVED_TEMP = /^\.(?:npm|git|dir)-[a-z0-9-]*-[a-z2-7]{13}\.[^./\\]+\.tmp
 /** Whether `name` is in the namespace reserved for source symlinks (and their temporary links). */
 export function reservedSourceName(name: string): boolean {
 	return RESERVED.test(name) || RESERVED_TEMP.test(name);
+}
+
+/**
+ * `spec` placed on this machine: a folder source at its real path (what its key, request and label are made of); a
+ * folder that can't be looked at now (gone, a path through a file, a loop, no access) at its written absolute path,
+ * listed missing and refused by the staging with the reason, placed again at the next `pi.json` generation; any other
+ * as it is. Never throws: one bad entry is that entry's problem alone. Synchronous, one `realpath` call: a `pi.json`
+ * generation's entries are placed as it is taken, so the list never trails the generation it is judged by.
+ */
+export function placeSource(spec: SourceSpec): SourceSpec {
+	if (spec.kind !== "dir") return spec;
+	try {
+		return { kind: "dir", path: realpathSync.native(spec.path) };
+	} catch {
+		return spec;
+	}
 }
 
 /**
@@ -367,7 +390,7 @@ function gitWantText(want: GitWant): string {
 }
 
 /** Where a git source is reached, as written: its URL (or scp-like address), with its account, never a password. */
-function gitAddress(spec: Extract<SourceSpec, { kind: "git" }>): string {
+export function gitAddress(spec: Extract<SourceSpec, { kind: "git" }>): string {
 	const { transport, host, path } = spec;
 	switch (transport.kind) {
 		case "https":

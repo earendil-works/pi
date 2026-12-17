@@ -1,7 +1,7 @@
 // A place world on page stand-ins for the prompt plugin's Settings parts that list what a location gives (the AGENTS.md
 // files', the skills' and the prompt templates'; `place-location.tsx`): Pi with This device (`m1`), its Session
-// defaults (no location: This device's home) and the part's thing of the case's kind; the project "webshop" below it,
-// its Session defaults starting new sessions in `WORK`; the session "Fix" below that, its agent thing working in
+// defaults (no location: a scratch folder on This device, whose files are its home's) and the part's thing of the
+// case's kind; the project "webshop" below it, its Session defaults starting new sessions in `WORK`; the session "Fix" below that, its agent thing working in
 // `WORK` (its main conversation `1`, idle). The case serves its kind's object and the list the part holds (answering by
 // the location asked, so the scope a place queries shows), and draws the part as a place's Settings face draws a thing
 // from above: read only below the place it lives in.
@@ -125,7 +125,12 @@ export function placeStandIns(
 				conversations,
 				settings,
 				standIn(SessionDefaultsKind, ({ thing, answer }) => ({
-					defaults: () => constant(thing === projectDefaults ? { ...FIRST_DEFAULTS, location } : FIRST_DEFAULTS),
+					defaults: () =>
+						constant(
+							thing === projectDefaults
+								? { ...FIRST_DEFAULTS, location: { kind: "folder", location } }
+								: FIRST_DEFAULTS,
+						),
 					setFields: (args, ctx) => answer("setFields", args, ctx),
 				})),
 				standIn(AgentKind, ({ self, answer }) => ({

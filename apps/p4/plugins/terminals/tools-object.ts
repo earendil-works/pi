@@ -186,12 +186,13 @@ function targetOf(host: TerminalHost, session: SessionId, target: WindowTarget):
 /** `running` as the tools answer it. */
 async function windowRow(host: TerminalHost, running: RunningTerminal): Promise<ToolWindow> {
 	const { number, terminal, run } = running.row;
-	const foreground = await host.foreground(running);
+	const front = await host.foreground(running);
 	return {
 		window: number,
 		terminal,
 		running: run.kind === "running",
-		...(foreground === undefined ? {} : { foreground }),
+		...(front.kind === "job" ? { foreground: front.name } : {}),
+		...(front.kind === "unknown" ? { foregroundUnknown: true as const } : {}),
 		...(run.kind === "ended" && run.exitCode !== null ? { exitCode: run.exitCode } : {}),
 	};
 }

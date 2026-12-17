@@ -11,7 +11,7 @@
 // Held files: handed to a send, back held when it fails, its wait's progress, its files' failure no
 // refusal of its own, Retry sending again.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
-// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
+// Run by hand (the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -79,18 +79,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row is measured in the commit that draws it, before the rows are placed again",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (take(row, box.height, box.width)) changed = true;",
+		find: "if (take(row, box.height)) changed = true;",
 		replace: "",
 		tests: PAGE,
 		fails: "the top reached",
-	},
-	{
-		rule: "a row measured anew at another width moves the end's held room with its height",
-		file: `${T}/list/virtual-list.tsx`,
-		find: "if (holding && was !== undefined && was !== width) state.current.held += height - current.height(index);",
-		replace: "",
-		tests: PAGE,
-		fails: "no room once wide again",
 	},
 	{
 		rule: "only the reader's own input stops following the end",
@@ -164,18 +156,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "} else if (s.following && s.glide === undefined) pin();\n\t\t\telse if (byHand",
-		replace: "} else if (false) pin();\n\t\t\telse if (byHand",
+		find: "} else if (s.following && s.glide === undefined) pin();",
+		replace: "} else if (false) pin();",
 		tests: PAGE,
 		fails: "frames short of the end",
-	},
-	{
-		rule: "the end holds only measured room while the agent writes (never a new row's estimate)",
-		file: `${T}/list/virtual-list.tsx`,
-		find: "const held = holding ? state.held : 0;",
-		replace: "const held = holding ? Math.max(state.held, layout.total) : 0;",
-		tests: PAGE,
-		fails: "no room held below the rows",
 	},
 	{
 		rule: "a pick shows only over the choices it was made over",
@@ -347,10 +331,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only a committed answer reports itself shown",
 		file: `${T}/rows/answer-row.tsx`,
-		find: "final={false}",
-		replace: "final={false}\n\t\t\ttracker={useTranscript().shown}",
+		find: "tracker={committed ? shown : undefined}",
+		replace: "tracker={shown}",
 		tests: PAGE,
 	},
+
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,
@@ -361,7 +346,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a result whose call isn't loaded is a call of its own",
 		file: `${T}/rows.ts`,
-		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));",
+		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 	},
@@ -466,7 +451,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's view writes its newest answer shown",
 		file: `${T}/session-view.tsx`,
-		find: "onShown={subagent ? undefined : onShown}",
+		find: "onShown={onShown}",
 		replace: "onShown={undefined}",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "the read mark at 1000000",
@@ -491,9 +476,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "on a touch screen the answer's actions stand side by side",
 		file: `${T}/rows/rows.module.css`,
-		find: "\t.answerActions > * {\n\t\tinline-size: var(--semantic-dimension-size-x-large);",
+		find: "\t.answerActions > * {\n\t\tposition: relative;\n\t}",
 		replace:
-			"\t.answerActions > * + * {\n\t\tmargin-inline-start: -40px;\n\t}\n\n\t.answerActions > * {\n\t\tinline-size: var(--semantic-dimension-size-x-large);",
+			"\t.answerActions > * + * {\n\t\tmargin-inline-start: -30px;\n\t}\n\n\t.answerActions > * {\n\t\tposition: relative;\n\t}",
 		tests: PAGE,
 		fails: "Copy and Quote overlap",
 	},
@@ -579,8 +564,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's own view mounts a composer only for a reader who may write",
 		file: `${T}/session-view.tsx`,
-		find: "{writes && shown !== undefined ? (",
-		replace: "{true && shown !== undefined ? (",
+		find: "{writes && main !== undefined ? (",
+		replace: "{true && main !== undefined ? (",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: `document.querySelector("[data-test-composer]") === null`,
 	},
@@ -741,10 +726,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the results after the answer have their heading; one in place has none",
 		file: `${T}/rows/results-row.tsx`,
-		find: "{inline ? null : <Heading results={results} />}",
-		replace: "<Heading results={results} />",
+		find: "if (inline)",
+		replace: "if (false)",
 		tests: [`${T}/test/results-row.test.tsx`],
 		fails: "no heading in place",
+	},
+	{
+		rule: "a few results stay open, more fold under their heading",
+		file: `${T}/rows/results-row.tsx`,
+		find: "const FOLDED_FROM = 4;",
+		replace: "const FOLDED_FROM = 3;",
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "three results stay open",
 	},
 	{
 		rule: "the results' heading is their cards' summaries, joined",
@@ -903,7 +896,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a send of held files hands them over to upload where it goes",
 		file: `${T}/uploads.ts`,
-		find: "if (sent.some((job) => job.attach === undefined)) {",
+		find: "if (sent.some((job) => job.part === undefined)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/uploads.test.tsx`],
 		fails: "a send of held files hands them over to upload",
@@ -1005,12 +998,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an edit makes no notices again",
 	},
 	{
-		rule: "ERNDL-1810: an upload asked for after its composer ended is refused",
+		rule: "ERNDL-1810: an upload asked for after the page's hold of the parts ended is refused",
 		file: `${T}/files-at-send.tsx`,
-		find: "if (ended) throw new Error(notUploaded);",
+		find: "if (ended || sends.over()) throw new Error(notUploaded);",
 		replace: "",
 		tests: [`${T}/test/composer-held-files.test.tsx`],
-		fails: "an upload asked for after the composer's end is refused",
+		fails: "an upload asked for after the hold's end is refused",
 	},
 	{
 		rule: "ERNDL-1810: a file whose name is only spaces is something sent",
@@ -1023,8 +1016,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a later attempt ends the one before at once, before its part reports",
 		file: `${T}/files-at-send.tsx`,
-		find: "if (ended) throw new Error(notUploaded);\n\t\t\tdrop();",
-		replace: "if (ended) throw new Error(notUploaded);",
+		find: "if (ended || sends.over()) throw new Error(notUploaded);\n\t\t\tdrop();",
+		replace: "if (ended || sends.over()) throw new Error(notUploaded);",
 		tests: [`${T}/test/composer-held-files.test.tsx`],
 		fails: "the first upload aborted before the second has where to go",
 	},

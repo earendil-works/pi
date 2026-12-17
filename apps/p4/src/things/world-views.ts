@@ -11,8 +11,10 @@
 // - a thing's place or the thing: its row, in the views covering the workspace it lives in (and lived in, moved);
 // - a role row at W: in the views of the viewers it concerns (by party key; never one who sees every line, an owner or
 //   the server), the rows at and under W checked again; a view at or below W, or W a container, is marked stale and
-//   built again at the end of the commit's `apply` (a row on a thing decides no line and nothing an owner sees);
-// - a group membership, a group, a person: that viewer's parties read again, their views stale;
+//   built again at the end of the commit's `apply` (a row on a thing decides no line and nothing an owner sees); and
+//   W's own row in every children list right above it, for every viewer: its own access counts the rows at W;
+// - a group membership, a group, a person: that viewer's parties read again, their views stale; a person's rows at
+//   workspaces, in the children lists right above them (an owner flag given or taken changes those counts);
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark;
 // - a row's time window ended (no commit: the World's timer queue, `expiries.ts`): that row in its view, evaluated
 //   again and settled at once.
@@ -43,7 +45,7 @@ import type { Caches, GroupLine, MarkLine, PlaceLine, RoleLine, ThingLine, Works
 import { asThing, asWorkspace, partyKey } from "./contract.ts";
 import { Expiries, type Expiry, type WorldClock } from "./expiries.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
-import type { ChildRow } from "./lists.ts";
+import type { ChildRow, RowAccess } from "./lists.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker, PathsHold } from "./presence-paths.ts";
@@ -71,7 +73,7 @@ const WORLD_AGED = thingsPlugin.id("world-aged");
 /** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
 export type ViewsWorld = Omit<
 	WorldReads,
-	"pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report" | "now" | "expire" | "dropExpiries"
+	"pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report" | "now" | "expire" | "dropExpiries" | "ownAccess"
 > & {
 	/** The World's clock: what time windows are measured against, and their timer. */
 	readonly clock: WorldClock;
@@ -104,7 +106,7 @@ export type ViewsCommit = {
 	readonly marks: readonly CachedChange<MarkLine>[];
 	readonly groups: readonly CachedChange<GroupLine>[];
 	/** The persons whose row or group memberships changed. */
-	readonly persons: ReadonlySet<string>;
+	readonly persons: ReadonlySet<PersonId>;
 };
 
 /** The open views of one World. */
@@ -171,6 +173,16 @@ export class Views implements WorldReads {
 
 	holdsWorkspaces(kind: KindName): boolean {
 		return this.#w.holdsWorkspaces(kind);
+	}
+
+	ownAccess(state: ViewerState, line: WorkspaceLine): RowAccess {
+		let count = 0;
+		// The rows set right at the line (a place's few), never those above it.
+		for (const row of this.c.roles.index("here").get(line.workspace).values()) {
+			if (row.role === "none" || row.partyKey === state.key) continue;
+			if (row.party.kind === "group" || (row.party.kind === "person" && !this.#w.isOwner(row.party.person))) count++;
+		}
+		return { private: line.private, count };
 	}
 
 	now(): EpochMs {
@@ -629,10 +641,7 @@ export class Views implements WorldReads {
 			this.c.workspaces.get({ workspace })?.pathText ?? gone.get(workspace)?.pathText;
 		const thingAt = (thing: ThingId, at: WorkspaceId, kind: KindName) => {
 			const path = pathOf(at);
-			if (path === undefined) return;
-			this.#ancestors(path, true, (view) => {
-				if (view.selects("thing", kind)) touch(view, { table: "thing", thing });
-			});
+			if (path !== undefined) this.#thingAt(thing, path, kind, touch);
 		};
 		this.#viewersChanged(b, rebuild);
 		const placedAgain: WorkspaceId[] = [];
@@ -650,8 +659,19 @@ export class Views implements WorldReads {
 			// A row at a workspace decides its party's presence there and below; a row on a thing its party's path to
 			// the thing's place (a children list's inert crumbs), and nothing an owner's view of things reads (their
 			// Admin passes it).
-			const at = this.c.workspaces.get({ workspace: asWorkspace(row.at) })?.workspace ?? placeOf(asThing(row.at));
+			const line = this.c.workspaces.get({ workspace: asWorkspace(row.at) });
+			const at = line?.workspace ?? placeOf(asThing(row.at));
 			if (at !== undefined) this.#at(at, row.partyKey, touch, rebuild);
+			if (line !== undefined) this.#ownAccessOf(line, touch);
+		}
+		for (const person of b.persons) {
+			for (const row of this.c.roles
+				.index("byParty")
+				.get(partyKey({ kind: "person", person }))
+				.values()) {
+				const line = this.c.workspaces.get({ workspace: asWorkspace(row.at) });
+				if (line !== undefined) this.#ownAccessOf(line, touch);
+			}
 		}
 		// A thing placed, gone or moved: its row in the views covering where it lived and where it lives; moved, the
 		// paths of the parties with a row on it lead to its new place.
@@ -679,6 +699,40 @@ export class Views implements WorldReads {
 		this.#expiries.batch(() => {
 			for (const view of touched) if (!stale.has(view)) view.settle(befores);
 			for (const view of stale) this.#rebuild(view);
+		});
+	}
+
+	/**
+	 * Things judged again with no row of theirs changed (a device policy install, `World.policyChanged`): each touched in
+	 * the views at and above its place selecting its kind, by key, and those views settled once.
+	 */
+	judged(things: ReadonlySet<ThingId>): void {
+		if (this.#views.size === 0) return;
+		const touched = new Set<View>();
+		const touch = (view: View, candidate: Candidate) => {
+			view.touch(candidate, false);
+			touched.add(view);
+		};
+		for (const thing of things) {
+			const row = this.c.things.get({ thing });
+			const place = this.c.places.get({ thing });
+			const path = place === undefined ? undefined : this.c.workspaces.get({ workspace: place.workspace })?.pathText;
+			if (row !== undefined && path !== undefined) this.#thingAt(thing, path, row.kind, touch);
+		}
+		this.#expiries.batch(() => {
+			for (const view of touched) view.settle(NO_CHANGES);
+		});
+	}
+
+	/** Touches thing `thing` of kind `kind`, living at path `path`, in the views at and above it selecting its kind. */
+	#thingAt(
+		thing: ThingId,
+		path: WorkspacePath,
+		kind: KindName,
+		touch: (view: View, candidate: Candidate) => void,
+	): void {
+		this.#ancestors(path, true, (view) => {
+			if (view.selects("thing", kind)) touch(view, { table: "thing", thing });
 		});
 	}
 
@@ -910,6 +964,18 @@ export class Views implements WorldReads {
 		for (const candidate of view.candidatesAt(line)) touch(view, candidate);
 	}
 
+	/**
+	 * Line `line`'s row in every children list right above it (a view right in its parent: `here`), for every viewer:
+	 * its own access (`ownAccess`) may have changed.
+	 */
+	#ownAccessOf(line: WorkspaceLine, touch: (view: View, candidate: Candidate) => void): void {
+		for (const view of this.#here.get(line.parent) ?? []) {
+			if (view.paths !== undefined || view.state.key === "server") {
+				if (view.selects("line", line.kind)) touch(view, { table: "line", workspace: line.workspace });
+			}
+		}
+	}
+
 	/** Forgets every viewer's place keys at and below the workspace with path text `pathText` (index `under`). */
 	#forgetPaths(pathText: WorkspacePath): void {
 		for (const line of this.c.workspaces.index("under").get(pathText).values()) this.#forget(line.workspace);
@@ -995,7 +1061,10 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	);
 }
 
-/** A settle's befores when no commit changed anything (rows aged out of a time window): every row is as it is. */
+/**
+ * A settle's befores when no commit changed anything (rows aged out of a time window, touches of things judged again):
+ * every row is as it is.
+ */
 const NO_CHANGES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
 
 /** The rows and marks of commit `b` as they were before it. */

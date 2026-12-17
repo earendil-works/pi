@@ -140,7 +140,7 @@ describe("what plugin refuses", () => {
 			assert.throws(() => plugin(name), /expected dot-separated kebab-case names/, name);
 		assert.equal(plugin("polls").id("x"), "polls.x");
 		assert.equal(plugin("acme.polls-2x").id("x"), "acme.polls-2x.x");
-		assert.equal(plugin("pi.notes").id("x"), "pi.notes.x");
+		assert.equal(plugin("pi.markdown-documents").id("x"), "pi.markdown-documents.x");
 	});
 
 	it("refuses the base's p4", () => {

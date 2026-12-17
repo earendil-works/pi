@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import { EVERY_ROLE, onPages, press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
@@ -48,12 +48,12 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 	it("a thing living here: Rename, Delete (no Opens with for one view), the confirm ending on the workspace's Settings", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
-			const plan = await w.thing("Plan", { kind: NotesKind.name });
+			const plan = await w.thing("Plan", { kind: DocumentKind.name });
 			await w.probe("settings-thing", { t: plan });
 			// Pressed once the face shows (hidden while it draws, a press would miss).
 			await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-delete]");
 			await w.shows("[data-things-head] [data-things-rename-open]");
-			assert.ok(await w.gone("[data-things-opens-with]"), "a notebook has one view: nothing to choose");
+			assert.ok(await w.gone("[data-things-opens-with]"), "a document has one view: nothing to choose");
 			await press(w, `[data-things-delete]`);
 			await press(w, "[data-things-confirm-delete] [data-things-confirm-go]");
 			// The workspace's Settings face's arrival address (a probe page decides nothing: testing.md, `pageWorld`).
@@ -73,7 +73,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 		try {
 			// Groceries comes down from Pi, where the person is too: where it comes from is named.
 			await inPi(w);
-			const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
+			const up = await w.thing("Groceries", { kind: DocumentKind.name, workspace: w.pi });
 			await w.probe("settings-thing", { t: up });
 			await w.shows(`[data-things-hide="${up}"]`);
 			await w.shows("[data-things-from-line]");
@@ -83,7 +83,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await w.gone("[data-things-opens-with]"));
 			// Not let in (her own None row on it), but hers to move: its Settings face with Delete alone (an Editor has
 			// no Share: no Share rows).
-			const bare = await w.thing("Tools", { kind: NotesKind.name });
+			const bare = await w.thing("Tools", { kind: DocumentKind.name });
 			await w.role(w.party, "none", { thing: bare });
 			await w.probe("settings-thing", { t: bare });
 			await w.shows("[data-things-delete]");

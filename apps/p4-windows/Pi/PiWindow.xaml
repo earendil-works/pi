@@ -10,7 +10,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Pi"
-    Title="Pi">
+    Title="Pi Roam">
     <Grid x:Name="Root">
         <ContentControl x:Name="KeyboardHold" IsTabStop="False" UseSystemFocusVisuals="False" Width="0" Height="0"
                         AutomationProperties.AccessibilityView="Raw" />

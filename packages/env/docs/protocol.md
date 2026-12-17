@@ -74,7 +74,8 @@ command as a full pipe would.
 Each side sends `ping` every 5 seconds. The daemon kills every process group it started and exits after 30 seconds
 without receiving any bytes, when stdin ends, or on `SIGTERM`, `SIGINT` or `SIGHUP`. A dropped connection or a
 stopped daemon therefore stops remote commands, except kept terminals, whose attachments only detach. On Windows, a terminated daemon cannot clean up, but the job
-objects of running `exec` commands and `process` programs end with it, with everything these started; a packaged
+objects of running `exec` commands, `process` programs and `pty` terminals (not kept ones) end with it, with everything
+these started; a packaged
 app's children (other than those of the Store's PowerShell and of WinGet) leave every job and keep running, as does a
 command that runs without a job. The client fails requests of a lost
 connection with `{ code: "unknown", lost: true }` and starts a new daemon on the next request; handles belong to the
@@ -82,15 +83,17 @@ daemon that opened them, so requests on them fail instead of reaching the new on
 
 ## Operations
 
-`hello { protocol }` → `{ protocol, version, os, arch, home, tmpdir, cwd, driveCwds, pid, exe, features }`. The first
-request. `version` is the npm package version the daemon shipped with; `os` and `arch` are Rust's `std::env::consts`
-values (`linux`, `android`, `macos`, `windows`; `x86_64`, `aarch64`), which the client's `nodePlatform` maps to Node's
-names; `tmpdir` follows the remote Node's `os.tmpdir()` rules; `cwd` and `driveCwds` (Windows' `=C:` variables) are
-what Node's `path.resolve` falls back to for drive-relative paths. `exe` is the full path of the running binary, which
-a client runs to start its other modes (`pi-env http`); older daemons omit it, and so does a system that cannot tell.
-`features` lists operations added to protocol 1
-after its first release (`listFiles`, `process`, `fsyncdir`, `search`, `keptPty`); older daemons omit the field and refuse those operations as unknown, so clients
-check it first. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
+`hello { protocol }` → `{ protocol, version, os, arch, home, dataHome, tmpdir, cwd, driveCwds, pid, exe, features }`.
+The first request. `version` is the npm package version the daemon shipped with; `os` and `arch` are Rust's
+`std::env::consts` values (`linux`, `android`, `macos`, `windows`; `x86_64`, `aarch64`), which the client's
+`nodePlatform` maps to Node's names; `dataHome` is `LOCALAPPDATA` on Windows (left out elsewhere and when unset), which
+places Pi's folders there ([paths.md](paths.md)); `tmpdir` follows the remote Node's `os.tmpdir()` rules; `cwd` and
+`driveCwds` (Windows' `=C:` variables) are what Node's `path.resolve` falls back to for drive-relative paths. `exe` is
+the full path of the running binary, which a client runs to start its other modes (`pi-env http`); older daemons omit
+it, and so does a system that cannot tell. `features` lists operations added to protocol 1 after its first release
+(`listFiles`, `process`, `fsyncdir`, `search`, `pty`, `keptPty`); older daemons omit the field and refuse those operations as
+unknown, so clients check it first. `pty` marks a daemon that runs terminals on every system: Unix daemons always did,
+Windows daemons before it answered `pty` with `ENOTSUP`. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
 
 File operations take `{ path }` (and the listed fields) and return `{}` unless noted:
 
@@ -176,29 +179,48 @@ Failing to establish coverage is an error of the request.
 environment is built as for `exec`; set `TERM` in `env`. Once the program runs, an event `{ kind: "started", pid }`
 comes first; then `{ kind: "output" }` events carry the terminal's raw output bytes as payload (not decoded, unlike
 `exec`). Output waits while more than 4 MiB of output is unsent, like a full pipe. After the program exits, output is
-collected until the terminal closes or 100 ms pass without output. The result is `{ exitCode }`. Not supported on
-Windows yet (`ENOTSUP`).
+collected until the terminal closes or 100 ms pass without output; what is left in its session is killed. The result
+is `{ exitCode }`.
+
+On Windows (feature `pty`) the terminal is a pseudo-console of Microsoft's console host, bundled with the daemon
+(`OpenConsole.exe` and `conpty.dll` from the NuGet package `Microsoft.Windows.Console.ConPTY`, written on first use to
+`conpty-<hash>` in the Tools folder, docs/paths.md), not Windows' own `conhost.exe`, which re-renders the output: it
+clears the screen, rewrites links and breaks long lines. The program's escape sequences pass through as written, with
+`\n` sent as `\r\n` as a Unix terminal does; the console adds a few of its own: at the start `CSI 1 t`, a primary
+device attributes request (`CSI c`, which it does not wait for), focus reporting (`CSI ? 1004 h`) and win32-input-mode
+(`CSI ? 9001 h`), and it turns the two modes off at the end. Input is read as VT (keys, `\r` for Enter), not as raw
+bytes: a console's input is keyboard events. The program runs in a job object of its own, as an `exec` command does
+(where none can be set up, it runs without one, and only its descendants found from it are killed); when it exits,
+what is left in the job is killed before the exit is reported. The size change of `ptyResize` reaches the program as a
+console buffer size event, not `SIGWINCH`. Without `argv`, it runs OpenSSH's `DefaultShell` (the registry
+value `HKLM\SOFTWARE\OpenSSH\DefaultShell`) if set, else `pwsh.exe` found on `PATH`, else Windows PowerShell, else
+`ComSpec`; without arguments, since Windows has no login shells. `argv` is found as an `exec` argv command is (batch
+files are refused: start them through `cmd.exe`). The console needs Windows 10 1809 or later.
 
 While a `pty` request runs, `ptyWrite { target }` writes its payload to the terminal's input, and
 `ptyResize { target, cols, rows }` changes its size (the program gets `SIGWINCH`); `target` is the id of the `pty`
 request. Both return `{}` at once; input is queued and written in order, waiting while the program does not read it.
 Once the terminal has ended, they fail with `EBADF`.
 
-`ptyForeground { target }` reports the terminal's foreground process group when it is not the program's own:
-`{ foreground: { pid, name } }`, where `pid` is the group's id and `name` its leader's process name (`null` if unknown),
-or `{ foreground: null }` while the program itself is in front. For a shell this tells a running job (an editor, a
-build) from the prompt; background jobs are not reported. It fails with `EBADF` once the terminal has ended.
+`ptyForeground { target }` reports what is in the terminal's foreground: `{ kind: "program" }` while the program itself
+is in front, `{ kind: "job", pid, name }` for another process group, where `pid` is the group's id and `name` its
+leader's process name (`null` if unknown), or `{ kind: "unknown" }`. For a shell this tells a running job (an editor, a
+build) from the prompt; background jobs are not reported. It fails with `EBADF` once the terminal has ended. Windows has
+no process groups, so a Windows daemon can't tell a job from the prompt: it always answers `{ kind: "unknown" }`, and a
+client treats the terminal as possibly busy (asks before killing it).
 
 ## Kept terminals
 
-With feature `keptPty` (Unix daemons; a Windows daemon omits it and answers these operations with `ENOTSUP`), a
-terminal's program can outlive the connection, as under `dtach` or `abduco`: the machine keeps it, not the connection.
+With feature `keptPty` (a Windows daemon released before Windows' kept terminals omits it and answers these operations
+with `ENOTSUP`), a terminal's program can outlive the connection, as under `dtach` or `abduco`: the machine keeps it, not the connection.
 A later connection, after the client restarted or SSH dropped, finds it, reattaches and gets the output it missed.
 
 `pty { ..., keep: { scope, tag? } }` runs the program under a **holder**, a process of the daemon's binary
-(`pi-env hold`) started in a session of its own with stdio on `/dev/null`: the daemon's exit, a hangup and the daemon's
+(`pi-env hold`) started outside the daemon's groups: on Unix in a session of its own with stdio on `/dev/null`, on
+Windows without a console, out of the job the daemon runs in where that job allows it (Node's job for its children
+does), in no job of the daemon's, and with its stdio closed once it runs. The daemon's exit, a hangup and the daemon's
 killing of what it started do not reach it. The holder owns the pseudo-terminal and the program, started as for `pty`
-(when the program exits, the rest of its session is killed), and keeps the last 4 MiB of output at absolute offsets:
+(when the program exits, the rest of its session or job is killed), and keeps the last 4 MiB of output at absolute offsets:
 byte offsets in the output since the start. `scope` is any string; only requests naming the same scope see the
 terminal. `tag` is any JSON value, reported by `ptyList`. The request is an attachment from offset 0: the first event
 is `{ kind: "started", pid, kept }`, `kept` being the terminal's id (12 characters of `[a-z2-7]`), then `output`
@@ -225,15 +247,17 @@ order as for `pty`; once the program has ended they fail with `EBADF`.
 offset after the last output byte, and `exitCode` `null` while the program runs. Ended programs stay listed, with
 their output, until closed. `tag` is `null` without one.
 
-`ptyClose { scope, id }` → `{}` kills the program and everything in its session, as closing a `pty` does, waits for its
-end, ends the holder and removes its files. An unknown id fails with `ENOENT`. Its live attachments finish with the
-killed program's exit code (137 for `SIGKILL`) after the output through its end. A holder whose program ended and that
+`ptyClose { scope, id }` → `{}` kills the program and everything in its session or job, as closing a `pty` does, waits
+for its end, ends the holder and removes its files. An unknown id fails with `ENOENT`. Its live attachments finish with
+the killed program's exit code (137 for `SIGKILL`; 1 on Windows, which the job's termination sets) after the output
+through its end. A holder whose program ended and that
 nobody closed exits on its own 24 hours after the end (`ENDED_LIFETIME` in `holder.rs`).
 
 ### Where holders live
 
-Each holder has a Unix socket and a metadata file in a private runtime folder, `<tmpdir>/pi-env-<uid>` (`tmpdir` as in
-`hello`), created with mode 0700. It is not `XDG_RUNTIME_DIR`: systemd-logind removes that folder when the user's last
+Each holder has a metadata file in a private runtime folder, `<tmpdir>/pi-env-<user>` (`tmpdir` as in `hello`), and is
+reached through a Unix socket beside it or, on Windows, a named pipe. On Unix `<user>` is the uid and the folder is
+created with mode 0700. It is not `XDG_RUNTIME_DIR`: systemd-logind removes that folder when the user's last
 session ends, as when the only SSH connection drops, and the next connection would not find the holders. The daemon
 refuses (`EACCES`) a runtime folder, or a scope folder in it, that is not a directory owned by the user or that the
 group or others may enter. Each scope has a folder named by the first 12 hex digits of its SHA-256 (short: macOS
@@ -242,10 +266,19 @@ does not mix scopes. In it, `<id>.sock` is the socket and `<id>.json` the metada
 `{ holder, pid, scope, tag, cols, rows, startedAt, exitCode, end }` (`holder` is the holder's pid; `exitCode` and `end`
 are `null` while the program runs). A socket path too long for the system fails the `pty` request with `ENAMETOOLONG`.
 `ptyList` removes the files of holders that are gone (the socket is missing or refuses connections; a holder renames
-its socket into place only once it listens). A holder checks every 5 seconds that its socket is still in place and
-recreates the folders, the socket and the metadata if a cleaner of temporary files removed them.
+its socket into place only once it listens). A holder checks every 5 seconds that its socket and metadata are still in
+place and recreates the folders, the socket and the metadata if a cleaner of temporary files removed them.
 
-The holder accepts connections only from processes of its own user (`SO_PEERCRED`, `getpeereid`). Its protocol with
+The holder accepts connections only from processes of its own user (`SO_PEERCRED`, `getpeereid`).
+
+On Windows `<user>` is the first 12 hex digits of the SHA-256 of the user's SID. `tmpdir` (`TEMP`) is inside the user's
+profile, which only the user and administrators may enter, so the folders' own access lists are not checked; a link or
+junction is refused (`EACCES`). The scope folder holds only `<id>.json`. The holder listens on the named pipe
+`\\.\pipe\pi-env-<user>-<scope folder>-<id>`, whose access list admits only the user, with local clients only;
+the daemon connects with identification-level security (the holder cannot act as it), and each side checks that the
+other end's process runs as the user. The holder always keeps an instance of the pipe waiting, so `ptyList` and
+`ptyAttach` take a pipe that does not exist as a holder that is gone and remove its files. Since a pipe cannot be
+closed one way, the holder ends an attachment by waiting until the daemon has read everything, then disconnecting it. Its protocol with
 the daemon is internal: frames as above, without the sync line. The daemon's first frame is a request
 `{ protocol: 1, scope, op }` with `op` one of `info` (answered with the `ptyList` entry), `close` (answered once closed)
 or `attach` with `from`; an attachment then carries the `attached`, `output` and `ended { exitCode, end }` events from
@@ -254,7 +287,8 @@ through the end was sent.
 
 A holder lives in the cgroup of whoever started the daemon. Under a systemd unit with the default
 `KillMode=control-group`, such as `pi-env agent`'s user service, stopping or restarting the unit kills the holders too:
-an agent restart or upgrade ends its kept terminals.
+an agent restart or upgrade ends its kept terminals. On Windows a daemon started in a job that forbids leaving it keeps
+its holders in that job, which may end them with the daemon's session (an SSH server's job for a connection, say).
 
 `process { argv, cwd, env, inheritEnv }` runs a program with plain pipes for stdin, stdout and stderr (feature
 `process`), for programs that speak a protocol on stdin and stdout, such as MCP servers. `argv` is required and runs

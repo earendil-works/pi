@@ -14,7 +14,7 @@
 // build; a release records nothing. The deadlines pass when a case says (`deadlines`).
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -110,13 +110,13 @@ function counting(plugins: Plugins): {
 /** The page's kind, for a case with the real web surface. */
 const WEB_KIND = { web: { platform: "browser", hostPackages: [] } } as const;
 
-/** This process's base children alive now: their pids (`ps` lists this process's children; the test's own only). */
-async function baseChildren(): Promise<string[]> {
-	const { stdout } = await promisify(execFile)("ps", ["-o", "pid=,args=", "--ppid", String(process.pid)]);
-	return stdout
-		.split("\n")
-		.filter((line) => line.includes("base-child"))
-		.map((line) => line.trim().split(" ")[0]!);
+/** Only this test process's base children. Unlike `ps --ppid`, `pgrep -P` works on macOS too. */
+function baseChildren(): string[] {
+	const result = spawnSync("pgrep", ["-P", String(process.pid), "-f", "base-child"], { encoding: "utf8" });
+	if (result.error) throw result.error;
+	if (result.status === 1) return []; // No matches.
+	assert.equal(result.status, 0, result.stderr);
+	return result.stdout.trim().split("\n");
 }
 
 /** A context of the server's own: cancelled after the test (its close). */

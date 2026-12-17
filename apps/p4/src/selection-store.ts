@@ -26,14 +26,18 @@ import {
 	type P4Principal,
 	PluginName,
 	plugin,
+	query,
 	type RowOf,
 	type Schema,
 	type Static,
 	str,
 	type TableDefinition,
+	type Tx,
 } from "@earendil-works/p4/v1";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { Artifact, PluginOnOff, PluginSourceKey } from "./api/v1/shared/plugin-state.ts";
+import type { ServerConfig } from "./config/config-file.ts";
+import { PiConfigFile } from "./config/pi-config.ts";
 
 /** The base's names for the plugins' state: `pi.plugin-state.<short>`. */
 const pluginState = plugin("pi.plugin-state");
@@ -45,27 +49,67 @@ const Switches = pluginState.table("switches", {
 	key: ["plugin"],
 });
 
+/** The app's list's columns (see `AppSources`). */
+const APP_SOURCE_COLUMN_SCHEMAS = {
+	source: PluginSourceKey,
+	request: str(),
+	addedAt: EpochMs,
+	artifactKind: str(),
+	npmName: opt(str()),
+	version: opt(str()),
+	url: opt(str()),
+	refKind: opt(str()),
+	refName: opt(str()),
+	commit: opt(str()),
+	path: opt(str()),
+};
+
 /**
  * The app's list of plugin sources: per source its lossless request, when it was added (not a bootstrap column), and
  * the artifact the owner approved, one group of columns per artifact kind.
  */
 export const AppSources = pluginState.table("sources", {
 	version: 1,
-	columns: {
-		source: PluginSourceKey,
-		request: str(),
-		addedAt: EpochMs,
-		artifactKind: str(),
-		npmName: opt(str()),
-		version: opt(str()),
-		url: opt(str()),
-		refKind: opt(str()),
-		refName: opt(str()),
-		commit: opt(str()),
-		path: opt(str()),
-	},
+	columns: APP_SOURCE_COLUMN_SCHEMAS,
+
 	key: ["source"],
 });
+
+/** What's new's boundary per plugin: the version each plugin of a source ran before its last update. */
+const Boundary = arr(obj({ plugin: PluginName, version: str() }));
+
+/** The sources' records' columns (see `SourceRecords`). */
+const SOURCE_RECORD_COLUMN_SCHEMAS = {
+	source: PluginSourceKey,
+	layer: str(),
+	request: str(),
+	revision: int(),
+	runningRequest: opt(str()),
+	runningKind: opt(str()),
+	runningNpmName: opt(str()),
+	runningVersion: opt(str()),
+	runningUrl: opt(str()),
+	runningRefKind: opt(str()),
+	runningRefName: opt(str()),
+	runningCommit: opt(str()),
+	runningPath: opt(str()),
+	copy: opt(str()),
+	targetKind: opt(str()),
+	targetNpmName: opt(str()),
+	targetVersion: opt(str()),
+	targetUrl: opt(str()),
+	targetRefKind: opt(str()),
+	targetRefName: opt(str()),
+	targetCommit: opt(str()),
+	targetPath: opt(str()),
+	targetCopy: opt(str()),
+	pending: str(),
+	pendingWhy: opt(str()),
+	failedRequest: opt(str()),
+	failedWhy: opt(str()),
+	publishedAt: opt(EpochMs),
+	boundary: opt(json(Boundary, { version: 1 })),
+};
 
 /**
  * What each source resolved to: its layer and the request it tracks, the running artifact (its columns absent: nothing
@@ -74,39 +118,24 @@ export const AppSources = pluginState.table("sources", {
  */
 export const SourceRecords = pluginState.table("source-records", {
 	version: 1,
-	columns: {
-		source: PluginSourceKey,
-		layer: str(),
-		request: str(),
-		revision: int(),
-		runningRequest: opt(str()),
-		runningKind: opt(str()),
-		runningNpmName: opt(str()),
-		runningVersion: opt(str()),
-		runningUrl: opt(str()),
-		runningRefKind: opt(str()),
-		runningRefName: opt(str()),
-		runningCommit: opt(str()),
-		runningPath: opt(str()),
-		copy: opt(str()),
-		targetKind: opt(str()),
-		targetNpmName: opt(str()),
-		targetVersion: opt(str()),
-		targetUrl: opt(str()),
-		targetRefKind: opt(str()),
-		targetRefName: opt(str()),
-		targetCommit: opt(str()),
-		targetPath: opt(str()),
-		targetCopy: opt(str()),
-		pending: str(),
-		pendingWhy: opt(str()),
-		failedRequest: opt(str()),
-		failedWhy: opt(str()),
-		publishedAt: opt(EpochMs),
-		boundary: opt(json(arr(obj({ plugin: PluginName, version: str() })), { version: 1 })),
-	},
+	columns: SOURCE_RECORD_COLUMN_SCHEMAS,
+
 	key: ["source"],
 });
+
+/**
+ * The last revision any source record was given, in one row (`at: "last"`): a record's revision is never given twice,
+ * also across a removal and a new install of the same source, so a change made against a removed record never
+ * matches its successor. A store from before it has no row: the next revision is then above every stored one.
+ */
+export const SourceRevisions = pluginState.table("source-revisions", {
+	version: 1,
+	columns: { at: str(), last: int() },
+	key: ["at"],
+});
+
+/** The one row of `SourceRevisions`. */
+const LAST = "last";
 
 /** A row of the app's sources list. */
 export type AppSource = RowOf<ColumnsOf<typeof AppSources>>;
@@ -120,24 +149,108 @@ export type AppSourceBootstrap = Omit<AppSource, "addedAt">;
 /** What the start reads of a source's record: every column but `publishedAt` and `boundary`. */
 export type SourceRecordBootstrap = Omit<SourceRecord, "publishedAt" | "boundary">;
 
+/**
+ * A source record as a method carries it: its columns, the boundary as plain data (a `json` column's schema describes
+ * the stored cell, not the value).
+ */
+const { boundary: _boundary, ...recordColumns } = SOURCE_RECORD_COLUMN_SCHEMAS;
+const SourceRecordValue = obj({ ...recordColumns, boundary: opt(Boundary) });
+
+/** A source record as a publication writes it: every column but `revision`, which the write raises. */
+const { revision: _revision, ...recordWriteColumns } = recordColumns;
+
+/**
+ * One publication of plugin sources (target §21, "Plugin sources"): the app's rows written and removed, the records
+ * written (whole, their revisions raised) and removed, in one transaction: the durable point. `generation`: the
+ * `pi.json` generation it was judged against, which must still be the newest when it commits.
+ */
+const PublishSources = obj({
+	app: arr(obj(APP_SOURCE_COLUMN_SCHEMAS)),
+	appRemoved: arr(PluginSourceKey),
+	records: arr(obj({ ...recordWriteColumns, boundary: opt(Boundary) })),
+	recordsRemoved: arr(PluginSourceKey),
+	generation: opt(int()),
+});
+
+/** The app's list and the records, whole. */
+const StoredSources = obj({ app: arr(obj(APP_SOURCE_COLUMN_SCHEMAS)), records: arr(SourceRecordValue) });
+
+/** A publication's records as committed, each with its new revision. */
+const PublishedSources = obj({ records: arr(SourceRecordValue) });
+
 /** The plugins' state the base keeps; each write one transaction. */
 export const PluginStateStore = pluginState.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Writes each switch's row whole, stamped now. */
 		switch: method(obj({ switches: arr(PluginOnOff) })),
+		/**
+		 * Writes a publication of plugin sources in one transaction; answers the records as committed. Refused
+		 * (`PiConfigMoved`) when `pi.json` has a newer generation than the one it was judged against.
+		 */
+		publishSources: method(PublishSources, PublishedSources),
+		/** The app's list and the sources' records, whole (the start's bootstrap read lacks two columns). */
+		readSources: method(obj({}), StoredSources),
 	},
 });
 
-/** Serves `PluginStateStore` on `host` (the base's core facet, `pi.server`). */
-export function servePluginStateStore(host: FacetHost<P4Principal>): void {
+/** A publication judged against a `pi.json` generation that is no longer the newest. */
+export class PiConfigMoved extends Error {
+	constructor() {
+		super("pi-roam: pi.json changed while the plugin sources were being published");
+		this.name = "PiConfigMoved";
+	}
+}
+
+/** Serves `PluginStateStore` on `host` (the base's core facet, `pi.server`), fencing publications by `config`. */
+export function servePluginStateStore(host: FacetHost<P4Principal>, config: Pick<ServerConfig, "current">): void {
 	host.serve(PluginStateStore, (_params, self) => {
 		const switches = self.table(Switches);
-		// The sources' tables belong to this local too: activated with it, so a store has all three.
-		self.table(AppSources);
-		self.table(SourceRecords);
+		// The sources' tables belong to this local too: activated with it, so a store has all four.
+		const apps = self.table(AppSources);
+		const records = self.table(SourceRecords);
+		const revisions = self.table(SourceRevisions);
+		/** The highest revision of the sources' records in `tx` (0 with none): one row per source, read whole. */
+		const highestRevision = async (tx: Tx): Promise<number> => {
+			let highest = 0;
+			for await (const { revision } of tx.rows(records, query(SourceRecords))) highest = Math.max(highest, revision);
+			return highest;
+		};
 		return {
+			readSources: async (_args, ctx) => {
+				// One row per source: the owner's list (plugins.md §7, a small table read whole).
+				const app: AppSource[] = [];
+				for await (const row of apps.rows(query(AppSources), ctx)) app.push(row);
+				const stored: SourceRecord[] = [];
+				for await (const row of records.rows(query(SourceRecords), ctx)) stored.push(row);
+				return { app, records: stored };
+			},
+			publishSources: (publication, ctx) =>
+				self.tx(async (tx) => {
+					const { generation } = publication;
+					if (generation !== undefined) {
+						tx.check(() => {
+							if (!config.current(PiConfigFile.name, generation)) throw new PiConfigMoved();
+						});
+					}
+					// The last revision given; a store from before the counter starts above every record it holds, read
+					// before anything of this publication is deleted, and kept with its first write, a removal's too.
+					const kept = await tx.get(revisions, { at: LAST });
+					let last = kept?.last ?? (await highestRevision(tx));
+					for (const source of publication.appRemoved) tx.delete(apps, { source });
+					for (const row of publication.app) tx.put(apps, row);
+					for (const source of publication.recordsRemoved) tx.delete(records, { source });
+					const committed: SourceRecord[] = [];
+					for (const row of publication.records) {
+						last += 1;
+						const record = { ...row, revision: last };
+						tx.put(records, record);
+						committed.push(record);
+					}
+					if (kept?.last !== last) tx.put(revisions, { at: LAST, last });
+					return { records: committed };
+				}, ctx),
 			switch: ({ switches: rows }, ctx) =>
 				self.tx(async (tx) => {
 					const switchedAt = epochNow();
@@ -187,7 +300,7 @@ type StoredRow = { readonly [column: string]: unknown };
 /** A bad cell or catalog record: fails the start, naming the table. */
 class StoredTableError extends Error {
 	constructor(table: string, why: string) {
-		super(`p4: the server store's table ${table}: ${why}`);
+		super(`pi-roam: the server store's table ${table}: ${why}`);
 	}
 }
 
@@ -239,12 +352,12 @@ export function checkRecorded(definition: TableDefinition, recorded: RecordedTab
 	if (recorded.version > definition.version) {
 		throw new StoredTableError(
 			what,
-			`the store has version ${recorded.version}, newer than this p4's ${definition.version}`,
+			`the store has version ${recorded.version}, newer than the code's ${definition.version}`,
 		);
 	}
 	const at = historyOf(definition).find((each) => each.version === recorded.version);
 	if (at === undefined)
-		throw new StoredTableError(what, `the store has version ${recorded.version}, unknown to this p4`);
+		throw new StoredTableError(what, `the store has version ${recorded.version}, unknown to this Pi`);
 	if (at.fingerprint !== recorded.fingerprint) {
 		throw new StoredTableError(what, `version ${recorded.version} is recorded with another definition`);
 	}

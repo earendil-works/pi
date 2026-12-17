@@ -17,8 +17,8 @@ export type ConfigGeneration = number;
 export const CONFIG_LAYERS: readonly ConfigLayer[] = ["admin", "organization", "pi"];
 
 /**
- * Where a layer's value came from: a file (its path as found: `p4 config` shows where its chain of links ends), macOS's
- * managed preferences, or Windows' registry.
+ * Where a layer's value came from: a file (its path as found: `pi-roam config` shows where its chain of links ends),
+ * macOS's managed preferences, or Windows' registry.
  */
 export const ConfigSource = union([
 	obj({ kind: lit("file"), path: str() }),
@@ -28,6 +28,18 @@ export const ConfigSource = union([
 
 /** Where a layer's value came from (see the schema). */
 export type ConfigSource = Static<typeof ConfigSource>;
+
+/** A source as a line names it: its path, or the OS store's place. */
+export function configSourceText(source: ConfigSource): string {
+	switch (source.kind) {
+		case "file":
+			return source.path;
+		case "managed-preferences":
+			return `the managed preferences ${source.domain}`;
+		case "registry":
+			return source.key;
+	}
+}
 
 /**
  * What is wrong with a source, where, and what was done about it, in words free of values: the layer and source, a

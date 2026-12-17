@@ -71,7 +71,7 @@ export function useComponent<Props>(token: ComponentToken<Props>): ComponentType
 	useEffect(() => {
 		if (missing)
 			reportError(
-				"p4 web: a component this page's base does not have (restart the server)",
+				"pi-roam web: a component this page's base does not have (restart the server)",
 				undefined,
 				BACKGROUND_CONTEXT,
 			);

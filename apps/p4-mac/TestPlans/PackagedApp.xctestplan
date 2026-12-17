@@ -15,6 +15,7 @@
   "testTargets" : [
     {
       "selectedTests" : [
+        "LaunchTests/testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage()",
         "LaunchTests/testTheFirstLaunchStartsThePiAQuitKeepsItARelaunchAttaches()"
       ],
       "target" : {

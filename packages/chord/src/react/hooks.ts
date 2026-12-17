@@ -3,7 +3,10 @@
 // while it is live (`useLive`), event members subscribed while mounted, page state kept for the host's life, and a plugin's messages
 // in the host's language. A component unmounted by a reload has not left (design §21): its releases are plain
 // releases, presence is the app's. A component of a reloaded plugin is a new function and remounts, its `useState`
-// starting over; what must survive is page state (decision "Tutorial gaps" (1)).
+// starting over; what must survive is page state (decision "Tutorial gaps" (1)). A reader that committed a new value
+// while the client applied new plugin scripts, or first after, renders twice more in commits of its own, so React keeps
+// no snapshot of the replaced code (decision "Retired generations collected after a client reload"); its `t` reads the
+// host's language at each call.
 // No components, no styling.
 
 import {
@@ -14,6 +17,7 @@ import {
 	useEffect,
 	useLayoutEffect,
 	useMemo,
+	useReducer,
 	useRef,
 	useState,
 	useSyncExternalStore,
@@ -27,6 +31,7 @@ import type { Registry } from "../registries/index.ts";
 import { hostLanguage, type Messages, type Translator } from "../surfaces/index.ts";
 import { type LiveRef, liveGrant } from "../surfaces/live.ts";
 import { pageState } from "../surfaces/page-state.ts";
+import { reloadState } from "../surfaces/reloads.ts";
 import type { NativeWatchable, Watchable } from "../watch.ts";
 import { watchStore } from "./stores.ts";
 
@@ -66,7 +71,9 @@ export function useHold<C extends Contract>(Type: C, params: ParamsOf<C>): Refer
 /** The current value of `watchable` (a state member, a derive), re-rendering on change; `undefined` while it has none. */
 export function useWatch<T>(watchable: Watchable<T> | NativeWatchable<T> | undefined): T | undefined {
 	const store = useMemo(() => watchStore(watchable), [watchable]);
-	return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+	const value = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+	useSettled(value);
+	return value;
 }
 
 /**
@@ -147,18 +154,79 @@ export function useLive<R extends LiveRef>(ref: R | undefined): R | undefined {
  */
 export function usePageState<T>(key: string, initial: T): readonly [T, (value: T) => void] {
 	const state = pageState(useHost(), key, initial);
-	return [useSyncExternalStore(state.subscribe, state.read, state.read), state.set];
+	const value = useSyncExternalStore(state.subscribe, state.read, state.read);
+	useSettled(value);
+	return [value, state.set];
 }
 
 /**
  * `messages` in the language of the component's host (the user's pick, else the device's, matched against the
- * catalogs), with its locale; re-renders when the locale or a translation changes. Before the host follows a language
- * (`startPage` does), `t` renders the first catalog and `locale` is `undefined`.
+ * catalogs), with its locale; re-renders when the locale or a translation changes. `t` and `t.render` read the host's
+ * language at each call (`t.reading`): one kept past a change (a mount's callback) renders the current language and
+ * keeps none; a new `t` comes with each language, so memoized children see the change. Before the host follows a
+ * language (`startPage` does), `t` renders the first catalog and `locale` is `undefined`.
  */
 export function useMessages<N extends string, M>(
 	messages: Messages<N, M>,
 ): { readonly t: Translator<N, M>; readonly locale: string | undefined } {
 	const state = hostLanguage(useHost());
 	const language = useSyncExternalStore(state.subscribe, state.read, state.read);
-	return useMemo(() => ({ t: messages.in(language), locale: language?.locale }), [messages, language]);
+	useSettled(language);
+	const locale = language?.locale;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new `t` per language, though `t` reads it itself.
+	return useMemo(() => ({ t: messages.reading(state.read), locale }), [messages, state, language]);
+}
+
+/**
+ * What a reader saw last: its host, its committed value, the host's reload revision it settled at, the settling commits
+ * still owed.
+ */
+type Seen = { host: Host<Principal>; value: unknown; revision: number; owed: number };
+
+/** Moves a settle on: one more commit. */
+const step = (count: number): number => count + 1;
+
+/**
+ * After the component committed a new `value` while its host's client applied new plugin scripts, or first after the
+ * apply ended (a restarted object's contributions may follow it), re-renders it twice, each in a commit of its own:
+ * React keeps a component's previous render (its alternate: hook state, effects, the children it removed) until it
+ * rendered twice more, and a retired plugin's code in it would keep that generation. Driven by the component's own
+ * commits (no timers); refs move only in effects, so an aborted render or StrictMode's second run changes nothing, and
+ * its effect runs only when the value, the host or the revision changed, or a settling commit came.
+ * Chord's readers (`useWatch`, `useRegistry`, `useMessages`, `usePageState`) call it; an app's own reader of a host
+ * value that may carry plugin code (a language, a composed registry value) calls it with the value it rendered: the
+ * stable snapshot itself (what `useSyncExternalStore` returned), never a wrapper made per render, which (compared with
+ * `Object.is`) would count as a new value at every render and settle again and again while an apply is under way.
+ */
+export function useSettled(value: unknown): void {
+	// No host above (a reader used outside a `HostProvider`): no reloads to settle.
+	const host = useContext(HostContext);
+	// The revision `value` was rendered at: a mount's effect may run after an apply moved it.
+	const rendered = host === undefined ? undefined : reloadState(host).read().revision;
+	const [ticks, settle] = useReducer(step, 0);
+	const seen = useRef<Seen | undefined>(undefined);
+	// Only after a new value, host or revision, or a settling commit (`ticks`): every branch that acts follows one.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `ticks` runs it after each settling commit, for the next.
+	useEffect(() => {
+		if (host === undefined || rendered === undefined) return;
+		const reloads = reloadState(host).read();
+		const last = seen.current;
+		// Mounted, or moved to another host (whose reloads are its own): nothing replaced to settle.
+		if (last === undefined || last.host !== host) {
+			seen.current = { host, value, revision: rendered, owed: 0 };
+			return;
+		}
+		// React's own snapshot identity: a stable `NaN` is no change.
+		if (!Object.is(last.value, value)) {
+			last.value = value;
+			if (reloads.applying || last.revision !== reloads.revision) {
+				last.revision = reloads.revision;
+				last.owed = 2;
+			}
+		}
+		if (last.owed > 0) {
+			last.owed -= 1;
+			settle();
+		}
+	}, [host, value, rendered, ticks]);
 }

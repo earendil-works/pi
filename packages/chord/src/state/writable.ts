@@ -2,6 +2,7 @@
 // compared; a contribution, a derive source and an `on` source, never a state member.
 
 import type { Context } from "../context/index.ts";
+import { keptError } from "../data/internal.ts";
 import type { NativeWatchable } from "../watch.ts";
 import type { Batch } from "./batch.ts";
 import { FollowedSource } from "./native-source.ts";
@@ -70,9 +71,8 @@ export class WritableSource<T> extends FollowedSource<T> implements Writable<T> 
 	 * neither its attempt nor the host.
 	 */
 	detach(error: Error): void {
-		// Kept by `set`: its stack is made text now, so it holds none of the frames' objects.
-		void error.stack;
-		this.#ownership = { kind: "ended", error };
+		// Kept by `set`: an inert copy, so it holds none of the frames' objects.
+		this.#ownership = { kind: "ended", error: keptError(error) };
 		this.end();
 	}
 }

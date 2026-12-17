@@ -4,8 +4,9 @@
 // made, going or deleted by hand (made again only when an owner adds it back).
 //
 // A machine's thing is keyed by its Radius server id, so one made again has the same id and sessions working on it
-// keep their location. The sync is on until an owner turns it off; not connected, or with it off, nothing in Pi
-// changes. Passes and adds run one after another.
+// keep their location. The sync is on until an owner turns it off; not connected, with it off, or while a lock on the
+// account is being applied or held closed (`effectsOpen`), nothing in Pi changes (a pass runs once it opens). Passes and
+// adds run one after another.
 
 import {
 	bool,
@@ -27,15 +28,18 @@ import {
 	sortedSplices,
 	str,
 	union,
+	type Watchable,
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, makeThing, Things } from "@earendil-works/p4/v1/server";
+import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import {
 	type InPi,
 	type ListedMachine,
 	Listing,
+	RadiusAccount,
 	RadiusMachine,
 	RadiusMachineId,
 	RadiusMachineInput,
@@ -127,14 +131,20 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			access,
 			api: self.get(RadiusApi, {}),
 			things: self.get(Things, {}),
+			open: effectsOpen(self, RadiusAccount.name),
+			passMs: PASS_MS,
 		});
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
 		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
 		self.onLive((ctx) => sync.run(ctx));
-		/** Writes the sync's switch. */
+		const lock = accountLock(self);
+		/** Writes the sync's switch, refused at its commit while device policy's lock keeps it as it is. */
 		const writeOn = (on: boolean, ctx: Ctx<P4Principal>) =>
-			synced.change((draft) => {
+			self.tx(async (tx) => {
+				const draft = await tx.draft(synced);
+				const from = draft.on;
 				draft.on = on;
+				tx.check(() => lock("sync", from, on));
 			}, ctx);
 		// A sign-in, a sign-out or a sign-in to another account: the listing of the access before goes at once (its rows
 		// are another account's), and a pass now. The first value is the one the first pass reads.
@@ -145,6 +155,10 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 				void sync.wake().catch(() => {});
 			}
 			seen = { access: value };
+		});
+		// A lock's push landed (or the lock went): Pi follows the listing now.
+		self.on(sync.open, ({ value }) => {
+			if (value) void sync.wake().catch(() => {});
 		});
 		return {
 			on: self.derive([synced], ([{ on }]) => on),
@@ -197,12 +211,16 @@ export function serveSync(host: FacetHost<P4Principal>): void {
  * What a sync works with: the object's document, its listing, the Radius access, Radius's API, and the things layer
  * (the things it makes, renames and deletes wherever they live).
  */
-type SyncParts = {
+export type SyncParts = {
+	/** How long it waits between two passes, unless woken (`PASS_MS`; a test hands in a short one). */
+	readonly passMs: number;
 	readonly synced: HandleOf<typeof Synced>;
 	readonly listing: Writable<LastListing>;
 	readonly access: NativeWatchable<RadiusAccessValue | undefined>;
 	readonly api: Reference<typeof RadiusApi>;
 	readonly things: Reference<typeof Things>;
+	/** Whether Pi may follow the listing: no lock on the account being applied or held closed (`effectsOpen`). */
+	readonly open: Watchable<boolean>;
 };
 
 /** What a failed listing that is no problem of the plugin's says. */
@@ -212,7 +230,7 @@ const FAILED = messages.message("radiusFailed");
 const DELETED: Static<typeof Place> = { kind: "deleted" };
 
 /** The sync's moves, one object per `RadiusSync` object: see the file's head. */
-class MachineSync {
+export class MachineSync {
 	readonly #parts: SyncParts;
 	/** The wait between two passes: aborted to wake the sync (a pass under way is followed by another at once). */
 	#round = new AbortController();
@@ -223,6 +241,11 @@ class MachineSync {
 
 	constructor(parts: SyncParts) {
 		this.#parts = parts;
+	}
+
+	/** Whether Pi may follow the listing now (see `SyncParts.open`). */
+	get open(): Watchable<boolean> {
+		return this.#parts.open;
 	}
 
 	/** Passes until the object ends: one now, then one a minute or when woken. */
@@ -253,7 +276,7 @@ class MachineSync {
 	/** Waits until the next pass is due, or the sync is woken; rejects when the object ends. */
 	async #rest(ctx: Ctx<P4Principal>): Promise<void> {
 		try {
-			await sleep(PASS_MS, withAbortSignal(this.#round.signal, ctx));
+			await sleep(this.#parts.passMs, withAbortSignal(this.#round.signal, ctx));
 		} catch (error) {
 			if (ctx.abortSignal?.aborted === true) throw error;
 		}
@@ -311,7 +334,7 @@ class MachineSync {
 			const now = this.#parts.access.value;
 			if (now === undefined) return this.#parts.listing.set(NOT_LISTED);
 			const machines = await this.#list(now, context);
-			if (machines !== undefined && this.#parts.synced.value.on)
+			if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)
 				await this.#follow(machines, now.organization, context);
 		});
 	}
@@ -336,6 +359,9 @@ class MachineSync {
 		const listed = new Set<string>();
 		for (const machine of machines) {
 			listed.add(machine.server);
+			// A lock on the account closed the effects meanwhile (a make or rename awaited): the pass stops here; the
+			// effects opening again starts a fresh one.
+			if (!this.#parts.open.value) return;
 			const entry = this.#entryOf(machine.server);
 			const name = nameAt(machine);
 			if (entry === undefined) {
@@ -346,6 +372,7 @@ class MachineSync {
 		}
 		for (const [server, entry] of Object.entries(this.#parts.synced.value.machines)) {
 			if (entry.organization !== organization || listed.has(server)) continue;
+			if (!this.#parts.open.value) return;
 			// Gone from Radius: the memory of a hand delete goes with it; a thing goes (its `deleted` forgets it).
 			if (entry.place.kind === "deleted") await this.write(server, undefined, context);
 			else await this.#remove(server, entry, entry.place.thing, context);
@@ -391,8 +418,8 @@ class MachineSync {
 	): Promise<void> {
 		const { things } = this.#parts;
 		const now = await things.nameOf({ thing }, context);
-		// Deleted meanwhile: its `deleted` says how.
-		if (now === null) return;
+		// Deleted meanwhile: its `deleted` says how; effects closed meanwhile: the next open pass follows it.
+		if (now === null || !this.#parts.open.value) return;
 		if (now === entry.name) await things.rename({ thing, name }, context);
 		await this.write(server, { ...entry, name }, context);
 	}

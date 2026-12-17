@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.prompt",
 	"title": "Prompt",
 	"description": "What reaches the agents' prompt: instructions, AGENTS.md files, skills and prompt templates.",

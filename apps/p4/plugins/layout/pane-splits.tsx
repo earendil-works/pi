@@ -414,9 +414,6 @@ function Divider(props: {
 	const start = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0) return;
 		event.preventDefault();
-		// The pointer's moves stay the divider's until it is released: without it, a frame under the pointer (a page's,
-		// a file's) takes them, the divider stops and catches up as the pointer leaves the frame, flickering.
-		event.currentTarget.setPointerCapture(event.pointerId);
 		const container = event.currentTarget.parentElement?.getBoundingClientRect();
 		if (container === undefined) return;
 		const size = row ? container.width : container.height;

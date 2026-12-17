@@ -6,6 +6,14 @@
 // remembered by turning the switch off, so it isn't made again; each pass checks the thing it names is still there.
 // Moved by an owner (to narrow who gets it), it stays the plugin's; signed out, it stays. One an owner made by hand is
 // left alone. Passes run one after another. Server code of this plugin only.
+//
+// Device policy may lock the switch (the Radius account's field, `account-lock.ts`): every write of it is checked at its
+// commit, and while it is locked on the thing is kept (`LockedKeeps`: its removal refused, wire and server alike). So a
+// thing deleted while locked on (by server code, or found missing at a start) clears only the place, and a pass makes
+// it again; a removal refused because a lock came in after the switch turned off puts the place back as made, the
+// switch as it stands. While a lock on the account is being applied or held closed (`effectsOpen`), Pi follows no
+// switch: nothing is made or deleted (a restored switch on isn't acted on before the lock's push lands); a pass runs
+// once it opens.
 
 import {
 	bool,
@@ -21,8 +29,10 @@ import {
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, isLockRefusal, Things } from "@earendil-works/p4/v1/server";
+import { type AccountSwitch, accountLock } from "./account-lock.ts";
 import { RadiusAccess } from "./contract.server.ts";
+import { RadiusAccount } from "./contract.ts";
 
 /**
  * Where the plugin's thing is: none, being made (claimed once its make answers; a crash meanwhile makes it again, and a
@@ -73,19 +83,60 @@ export type Keeping = {
 export function keepOne(
 	self: Self<P4Principal>,
 	kept: SingletonHandle<Kept>,
+	field: AccountSwitch,
 	what: string,
 	make: (ctx: Ctx<P4Principal>) => Promise<ThingId | undefined>,
 ): Keeping {
 	const access = self.registry(RadiusAccess);
 	const things = self.get(Things, {});
+	const lock = accountLock(self);
+	// Pi follows the switch only while no lock on the account is being applied or held closed.
+	const open = effectsOpen(self, RadiusAccount.name);
 	let line: Promise<unknown> = Promise.resolve();
 
-	/** Changes the document by `change`. */
+	/** Changes the document by `change`, refused at its commit while a lock keeps the switch (`field`) as it is. */
 	const write = (change: { on?: boolean; place?: Place }, ctx: Ctx<P4Principal>) =>
-		kept.change((draft) => {
+		self.tx(async (tx) => {
+			const draft = await tx.draft(kept);
+			const from = draft.on;
 			if (change.on !== undefined) draft.on = change.on;
 			if (change.place !== undefined) draft.place = change.place;
+			const to = draft.on;
+			tx.check(() => lock(field, from, to));
 		}, ctx);
+
+	/**
+	 * Clears the place of thing `thing` (gone) and turns the switch off, so it isn't made again; while a lock keeps the
+	 * switch on, the place alone, if it still names `thing`: a pass makes it again (answers whether it was locked).
+	 */
+	const forget = async (thing: ThingId, ctx: Ctx<P4Principal>): Promise<boolean> => {
+		try {
+			await write({ on: false, place: NONE }, ctx);
+			return false;
+		} catch (error) {
+			if (!isLockRefusal(error)) throw error;
+			const { place } = kept.value;
+			if ((place.kind === "made" || place.kind === "going") && place.thing === thing)
+				await write({ place: NONE }, ctx);
+			return true;
+		}
+	};
+
+	/**
+	 * Puts the place back as made with thing `thing` after its removal was refused while going: the switch on too (a
+	 * refusal of the place, an archived one), or, while a lock keeps the switch as it is, the place alone.
+	 */
+	const keepMade = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+		const now = kept.value.place;
+		if (now.kind !== "going" || now.thing !== thing) return;
+		const made: Place = { kind: "made", thing };
+		try {
+			await write({ on: true, place: made }, ctx);
+		} catch (error) {
+			if (!isLockRefusal(error)) throw error;
+			await write({ place: made }, ctx);
+		}
+	};
 
 	/** Deletes the plugin's thing `thing`; none is the plugin's once it is gone (unless another is meanwhile). */
 	const removeOne = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
@@ -103,10 +154,24 @@ export function keepOne(
 		const { place } = kept.value;
 		if (place.kind !== "made" && place.kind !== "going") return;
 		if ((await things.nameOf({ thing: place.thing }, ctx)) !== null) {
-			if (place.kind === "going") await removeOne(place.thing, ctx);
+			if (place.kind === "going") await removeGoing(place.thing, ctx);
 			return;
 		}
-		await write(place.kind === "made" ? { on: false, place: NONE } : { place: NONE }, ctx);
+		if (place.kind === "made") await forget(place.thing, ctx);
+		else await write({ place: NONE }, ctx);
+	};
+
+	/**
+	 * Removes thing `thing`, going; refused (a lock keeping it came in after the switch turned off, or its place is
+	 * archived), the place is made again and the refusal thrown.
+	 */
+	const removeGoing = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+		try {
+			await removeOne(thing, ctx);
+		} catch (error) {
+			await keepMade(thing, ctx);
+			throw error;
+		}
 	};
 
 	/**
@@ -127,21 +192,16 @@ export function keepOne(
 		await reconcile(ctx);
 	};
 
-	/** Makes Pi follow the switch: on and connected, one thing; off, none of the plugin's. */
+	/** Makes Pi follow the switch: on and connected, one thing; off, none of the plugin's; nothing while closed. */
 	const follow = async (ctx: Ctx<P4Principal>) => {
+		if (!open.value) return;
 		await reconcile(ctx);
 		const { on, place } = kept.value;
 		if (!on) {
 			if (place.kind !== "made") return;
 			await write({ place: { kind: "going", thing: place.thing } }, ctx);
-			try {
-				await removeOne(place.thing, ctx);
-			} catch (error) {
-				// Refused (it lives in an archived place, say): it stays the plugin's, and the switch on, as it stands.
-				const now = kept.value.place;
-				if (now.kind === "going" && now.thing === place.thing) await write({ on: true, place }, ctx);
-				throw error;
-			}
+			// Refused (it lives in an archived place, or a lock keeping it came in): it stays the plugin's.
+			await removeGoing(place.thing, ctx);
 		} else if (access.value !== undefined && (place.kind === "none" || place.kind === "making")) {
 			await makeOne(ctx);
 		}
@@ -157,12 +217,14 @@ export function keepOne(
 		return run;
 	};
 
-	// The access's first value (the start) and each change (a connect): a pass.
-	self.on(access, async (_call, ctx) => {
+	// The access's first value (the start), each change (a connect) and the effects opening: a pass.
+	const passFor = async (ctx: Ctx<P4Principal>) => {
 		await pass(ctx).catch((error: unknown) => {
 			if (ctx.abortSignal?.aborted !== true) reportError(`radius: the ${what} was not made`, error, ctx);
 		});
-	});
+	};
+	self.on(access, (_call, ctx) => passFor(ctx));
+	self.on(open, ({ value }, ctx) => (value ? passFor(ctx) : undefined));
 	return {
 		on: self.derive([kept], ([{ on }]) => on),
 		setOn: async (on, ctx) => {
@@ -178,8 +240,10 @@ export function keepOne(
 		gone: async (thing, ctx) => {
 			const { on, place } = kept.value;
 			if (place.kind === "made" && place.thing === thing) {
-				// Deleted by hand: the switch turns off, so it isn't made again.
-				await write({ on: false, place: NONE }, ctx);
+				// Deleted by hand: the switch turns off, so it isn't made again; while locked on, it is made again, the
+				// pass not awaited (it waits for this deletion's end).
+				if (await forget(thing, ctx))
+					void pass(ctx).catch((error: unknown) => reportError(`radius: a ${what} pass failed`, error, ctx));
 			} else if (place.kind === "going" && place.thing === thing) {
 				await write({ place: NONE }, ctx);
 				// Turned on again while it was going: one is made now, not awaited (the pass may wait on this hook).

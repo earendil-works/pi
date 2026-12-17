@@ -2,16 +2,21 @@
 // `npm pack --dry-run` gives, each `SHIPPED_DOCS` file and `docs/recipes/` are packed, the developers' own docs
 // (`process.md`, `things-decisions.md`) aren't; in each shipped doc every relative link names a packed file (another
 // shipped doc or a recipe's file), every other link is a web address. Links are read outside fenced code and code
-// spans. A topic not in the list reads nothing; a listed one reads through the plugin-file reader, whole or its head.
+// spans. A doc answered whole keeps within a plugin text's bound; a section-only one (the API reference, past it) is
+// read as large as it is. A topic not in the list reads nothing; a listed one reads through the plugin-file reader, whole or its head,
+// at p4's root as resolved at the start: a failure resolving the root when the first topic is read sticks to nothing.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import fs, { readFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join, normalize } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ROOT } from "../src/install.ts";
+import { PLUGIN_TEXT_MAX } from "../src/plugin-files.ts";
 import { readShippedDoc, SHIPPED_DOCS, statShippedDoc } from "../src/shipped-docs.ts";
 
 const run = promisify(execFile);
@@ -56,6 +61,23 @@ describe("the links' reading", () => {
 });
 
 describe("the shipped docs", () => {
+	// The first read of a listed topic in this process: p4's root failing to resolve then leaves no failure behind.
+	it("read a topic after p4's root failed to resolve at the first read of another", async () => {
+		const realpath = fs.realpath;
+		fs.realpath = (async (path: Parameters<typeof realpath>[0], ...rest: unknown[]) => {
+			if (path === ROOT) throw Object.assign(new Error("an I/O failure"), { code: "EIO" });
+			return (realpath as (...args: unknown[]) => Promise<string>)(path, ...rest);
+		}) as typeof realpath;
+		syncBuiltinESMExports();
+		try {
+			await Promise.allSettled([statShippedDoc("pi-roam", context)]);
+		} finally {
+			fs.realpath = realpath;
+			syncBuiltinESMExports();
+		}
+		assert.equal((await readShippedDoc("names", context)).kind, "text");
+	});
+
 	it("are packed with the recipes, the developers' docs not, and each relative link names a packed file", async () => {
 		const files = await packed();
 		for (const { file } of SHIPPED_DOCS) assert.ok(files.has(file), `${file} is packed`);
@@ -75,6 +97,17 @@ describe("the shipped docs", () => {
 		}
 	});
 
+	it("answered whole, keep within a plugin text's bound; read by section, are read as large as they are", async () => {
+		for (const { file, whole } of SHIPPED_DOCS) {
+			const bytes = (await readFile(join(APP, file))).length;
+			if (whole)
+				assert.ok(
+					bytes <= PLUGIN_TEXT_MAX,
+					`${file} (${bytes} bytes) is answered whole: split it or read it by section`,
+				);
+		}
+	});
+
 	it("read a listed topic through the reader, whole or its head, and nothing for any other", async () => {
 		const whole = await readShippedDoc("pi-roam", context);
 		assert.equal(whole.kind, "text");
@@ -83,6 +116,11 @@ describe("the shipped docs", () => {
 		assert.ok(head.kind === "text" && head.text.length <= 100 && head.text.startsWith("# "));
 		const stat = await statShippedDoc("recipes", context);
 		assert.equal(stat.kind === "file" && stat.size, (await readFile(join(APP, "docs/recipes.md"))).length);
+		const reference = await readShippedDoc("target-api", context);
+		assert.equal(
+			reference.kind === "text" && reference.text,
+			await readFile(join(APP, "docs/target-api.md"), "utf8"),
+		);
 		for (const topic of ["process", "things-decisions", "README", "../src/app"]) {
 			assert.deepEqual(await readShippedDoc(topic, context), { kind: "none" }, `${topic} reads nothing`);
 			assert.deepEqual(await statShippedDoc(topic, context), { kind: "none" }, `${topic} stats nothing`);

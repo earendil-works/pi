@@ -3,7 +3,8 @@
 // under its own heading, then the others in the server's order (the latest used first, more by More), or a line saying
 // there are none. A row shows its sign-in's name and its facts under it (when last used, when and how it signed in) and
 // ends with Sign out, an icon button asking in place (`ConfirmPopover`): this browser's signs the page out (as the
-// modal route's own Sign out), another's ends that sign-in. Once another one is signed out its row goes, the focus
+// modal route's own Sign out), another's ends that sign-in; where the page's host keeps its sign-in (`useSignOutOffered`)
+// this browser's row has none. Once another one is signed out its row goes, the focus
 // moves to the next row's Sign out (else to the section's heading) and the page says it was signed out.
 
 import { announce, Button, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
@@ -30,7 +31,7 @@ import sections from "./me-sections.module.css";
 import styles from "./me-sign-ins.module.css";
 import { messages } from "./messages.ts";
 import { SettingActRow, SettingRows } from "./setting-row.tsx";
-import { signingOut } from "./sign-out.ts";
+import { signingOut, useSignOutOffered } from "./sign-out.ts";
 
 /** The sign-ins' hold reads their list: the first answer carries it. */
 const LIST = ["list"] as const;
@@ -144,24 +145,30 @@ function Groups({ mine, heading }: { readonly mine: HeldSignIns; readonly headin
 	);
 }
 
-/** This browser's row: its name, how it signed in, and Sign out, which signs the page out once asked. */
+/**
+ * This browser's row: its name, how it signed in, and Sign out, which signs the page out once asked (none where the
+ * page's host keeps its sign-in).
+ */
 const HereRow = memo(function HereRow({ row }: { readonly row: MySignIn }) {
 	const { t } = useMessages(messages);
 	const signedIn = useSignedIn(row);
+	const offered = useSignOutOffered();
 	return (
 		<SettingActRow
 			data={{ "data-sign-in": row.signIn, "data-this-browser": "" }}
 			description={<Facts facts={[signedIn]} />}
 			label={<span data-sign-in-name="">{row.label === "" ? t("aBrowser") : row.label}</span>}
 		>
-			<ConfirmPopover
-				act={t("signOut")}
-				data={{ "data-sign-in-ask": row.signIn }}
-				onConfirm={signingOut}
-				text={t("signOutHereWhat")}
-				title={t("signOutHereAsk")}
-				trigger={<SignOutButton data-sign-in-out={row.signIn} label={t("signOutHere")} />}
-			/>
+			{offered ? (
+				<ConfirmPopover
+					act={t("signOut")}
+					data={{ "data-sign-in-ask": row.signIn }}
+					onConfirm={signingOut}
+					text={t("signOutHereWhat")}
+					title={t("signOutHereAsk")}
+					trigger={<SignOutButton data-sign-in-out={row.signIn} label={t("signOutHere")} />}
+				/>
+			) : null}
 		</SettingActRow>
 	);
 });
@@ -245,7 +252,7 @@ function SignOutButton({ label, ...props }: IconButtonProps & { readonly label: 
 			</Tooltip.Trigger>
 			<Tooltip.Portal>
 				<Tooltip.Positioner>
-					<Tooltip.Popup>{label}</Tooltip.Popup>
+					<Tooltip.Popup data-sign-in-tip="">{label}</Tooltip.Popup>
 				</Tooltip.Positioner>
 			</Tooltip.Portal>
 		</Tooltip.Root>

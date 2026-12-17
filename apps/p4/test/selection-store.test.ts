@@ -38,6 +38,7 @@ import {
 	readSelectionStore,
 	type SourceRecord,
 	SourceRecords,
+	SourceRevisions,
 	servePluginStateStore,
 } from "../src/selection-store.ts";
 
@@ -158,6 +159,128 @@ describe("readSelectionStore over a store the base wrote", () => {
 	});
 });
 
+describe("publishSources: one publication, both tables, one transaction", () => {
+	it("writes the app's rows and the records, raising each record's revision; removes rows; the start reads them", async () => {
+		await inStore(async (file) => {
+			const { revision: _revision, ...tools } = TOOLS;
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				const first = await store.publishSources(
+					{ app: [POLLS], appRemoved: [], records: [tools], recordsRemoved: [] },
+					context,
+				);
+				assert.deepEqual(
+					first.records.map((record) => record.revision),
+					[1],
+				);
+				const second = await store.publishSources(
+					{ app: [], appRemoved: [], records: [{ ...tools, pending: "none" }], recordsRemoved: [] },
+					context,
+				);
+				assert.deepEqual(
+					second.records.map((record) => [record.revision, record.pending]),
+					[[2, "none"]],
+				);
+			});
+			const { addedAt: _added, ...source } = POLLS;
+			const { publishedAt: _published, boundary: _boundary, ...record } = { ...TOOLS, revision: 2, pending: "none" };
+			assert.deepEqual(readSelectionStore(file), { switches: new Map(), sources: [source], records: [record] });
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				await store.publishSources(
+					{ app: [], appRemoved: [POLLS.source], records: [], recordsRemoved: [TOOLS.source] },
+					context,
+				);
+			});
+			assert.deepEqual(readSelectionStore(file), { switches: new Map(), sources: [], records: [] });
+		});
+	});
+});
+
+describe("publishSources: a revision is never given twice", () => {
+	it("a removed record's revision is never given again: a new install of its source is above it", async () => {
+		await inStore(async (file) => {
+			const { revision: _revision, ...tools } = TOOLS;
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				const publish = (records: (typeof tools)[], recordsRemoved: PluginSourceKey[]) =>
+					store.publishSources({ app: [], appRemoved: [], records, recordsRemoved }, context);
+				await publish([tools], []);
+				await publish([], [TOOLS.source]);
+				const again = await publish([tools], []);
+				assert.deepEqual(
+					again.records.map((record) => record.revision),
+					[2],
+					"a revision given before is not given again",
+				);
+			});
+		});
+	});
+
+	it("a store from before the counter: the next revision of a record is above its stored one", async () => {
+		await inStore(async (file) => {
+			const { revision: _revision, ...tools } = TOOLS;
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				for (let write = 0; write < 3; write++)
+					await store.publishSources({ app: [], appRemoved: [], records: [tools], recordsRemoved: [] }, context);
+			});
+			// What a store written before the counter holds: the records at their revisions, no counter table.
+			withDatabase(file, (database) => {
+				database.exec(`DROP TABLE "${sqlName(SourceRevisions)}"`);
+				database.prepare("DELETE FROM chord_tables WHERE name = ?").run(sqlName(SourceRevisions));
+			});
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				const next = await store.publishSources(
+					{ app: [], appRemoved: [], records: [tools], recordsRemoved: [] },
+					context,
+				);
+				assert.deepEqual(
+					next.records.map((record) => record.revision),
+					[4],
+				);
+			});
+		});
+	});
+});
+
+describe("publishSources: a store from before the counter", () => {
+	it("a record removed before any rewrite: its revision is not given again to a new install of its source", async () => {
+		await inStore(async (file) => {
+			const { revision: _revision, ...tools } = TOOLS;
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				await store.publishSources({ app: [], appRemoved: [], records: [tools], recordsRemoved: [] }, context);
+			});
+			// What a store written before the counter holds: the record at revision 1, no counter table.
+			withDatabase(file, (database) => {
+				database.exec(`DROP TABLE "${sqlName(SourceRevisions)}"`);
+				database.prepare("DELETE FROM chord_tables WHERE name = ?").run(sqlName(SourceRevisions));
+			});
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				await store.publishSources(
+					{ app: [], appRemoved: [], records: [], recordsRemoved: [TOOLS.source] },
+					context,
+				);
+			});
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				const again = await store.publishSources(
+					{ app: [], appRemoved: [], records: [tools], recordsRemoved: [] },
+					context,
+				);
+				assert.deepEqual(
+					again.records.map((record) => record.revision),
+					[2],
+					"a legacy revision is not given again",
+				);
+			});
+		});
+	});
+});
+
 describe("readSelectionStore checks each table's record in Chord's catalog", () => {
 	for (const table of [switchesName(), sqlName(AppSources), sqlName(SourceRecords)]) {
 		it(`${table}: a newer version fails the start naming the table`, async () => {
@@ -166,7 +289,9 @@ describe("readSelectionStore checks each table's record in Chord's catalog", () 
 				recordEdit(file, table, (record) => ({ ...record, version: 2 }));
 				assert.throws(
 					() => readSelectionStore(file),
-					{ message: `p4: the server store's table ${table}: the store has version 2, newer than this p4's 1` },
+					{
+						message: `pi-roam: the server store's table ${table}: the store has version 2, newer than the code's 1`,
+					},
 					"refused as newer",
 				);
 			});
@@ -307,7 +432,7 @@ describe("readSelectionStore after a crash and a restore", () => {
 			await mkdir(join(dataDir, "server"));
 			await on(file, storeFacet, async (host) => {
 				const store = await host.get(PluginStateStore, {}, context);
-				await store.switch({ switches: [{ plugin: ids.plugin("pi.notes"), on: false }] }, context);
+				await store.switch({ switches: [{ plugin: ids.plugin("pi.markdown-documents"), on: false }] }, context);
 			});
 			const staged = join(stagedDir(dataDir), "server");
 			await mkdir(staged, { recursive: true });
@@ -332,7 +457,7 @@ describe("readSelectionStore after a crash and a restore", () => {
 const WRITER = fileURLToPath(new URL("./selection-store-writer.ts", import.meta.url));
 
 /** The base's facet's part that serves the store. */
-const storeFacet = defineFacet((host) => servePluginStateStore(host));
+const storeFacet = defineFacet((host) => servePluginStateStore(host, { current: () => true }));
 
 /** Writes, through the base's facet, two switches, and a source and its record through the store's tables. */
 async function written(file: string): Promise<void> {

@@ -1,0 +1,201 @@
+// The built-in plugins' titles and descriptions in German, by plugin name (their `plugin.json`s' English otherwise).
+
+import type { PluginTextsEntry } from "@earendil-works/p4/v1/web";
+
+/** Every built-in plugin's German title and description. */
+export const pluginTexts: PluginTextsEntry = {
+	locale: "de",
+	plugins: {
+		"pi.auth": {
+			title: "Anmeldemethoden",
+			description:
+				"Anmeldeabläufe mit externen Diensten: Versuche und ihre Formulare, und Rückkehrer aus dem Browser auf Pis eigenem Callback.",
+		},
+		"pi.backup": {
+			title: "Sicherung",
+			description:
+				"Sicherungsziele, Uploads und Wiederherstellung, und was eine Wiederherstellung über das wiederhergestellte Pi hinaus mitnimmt.",
+		},
+		"pi.canvas": {
+			title: "Zeichenfläche",
+			description:
+				"Gemeinsame Tafeln, auf denen Menschen und Agenten zusammen skizzieren, live, mit den Zeigern aller.",
+		},
+		"pi.chrome": {
+			title: "Seitenrahmen",
+			description:
+				"Der Rahmen der Seite: der App-Wechsler und die Kacheln, die Plugins-Seite, die Einstellungen der Person, Darstellung und Sprache.",
+		},
+		"pi.coding": {
+			title: "Programmieren",
+			description: "Die Programmier-App und ihre Arbeitsbereichsarten: Projekte und ihre Sitzungen.",
+		},
+		"pi.commands": {
+			title: "Befehle und Tasten",
+			description: "Befehle, die Befehlspalette und Tastenkürzel, mit einem Editor für die Tasten einer Person.",
+		},
+		"pi.control": {
+			title: "Plugins",
+			description:
+				"Die Sicht des Eigentümers auf die Plugins: ihr Zustand, Anwenden und Neustart, für Menschen und Agenten.",
+		},
+		"pi.context": {
+			title: "Kontextwerkzeuge",
+			description:
+				"Die Werkzeuge der Agenten über ihren eigenen Kontext: frühere Nachrichten ihres Gesprächs durchsuchen und lesen, und an einen frischen Kontext übergeben.",
+		},
+		"pi.debug": {
+			title: "Sitzungsinfo",
+			description:
+				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, einen Ablauf jedes Laufs, ihre Durable-Tasks und Dokumente, und wo sie gespeichert ist.",
+		},
+		"pi.docs": {
+			title: "Dokumentation",
+			description:
+				"Sagt jedem Agenten, was Pi und Pi Roam sind, und lässt ihn Pi Roams Dokumentation und die jedes Plugins lesen.",
+		},
+		"pi.environments": {
+			title: "Maschinen",
+			description:
+				"Die Maschinenschnittstelle, Dieses Gerät und die Maschinenregel, die Maschinenverbindungen und HTTP-Anfragen von einer Maschine aus.",
+		},
+		"pi.files": {
+			title: "Dateien",
+			description:
+				"Die Dateien einer Maschine aus einer Sitzung: Durchsuchen, Vorschauen, Downloads und Uploads, und die Anhänge des Eingabefelds.",
+		},
+		"pi.harness": {
+			title: "Agenten-Laufzeit",
+			description:
+				"Die Laufzeit des Agenten im Worker einer Sitzung: die Werkzeuge und Teile der Arten, und die Werkzeuge der Agenten für Dinge.",
+		},
+		"pi.home": {
+			title: "Start",
+			description:
+				"Die Start-App: der Start eines neuen Pi, die Einführung in Pi Roam, die App-Kacheln und die Karten beim ersten Start.",
+		},
+		"pi.host-bridge": {
+			title: "Desktop-App-Brücke",
+			description: "Die Seite des Kanals zu den Desktop-Apps und der Radius-Shell.",
+		},
+		"pi.html-widgets": {
+			title: "HTML-Widgets",
+			description:
+				"HTML-Widgets, die die Agenten schreiben, jede Version behalten, jedes in einem abgeschotteten Rahmen gezeigt.",
+		},
+		"pi.layout": {
+			title: "Bereichsanordnung",
+			description: "Das Raster der Bereiche einer Seite: Teilungen, Chips und das Verschieben von Bereichen.",
+		},
+		"pi.markdown-documents": {
+			title: "Markdown-Dokumente",
+			description:
+				"Markdown-Dokumente, die Agenten und Menschen schreiben, jede Version behalten, mit Kommentaren an den Agenten der Sitzung.",
+		},
+		"pi.mcp": {
+			title: "MCP-Server",
+			description:
+				"Model-Context-Protocol-Server, mit denen Pi sich verbindet, ihre Anmeldungen und Werkzeuge, und die Server der mcp.json-Dateien.",
+		},
+		"pi.mentions": {
+			title: "Erwähnungen",
+			description:
+				"Erwähnungen im Eingabefeld: @ Personen, Agenten und andere Erwähnungsarten, für den Agenten beim Senden aufgelöst.",
+		},
+		"pi.model-tools": {
+			title: "Modellwerkzeuge",
+			description: "Die Bild- und Klassifikationswerkzeuge der Agenten, über die Modelle ihrer Modellanbieter.",
+		},
+		"pi.onboarding": {
+			title: "Bau dein Pi",
+			description:
+				"Ein Gang durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, ein Projekt, Plugins. „Zeig mir alles“ öffnet ihn aus Programmieren oder aus „App bauen“.",
+		},
+		"pi.ports": {
+			title: "Portweiterleitungen",
+			description:
+				"Portweiterleitungen: ein Programm an einem Port einer Maschine, erreichbar unter einer eigenen Adresse, privat oder öffentlich.",
+		},
+		"pi.preferences": {
+			title: "Einstellungen",
+			description:
+				"Versionierte persönliche Werte, ihre Bedienelemente und die Abschnitte, die Plugins den Einstellungen einer Person hinzufügen.",
+		},
+		"pi.prompt": {
+			title: "Prompt",
+			description:
+				"Was in den Prompt der Agenten kommt: Anweisungen, AGENTS.md-Dateien, Skills und Prompt-Vorlagen.",
+		},
+		"pi.providers": {
+			title: "Modellanbieter",
+			description: "Die Modellanbieter-Schnittstelle und ihre Arten, und woher eine Anmeldung kommt.",
+		},
+		"pi.radius": {
+			title: "Radius",
+			description:
+				"Die Anmeldung des Pi bei Radius: seine Modelle, sein MCP-Server, seine Maschinen und der Fernzugriff über Radius.",
+		},
+		"pi.runner": {
+			title: "Sitzungs-Runner",
+			description: "Führt den Worker jeder Sitzung als eigenen Prozess aus.",
+		},
+		"pi.search": {
+			title: "Sitzungssuche",
+			description: "Suche in den Verläufen der Sitzungen, aus einem Index neben den Daten des Pi.",
+		},
+		"pi.secrets": {
+			title: "Geheimnisse",
+			description:
+				"Verschlüsselte Werte, Wiederherstellungsschlüssel und der Wechsel zwischen Datei, macOS-Schlüsselbund und Plugin-Tresoren.",
+		},
+		"pi.sessions": { title: "Sitzungen", description: "Die Arbeitsbereichsart Sitzung und ihr Agent." },
+		"pi.shell-env": {
+			title: "Shell-Umgebung",
+			description:
+				"Die Umgebung der Login-Shell auf der Maschine des Servers, verfolgt, wenn sich ihre Startdateien ändern.",
+		},
+		"pi.sign-in": {
+			title: "Anmeldung",
+			description: "Anmeldungen per Token, der Link des Eigentümers und die Einladungsseite.",
+		},
+		"pi.ssh": {
+			title: "SSH-Hosts",
+			description: "SSH-Hosts als Maschinen: ihre Verbindungen, Schlüssel und die SSH-Aliase der Eigentümer.",
+		},
+		"pi.subagents": {
+			title: "Subagenten",
+			description:
+				"Subagenten, die der Agent einer Sitzung startet, ihre Karten im Verlauf und der Wechsel zu einem.",
+		},
+		"pi.git": {
+			title: "Git",
+			description:
+				"Git-Repositorys für Reviews der Versionsverwaltung: die Commits eines Branches, seit er den Standard-Branch verlassen hat, die nicht committeten Änderungen und ihre Diffs.",
+		},
+		"pi.terminals": {
+			title: "Terminals",
+			description:
+				"Die Terminals einer Sitzung, vom Daemon der Maschine am Laufen gehalten, mit den Terminal-Werkzeugen der Agenten.",
+		},
+		"pi.things": {
+			title: "Arbeitsbereiche",
+			description:
+				"Die Seiten der Dingeschicht: Einstellungen, Teilen, die Dialoge zum Hinzufügen, Einladen, Verwalten und Verschieben, Personen und Gruppen.",
+		},
+		"pi.tools": {
+			title: "Programmierwerkzeuge",
+			description: "Die Programmierwerkzeuge read, write, edit und bash, und ihre Karten im Verlauf.",
+		},
+		"pi.transcript": {
+			title: "Verlauf",
+			description:
+				"Der Verlauf eines Gesprächs und das Eingabefeld, mit seinen Knöpfen, Vervollständigungen und Anhängen.",
+		},
+		"pi.vcs": {
+			title: "Versionsverwaltung",
+			description:
+				"Die Änderungen einer Sitzung als Review: der Stapel vom Basis-Branch bis zur Arbeitskopie, Diffs und Kommentare zwischen Menschen und dem Agenten. Backends (Git) kommen aus anderen Plugins.",
+		},
+		"pi.translations-de": { title: "Deutsch", description: "Deutsche Texte für die eingebauten Plugins." },
+	},
+};

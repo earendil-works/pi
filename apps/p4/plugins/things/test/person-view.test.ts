@@ -3,9 +3,9 @@
 // in Team's people sees their name, the person themself and the owners their details (`PersonDetails`), one run per
 // page person; an owner on another's page Make owner (`OwnerAct`), the header marked Owner live once made; a guest (a
 // Viewer by invite) sees a member through a group as anyone present does; on their own page the person gets "You",
-// Rename (the header follows by key) and the way to their sign-ins (the person's own modal route at its sign-ins, over
-// this page; the probe's page draws no chrome, so only its address is checked); the page holds `Person` only for the
-// person themself or an owner; where a person comes from is named by the located path (no names hold), their groups'
+// Rename (the header follows by key) and their account rows (Sign-ins: the person's own modal route at its sign-ins,
+// over this page; the probe's page draws no chrome, so only its address is checked); the page holds `Person` only for
+// the person themself or an owner; where a person comes from is named by the located path (no names hold), their groups'
 // managers in one names hold. An owner's page and its mark, a row from above, and the details' one `Person` hold naming
 // the groups: `person-view.stand-ins.test.tsx`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -42,18 +42,18 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 		}
 		// Only Leo renames Leo.
 		assert.ok(await w.gone("[data-things-rename-open]"));
-		assert.ok(await w.gone("[data-things-person-account]"));
+		assert.ok(await w.gone('[data-things-account-row="sign-ins"]'));
 	});
 });
 
 describe("a person's own page", { skip: BROWSER_SKIP }, () => {
-	it("shows You, Rename (the header follows by key) and the way to their sign-ins", async () => {
+	it("shows You, Rename (the header follows by key) and the way to their sign-ins among their account rows", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const me = w.page.as.person;
 			await w.probe("person", { p: me });
 			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="you"]`);
-			await w.shows("[data-things-person-account]");
+			await w.shows('[data-things-account-row="sign-ins"]');
 			await w.page.browser.click("[data-things-person] [data-things-rename-open]");
 			await w.page.browser.wait(`document.querySelector("[data-things-rename]") === document.activeElement`);
 			await w.page.browser.evaluate(`document.querySelector("[data-things-rename]").select()`);
@@ -65,7 +65,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			const name = await w.store(async (store, ctx) => (await store.person(me, ctx))?.name);
 			assert.equal(name, "Anna Maria");
 			const page = await w.page.browser.evaluate<string>("location.pathname + location.search");
-			await w.page.browser.click("[data-things-person-account]");
+			await w.page.browser.click('[data-things-account-row="sign-ins"]');
 			await w.page.browser.wait(
 				`location.pathname + location.search === ${JSON.stringify(`${page}&modal=pi.chrome.me/sign-ins`)}`,
 			);

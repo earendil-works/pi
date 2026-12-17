@@ -2,8 +2,8 @@
 
 import { arr, int, method, obj, QUERY_MAX, SessionId, type Static, str } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { MatchFields } from "./contract.ts";
-import { AvailableBookmark, BatchFields, HistoryMatches, HistoryQueryFields, TrimFields } from "./own.ts";
+import { HistoryMatches, HistoryQueryFields, MatchFields } from "./contract.ts";
+import { AvailableBookmark, BatchFields, TrimFields } from "./own.ts";
 import { searchPlugin } from "./plugin.ts";
 
 const Batch = obj({ session: SessionId, ...BatchFields });
@@ -40,8 +40,9 @@ export type HistoryQuery = Static<typeof HistoryQuery>;
 
 /** The Pi's derived transcript index. Only the search facet's server code holds it. */
 export const SearchIndex = searchPlugin.local("index", {
-	// 2: `trim`. 3: `matchingSessions` and `visibleMatches`. 4: `history` for Code Mode.
-	version: 4,
+	// 2: `trim`. 3: `matchingSessions` and `visibleMatches`. 4: `history` for Code Mode. 5: `history`'s fields
+	// undescribed (the context tools describe them).
+	version: 5,
 	params: {},
 	members: {
 		/** Starts at zero for each conversation; null when the session was permanently deleted. */

@@ -1,6 +1,6 @@
 // German catalog for pi.harness.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/harness";
 
 export const catalog = {
@@ -9,9 +9,32 @@ export const catalog = {
 	messages: {
 		notAvailable: "Nicht verfügbar",
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
-		cardHandoff: "Kontextübergabe",
-		cardHandingOff: "Kontext wird übergeben",
-		cardHandoffTimes: (count: number) => (count === 1 ? "Kontextübergabe" : `${count} Kontextübergaben`),
+		agentTools: "Agentenwerkzeuge",
+		tickSwitchesRead: "Ansehen, welche Werkzeuge aktiv sind",
+		tickSwitchesUse: "Die aktiven Werkzeuge verwenden",
+		tickSwitchesEdit: "Werkzeuge ein- und ausschalten",
+		switchesNote:
+			"Die Werkzeuge, die die Agenten hier und darunter erhalten. Ausgeschaltet wird ein Werkzeug ihnen nicht angeboten.",
+		switchesHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keines dieser Werkzeuge.",
+		placesTitle: "Orte und Dinge",
+		codemodeTitle: "Code-Modus",
+		codemodeHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keinen Code-Modus.",
+		tickCodemodeRead: "Ansehen, ob der Code-Modus aktiv ist",
+		tickCodemodeUse: "Den Code-Modus verwenden, wenn er aktiv ist",
+		tickCodemodeEdit: "Den Code-Modus schalten und sein Budget ändern",
+		codemodeNote: "Skripte, mit denen die Agenten hier ihre Werkzeuge aufrufen.",
+		codemodeSwitch: "Code-Modus",
+		codemodeSwitchLine: "Ohne ihn erhalten die Agenten nur die Werkzeuge, die ihnen direkt angeboten werden.",
+		codemodeBudget: "Ausgabebudget",
+		codemodeBudgetLine: "Was ein Skript höchstens zurückgibt, wenn es selbst kein anderes Budget verlangt.",
+		tokens: (count: number) => `${formatNumber(count)} Token`,
+		cardArchivedPlace: "Einen Ort archiviert",
+		cardArchivedTimes: (count: number) => (count === 1 ? "Einen archiviert" : `${count} archiviert`),
+		cardArchiving: "Wird archiviert",
+		cardMovedPlace: "Einen Ort verschoben",
+		cardMovedThing: "Ein Ding verschoben",
+		cardMovedTimes: (count: number) => (count === 1 ? "Eines verschoben" : `${count} verschoben`),
+		cardMoving: "Wird verschoben",
 		cardOpen: "Öffnen",
 		cardRemovedPlace: "Einen Ort entfernt",
 		cardRemovedThing: "Ein Ding entfernt",
@@ -20,6 +43,9 @@ export const catalog = {
 		cardRenamed: "Umbenannt in",
 		cardRenamedTimes: (count: number) => (count === 1 ? "Einmal umbenannt" : `${count}-mal umbenannt`),
 		cardRenaming: "Wird umbenannt in",
+		cardRestoredPlace: "Einen Ort wiederhergestellt",
+		cardRestoredTimes: (count: number) => (count === 1 ? "Einen wiederhergestellt" : `${count} wiederhergestellt`),
+		cardRestoring: "Wird wiederhergestellt",
 		cardShowed: "Ein Ding angezeigt",
 		cardShowedSomething: "Etwas angezeigt",
 		cardShowedThings: (count: number) => (count === 1 ? "Ein Ding angezeigt" : `${count} Dinge angezeigt`),

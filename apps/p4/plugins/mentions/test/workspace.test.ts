@@ -1,8 +1,8 @@
 // Workspaces on the worker (`workspace.ts`): a mention of a workspace is read as the session's agents. Where they have
-// no role, the composer's check says unavailable and the model reads no id and no name, only why and that a person can
-// give them a role; once given one, the check says readable and the model reads the workspace's id, kind, name and
+// no role, the composer's check says unavailable and the model reads its id and no name, with why and that a person
+// can give them a role; once given one, the check says readable and the model reads the workspace's id, kind, name and
 // path, the session defaults in effect there (the folder and the machine of a project's own) and the
-// `pi__sessions__session__edit` call that moves it there.
+// `pi__sessions__session__configure` call that moves it there.
 // `testHarness` gives the real holding (the sessions plugin's), the harness and the mentions plugin; the coding plugin
 // (built in) gives the project kind.
 
@@ -128,7 +128,7 @@ const mentionText = (input: EntryRecord) =>
 		.map((block) => block.text)
 		.join("\n");
 
-it("a workspace the agents have no role in is unavailable with why, no id; given a role, its defaults and the move", async () => {
+it("a workspace the agents have no role in is unavailable with why, its id and no name; given a role, its defaults and the move", async () => {
 	const me = await owner(t, context);
 	const webshop = await project();
 	assert.deepEqual(await check(webshop, me), ["unavailable"], "the check: no role there");
@@ -136,10 +136,9 @@ it("a workspace the agents have no role in is unavailable with why, no id; given
 	assert.equal(inputMentions(out)[0]?.outcome, "unavailable");
 	assert.equal(
 		mentionText(out),
-		`<mention n="1" type="${agentKind(WorkspaceMention.name)}" label="webshop" available="false" ` +
+		`<mention n="1" type="${agentKind(WorkspaceMention.name)}" workspace="${webshop}" label="webshop" available="false" ` +
 			`reason="this session's agents have no role in this workspace; a person can give them one"/>`,
 	);
-	assert.ok(!JSON.stringify(out.model).includes(webshop), "no id where they have no role");
 
 	await giveAgents(webshop, me);
 	assert.deepEqual(await check(webshop, me), ["readable"], "the check: readable once given a role");
@@ -155,7 +154,7 @@ it("a workspace the agents have no role in is unavailable with why, no id; given
 	);
 	assert.ok(text.includes(`folder ${t.home} on "This device"`), "the project's folder and machine, by name");
 	assert.ok(
-		text.includes(`${agentTool(SessionWorkspace.name, "edit")}({ location: { machine: "`),
+		text.includes(`${agentTool(SessionWorkspace.name, "configure")}({ location: { machine: "`),
 		"how to work in its folder",
 	);
 	assert.ok(text.includes(`folder: "${t.home}" } })`), "the edit call's folder");

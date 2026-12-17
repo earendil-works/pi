@@ -25,6 +25,14 @@ export async function fixturePage(viewport: Viewport): Promise<OpenedPage> {
 		await cp(PLUGINS, builtIn, { recursive: true, filter: (source) => kept(relative(PLUGINS, source)) });
 		await mkdir(join(builtIn, "coding-fixtures"));
 		await writeFile(
+			join(builtIn, "coding-fixtures", "plugin.json"),
+			JSON.stringify({
+				name: "pi.coding-fixtures",
+				title: "Coding fixtures",
+				description: "The coding views' fixtures.",
+			}),
+		);
+		await writeFile(
 			join(builtIn, "coding-fixtures", "web.tsx"),
 			'export { default } from "../coding/test/fixture-page.tsx";\n',
 		);
@@ -32,7 +40,7 @@ export async function fixturePage(viewport: Viewport): Promise<OpenedPage> {
 			{
 				plugins: [],
 				builtIn,
-				leaveOut: ["chrome", "home"],
+				leaveOut: ["chrome", "home", "onboarding"],
 				viewport,
 				as: async (server, ctx) =>
 					({ kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" }) as const,

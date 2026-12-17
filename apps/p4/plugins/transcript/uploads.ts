@@ -19,7 +19,7 @@ import { awaitWithContext, type Context, type PersonId } from "@earendil-works/p
 import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { isUpload, type Message, type MessageChip, type UploadChip } from "./chips.tsx";
-import type { Attach } from "./contract.web.ts";
+import type { Attach, AttachReport } from "./contract.web.ts";
 import type { DraftStore } from "./draft.ts";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -98,12 +98,19 @@ export type DraftUploads = {
 	 * cancelled, a landed one's chip becomes its mention, a chip with no upload goes.
 	 */
 	readonly follow: () => () => void;
-	/** Starts the uploads of `files` with `attach`: the chips to insert, in order (those over `ATTACH_MAX` left out). */
-	readonly attach: (files: readonly File[], attach: Attach) => readonly UploadChip[];
+	/**
+	 * Starts the uploads of `files` through an `attach` part's `Attach`: the chips to insert, in order (those over
+	 * `ATTACH_MAX` left out).
+	 */
+	readonly attach: (files: readonly File[], through: AttachThrough) => readonly UploadChip[];
 	/** Holds `files` until a send uploads them: the chips to insert, in order (those over `ATTACH_MAX` left out). */
 	readonly hold: (files: readonly File[]) => readonly UploadChip[];
-	/** Tries every failed upload in the draft again. */
-	readonly retry: () => void;
+	/**
+	 * Tries every failed upload in the draft again through the part it went through, as `now` says it attaches (its
+	 * current code); one whose part loads stays failed as it was; one whose part attaches no more (gone, the name another
+	 * plugin's, reporting `none`) stays failed, saying `gone`.
+	 */
+	readonly retry: (now: AttachPartNow, gone: string) => void;
 	/** Closes the failures' notice (their chips stay negative). */
 	readonly dismissFailed: () => void;
 	/** Closes the left-out files' notice. */
@@ -169,15 +176,29 @@ const NO_UPLOADS: UploadsData = { states: NO_STATES, leftOut: [], failedDismisse
 /** The uploads of the running code, by slot part: made again by new code after a reload of the plugin. */
 const made = new WeakMap<SlotHandle<UploadsData | undefined>, DraftUploads>();
 
+/** An `attach` part: its name, and the plugin that gives it (another plugin may give a part of that name). */
+export type AttachPartName = { readonly part: string; readonly plugin: string };
+
+/** Where files upload: an `attach` part and its `Attach`, as its current component reports it. */
+export type AttachThrough = AttachPartName & { readonly attach: Attach };
+
 /**
- * One upload: its chip, its file and how it is sent (`undefined`: held until a send gives it). Whether a send waits on
- * it (out of the draft) is the data's (`UploadsData.sending`).
+ * How an `attach` part attaches now, as its current component reports it (`loading` until it did); `undefined` where
+ * the composer has no such part (gone, or the name another plugin's).
+ */
+export type AttachPartNow = (part: AttachPartName) => AttachReport | undefined;
+
+/**
+ * One upload: its chip, its file and the `attach` part it goes through (`undefined`: held until a send gives it; never
+ * the part's `Attach`, another plugin's code a failure would keep: a retry asks for the current one), and its try's
+ * abort while one runs (`undefined` once it ended: what the `Attach` hung on its signal goes with it). Whether a send
+ * waits on it (out of the draft) is the data's (`UploadsData.sending`).
  */
 type Job = {
 	readonly chip: UploadChip;
 	readonly file: File;
-	readonly attach: Attach | undefined;
-	abort: AbortController;
+	readonly part: AttachPartName | undefined;
+	abort: AbortController | undefined;
 	/** Resolves once the current try landed, failed or was aborted. */
 	settled: Promise<void>;
 };
@@ -302,7 +323,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 		for (const id of Object.keys(states)) {
 			const job = jobs.get(id);
 			if (waitedOn(id) || shown.has(id)) continue;
-			job?.abort.abort();
+			job?.abort?.abort();
 			jobs.delete(id);
 			const { [id]: _gone, ...others } = left;
 			left = others;
@@ -323,9 +344,15 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			});
 		if (left !== states) write({ states: Object.keys(left).length === 0 ? NO_STATES : left });
 	};
-	const start = (job: Job, attach: Attach) => {
+	/** Starts a try of `job` with `attach`; answers its abort. */
+	const start = (job: Job, attach: Attach): AbortController => {
 		const abort = new AbortController();
 		job.abort = abort;
+		// The try over, its job keeps no abort: what the `Attach` hung on its signal (another plugin's code) goes with it.
+		// A later try's is its own.
+		const over = () => {
+			if (job.abort === abort) job.abort = undefined;
+		};
 		const id = job.chip.id;
 		const name = job.chip.label;
 		write({ states: withState(id, { kind: "uploading", name, sent: 0, size: job.file.size }) });
@@ -345,6 +372,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 		};
 		attach.upload(job.file, progress, abort.signal).then(
 			(result) => {
+				over();
 				if (abort.signal.aborted) return;
 				if (gone()) {
 					jobs.delete(id);
@@ -365,8 +393,9 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 				settled();
 			},
 			// Rejected only once aborted: the chip is gone, and nothing waits on it.
-			() => {},
+			over,
 		);
+		return abort;
 	};
 	/**
 	 * `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the
@@ -406,13 +435,12 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 	/** A send's held files `sent`, taken out of the draft (see `Deferred`). */
 	const deferred = (message: Message, sent: readonly Job[]): Deferred => ({
 		upload: (attach, context) => {
-			// A try of an earlier attempt never lands: each job starts again with this attempt's `attach`.
-			for (const job of sent) {
-				job.abort.abort();
-				start(job, attach);
-			}
-			// This attempt's end aborts its own tries at once (a later attempt has its own by then).
-			const tries = sent.map((job) => job.abort);
+			// A try of an earlier attempt never lands: each job starts again with this attempt's `attach`. This attempt's end
+			// aborts its own tries at once (a later attempt has its own by then).
+			const tries = sent.map((job) => {
+				job.abort?.abort();
+				return start(job, attach);
+			});
 			const end = () => {
 				for (const each of tries) each.abort();
 			};
@@ -437,7 +465,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 					continue;
 				}
 				// Back to the draft, held again: an upload the send's end left under way never lands.
-				job.abort.abort();
+				job.abort?.abort();
 				if (state?.kind === "failed") failures = true;
 				else states = { ...others, [job.chip.id]: pendingOf(job) };
 			}
@@ -466,8 +494,8 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 				});
 			}
 		});
-	/** A job held (`hold`) or uploading at once with `attach`. */
-	const take = (files: readonly File[], attach: Attach | undefined): readonly UploadChip[] => {
+	/** A job held (`hold`) or uploading at once with `through`. */
+	const take = (files: readonly File[], through: AttachThrough | undefined): readonly UploadChip[] => {
 		const taken = files.filter((file) => file.size <= ATTACH_MAX);
 		const over = files.filter((file) => file.size > ATTACH_MAX).map((file) => file.name);
 		if (over.length > 0) write({ leftOut: [...data().leftOut, ...over] });
@@ -478,16 +506,17 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			const job: Job = {
 				chip,
 				file,
-				attach,
-				abort: new AbortController(),
+				// Its name only: `through` (the parts' report) holds their current code.
+				part: through === undefined ? undefined : { part: through.part, plugin: through.plugin },
+				abort: undefined,
 				settled: Promise.resolve(),
 			};
 			jobs.set(chip.id, job);
-			if (attach === undefined) states = { ...states, [chip.id]: pendingOf(job) };
-			else start(job, attach);
+			if (through === undefined) states = { ...states, [chip.id]: pendingOf(job) };
+			else start(job, through.attach);
 			return chip;
 		});
-		if (attach === undefined && chips.length > 0) write({ states });
+		if (through === undefined && chips.length > 0) write({ states });
 		return chips;
 	};
 	const unfollow = () => {
@@ -506,12 +535,20 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			if (followers === 1) stopFollowing = store.subscribe(follow);
 			return unfollow;
 		},
-		attach: (files, attach) => take(files, attach),
+		attach: (files, through) => take(files, through),
 		hold: (files) => take(files, undefined),
-		retry: () => {
-			for (const job of jobs.values())
-				if (!waitedOn(job.chip.id) && job.attach !== undefined && data().states[job.chip.id]?.kind === "failed")
-					start(job, job.attach);
+		retry: (now, gone) => {
+			for (const job of jobs.values()) {
+				const id = job.chip.id;
+				const state = data().states[id];
+				if (waitedOn(id) || job.part === undefined || state?.kind !== "failed") continue;
+				const part = now(job.part);
+				// Its part loads (a new generation of its code): the failure stays as it was until it reports.
+				if (part?.kind === "loading") continue;
+				if (part?.kind === "attach") start(job, part.attach);
+				else if (state.why !== gone)
+					write({ states: withState(id, { ...state, why: gone }), failedDismissed: false });
+			}
 		},
 		dismissFailed: () => write({ failedDismissed: true }),
 		dismissLeftOut: () => {
@@ -540,7 +577,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			if (sent.length === 0) return READY;
 			// Held files (a composer outside a session holds every one): out of the draft until the send settles, failed
 			// ones too (they go again), on their way from now on.
-			if (sent.some((job) => job.attach === undefined)) {
+			if (sent.some((job) => job.part === undefined)) {
 				let states = data().states;
 				for (const job of sent)
 					states = {

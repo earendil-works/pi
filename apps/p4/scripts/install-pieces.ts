@@ -2,7 +2,7 @@
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
 // archives checked against apps/p4-mac/scripts/pins/pins.env, each with esbuild's binary of p4's version from npm,
 // checked against the repository's package-lock.json; the pi-env pieces from the pinned pi-env release, checked against
-// apps/p4-mac/scripts/pins/pi-env-daemons.txt; the p4 piece from `release:p4:local`'s install, built by the pinned
+// apps/p4-mac/scripts/pins/pi-env-daemons.txt; the Pi Roam piece from `release:p4:local`'s install, built by the pinned
 // Node, with what is not the same on every platform taken out and replaced by relative links into the build's folder
 // (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
 // again at every use; every download and command has a time limit. Run from the repository root (this machine must be
@@ -34,18 +34,24 @@ export type NodePlatform = (typeof NODE_PLATFORMS)[number];
 /** A piece as the manifest names it. */
 export type Piece = { readonly file: string; readonly sha256: string; readonly size: number };
 
-/** What the manifest says, but its format. */
+/** What the manifest says, but its format (`MANIFEST_FORMAT`). */
 export type Manifest = {
 	readonly build: string;
 	readonly sha: string;
 	readonly node: string;
 	readonly piEnv: string;
 	readonly pieces: {
-		readonly p4: Piece;
+		readonly "pi-roam": Piece;
 		readonly node: Readonly<Record<string, Piece>>;
 		readonly piEnv: Readonly<Record<string, Piece>>;
 	};
 };
+
+/**
+ * The manifest's format: 2 since the build's own piece is `pieces["pi-roam"]`, `pieces.p4` in format 1. A reader that
+ * knows neither refuses the manifest rather than missing a piece.
+ */
+export const MANIFEST_FORMAT = 2;
 
 /**
  * The manifest's text as docs/install.md lays it out, which the `sh` installer reads with `grep` and `sed`: tabs, each
@@ -63,13 +69,13 @@ export function manifestText(manifest: Manifest): string {
 			);
 	return [
 		"{",
-		'\t"format": 1,',
+		`\t"format": ${MANIFEST_FORMAT},`,
 		`\t"build": ${JSON.stringify(manifest.build)},`,
 		`\t"sha": ${JSON.stringify(manifest.sha)},`,
 		`\t"node": ${JSON.stringify(manifest.node)},`,
 		`\t"piEnv": ${JSON.stringify(manifest.piEnv)},`,
 		'\t"pieces": {',
-		`\t\t"p4": ${piece(manifest.pieces.p4)},`,
+		`\t\t"pi-roam": ${piece(manifest.pieces["pi-roam"])},`,
 		'\t\t"node": {',
 		...systems(manifest.pieces.node),
 		"\t\t},",
@@ -141,15 +147,19 @@ export function pinnedDaemons(listing: readonly string[]): { readonly system: st
 	});
 }
 
-/** The entries of the p4 piece: `bin/p4` (the launcher) and `node_modules/`, as docs/install.md lays it out. */
-export async function p4Entries(nodeModules: string, launcher: string, esbuild: EsbuildPackages): Promise<TarEntry[]> {
+/** The entries of the Pi Roam piece: `bin/pi-roam` (the launcher) and `node_modules/`, as docs/install.md lays it out. */
+export async function piRoamEntries(
+	nodeModules: string,
+	launcher: string,
+	esbuild: EsbuildPackages,
+): Promise<TarEntry[]> {
 	const entries: TarEntry[] = [
 		{ kind: "folder", path: "bin" },
-		{ kind: "file", path: "bin/p4", source: launcher, executable: true },
+		{ kind: "file", path: "bin/pi-roam", source: launcher, executable: true },
 		{ kind: "folder", path: "node_modules" },
 	];
 	await walk(nodeModules, "node_modules", entries);
-	// Dangling until the installer makes the build's `pi-env` link: p4 finds the daemons in pi-env's `bin/`
+	// Dangling until the installer makes the build's `pi-env` link: Pi Roam finds the daemons in pi-env's `bin/`
 	// (src/daemons.ts), through links.
 	entries.push({ kind: "link", path: "node_modules/@earendil-works/pi-env/bin", target: "../../../pi-env" });
 	// esbuild resolves `@esbuild/<platform>/bin/esbuild` (its lib/main.js): each platform's package names the binary of
@@ -181,7 +191,7 @@ async function walk(folder: string, path: string, entries: TarEntry[]): Promise<
 		const source = join(folder, name);
 		const found = await lstat(source);
 		if (found.isSymbolicLink())
-			throw new Error(`install-pieces: ${source} is a link; the p4 piece holds none of npm's`);
+			throw new Error(`install-pieces: ${source} is a link; the Pi Roam piece holds none of npm's`);
 		if (found.isDirectory()) {
 			entries.push({ kind: "folder", path: at });
 			await walk(source, at, entries);
@@ -191,7 +201,7 @@ async function walk(folder: string, path: string, entries: TarEntry[]): Promise<
 	}
 }
 
-/** What the p4 piece leaves out of the install's `node_modules`, besides every `.bin`. */
+/** What the Pi Roam piece leaves out of the install's `node_modules`, besides every `.bin`. */
 const LEFT_OUT = new Set([
 	"node_modules/.package-lock.json",
 	"node_modules/@earendil-works/pi-env/bin",
@@ -199,14 +209,16 @@ const LEFT_OUT = new Set([
 ]);
 
 /**
- * The check of each file of the p4 piece: refuses a native file (a `.node` addon, Mach-O, ELF or PE: one platform's)
+ * The check of each file of the Pi Roam piece: refuses a native file (a `.node` addon, Mach-O, ELF or PE: one platform's)
  * and a file naming one of `folders` (the release's folder: the install's lock names its temporary tarballs).
  */
-export function p4FileCheck(folders: readonly string[]): (entry: TarEntry, bytes: Buffer) => void {
+export function piRoamFileCheck(folders: readonly string[]): (entry: TarEntry, bytes: Buffer) => void {
 	const named = folders.map((folder) => Buffer.from(folder));
 	return (entry, bytes) => {
 		if (nativeFile(entry.path, bytes)) {
-			throw new Error(`install-pieces: ${entry.path} is a native file; the p4 piece is the same on every platform`);
+			throw new Error(
+				`install-pieces: ${entry.path} is a native file; the Pi Roam piece is the same on every platform`,
+			);
 		}
 		if (named.some((folder) => bytes.includes(folder))) {
 			throw new Error(`install-pieces: ${entry.path} names the release's folder`);
@@ -377,8 +389,8 @@ async function binListing(packageFolder: string): Promise<string[]> {
 	return lines.sort((a, b) => byBytes(a.path, b.path)).map(({ line }) => line);
 }
 
-/** The p4 piece of `build`: `release:p4:local`'s install built by `host`'s pinned Node, made the same for every platform. */
-async function p4Piece(
+/** The Pi Roam piece of `build`: `release:p4:local`'s install built by `host`'s pinned Node, made the same for every platform. */
+async function piRoamPiece(
 	build: string,
 	host: { readonly pins: NodePins; readonly platform: NodePlatform },
 	esbuild: { readonly version: string; readonly packages: EsbuildPackages },
@@ -405,9 +417,9 @@ async function p4Piece(
 	if (installed.version !== esbuild.version) {
 		throw new Error(`install-pieces: the release installed esbuild ${installed.version}, not ${esbuild.version}`);
 	}
-	const entries = await p4Entries(nodeModules, join(P4, "scripts", "p4-launcher.sh"), esbuild.packages);
-	const file = `p4-${build}.tar.gz`;
-	const written = await writeTarGz(join(files, file), entries, p4FileCheck([release, await realpath(release)]));
+	const entries = await piRoamEntries(nodeModules, join(P4, "scripts", "pi-roam-launcher.sh"), esbuild.packages);
+	const file = `pi-roam-${build}.tar.gz`;
+	const written = await writeTarGz(join(files, file), entries, piRoamFileCheck([release, await realpath(release)]));
 	return { file, ...written };
 }
 
@@ -493,7 +505,7 @@ if (import.meta.main) {
 			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, folder }, work, files);
 		}
 		const piEnv = await piEnvPieces(daemons, work, files);
-		const p4Built = await p4Piece(
+		const built = await piRoamPiece(
 			build,
 			{ pins: node, platform },
 			{ version: esbuildVersion, packages },
@@ -507,10 +519,10 @@ if (import.meta.main) {
 			sha,
 			node: node.version,
 			piEnv: daemons.version,
-			pieces: { p4: p4Built, node: nodePieces, piEnv },
+			pieces: { "pi-roam": built, node: nodePieces, piEnv },
 		};
 		await writeFile(join(out, "manifest.json"), manifestText(manifest));
-		const sizes = [p4Built, ...Object.values(nodePieces), ...Object.values(piEnv)];
+		const sizes = [built, ...Object.values(nodePieces), ...Object.values(piEnv)];
 		for (const piece of sizes) console.log(`${piece.file}  ${(piece.size / 1024 / 1024).toFixed(1)} MiB`);
 		console.log(`\nPieces of ${build} (${sha}): ${out}`);
 	} finally {

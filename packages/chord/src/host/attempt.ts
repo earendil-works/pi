@@ -22,7 +22,18 @@ import type {
 } from "../contracts/index.ts";
 import { contractData, currentVersion, grantedAt, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
-import { asChordError, checkArgs, checkParams, invalid, openFailure, stackless, type Value } from "../data/internal.ts";
+import {
+	asChordError,
+	checkArgs,
+	checkParams,
+	handedOut,
+	invalid,
+	keptCause,
+	keptError,
+	openFailure,
+	stackless,
+	type Value,
+} from "../data/internal.ts";
 import type { DocumentDefinition, HandleOf, JsonObject, KeyedBy, Tx } from "../documents/index.ts";
 import {
 	type AnyDefinition,
@@ -474,8 +485,8 @@ type RoutineRun = { readonly abort: AbortController; readonly calls: Work };
  */
 type Reloaded = { started: boolean; draining: boolean; callsDrained: boolean; routinesStopped: boolean };
 
-/** A first dependency check that did not park: the shared answer. */
-const NOT_PARKED = { done: true, cause: undefined } as const;
+/** A first dependency check that did not park, or whose park is over (it keeps no cause): the shared answer. */
+const CHECKED = { done: true, cause: undefined } as const;
 
 /** No documents declared: the shared empty map. */
 const NO_DOCUMENTS: ReadonlyMap<string, AnyDefinition> = new Map();
@@ -528,6 +539,16 @@ type Activation =
 
 /** How an activation that did not go live ended. */
 type NotLive = Exclude<Activation, { readonly kind: "live" }>;
+
+/** `outcome` as an attempt keeps it: its error an inert copy (`keptError`); `outcome` itself when it is one already. */
+function keptOutcome(outcome: NotLive): NotLive {
+	if (outcome.kind === "failed") {
+		const cause = keptCause(outcome.cause);
+		return cause === outcome.cause ? outcome : { kind: "failed", cause };
+	}
+	const error = keptError(outcome.error);
+	return error === outcome.error ? outcome : { kind: "ended", error };
+}
 
 /** What an attempt's activation span links to (its object's first trigger, or its last attempt's span) and its number. */
 export type AttemptTrace = { readonly trigger: TelemetryContext; readonly attempt: number };
@@ -695,7 +716,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#changed: PromiseWithResolvers<void> | undefined;
 	/**
 	 * Its first dependency check, for a reload (its report, its predecessor's references): waited for by someone, or
-	 * done with why it parked (`undefined`: it did not). Made by the first who asks or by the check.
+	 * done with why it parked while that park lasts (`undefined`: it did not park, or its park is over; a kept cause
+	 * would keep its error past the episode it describes). Made by the first who asks or by the check.
 	 */
 	#check:
 		| { readonly done: false; readonly waiting: PromiseWithResolvers<FailureCause | undefined> }
@@ -1324,18 +1346,22 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * Abandons the activation with `outcome` (once): its waits stop and the openers' and calls' contexts are aborted,
 	 * their signal remembered by its token first: a transaction its own end cancels is not reported. A facade stops
 	 * serving its re-exposed named queries (`#endFacade`). Its first dependency check is settled (`checked`): one
-	 * abandoned before it ran (its object ended first) never runs it, and what waits for it goes on.
+	 * abandoned before it ran (its object ended first) never runs it, and what waits for it goes on. `kept`: the
+	 * outcome's inert copy, when its caller made one already.
 	 */
-	abandon(outcome: NotLive): void {
-		this.#abandon(outcome, EVERY_CALL);
+	abandon(outcome: NotLive, kept: NotLive = keptOutcome(outcome)): void {
+		this.#abandon(outcome, kept, EVERY_CALL);
 	}
 
-	/** `abandon`, ending the admitted calls `ends` selects. */
-	#abandon(outcome: NotLive, ends: (call: CallContext) => boolean): void {
+	/**
+	 * `abandon`, keeping `kept` (`outcome`'s inert copy) as what its activation returns, ending the admitted calls
+	 * `ends` selects. Its contexts' abort reason is handed to its work now: the error itself, its stack made text.
+	 */
+	#abandon(outcome: NotLive, kept: NotLive, ends: (call: CallContext) => boolean): void {
 		if (this.#abandoned !== undefined) return;
-		this.#abandoned = outcome;
+		this.#abandoned = kept;
 		this.#settleCheck(undefined);
-		const reason = outcome.kind === "ended" ? outcome.error : outcome.cause.error;
+		const reason = handedOut(outcome.kind === "ended" ? outcome.error : outcome.cause.error);
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
 		this.#endCalls(this.#abort.signal, ends);
@@ -1477,7 +1503,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * Its first dependency check: why it parked (`parkedCause`), `undefined` when it went on (its dependencies live) or
-	 * its activation ended before, or it was abandoned. It answers the report of the reload that started it; the holds
+	 * its activation ended before, or it was abandoned, or asked once that park was over (a reload asks right after its
+	 * commit, before the check of an attempt it started). It answers the report of the reload that started it; the holds
 	 * a reload kept for it go when its factory's requests are bound, it is denied, or it fails (`dependenciesTaken`),
 	 * not here: an admission parked on a loading source settles it before the factory bound anything.
 	 */
@@ -1494,9 +1521,16 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#settleCheck(cause: FailureCause | undefined): void {
 		const check = this.#check;
 		if (check?.done === true) return;
-		// Not parked (most attempts): the shared answer, nothing made.
-		this.#check = cause === undefined ? NOT_PARKED : { done: true, cause };
-		check?.waiting.resolve(cause);
+		// Not parked (most attempts): the shared answer, nothing made. A cause is kept with its stack made text (its frames
+		// would keep whatever ran when it was made: the facets of a host's load).
+		const kept = cause === undefined ? undefined : keptCause(cause);
+		this.#check = kept === undefined ? CHECKED : { done: true, cause: kept };
+		check?.waiting.resolve(kept);
+	}
+
+	/** Its park is over: its first check keeps no cause from now on (whoever asked meanwhile has it). */
+	#parkOver(): void {
+		if (this.#check?.done === true) this.#check = CHECKED;
 	}
 
 	/** Whether it is parked on its dependencies (the dependency check runs). */
@@ -1565,7 +1599,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			if (handler === undefined)
 				throw lacking(this.#object.label, currentVersion(served.contract), method, "method");
 		} catch (error) {
-			return Promise.reject(error);
+			// Handed to the caller now: the error itself, its stack made text (a caller may keep it: page state).
+			return Promise.reject(handedOut(error));
 		}
 		const { host, served } = this.#object;
 		const ownAbort = this.#decision === undefined ? undefined : withOwnAbortSignal(context);
@@ -1601,13 +1636,20 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// captures them, not the `let`s above.
 		const run = handler;
 		const runArgs = checked.args;
-		(async () => run(runArgs, ctx))().then(running.resolve, running.reject);
+		// A failure is handed to the caller now: the error itself, its stack made text (a caller may keep it: page state).
+		(async () => run(runArgs, ctx))().then(running.resolve, (error: unknown) => running.reject(handedOut(error)));
 		const answer = awaitWithContext(running.promise, callContext);
 		const settled = ownAbort === undefined ? answer : answer.finally(() => this.#answered(ctx, ownAbort.release));
 		if (checked.kind === "call" || checked.result === undefined) return settled;
 		// The handler's result is the current version's: its mapping back is the provider's (results are not validated).
 		const back = checked.result;
-		return settled.then((result) => back(result as Value));
+		return settled.then((result) => {
+			try {
+				return back(result as Value);
+			} catch (error) {
+				throw handedOut(error);
+			}
+		});
 	}
 
 	/** The `chord.method` span of a call of `method` acting as `acting`, under `parent`. */
@@ -1774,10 +1816,10 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * Ends the attempt at once (the seal fence): calls, openers and routines aborted with `error` (their callers
 	 * rejected with it), its transactions refused and the one holding the line discarded, its job invocations cut off
 	 * (an in-memory run ends `aborted` with `runs` as its reason: `reload` for a native restart, slice 7b §8); documents
-	 * stay readable.
+	 * stay readable. `kept`: `error`'s inert copy, when its caller made one already.
 	 */
-	seal(error: ChordError, runs: CutReason = "restart"): void {
-		this.#seal(error, runs, EVERY_CALL);
+	seal(error: ChordError, runs: CutReason = "restart", kept: ChordError = keptError(error)): void {
+		this.#seal(error, kept, runs, EVERY_CALL);
 	}
 
 	/**
@@ -1788,21 +1830,22 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * again: its object's end, a reload) ends such a call while its answer has not settled.
 	 */
 	sealReadmitted(error: ChordError): void {
-		this.#seal(error, "restart", UNCOMMITTED);
+		this.#seal(error, keptError(error), "restart", UNCOMMITTED);
 	}
 
 	/**
-	 * `seal`, ending the admitted calls `ends` selects. Sealed again (after a readmission spared some calls), it ends
-	 * those still unanswered with `error`.
+	 * `seal`, keeping `kept` (`error`'s inert copy, made once for every store: its abandonment, its jobs' seal), ending
+	 * the admitted calls `ends` selects. Sealed again (after a readmission spared some calls), it ends those still
+	 * unanswered with `error`.
 	 */
-	#seal(error: ChordError, runs: CutReason, ends: (call: CallContext) => boolean): void {
+	#seal(error: ChordError, kept: ChordError, runs: CutReason, ends: (call: CallContext) => boolean): void {
 		// A drained old attempt stops counting as old work at its seal (once: an abandoned attempt is not draining).
 		if (this.draining) this.#object.host.oldWork.close();
-		if (this.#abandoned === undefined) this.#abandon({ kind: "ended", error }, ends);
-		else if (this.answering) this.#endCalls(this.#endedWith(error), ends);
+		if (this.#abandoned === undefined) this.#abandon({ kind: "ended", error }, { kind: "ended", error: kept }, ends);
+		else if (this.answering) this.#endCalls(this.#endedWith(handedOut(error)), ends);
 		const { documents } = this.#object;
 		documents.fence(this.#token);
-		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(kept, runs);
 	}
 
 	/**
@@ -2064,6 +2107,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			}
 		} finally {
 			this.#parkEnded();
+			this.#parkOver();
 			long.stop();
 			for (const release of waits) release();
 			this.#parked = undefined;

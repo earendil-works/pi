@@ -143,6 +143,10 @@ const MAKE_REFUSALS: ReadonlySet<string> = new Set([
 	"makeNeedsParticipant",
 	"makeNeedsEditor",
 	"makeNeedsAdmin",
+	"policyInvalid",
+	"policyNoMake",
+	"policyNotListed",
+	"policyLocked",
 ]);
 
 /** Whether `error` is a make refusal of the things layer (`forbidden`, its message one of `MAKE_REFUSALS`). */
@@ -166,6 +170,15 @@ async function mayNotMake(
 	ctx: Ctx<P4Principal>,
 ) {
 	const kinds = await ctx.get(ThingKindsView, {});
+	// Device policy decides before anyone's role does: its refusal, by its layer, ends the question.
+	const policy = kinds.policies.value[Kind.name];
+	if (policy !== undefined)
+		return forbidden(
+			`you may not make ${agentKind(Kind.name)}: ${POLICY_WHY[policy.key]} (${LAYER_NAMES[policy.by]})`,
+			{
+				message: messages.message(policy.key, policy.by),
+			},
+		);
 	const kind = kinds.kinds.value[Kind.name];
 	const workspaceKind = kinds.workspaceKinds.value[Kind.name];
 	const make = kind?.make ?? workspaceKind?.make ?? null;
@@ -213,6 +226,17 @@ function holdsNone(
 export function kindWord(kind: KindName): string {
 	return kind.slice(kind.lastIndexOf(".") + 1);
 }
+
+/** Why device policy refuses a make, as the agents read it. */
+const POLICY_WHY = {
+	policyInvalid: "the policy blocks this kind whole (its restriction can't be applied as written)",
+	policyNoMake: "the policy doesn't allow making it",
+	policyNotListed: "the policy only allows what its files list (they make those themselves)",
+	policyLocked: "the policy sets it: change it in the policy, not here",
+} as const;
+
+/** A config layer as the agents' refusals name it. */
+const LAYER_NAMES = { admin: "device policy", organization: "the organization's policy", pi: "pi.json" } as const;
 
 /** A rung as a refusal names it. */
 const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;

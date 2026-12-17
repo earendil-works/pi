@@ -51,12 +51,14 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { AgentParts, type Owners, type Plugins, type Tables } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
+import { type CodemodeChoice, codemodeIn } from "./codemode-choice.ts";
 import { type ConversationKey, conversationId, type ExpandedMention, INPUT_ENTRY, inputDraft } from "./contract.ts";
 import {
 	type Deadline,
 	HarnessPlugins,
 	HarnessSettings,
 	HeldThings,
+	type Holding,
 	type OpenHarness,
 	type RunSettings,
 	SessionHarness,
@@ -64,13 +66,12 @@ import {
 } from "./contract.worker.ts";
 import { effectsOf } from "./effects.ts";
 import { follow } from "./follow.ts";
-import { HANDOFF } from "./handoff.ts";
 import { messages } from "./messages.ts";
 import { AppliedHolding, LOADING_MS } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { REPLIES } from "./reply.ts";
 import { SENDERS } from "./senders.ts";
-import { ConversationSettings, locationsOf, type Pins } from "./settings.ts";
+import { ConversationSettings, locationsOf } from "./settings.ts";
 import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
 import { KindTools } from "./thing-tools.ts";
 import { Wakeups } from "./wakeups.ts";
@@ -103,9 +104,6 @@ type Opened = {
 	readonly cancel: () => void;
 };
 
-/** No run pinned a location. */
-const NO_PINS: Pins = {};
-
 /** Why an ending worker's harness opens nothing. */
 const ENDING = new Error("harness: the worker is ending");
 
@@ -127,10 +125,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const changes = self.writable(0);
 	const changed = (): void => changes.set(changes.value + 1);
 	const deadline = self.writable<Deadline>({ wakeAt: undefined });
-	/** The runs' pinned locations of the Durable open now (`ConversationSettings`), by conversation. */
-	const pins = self.writable<Pins>(NO_PINS);
-	/** Where each conversation works now: a running one where its run started, else where the settings want it. */
-	const locations = self.derive([settings, pins], ([now, pinned]) => locationsOf(now, pinned));
+	/** Where each conversation works now, as the settings want it. */
+	const locations = self.derive([settings], ([now]) => locationsOf(now));
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
 	/**
 	 * Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused.
@@ -147,6 +143,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const owners = self.writable<Owners>({});
 	/** The tables last given to the parts: a new object only when one of them changed. */
 	let tables: Tables | undefined;
+	/** The holding last given to the parts (none: withdrawn), whose nearest code mode thing decides code mode. */
+	let chosen: Holding | undefined;
 	/**
 	 * Ends what `opened` holds: the pair's watches, the parts' watches and effects, the wakeups, Durable (the join), the
 	 * held objects. Under no caller's context: the close is owed whole, whoever started it and whoever stopped waiting
@@ -191,7 +189,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 						woken: wakeups.woken,
 						paired: () => apply(),
 						owners: (value) => owners.set(value),
-						pinsChanged: (value) => pins.set(value),
+						codemode: () => codemodeIn(chosen),
 					},
 					opening,
 				);
@@ -222,7 +220,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		// Nothing starts once the work ended (no part is given, no effect runs).
 		if (over()) return;
 		const { parts: given, applied } = opened.value;
-		const chosen = applied.choose(holding.value);
+		chosen = applied.choose(holding.value);
 		if (chosen === undefined) given.withdraw();
 		else given.apply(chosen, tablesNow());
 	};
@@ -278,7 +276,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			if (context.abortSignal?.aborted === true) throw error;
 			if (over()) return;
 			const why = bound.abortSignal?.aborted === true ? `not ready in ${READY_MS} ms` : "failed";
-			reportError(`p4 harness: ${runtime.value.session}: ${waiting} ${why}`, error, BACKGROUND_CONTEXT);
+			reportError(`pi-roam harness: ${runtime.value.session}: ${waiting} ${why}`, error, BACKGROUND_CONTEXT);
 		} finally {
 			clearTimeout(timer);
 			cancel();
@@ -335,14 +333,15 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return closing();
 		},
 		deadline,
+		active,
 		get objects() {
 			return opened.value.parts.objects;
 		},
-		location: (conversation, context) => opened.value.settings.current(conversationId(conversation), context),
+		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
 		locations,
 		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
-		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry }, context) => {
+		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat }, context) => {
 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
 				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
@@ -359,7 +358,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			const draft = inputDraft(author, expanded.text, placed, entry);
+			const draft = inputDraft(author, expanded.text, placed, entry, chat);
 			return (await target.submit({ ...draft, requestId, whenBusy }, context)).id;
 		},
 	};
@@ -429,8 +428,8 @@ type Sources = {
 	readonly paired: () => void;
 	/** Told each value of the interfaces' owners (`ThingKindsView.interfaces`). */
 	readonly owners: (owners: Owners) => void;
-	/** Told each change of the runs' pinned locations (`ConversationSettings`). */
-	readonly pinsChanged: (pins: Pins) => void;
+	/** Code mode for the agents now, read at each use. */
+	readonly codemode: () => CodemodeChoice;
 };
 
 /**
@@ -458,10 +457,6 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		codemode: () => codemode,
 		registry,
 		durable: () => durable,
-		// Its pins go with Durable's close (the runs' observers end): nothing is published once this open is closing.
-		pinsChanged: (pins) => {
-			if (context.abortSignal?.aborted !== true) sources.pinsChanged(pins);
-		},
 	});
 	// A failed open closes what it acquired whole, under no caller's context (the opening's may be what aborted it).
 	let close = async () => cancel();
@@ -475,21 +470,35 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			storage,
 			{
 				models: () => parts.models,
+				// Every model request through the harness (runs, compaction, hooks, tools, the prompt cache refreshes that
+				// replay a request's options) ends its `User-Agent` in `pi-roam`. The attribution is pi's on purpose (Durable's
+				// default, `PI_ATTRIBUTION`): OpenRouter counts Roam's requests in pi's app and keeps that app's title.
+				identity: { client: "pi-roam" },
 				registry,
-				// The base selection is the harness's: every installed extension but the conversations' own replies.
-				settings: () => ({ ...sources.run.value, extensions: settings.selection(registry.snapshot()) }),
-				// A run works where it started (`runLocation`): a move applies from the conversation's next run.
-				env: async ({ conversationId, read }, ctx) => {
-					const at = await settings.runLocation(conversationId, read, ctx);
+				// The base selection is the harness's: every installed extension but the conversations' own replies, and
+				// code mode only while it is on.
+				settings: () => ({
+					...sources.run.value,
+					extensions: settings.selection(registry.snapshot(), sources.codemode().kind === "on"),
+				}),
+				// Where the conversation works now: a move applies from its next request or tool call.
+				env: async ({ conversationId }, ctx) => {
+					const at = await settings.location(conversationId, ctx);
 					return at === undefined ? undefined : parts.env(at, ctx);
 				},
 				conversationCreated: settings.created,
 				onWake: sources.woken,
-				onReport: (report) => reportError(`p4 harness: ${runtime.session}`, report, BACKGROUND_CONTEXT),
+				onReport: (report) => reportError(`pi-roam harness: ${runtime.session}`, report, BACKGROUND_CONTEXT),
 			},
 			context,
 		);
-		codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
+		codemode = sessionCodemode(
+			() => workerSandbox(runtime.codemode),
+			() => {
+				const now = sources.codemode();
+				return now.kind === "on" ? now.maxOutputTokens : undefined;
+			},
+		);
 		// A subagent's tools allowlist is made of the tools installed now: a change of them is followed while there is
 		// one, but not the follower's own reply installs (the follow under way takes them). Counted after the install
 		// returns: a listener runs inside `install`, which may be inside a follow.
@@ -504,7 +513,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		// Held with the harness's context, released at its close: an interface's namespace takes its owner's description.
 		follow(hold(ThingKindsView, {}, context).interfaces, sources.owners, context);
 		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
-		const own = { before: [codemode, SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images)] };
+		const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			{
 				registry,

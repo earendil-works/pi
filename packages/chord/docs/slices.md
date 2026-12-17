@@ -363,6 +363,12 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`, `install.test.ts`, `build.test.ts`,
   `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions "A plugin is a folder of a
   repository".
+- **The fetch alone** (built 2026-12-15, no slice of its own; ERNDL-1737): `fetchPlugin(source, dir, ctx, { npmCommand,
+  maxUnpackedBytes })` in `node/plugins/install.ts`, `installPlugin`'s fetch half (git's shallow fetch of a ref, npm's
+  pack with `--ignore-scripts` refused over the bytes of its archive decompressed, then extracted), writing the
+  repository into a folder it makes and nothing else; every install command in a process group (`command.ts`; a tree
+  through `taskkill` on Windows) killed and awaited, its killer too, on abort, its output bounded to a 64 KiB tail.
+  Tests in `test/node/plugins/install.test.ts` ("fetchPlugin"), `command.test.ts`, `command-win32.test.ts`.
 - **A facet is bound to its plugin's directory** (built 2026-12-07, no slice of its own; ERNDL-1548): a loaded facet is
   kept at a reload only when its script has the same digest and comes from the same plugin directory (`pluginFile`'s):
   `SetEntry.dir`, `LoadedScript` (`surfaces/loaded.ts`; a client's scripts bind none), the runtime's entries and
@@ -406,6 +412,21 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `fingerprints.ts` removed. Tests in `test/node/files/` and `test/node/plugins/watcher.test.ts`,
   `running-records.test.ts`, `base-records.test.ts`, `package-records.test.ts`; the module's and the watcher's tests
   also on Windows (last access on); decision "One file watcher: changed is what differs from what runs".
+- **Roots in a stack** (built 2026-12-15, no slice of its own; ERNDL-1839): `PluginRoot.stack`, shadowing by
+  specificity and the claims of broken folders in `mergeRootListings` (`node/plugins/discover.ts`: `shadowed`,
+  `DiscoveryProblem.entry` and `claim`, `pathOwners`), shadowed plugins as path owners in the component and the
+  watcher, a winner change dropping the name's builds, what is installed kept per physical plugin
+  (`package-records.ts`). Tests in `test/node/plugins/discover.test.ts`, `plugins.test.ts`, `watcher.test.ts`,
+  `package-records.test.ts` (each a describe naming ERNDL-1839); decision "Roots in a stack: a Pi's own plugins over
+  the shared ones".
+- **A selection of plugins** (built 2026-12-15, no slice of its own; ERNDL-1839): `PluginsOptions.select`, `chooseAmong`
+  and `PluginsDiscovery` (`excluded`, `choices`) in `node/plugins/discover.ts` and `plugins.ts`, requiredness per
+  plugin on the `Plugin` record, discoveries one at a time in order, excluded plugins as path owners and name holders
+  in the watcher (`nameHolders`), a kind's first set made again from a discovery published during its builds, the made
+  kinds' membership in the dirty check (`PluginWatcher.sets` by kind), `applyOnly` (a scoped apply on `apply`'s queue).
+  Tests in `discover.test.ts`, `plugins.test.ts`, `watcher.test.ts` (each a describe naming ERNDL-1839); example
+  `test/examples/103-plugin-selection.ts`; decision "The app chooses which discovered plugins load; required per
+  plugin".
 
 ## The slices
 

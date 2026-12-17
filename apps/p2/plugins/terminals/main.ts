@@ -469,18 +469,20 @@ function handle(client: Client, message: unknown): void {
 				close(hosted);
 				return;
 			}
-			// A job in front of the shell (an editor, a build): the viewer asks before killing it. Background jobs do not
-			// count. When the daemon cannot tell (it predates `ptyForeground`, or the terminal just ended), close.
+			// A job in front of the shell (an editor, a build), or a machine that can't tell (Windows): the viewer asks
+			// before killing it. Background jobs do not count. When the daemon fails to answer (it predates
+			// `ptyForeground`, or the terminal just ended), close.
 			void hosted.pty
 				.foreground()
 				.catch(() => undefined)
-				.then((job) => {
+				.then((front) => {
 					if (terminals.get(hosted.info.id) !== hosted) return;
-					if (job && !hosted.info.exited)
+					if (front !== undefined && front.kind !== "program" && !hosted.info.exited)
 						send(client, {
 							type: "busy",
 							terminalId: hosted.info.id,
-							...(job.name ? { program: job.name } : {}),
+							// Without a program, the machine can't tell (Windows); a job without a name is named by its pid.
+							...(front.kind === "job" ? { program: front.name ?? `process ${front.pid}` } : {}),
 						});
 					else close(hosted);
 				});
@@ -698,8 +700,8 @@ async function read(request: Extract<HostCall, { op: "read" }>, cancelled: Promi
 /** The name of the job in front of the terminal's shell, while one runs. */
 async function foreground(hosted: Hosted): Promise<string | undefined> {
 	if (terminals.get(hosted.info.id) !== hosted || !hosted.pty || hosted.info.exited) return undefined;
-	const job = await hosted.pty.foreground().catch(() => undefined);
-	return job ? (job.name ?? `process ${job.pid}`) : undefined;
+	const front = await hosted.pty.foreground().catch(() => undefined);
+	return front?.kind === "job" ? (front.name ?? `process ${front.pid}`) : undefined;
 }
 
 /**

@@ -1,6 +1,6 @@
-# Writing p4 plugins and apps: the target API (v3.5)
+# Writing Pi Roam plugins and apps: the target API (v3.5)
 
-For plugin and app authors: the API p4 is built to. Everything here is to be built or changed; section 27 gives the
+For plugin and app authors: the API Pi Roam is built to. Everything here is to be built or changed; section 27 gives the
 order, section 26 maps main's names to the new ones. **OPEN** marks a point still to decide, with whom. Code mode
 follows [ERNDL-724 Code mode and tools](https://linear.app/earendil/issue/ERNDL-724).
 
@@ -13,7 +13,7 @@ main's code still differs in a way a builder would trip on, the passage says wha
 **Decisions:** this document follows `things-decisions.md` items 144 to 170 (162, 163, 165 and 166 win where they
 differ; 168 is an agent's Make ceiling), 172 (a kind's ticks in its Chord contract, one version, `contract.ts`,
 built-in kinds through `/v1`, third-party kinds pinned, make naming), 173 (member and tick names unique: the Workspace
-methods `removeThing`, `moveThing`, `hideThing`, `setName`, `renameThing`, `makeThing`, `requestThing`, polls'
+methods `removeThing`, `moveThing`, `hideThing`, `setName`, `renameThing`, `makeThing`, `raise`, polls'
 `castVote`), 174 (a base change answers "restart needed"; nothing is rebuilt live), 175 (the UI: the nested pane grid,
 each view's piece of the address through its host, the view order with named steps, an app view declared as data, the
 things layer's reads and writes the UI needs), 194 to 197 (sessions in lists, fixed things, the agent thing's data,
@@ -21,7 +21,7 @@ kinds without view ids), 207 (apps chosen by the address: the full-path address 
 app, workspace names on a reader's own path; no inherited app), 217 (the home app), 231 (no `appView` with a root
 kind), 245 to 253 (a built-in plugin's API its contract files, bundled as copies; the things layer in the base; the
 harness owning what a kind gives the agent; records bound to things with owners; `PersonsRemoved`; generic make
-requirements; an app's `frame`; the base's invite address; host packages). Numbers appear below only where a builder needs to look one up.
+requirements; an app's `chrome`; the base's invite address; host packages). Numbers appear below only where a builder needs to look one up.
 
 Contents:
 1. The model in one page
@@ -36,7 +36,7 @@ Contents:
 10. People: persons, groups, invites
 11. Ticks: who may
 12. Approvals and policies: a plugin's hooks
-13. Requests: "make me a thing" (the inbox)
+13. Requests and the Inbox
 14. Lists: finding things
 15. Secrets: the vault
 16. Preferences
@@ -61,7 +61,7 @@ rows.
 
 | Word | What it is |
 |---|---|
-| **thing** | anything people and agents use: a notebook, a login, a machine, a session's agent, a workspace |
+| **thing** | anything people and agents use: a document, a login, a machine, a session's agent, a workspace |
 | **kind** | what a thing is: its state, methods and ticks, declared once with `<plugin>Plugin.thing`. Its members and ticks are one Chord contract (`Kind.contract`) with one version; the things layer adds whom each tick is for, the lowest role that has it, who may make one, and the make input |
 | **interface** | a contract many kinds implement, each from its own plugin (`pi.environments.machine`: this device, an SSH host); a consumer holds a thing through the interface without naming its kind (section 7) |
 | **workspace** | a place: it holds things (living in it), people (by their roles there) and, unless its workspace kind is a leaf, workspaces. Its **workspace kind** (`<plugin>Plugin.workspace`: a session, a project, the coding app) says what it is (section 8) |
@@ -104,18 +104,20 @@ place decides presence and what the party may do; the kinds' tables turn the run
 ```
 plugins/                the built-in plugins: one repository
   package.json          { "chord": { "plugins": ["*"] } }: every folder a plugin; their shared dependencies
-  notes/                a plugin: no package.json of its own
-    plugin.json         its manifest: name (its identity), title, description, icon; no version (p4's)
+  markdown-documents/   a plugin: no package.json of its own
+    plugin.json         its manifest: name (its identity), title, description, icon; no version (Pi Roam's)
     README.md           what it does: a `# Title` line and a paragraph (CHANGELOG.md, docs/<topic>.md optional)
-    plugin.ts           the plugin's maker, `notesPlugin = plugin("pi.notes")`: every name it declares, the manifest's
+    plugin.ts           the plugin's maker, `markdownDocumentsPlugin = plugin("pi.markdown-documents")`: every name it
+                        declares, the manifest's
     contract.ts         the kind: data only (its Chord contract with its ticks, and the things layer's data), imported
-                        by every facet of the plugin; other plugins import it as `@earendil-works/p4/v1/notes`
+                        by every facet of the plugin; other plugins import it as
+                        `@earendil-works/p4/v1/markdown-documents`
     store.ts            the plugin's store object: tables, named queries, writes (server only)
     server.ts           thingServer: the object for one caller, hooks
     web.tsx             thingPage: title, icon, views, Settings, Make; tool cards
     worker.ts           thingTools (the harness's contract): the agent's tools
-    messages.ts         the plugin's texts (`notesPlugin.messages`), every language
-    notes-view.tsx      components, named after what they show
+    messages.ts         the plugin's texts (`markdownDocumentsPlugin.messages`), every language
+    document-view.tsx   components, named after what they show
     test/               one test file per source file
 ```
 
@@ -123,39 +125,45 @@ A plugin is a folder of a repository in a plugin root (Chord's layout: `plugins.
 one plugin (its facet files at its top or in `src/`) or the folders its `package.json` lists in `chord.plugins`; a
 plugin needs no `package.json` of its own, and its dependencies are those of the nearest `package.json` above it in
 its repository (the repository's, or its own in npm workspaces). `plugin("<name>")` names it; Chord knows it by its
-folder's path in its root (`notes`, `acme-suite/polls`), which the Plugins tab and reload reports show. **Everything a
+folder's path in its root (`markdown-documents`, `acme-suite/polls`), which the Plugins tab and reload reports show. **Everything a
 plugin imports is its own copy, but the host packages** (the base's entry points `@earendil-works/p4/v1*`, React,
 Elanor, below; a built-in plugin's contract is a copy too): a file of
 another plugin imported by relative path, or a package bundled from its dependencies, is a second module instance, so
 plugins meet only through what the base serves: component tokens, registries, named React contexts (`namedContext`)
 and the contracts Chord binds by name and version. A plugin repository declares `@earendil-works/p4` as a peer and a dev dependency (its type check and tests),
-never in `dependencies`: the running p4's instance is the one it gets.
+never in `dependencies`: the running Pi's instance is the one it gets.
 
-Every facet is `export default defineFacet((host, self) => { ... })`. A plugin imports p4 through the base's entry
+Every facet is `export default defineFacet((host, self) => { ... })`. A plugin imports Pi Roam through the base's entry
 points and the built-in plugins' contracts, never relatively into another plugin or the base's `src/`; built-ins and
 third-party plugins use the same API, with no internal tier. In the tables of sections 4, 6, 8, 14, 18 and 19,
 *(reference)* marks an item no area doc teaches: it is part of the API, described here only.
 
-**The base's entry points** hold the base's own names and the packages p4 pins, one instance per process (a plugin's
-build leaves them out and each process passes its own in): `@earendil-works/p4/v1` for every host, `/v1/server`,
-`/v1/worker` and `/v1/web` for one facet kind (and `/v1/web/kit` beside `/v1/web`: what only the base's component
-implementations and the page host use), and `/v1/testing`, `/v1/testing/page` (page stand-ins) and
+**The base's entry points** hold the base's own names and the packages Pi Roam pins, one instance per process (a
+plugin's build leaves them out and each process passes its own in): `@earendil-works/p4/v1` for every host,
+`/v1/server`, `/v1/worker` and `/v1/web` for one facet kind (and `/v1/web/kit` beside `/v1/web`: what only the base's
+component implementations and the page host use), and `/v1/testing`, `/v1/testing/page` (page stand-ins) and
 `/v1/testing/register` (the type-stripping hook) for tests. No entry point exports a plugin's name; the testing ones are
-refused to every facet's build (`PLUGIN_API`: their registers install process-wide hooks). Beside the entry points, p4
-ships the config bases of a plugin repository: `@earendil-works/p4/tsconfig.plugin.json` (p4's compiler options, the
-stylesheet modules' types; no `customConditions`: types come from p4's `dist`) and `@earendil-works/p4/biome.plugin.json`
-(p4's formatter and linter), which the repository's `tsconfig.json` and `biome.json` extend.
+refused to every facet's build (`PLUGIN_API`: their registers install process-wide hooks). Beside the entry points,
+Pi Roam ships the config bases of a plugin repository: `@earendil-works/p4/tsconfig.plugin.json` (Pi Roam's compiler
+options, the stylesheet modules' types; no `customConditions`: types come from Pi Roam's `dist`) and
+`@earendil-works/p4/biome.plugin.json` (Pi Roam's formatter and linter), which the repository's `tsconfig.json` and
+`biome.json` extend.
 
 | Entry point | Holds |
 |---|---|
-| `@earendil-works/p4/v1` (shared) | every host: `plugin()` (the one way a plugin makes a name, "Names" below; no raw definer), `defineFacet` typed with p4's principals, the host kinds and typed ids, the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, Selections, the lists and objects it serves: sections 3 to 14), the page's sign-in constants and the base's addresses, the helpers for plugins (`withTicks` for server, worker and test code, never a page component, which reads `held.can`: `test/api-surface.test.ts`; `BACKGROUND_CONTEXT` likewise never in page code, which calls through `useAction`'s run: the same test, over every file a plugin's page facet reaches; `checkValue`, `described`, `contribute`, `until`, `reportError`, its context optional for page code; full paths by their machine's system, POSIX or Windows: `full-paths.ts`). Re-exported: Chord's root less its raw definers (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`, `hostKind`), pi-schema's root whole, pi-ai's provider and auth types, pi-ai's schemas of a model's configuration (models.json's parts: `ModelCostSchema`, `ModelInputLimitsSchema`, `ModelInputModalitySchema`, `ModelPromptCacheSchema`, `ProviderCompatSchema`, `ThinkingLevelMapSchema`, and its `openObject` builder), Durable's typed entry kinds. Its own names: `admin`, `advertisedKinds`, `agentKind`, `AgentPickRow`, `AgentsThing`, `agentTool`, `allOf`, `AllPeople`, `anyOf`, `appendedPath`, `AppliedHost`, `ApplyRecord`, `ArchivedList`, `ArchivedRow`, `Artifact`, `AssistantEntry`, `ATTENTION`, `attention`, `awaitWithContext`, `BACKGROUND_CONTEXT`, `BaseComparison`, `Caller`, `CallerKey`, `callerKeyOf`, `changelogSince`, `checkValue`, `ChildPresence`, `ChildRow`, `collect`, `collectedByKey`, `collectedByPlugin`, `CompactionEntry`, `compareNames`, `contribute`, `covers`, `DefaultApp`, `defineSummary`, `described`, `editor`, `EpochMs`, `epochNow`, `epochOf`, `epochPlus`, `evolveInterface`, `FailedPlugin`, `fileUrlPath`, `FolderColumn`, `FolderPath`, `foldName`, `forgetSignIn`, `formatBytes`, `fromHome`, `FULL_PATH_PATTERN`, `Group`, `GroupId`, `GroupMember`, `GroupView`, `HostFailures`, `idOf`, `InheritedRole`, `INVITE_PATH`, `InviteAgents`, `InvitePreview`, `InviteUses`, `isFullPath`, `isPlainStep`, `ItemKey`, `KeyCap`, `KeyModifiers`, `KeyStep`, `KeySteps`, `keyText`, `KindName`, `kindOfAgent`, `KindView`, `lastName`, `lastSeparator`, `LINK_PROTOCOL`, `LinkPerson`, `LinkRow`, `Locate`, `LocateAnswer`, `MadePlugin`, `MANIFEST_BOUNDS`, `ManagedBy`, `ManagedByKey`, `ManagedRow`, `ManagedThingsList`, `marked`, `matches`, `matchesWords`, `mayMake`, `Me`, `MovePreview`, `MoveReport`, `MyMarks`, `NAME_MAX`, `NewPluginArgs`, `NO_GROUP`, `NO_KIND`, `NO_THING`, `NO_TIME`, `NOT_ASKED`, `OpensWith`, `P4Principal`, `PAGE_SIGN_IN_STORAGE`, `pageBinding`, `parentPath`, `ParsedKey`, `parseKey`, `participant`, `Party`, `PartyInherited`, `PartyKey`, `partyKey`, `pathBelow`, `pathOf`, `PathParts`, `pathParts`, `PathRow`, `PathRules`, `pathSegments`, `Person`, `PersonGroup`, `PersonId`, `PersonRoleRow`, `PersonView`, `Pi`, `PI_WORKSPACE`, `PickerRow`, `PiGroupRow`, `PiLinkRow`, `PiPersonRow`, `PLACED_PATH_PATTERN`, `plugin`, `PluginManifest`, `PluginMarks`, `PluginName`, `PluginOrigin`, `PluginPath`, `pluginPathOf`, `PluginRow`, `PluginSourceKey`, `PluginText`, `PreviewedThing`, `PrivateLeaving`, `Problem`, `ProblemRow`, `QUERY_MAX`, `reaches`, `reportError`, `ResetEntry`, `resolvedPath`, `Role`, `RolePlaceRow`, `RolePlaces`, `RoleValue`, `Rollout`, `Rung`, `RUNGS`, `RunningHost`, `segmentsPath`, `selectBinding`, `SelectionList`, `SelectionRow`, `SelectionRowKey`, `SelectionSpec`, `Server`, `ServerBase`, `Session`, `SessionId`, `sessionOf`, `ShareRow`, `ShareSetter`, `shownVersion`, `SIGN_IN_STORAGE`, `SIGN_OUT_PATH`, `SignInId`, `Source`, `SourceKey`, `sourceKey`, `SourceLayer`, `SourceOutcome`, `stepText`, `SystemEntry`, `ThingId`, `ThingKindsView`, `ThingListRow`, `ThingOrWorkspaceId`, `ThingPlace`, `ThingsList`, `thingsMessages`, `TOKEN_PROTOCOL`, `toolOfAgent`, `ToolResultEntry`, `touchedWithin`, `TypedPath`, `UNINSTALLED`, `UnshownWhy`, `unread`, `until`, `UpdateCheck`, `UserEntry`, `VIEW_ID_PATTERN`, `viewer`, `ViewId`, `withAbortSignal`, `withCancel`, `withTicks`, `wordsOf`, `Workspace`, `WorkspaceId`, `WorkspacePath`. |
-| `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers, the one reader of a plugin's own files (`statPluginFile`, `readPluginFile`, `listPluginTopics`: its README, CHANGELOG and `docs/` topics at a location the base gives, never a path), the base's docs agents read (`SHIPPED_DOCS`, `statShippedDoc`, `readShippedDoc`: `pi:<topic>`, section 6). Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener, Chord Delta's `applyImmutable`, `assertValidOp` and `Op` as `applyDeltaImmutable`, `assertDeltaOp` and `DeltaOp` (a store taking changes as ops: the HTML widgets' state); Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place), Durable's environments; pi-env's and pi-mcp's clients; `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `Connection`, `connectionFetch` (pi-env's `http` mode: a machine host's `fetch`), `createMcpAuthProvider`, `crossed`, `crossedReport`, `FileError`, `FileStat` (a type), `FileSyncStateStore`, `FileSystemSyncRemote`, `findEnvKeys`, `FlushScheduler`, `forgetHostKey`, `getBuiltinModelDataGeneratedAt`, `Gives`, `givesTo`, `hashToken`, `HasWorkspaceOfKind`, `isJsonValue`, `LinkOpened`, `listenForLoopbackSignIn`, `listPluginTopics`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `mcpNamespace`, `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `personalizeOpenRouterCatalog`, `PersonsRemoved`, `piEnvDaemons`, `placedFolder`, `PluginFile` (a type), `PluginLocation` (a type), `processLock`, `pullSession`, `radiusGateway`, `readPluginFile`, `readShippedDoc`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `RestoreId`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SHIPPED_DOCS`, `ShippedDoc` (a type), `SignedOutPageScripts`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `startMcpSignIn`, `startSetOf`, `statPluginFile`, `statShippedDoc`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `thingAs`, `ThingCleanups`, `thingIdFor`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `TopicEntry` (a type), `uncrossed`, `uncrossedReport`, `unmarkStaged`, `uploadSession`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
-| `/v1/worker` | worker only: the worker's process values (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), `chord` and `hold` (a tool's Chord scope, section 6), `admitBySessionAccess`, `loadProvider`, `piEnvDaemons`, `placedFolder` (the server's placing, for a worker's make that takes a placed folder). Re-exported: Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place) with Durable's store storage, environments, image fitting and code mode, pi-codemode's sandbox, pi-env's client, pi-mcp's tool helpers, its client over a program's pipes and over HTTP (the servers of `mcp.json` files: a program, or an address reached through the machine's fetch with tokens from the server) and its check of an `mcpServers` entry, Chord's sync uploads. Its own names: `admitBySessionAccess`, `chord`, `CODEMODE_TOOL_NAME`, `CodemodeSandbox`, `Connection`, `connectionFetch`, `createCodemodeExtension`, `createCodingTools`, `createFitImagesExtension`, `createMcpResultSchema`, `createMcpToolName`, `FileSyncStateStore`, `fitImages`, `FlushScheduler`, `hold`, `imageLimits`, `isMcpServerOverride`, `loadProvider`, `LocalExecutionEnv`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpAuthProvider` (a type), `mcpNamespace`, `McpOAuthAuthorizationRequiredError`, `mcpServerSummary`, `McpSessionExpiredError`, `McpTimeoutError`, `namespacesOf`, `NodeExecutionEnv`, `normalizeMcpInputSchema`, `openProcess`, `piEnvDaemons`, `PipeTransport`, `placedFolder`, `RemoteExecutionEnv`, `sshConnection`, `STATELESS_PROTOCOL_VERSION`, `StoreStorage`, `StreamableHttpTransport`, `toCodemodeIdentifier`, `toMcpModelContent`, `uploadSession`, `validateMcpServerConfig`, `withChordHost`, `WorkerBusy`, `WorkerRuntime`. |
-| `/v1/web` | page only, what a plugin's pages use (the page host's own parts are `/v1/web/kit`'s): component tokens (`plugin(...).component`, `Components`, `useComponent`), page slots (`plugin(...).pageSlot`, `usePageSlot`, `slotOf`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks), the page's address (`homePath`, `navigate`, `ViewRoute`, `RouteShape`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups (Elanor's `Menu`, `ContextMenu` and `Popover` with the page's rules), commands and their keys (section 21, "Commands and keys"), the viewport, code colored by its language and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `useRegistry`, `useMessages`; no raw-reference hooks; their host provider is the base's own), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out): `Access`, `Action`, `ActionRow`, `AddThing`, `AppCannotShow`, `AppProps`, `Apps`, `appView`, `CheckRow`, `ChoiceRow`, `CodeColors`, `codeLanguage`, `CodeLines`, `CodeText`, `Command`, `command`, `CommandResult`, `CommandScope`, `componentOf`, `Components`, `ConfirmPopover`, `ConfirmSheet`, `ContextMenu`, `Destination`, `ErrorLine`, `GroupedRows`, `groupRows`, `groupView`, `GroupViewProps`, `Held`, `HereRows`, `Hold`, `homePath`, `HostedView`, `InputRow`, `InterfaceHeading`, `interfaceHeading`, `Invite`, `KeyBinding`, `KindGrouping`, `kindGrouping`, `LinkBase`, `Links`, `locatedThing`, `MakeElsewhere`, `MakeProps`, `MakeState`, `ManageDialog`, `Menu`, `messageOf`, `MoveDialog`, `MoveOfferArgs`, `MoveOption`, `moveOption`, `namedContext`, `Names`, `navigate`, `NotAvailable`, `OnPiece`, `OverriddenStart`, `overrideStateOf`, `Owned`, `PageConnection`, `PagedHold`, `pageHold`, `PageSlot`, `PageSlotOptions`, `PageView`, `PersonDetails`, `personView`, `PersonViewProps`, `PickerShell`, `PickRow`, `PiMark`, `PiSettings`, `PlainAccess`, `plugin`, `pluginTitle`, `Popover`, `Popup`, `PopupRootProps`, `PrivateChoice`, `Read`, `ReadData`, `Recommended`, `redirect`, `RegisteredApp`, `RegisteredApps`, `Result`, `RouteShape`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Settings`, `SettingsManage`, `SettingsTarget`, `Share`, `Sheet`, `SheetFrame`, `ShownLines`, `SidePartToken`, `SlotHandle`, `slotOf`, `SlotStorage`, `SlotValue`, `StoredSlotValue`, `SwitchRow`, `Target`, `TargetNamesAnswer`, `TextRow`, `thingPage`, `ThingPart`, `ThingSettingsProps`, `ThingViewProps`, `TitleRow`, `useAction`, `useArchived`, `useCodeColors`, `useCommand`, `useCommandKeys`, `useCommandTakes`, `useComponent`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useKeyMatch`, `useKindGrouping`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useNames`, `useNarrowViewport`, `useOverriddenStart`, `usePageCommands`, `usePageSlot`, `usePageView`, `usePeople`, `usePerson`, `usePopup`, `useRolePlaces`, `useScreenId`, `useSelection`, `useSheet`, `useTargetNames`, `useThing`, `useThings`, `useWarmCodeColors`, `useWorkspace`, `ValueOf`, `ValueRow`, `ViewHost`, `ViewHostProvider`, `ViewRoute`, `WebPlugin`, `WholeHold`, `workspacePage`, `workspaceView`, `WorkspaceViewProps`. |
-| `/v1/web/kit` | page only, beside `/v1/web` (one instance per page): what only the base's component implementations and the page host use (the things and chrome plugins, coding's Settings face, a third party replacing a token): the registries of kinds' pages, faces and headings, the page host's parts (`PageRoot`, `PageShown`, `usePageStep`, ...), the modal routes and their host's parts (`modalRouteView`, `useModalRouteView`, `useModalRouteHref`, `openModalRoute`, `closeModalRoute`), the view order, the pickers' and the owners' lists, the things plugin's own dialogs and moves. A plugin drawing its own pages never needs it. Its own names: `ActionRowProps`, `Added`, `AppChoice`, `appleDevice`, `Bindings`, `bindingsOf`, `BoundKey`, `CheckRowProps`, `ChoiceRowProps`, `closeModalRoute`, `CommandMenu`, `CommandMenuValue`, `Commands`, `commandsAt`, `CommandScopeMark`, `CommandScopeProvider`, `comparePersonRoles`, `ComponentEntry`, `ComponentToken`, `ConfirmPopoverProps`, `ConfirmSheetProps`, `DeclaredCommands`, `ElementCommandScope`, `EVERY_MANAGE`, `FromLabel`, `HandledCommand`, `Handler`, `headingOf`, `HostedViewProps`, `IndexedKey`, `InHostedView`, `InputRowProps`, `InterfaceHeadings`, `isConfiguration`, `isModifierKey`, `isTextField`, `KeyChange`, `KeyDecision`, `keyLabel`, `KeyLayer`, `KeyLog`, `KeyLogValue`, `KeyPress`, `KeyProblem`, `KeyRules`, `KeyRulesValue`, `KindGroup`, `KindMake`, `ListKind`, `MakeElsewhereEntry`, `ModalRouteProps`, `ModalRoutes`, `ModalRouteShown`, `modalRouteView`, `ModalRouteView`, `More`, `Move`, `MoveDialogProps`, `MoveOffer`, `MoveRead`, `NamedCommandScope`, `openModalRoute`, `PageContent`, `PageCurrent`, `PageHolds`, `pageOf`, `PageRoot`, `PageShown`, `Pending`, `PersonName`, `PickerShellProps`, `PickOption`, `PickRowProps`, `pluginRolesOf`, `PluginTitles`, `Pressed`, `pressedOf`, `pressedStep`, `recommendedAt`, `Refusal`, `RegisteredModalRoute`, `RegisteredModalRouteProps`, `Route`, `RowData`, `RowListProps`, `RowNoteProps`, `RowSheetProps`, `runCommand`, `Scope`, `ScopeKind`, `SearchFieldProps`, `SheetFrameProps`, `Shown`, `stepIndexKey`, `stepParts`, `StepParts`, `SwitchRowProps`, `takeResult`, `targetKey`, `TextRowProps`, `thingFaceOf`, `ThingFaceShown`, `ThingPages`, `TitleRowProps`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useCommandScopeMark`, `useCommandsVersion`, `useDefaultCommandScope`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useHostedView`, `useInviteLink`, `useInviteLinks`, `useKeyedCommandScopes`, `useMainCommandScope`, `useModalRouteHref`, `useModalRouteView`, `useMove`, `useMoveRead`, `useOpensWith`, `useOpenThing`, `useOverlayCommandScope`, `usePageStep`, `usePersonRoles`, `usePicker`, `usePlaceAt`, `usePrivatePreview`, `useRoute`, `useThingFaces`, `useViewChoices`, `useViewOrder`, `ValueRowProps`, `ViewChoice`, `ViewPick`, `workspaceFaceOf`, `WorkspaceFaceShown`, `WorkspacePages`. |
-| `/v1/testing` | a plugin's tests (tests never reload, so this entry may run built-in plugins' code): `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `testModelProvider` with `TEST_MODEL_PROVIDER`, `person`, `owner`, `openPage` with `Browser`, `ids`, `within` (a named wait), a kind's server tier (`kindServer` with `refused`, `runTool`, `toolNames`), the things layer as server code (`thingsStore`: `TestThings` and its rows), a page test's world (`pageWorld`), the places test plugin (`Place`, `TEST_PLACES`), another plugin's facet built as a Pi builds it (`pluginFacet`, `builtInPlugin`), and the contract test kits of the interfaces plugins implement (`machineConnectorCases`, `modelProviderCases`, `vaultBackendCases`: cases a plugin's test runs against its own implementation). Its own names: `Browser`, `BROWSER_SKIP`, `builtInPlugin`, `callAnswer`, `callsAnswer`, `DESKTOP`, `ids`, `kindServer`, `machineConnectorCases`, `modelProviderCases`, `openPage`, `owner`, `pageWorld`, `person`, `PHONE`, `Place`, `pluginFacet`, `refused`, `ROOT_CONVERSATION`, `runTool`, `SHOTS`, `TEST_MODEL_PROVIDER`, `TEST_PLACES`, `testHarness`, `testModelProvider`, `testPlugin`, `testServer`, `thingsStore`, `toolNames`, `vaultBackendCases`, `within`, `workerScripts`. |
-| `/v1/testing/page` | a plugin's page tests, page stand-ins (`*.test.tsx`; the entry is loaded first, `node --import @earendil-works/p4/v1/testing/page`, its register making `.tsx` files, CSS modules and jsdom's window ready before React DOM loads): the plugin's own components and every `/v1/web` hook on a real page host in jsdom, under React's StrictMode (every component rendered twice, every mount replayed, the recorded renders one per commit; no opt-out), linked in memory to a stand-in server the test seeds and changes live (the things layer's objects from a seeded model, its people lists among them: a place's or a thing's parties, invite links, archive, the person's role places, the pickers, the Pi's people and groups for an owner, a person and a group; a kind's object and its lists' rows as the test serves them, a session's worker's objects on that session's stand-in worker host, `StandIn.session`; the page's holds of a contract failed with the test's words by `behavior.failHolds(Contract, words)`), with the history's moves, the calls, the frames the page sends (and a gate holding them back) and the renders recorded, and a size for the elements a test names (`sizes`, `ElementSize`). Re-exported: none; Testing Library and jsdom are p4's optional peers, the test's own. Its own names: `ElementSize`, `insertText`, `Move`, `PageStandIns`, `pageStandIns`, `PageStandInsOptions`, `PlaceTick`, `SentFrame`, `SentHold`, `StandIn`, `standIn`, `StandInAnswers`, `StandInBehavior`, `StandInCall`, `StandInAgent`, `StandInFacts`, `StandInFrames`, `StandInGroup`, `StandInLink`, `StandInList`, `StandInPiPerson`, `StandInPlace`, `StandInPreference`, `StandInRows`, `standInRows`, `StandInSelection`, `StandInShareRow`, `StandInThing`, `StandInThingArgs`, `StandInValue`, `standInValue`, `Standing` (the runtime ones `insertText`, `pageStandIns`, `standIn`, `standInRows`, `standInValue`; the rest types). |
+| `@earendil-works/p4/v1` (shared) | every host: `plugin()` (the one way a plugin makes a name, "Names" below; no raw definer), `defineFacet` typed with Pi Roam's principals, the host kinds and typed ids, the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, Selections, the lists and objects it serves: sections 3 to 14), the page's sign-in constants and the base's addresses, the helpers for plugins (`withTicks` for server, worker and test code, never a page component, which reads `held.can`: `test/api-surface.test.ts`; `BACKGROUND_CONTEXT` likewise never in page code, which calls through `useAction`'s run: the same test, over every file a plugin's page facet reaches; `checkValue`, `described`, `contribute`, `until`, `reportError`, its context optional for page code; full paths by their machine's system, POSIX or Windows: `full-paths.ts`). Re-exported: Chord's root less its raw definers (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`, `hostKind`) and the page's reload state (`reloadState`: Chord's reader hooks and the base's held store settle after a plugin apply by themselves), pi-schema's root whole (its `obj` in place of Chord's: `obj(fields)` closed, `obj(fields, { open: true })` open), pi-ai's provider and auth types, pi-ai's schemas of a model's configuration (models.json's parts: `ModelCostSchema`, `ModelInputLimitsSchema`, `ModelInputModalitySchema`, `ModelPromptCacheSchema`, `ProviderCompatSchema`, `ThinkingLevelMapSchema`, and its `openObject` builder), Durable's typed entry kinds. Its own names: `admin`, `advertisedKinds`, `agentKind`, `AgentPickRow`, `AgentsThing`, `agentTool`, `allOf`, `AllPeople`, `AnchorRange`, `anyOf`, `appendedPath`, `AppliedHost`, `ApplyRecord`, `ArchivedList`, `ArchivedPlace`, `ArchivedRow`, `Artifact`, `AssistantEntry`, `ATTENTION`, `attention`, `awaitWithContext`, `BACKGROUND_CONTEXT`, `BaseComparison`, `Caller`, `CallerKey`, `callerKeyOf`, `changelogSince`, `checkValue`, `ChildPresence`, `ChildRow`, `collect`, `collectedByKey`, `collectedByPlugin`, `CompactionEntry`, `compareNames`, `CONFIG_LAYERS`, `ConfigFileReport`, `ConfigLayer`, `ConfigProblem`, `configReportLines`, `ConfigSource`, `configSourceText`, `contribute`, `covers`, `custom`, `dashedNameWarning`, `DefaultApp`, `defineSummary`, `described`, `editor`, `EpochMs`, `epochNow`, `epochOf`, `epochPlus`, `everyone`, `evolveInterface`, `FailedPlugin`, `fileUrlPath`, `first`, `FolderColumn`, `FolderPath`, `foldName`, `forgetSignIn`, `formatBytes`, `fromHome`, `FULL_PATH_PATTERN`, `Group`, `GroupId`, `GroupMember`, `GroupView`, `groupRosterPlugin`, `HostFailures`, `idOf`, `InheritedRole`, `INVITE_PATH`, `InviteAgents`, `InvitePreview`, `InviteUses`, `isFullPath`, `isLoopback`, `isPlainStep`, `ItemKey`, `KeptClaim`, `KeptFrom`, `KeptRemoval`, `KeyCap`, `KeyModifiers`, `KeyStep`, `KeySteps`, `keyText`, `KindName`, `kindNameOf`, `kindOfAgent`, `KindView`, `lastName`, `lastSeparator`, `LINK_PROTOCOL`, `LinkPerson`, `LinkRow`, `Locate`, `LocateAnswer`, `MadePlugin`, `majority`, `MANIFEST_BOUNDS`, `ManagedBy`, `ManagedByKey`, `ManagedRow`, `ManagedThingsList`, `manifestFields`, `marked`, `matches`, `matchesWords`, `mayMake`, `Me`, `MovePreview`, `MoveReport`, `MyMarks`, `NAME_MAX`, `NamedThing`, `namedThing`, `NewPluginArgs`, `NO_GROUP`, `NO_KIND`, `NO_THING`, `NO_TIME`, `NOT_ASKED`, `OffPlugins`, `OpensWith`, `P4Principal`, `PAGE_SIGN_IN_STORAGE`, `pageBinding`, `parentPath`, `ParsedKey`, `parseKey`, `participant`, `Party`, `PartyInherited`, `PartyKey`, `partyKey`, `pathBelow`, `pathOf`, `PathParts`, `pathParts`, `PathRow`, `PathRules`, `pathSegments`, `Person`, `PersonGroup`, `PersonId`, `PersonRoleRow`, `PersonView`, `Pi`, `PI_WORKSPACE`, `PickerRow`, `PiGroupRow`, `PiLinkRow`, `PiPersonRow`, `PLACED_PATH_PATTERN`, `plugin`, `PluginInfo`, `PluginInfoRow`, `PluginManifest`, `PluginManifestFields`, `PluginMarks`, `PluginName`, `PluginOrigin`, `PluginPath`, `pluginPathOf`, `PluginRow`, `PluginRowKey`, `PluginSourceKey`, `PluginSwitch`, `PluginsPolicy`, `PluginText`, `PluginVerdict`, `PreviewedThing`, `PrivateLeaving`, `Problem`, `ProblemRow`, `PublicOrigin`, `QUERY_MAX`, `quorum`, `reaches`, `RecheckAnswer`, `reportError`, `RequestDeclaration`, `RequestType`, `RequiredWhy`, `ResetEntry`, `resolvedPath`, `Role`, `RolePlaceRow`, `RolePlaces`, `RoleValue`, `Rollout`, `RowAccess`, `Rung`, `RUNGS`, `RunningHost`, `segmentsPath`, `selectBinding`, `SelectionList`, `SelectionRow`, `SelectionRowKey`, `SelectionSpec`, `Server`, `ServerBase`, `Session`, `SessionId`, `sessionOf`, `SetTextOptions`, `ShadowedBy`, `shadowedInStack`, `ShareRow`, `ShareSetter`, `shownVersion`, `SIGN_IN_STORAGE`, `SIGN_OUT_PATH`, `SOURCE_TEXT_MAX`, `SignInId`, `Source`, `SourceKey`, `sourceKey`, `SourceLayer`, `SourceOutcome`, `stepText`, `switchedOff`, `SwitchLock`, `SystemEntry`, `TextAnchor`, `TextMembers`, `TextQuote`, `TextReplacement`, `TextWritten`, `ThingByKey`, `ThingId`, `ThingKindsView`, `ThingListRow`, `ThingOrWorkspaceId`, `ThingPlace`, `ThingsList`, `thingsMessages`, `ThingText`, `ThingTextAt`, `ThingTextOptions`, `TOKEN_PROTOCOL`, `toolOfAgent`, `ToolResultEntry`, `touchedWithin`, `TypedPath`, `UNINSTALLED`, `UnshownWhy`, `unread`, `until`, `UpdateCheck`, `UserEntry`, `VIEW_ID_PATTERN`, `viewer`, `ViewId`, `withAbortSignal`, `withCancel`, `withTicks`, `wordsOf`, `Workspace`, `WorkspaceId`, `WorkspacePath`. |
+| `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers, the one reader of a plugin's own files (`statPluginFile`, `readPluginFile`, `listPluginTopics`, `pluginTopicNames`: its README, CHANGELOG and `docs/` topics at a location the base gives, never a path), the base's docs agents read (`SHIPPED_DOCS`, `shownValue`, `statShippedDoc`, `readShippedDoc`: `pi:<topic>`, section 6), a plugin's own config file (`defineConfigFile`, `ConfigFiles`, `configFile`, `shownValue` and their types, section 28). Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener, Chord Delta's `assertValidOp` and `Op` as `assertDeltaOp` and `DeltaOp` (a store taking changes as ops: the HTML widgets' state); Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place), Durable's environments; pi-env's and pi-mcp's clients (pi-mcp's with its check of an `mcpServers` entry, for this Pi's mcp.json); `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `AppliedFolder` (a type), `AppliedIdentity` (a type), `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `ConfigFiles`, `configFile`, `Connection`, `connectionFetch` (pi-env's `http` mode: a machine host's `fetch`), `createMcpAuthProvider`, `crossed`, `crossedReport`, `defineConfigFile`, `documentSource`, `FileError`, `FileStat` (a type), `FileSyncStateStore`, `FileSystemSyncRemote`, `FlushScheduler`, `forgetHostKey`, `getBuiltinModelDataGeneratedAt`, `Gives`, `givesTo`, `hashToken`, `HasWorkspaceOfKind`, `isJsonValue`, `KeepSpec` (a type), `keepThingsFrom`, `KeptClaim`, `KeptDeclaration`, `KeptEntry` (a type), `keptEntry`, `KeptFrom`, `KeptRemoval`, `KeptRow`, `KeptState` (a type), `keyedThingId`, `LayerEntry` (a type), `LayerValue` (a type), `LinkOpened`, `listenForLoopbackSignIn`, `listPluginTopics`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `mcpNamespace`, `NameScope` (a type), `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `personalizeOpenRouterCatalog`, `PersonsRemoved`, `piEnvDaemons`, `placedFolder`, `PluginFile` (a type), `PluginGroupSource` (a type), `PluginGroupSources`, `PluginLocation` (a type), `PluginRosterScope`, `PluginRows` (a type), `pluginTopicNames`, `processLock`, `PublicAddress`, `PublicAddresses`, `pullSession`, `radiusGateway`, `readPluginFile`, `readShippedDoc`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `RestoreId`, `RolePersons`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SHIPPED_DOCS`, `ShippedDoc` (a type), `PageHeadScripts`, `SourceArgs`, `SourceEdits`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `staleConfig`, `startMcpSignIn`, `startSetOf`, `statPluginFile`, `statShippedDoc`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `TextSource`, `TextStoreHandle`, `thingAs`, `ThingCleanups`, `thingIdFor`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingMaking`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `TopicEntry` (a type), `uncrossed`, `uncrossedReport`, `unmarkStaged`, `uploadSession`, `validateMcpServerConfig`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
+| `/v1/worker` | worker only: the worker's process values (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), `chord` and `hold` (a tool's Chord scope, section 6), `admitBySessionAccess`, `loadProvider`, `piEnvDaemons`, `placedFolder` (the server's placing, for a worker's make that takes a placed folder). Re-exported: Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place) with Durable's store storage, environments, image fitting and code mode, pi-codemode's sandbox, pi-env's client, pi-mcp's tool helpers, its client over a program's pipes and over HTTP (the servers of `mcp.json` files: a program, or an address reached through the machine's fetch with tokens from the server) and its check of an `mcpServers` entry, Chord's sync uploads, pi-ai's lazy request code of the APIs a compatible endpoint
+speaks. Its own names: `admitBySessionAccess`, `anthropicMessagesApi`, `chord`, `CODEMODE_TOOL_NAME`, `CodemodeSandbox`, `Connection`, `connectionFetch`, `createCodemodeExtension`, `createCodingTools`, `createFitImagesExtension`, `createMcpResultSchema`, `createMcpToolName`, `FileSyncStateStore`, `fitImages`, `FlushScheduler`, `googleGenerativeAIApi`, `hold`, `imageLimits`, `isMcpServerOverride`, `loadProvider`, `LocalExecutionEnv`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpAuthProvider` (a type), `mcpNamespace`, `McpOAuthAuthorizationRequiredError`, `mcpServerSummary`, `McpSessionExpiredError`, `McpTimeoutError`, `mistralConversationsApi`, `namespacesOf`, `NodeExecutionEnv`, `normalizeMcpInputSchema`, `openAICompletionsApi`, `openAIResponsesApi`, `openProcess`, `piEnvDaemons`, `PipeTransport`, `placedFolder`, `RemoteExecutionEnv`, `sshConnection`, `STATELESS_PROTOCOL_VERSION`, `StoreStorage`, `StreamableHttpTransport`, `toCodemodeIdentifier`, `toMcpModelContent`, `uploadSession`, `validateMcpServerConfig`, `withChordHost`, `WorkerBusy`, `WorkerRuntime`. |
+| `/v1/web` | page only, what a plugin's pages use (the page host's own parts are `/v1/web/kit`'s): component tokens (`plugin(...).component`, `Components`, `useComponent`), page slots (`plugin(...).pageSlot`, `usePageSlot`, `slotOf`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks; its fallback data, `JsonValue` or `undefined`), the page's address (`homePath`, `navigate`, `ViewRoute`, `RouteShape`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups (Elanor's `Menu`, `ContextMenu` and `Popover` with the page's rules), commands and their keys (section 21, "Commands and keys"), the viewport, code colored by its language, a shared text's session and editor (`useCollabText`, `TextEditor`) and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `useRegistry`, `useMessages`; no raw-reference hooks; their host provider is the base's own; not `useSettled`: Chord's reader hooks and the base's held store settle after a plugin apply by themselves, and the page mounts its UI anew at each apply's end, section 21 "Plugins"), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out): `Access`, `Action`, `ActionRow`, `AddThing`, `AppCannotShow`, `AppProps`, `Apps`, `appView`, `CheckRow`, `ChoiceRow`, `CodeColors`, `codeLanguage`, `CodeLines`, `CodeText`, `CollabText`, `Command`, `command`, `CommandResult`, `CommandScope`, `componentOf`, `Components`, `ConfirmPopover`, `ConfirmSheet`, `ContextMenu`, `Destination`, `ErrorLine`, `GroupedRows`, `groupRows`, `groupView`, `GroupViewProps`, `Held`, `HereRows`, `Hold`, `homePath`, `HostedView`, `inEffectOf`, `InputRow`, `InterfaceHeading`, `interfaceHeading`, `Invite`, `KeyBinding`, `KindGrouping`, `kindGrouping`, `LinkBase`, `Links`, `locatedThing`, `MakeElsewhere`, `MakeProps`, `MakeState`, `ManageDialog`, `Menu`, `messageOf`, `MoveDialog`, `MoveOfferArgs`, `MoveOption`, `moveOption`, `namedContext`, `Names`, `navigate`, `NotAvailable`, `OnPiece`, `OverriddenStart`, `overrideStateOf`, `Owned`, `PageConnection`, `PagedHold`, `pageHold`, `PageSlot`, `PageSlotOptions`, `PageView`, `PersonDetails`, `personView`, `PersonViewProps`, `PickerShell`, `PickRow`, `PiMark`, `PiSettings`, `PlainAccess`, `plugin`, `PluginTexts`, `PluginTextsEntry`, `Popover`, `Popup`, `PopupRootProps`, `PrivateChoice`, `Read`, `ReadData`, `Recommended`, `redirect`, `RegisteredApp`, `RegisteredApps`, `Result`, `RouteShape`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Settings`, `SettingsManage`, `SettingsTarget`, `Share`, `Sheet`, `SheetFrame`, `ShownLines`, `SidePartToken`, `SlotHandle`, `slotOf`, `SlotStorage`, `SlotValue`, `StoredSlotValue`, `SwitchRow`, `Target`, `TargetNamesAnswer`, `TextEditor`, `TextEditorProps`, `TextRow`, `thingPage`, `ThingPart`, `ThingSettingsProps`, `ThingViewProps`, `TitleRow`, `useAction`, `useArchived`, `useCodeColors`, `useCollabText`, `useCommand`, `useCommandKeys`, `useCommandTakes`, `useComponent`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useKeyMatch`, `useKindGrouping`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useNames`, `useNarrowViewport`, `useOverriddenStart`, `usePageCommands`, `usePageSlot`, `usePageView`, `usePeople`, `usePerson`, `usePopup`, `usePublicHref`, `useRolePlaces`, `useScreenId`, `useSelection`, `useSheet`, `useTargetNames`, `useThing`, `useThings`, `useWarmCodeColors`, `useWorkspace`, `ValueOf`, `ValueRow`, `ViewHost`, `ViewHostProvider`, `ViewRoute`, `WebPlugin`, `WholeHold`, `workspacePage`, `workspaceView`, `WorkspaceViewProps`. |
+| `/v1/web/kit` | page only, beside `/v1/web` (one instance per page): what only the base's component implementations and the page host use (the things and chrome plugins, coding's Settings face, a third party replacing a token): the registries of kinds' pages, faces and headings, the page host's parts (`PageRoot`, `PageShown`, `usePageStep`, ...), the modal routes and their host's parts (`modalRouteView`, `useModalRouteView`, `useModalRouteHref`, `openModalRoute`, `closeModalRoute`), the view order, the pickers' and the owners' lists, the things plugin's own dialogs and moves. A plugin drawing its own pages never needs it. Its own names: `ActionRowProps`, `Added`, `AppChoice`, `appleDevice`, `Bindings`, `bindingsOf`, `BoundKey`, `CheckRowProps`, `ChoiceRowProps`, `closeModalRoute`, `CommandMenu`, `CommandMenuValue`, `Commands`, `commandsAt`, `CommandScopeMark`, `CommandScopeProvider`, `comparePersonRoles`, `ComponentEntry`, `ComponentToken`, `ConfirmPopoverProps`, `ConfirmSheetProps`, `DeclaredCommands`, `ElementCommandScope`, `EVERY_MANAGE`, `FromLabel`, `HandledCommand`, `Handler`, `headingOf`, `HostedViewProps`, `IndexedKey`, `InHostedView`, `InputRowProps`, `InterfaceHeadings`, `isConfiguration`, `isModifierKey`, `isTextField`, `KeyChange`, `KeyDecision`, `keyLabel`, `KeyLayer`, `KeyLog`, `KeyLogValue`, `KeyPress`, `KeyProblem`, `KeyRules`, `KeyRulesValue`, `KindGroup`, `KindMake`, `ListKind`, `MakeElsewhereEntry`, `ManifestWords`, `ModalRouteProps`, `ModalRoutes`, `ModalRouteShown`, `modalRouteView`, `ModalRouteView`, `More`, `Move`, `MoveDialogProps`, `MoveOffer`, `MoveRead`, `NamedCommandScope`, `openModalRoute`, `PageContent`, `PageCurrent`, `PageHolds`, `pageOf`, `PageRoot`, `PageShown`, `Pending`, `PersonName`, `PickerShellProps`, `PickOption`, `PickRowProps`, `pluginIcon`, `pluginRolesOf`, `PluginTextsIndex`, `Pressed`, `pressedOf`, `pressedStep`, `recommendedAt`, `Refusal`, `RegisteredModalRoute`, `RegisteredModalRouteProps`, `Route`, `RowData`, `RowListProps`, `RowNoteProps`, `RowSheetProps`, `runCommand`, `Scope`, `ScopeKind`, `SearchFieldProps`, `SheetFrameProps`, `Shown`, `ShownPlugin`, `stepIndexKey`, `stepParts`, `StepParts`, `SwitchRowProps`, `takeResult`, `targetKey`, `TextRowProps`, `thingFaceOf`, `ThingFaceShown`, `ThingPages`, `TitleRowProps`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useCommandScopeMark`, `useCommandsVersion`, `useDefaultCommandScope`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useHostedView`, `useInviteLink`, `useInviteLinks`, `useKeyedCommandScopes`, `useMainCommandScope`, `useModalRouteHref`, `useModalRouteView`, `useMove`, `useMoveRead`, `useOpensWith`, `useOpenThing`, `useOverlayCommandScope`, `usePageStep`, `usePersonRoles`, `usePicker`, `usePlaceAt`, `usePluginInfo`, `usePluginWords`, `usePrivatePreview`, `useRoute`, `useThingFaces`, `useViewChoices`, `useViewOrder`, `ValueRowProps`, `ViewChoice`, `ViewPick`, `workspaceFaceOf`, `WorkspaceFaceShown`, `WorkspacePages`. |
+| `/v1/testing` | a plugin's tests (tests never reload, so this entry may run built-in plugins' code): `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `testModelProvider` with `TEST_MODEL_PROVIDER`, `person`, `owner`, `openPage` with `Browser`, `ids`, `within` (a named wait), a kind's server tier (`kindServer` with `refused`, `runTool`, `toolNames`), the things layer as server code (`thingsStore`: `TestThings` and its rows), a page test's world (`pageWorld`), the places test plugin (`Place`, `TEST_PLACES`), another plugin's facet built as a Pi builds it (`pluginFacet`, `builtInPlugin`), the contract test kits of the interfaces plugins implement (`machineConnectorCases`, `modelProviderCases`, `vaultBackendCases`: cases a plugin's test runs against its own implementation), and the hot-swap probe (`hotSwapProbe`: a plugin applied again and again on a real server, worker and page, every replaced generation collected, a retained one reported with what holds it; testing.md "Hot swap"). Its own names: `Browser`, `BROWSER_SKIP`, `builtInPlugin`, `callAnswer`, `callsAnswer`, `DESKTOP`, `HotSwapProbeOptions`, `hotSwapProbe`, `HotSwapReport`, `ids`, `kindServer`, `machineConnectorCases`, `modelProviderCases`, `openPage`, `owner`, `pageWorld`, `person`, `PHONE`, `Place`, `pluginFacet`, `refused`, `ROOT_CONVERSATION`, `runTool`, `SHOTS`, `TEST_MODEL_PROVIDER`, `TEST_PLACES`, `testHarness`, `testModelProvider`, `testPlugin`, `testServer`, `thingsStore`, `toolNames`, `vaultBackendCases`, `within`, `workerScripts`. |
+| `/v1/testing/page` | a plugin's page tests, page stand-ins (`*.test.tsx`; the entry is loaded first, `node --import @earendil-works/p4/v1/testing/page`, its register making `.tsx` files, CSS modules and jsdom's window ready before React DOM loads): the plugin's own components and every `/v1/web` hook on a real page host in jsdom, under React's StrictMode (every component rendered twice, every mount replayed, the recorded renders one per commit; no opt-out), linked in memory to a stand-in server the test seeds and changes live (the things layer's objects from a seeded model, its people lists among them: a place's or a thing's parties, invite links, archive, the person's role places, the pickers, the Pi's people and groups for an owner, a person and a group; `filePolicy` for `FilePolicy` (by default no rows) and `publicOrigin?: string` for `PublicOrigin` (by default `null`: no public origin); a kind's object and its lists' rows as the test serves them, a session's worker's objects on that session's stand-in worker host, `StandIn.session`; the page's holds of a contract failed with the test's words by `behavior.failHolds(Contract, words)`), with the history's moves, the calls, the frames the page sends (and a gate holding them back) and the renders recorded, and a size for the elements a test names (`sizes`, `ElementSize`). Testing Library's waits have no deadline of their own; one fails at once once React reported an error on the page (uncaught, or caught by an error boundary: a view that crashed), naming it, unless `expectErrors: "<why>"` says the test crashes a view on purpose (beside `allowWarnings: "<why>"`), and ends with its case. Re-exported: none; Testing Library and jsdom are Pi Roam's optional peers, the test's own. Its own names: `ElementSize`, `insertText`, `Move`, `PageStandIns`, `pageStandIns`, `PageStandInsOptions`, `PlaceTick`, `SentFrame`, `SentHold`, `StandIn`, `standIn`, `StandInAnswers`, `StandInBehavior`, `StandInCall`, `StandInAgent`, `StandInFacts`, `StandInFrames`, `StandInGroup`, `StandInLink`, `StandInList`, `StandInPiPerson`, `StandInPlace`, `StandInPreference`, `StandInRows`, `standInRows`, `StandInSelection`, `StandInShareRow`, `StandInThing`, `StandInThingArgs`, `StandInValue`, `standInValue`, `Standing` (the runtime ones `insertText`, `pageStandIns`, `standIn`, `standInRows`, `standInValue`; the rest types). |
 | `/v1/testing/register` | a plugin's tests, loaded first (`node --import @earendil-works/p4/v1/testing/register --test …`; `/v1/testing/page` loads it too): a load hook that strips the types of an ESM TypeScript file under a `node_modules` folder (a `.mts`, or a `.ts` of a `type: module` package) with Node's `stripTypeScriptTypes`, which Node refuses there by itself, so a test can import another plugin's contract installed from npm (plugins ship as source). CommonJS TypeScript, JavaScript and files outside `node_modules` go to Node's loader unchanged. Re-exported: none. Its own names: none. |
+
+`testServer` (`/v1/testing`) takes `bases?: "recorded" | "installed"`. A checkout records and compares base files by
+default (`"recorded"`); `"installed"` skips that work for plugin-only applies, as a release always does. Plugin builds
+and rollout are unchanged. A restart keeps the choice.
 
 **A built-in plugin's API is its contract files** (`contract.ts`, `contract.server.ts`, `contract.worker.ts`,
 `contract.web.ts`), reached through four patterns of `apps/p4/package.json`'s `exports`:
@@ -166,7 +174,10 @@ takes that name under `/v1/web/`). Nothing is generated. A plugin that imports a
 copy**, like any dependency (Chord's build: an API subpath that is no host package resolves through the patterns and is
 a tracked copy, so editing it rebuilds every importer): editing a built-in plugin, its contracts included, is a plugin
 reload, never a restart. What must be one object on the page across copies is named, never a module's identity: a
-contract's React context is a `namedContext(name, fallback)`, a registry is Chord's by name. `test/api-surface.test.ts`
+contract's React context is a `namedContext(name, fallback)`, a registry is Chord's by name. A named context lives for
+the page's life with its first ask's fallback, so the fallback is data (`JsonValue` or `undefined`, the compiler refusing
+a function, nested too): code there would keep the plugin generation that asked first after every apply; a provider's
+value may hold callbacks (the chrome's `ChromeChoice`), leaving with the provider. `test/api-surface.test.ts`
 keeps the boundaries: the entry points reach only `src/`; a plugin's production code imports nothing outside its folder
 by path; the base imports no plugin (`/v1/testing`'s helpers excepted); the patterns are there and the contract files
 are `.ts`. A test imports its own plugin's files, `/v1*` (`/v1/testing` among them) and the shared `test/` helpers,
@@ -181,33 +192,35 @@ The contracts' names (each described in its section):
 
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
-| auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
+| auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowChoice`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing`, `SignInPress`, `SignInPressProps`, `SignInPressState` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
-| chrome |  |  |  | `AppTiles`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
+| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardText`, `BoardTextView`, `BoardView`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `ERASED_MAX`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
+| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsApp`, `Theme`, `TitleBarItem`, `TitleBarTitle`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
-| control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |
-| environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
-| files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry`, `UPLOADS_FOLDER` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
-| harness | `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
-| home | `HomeApp`, `messages` |  |  |  |
+| control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
+| environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
+| files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
+| harness | `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `ShownThing`, `ShownThings`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
+| home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `CRAFT_PATH`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
-| login-import | `messages` |  |  | `ImportLogins` |
+| markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentVersion`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment`, `VersionRead`, `VersionRow` |  |  |  |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
-| notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
+| model-tools | `Disabled`, `MODEL_TOOLS`, `messages`, `ModelTool`, `ModelToolsId`, `ModelToolsKind` |  |  |  |
+| onboarding | `messages`, `Onboarding`, `OnboardingApp`, `TOUR_STEPS`, `TourStep`, `Track`, `TrackProgress` |  |  | `ShowAround`, `ShowAroundProps` |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `ChoiceOption`, `PreferenceChoice`, `PreferenceChoiceProps`, `PreferenceControlProps`, `PreferenceSection`, `preferenceSection`, `PreferenceSectionProps`, `PreferenceSections`, `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `redactedAnswer`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
-| radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `builtInModelProvider` (the built-in kinds' history, for a kind of a test provider), `LoginSourceInfo`, `LoginSourceInfoV7` and `LoginSourceInfoV8` (types: what older versions' holders see), `NO_CONFIG`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelProviderV5`, `ConfigRevision`, `ConnectionPatch`, `HeaderShown`, `ModelFields`, `ModelView`, `ProviderConfigView`, `RequestProblem`, `KeyProblem`, `COMPATIBLE_APIS`, `CompatibleApi`, `CompatibleKind`, `COMPATIBLE_NAME`, `COMPATIBLE_TYPE`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod`, `TypedModelType`, `TypedModelInfo`, `TypedProviderRows` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `typedModelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `redactedAnswer`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests`, `TypedModels`, `TypedModelAccess` | `firstOffered`, `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `ProviderMark`, `ProviderMarkProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusMark` |
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
-| shell-env |  | `ProgramOptions`, `ProgramOutput`, `ProgramTexts`, `runProgram`, `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
-| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `ReturnsDoc`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
-| sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
+| shell-env |  | `ProgramFailed`, `ProgramFailure`, `ProgramOptions`, `ProgramOutput`, `ProgramTexts`, `runProgram`, `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
+| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentKindV5`, `AgentThingId`, `Compact`, `COMPACT_COMMAND`, `CompactionOrNull`, `CompactionSettings`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationChoice`, `LocationChoiceInput`, `LocationChoiceInputOrNull`, `LocationChoiceOrNull`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionDefaultsKindV1`, `SessionHere`, `SessionMention`, `SessionPresence`, `SessionStart`, `SessionSubject`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `LocationPickerValue`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
+| sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `RelayedIdentities`, `RelayedIdentity`, `RelayedIdentitySource`, `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
 | ssh | `KeyFacts`, `messages`, `SecretHandle`, `SignInChoice`, `SignInView`, `SshAddress`, `SshHost`, `SshHostId`, `SshHostInput`, `SshHostKey`, `SshHostKeys`, `SshHostName` |  |  |  |
-| subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentTitle` |
+| subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentPane`, `ConversationCommands` |
 | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
-| things | `messages` |  |  |  |
+| things | `messages` |  |  | `PublicAddressSetup` |
 | tools | `CODING_TOOLS`, `CodingTool`, `CodingToolsId`, `CodingToolsKind`, `Disabled`, `messages` |  |  |  |
 | transcript | `messages`, `SessionView` |  |  | `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachReport`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `FilesAtSend`, `Label`, `MessageMention`, `MessageMentionProps`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `SideTabNameProps`, `TextItem`, `TextSourceProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `useMarkRead`, `useOpenConversation`, `useSessionSide`, `WorkingMark`, `WorkingMarkProps` |
 
@@ -221,19 +234,19 @@ and `/core`, its parser) and the Base UI parts Elanor is built on, Elanor's own 
 `useRender`, `CSPProvider` and `DirectionProvider` come from Elanor, which exports them from that copy. A plugin's own
 copy of React DOM or Base UI would hold its own React contexts, which Elanor's components around it cannot reach (a Base
 UI part from a second copy inside Elanor's collapsible finds no root); and a built-in plugin has no packages of its own.
-Icons are no host package (the whole set would weigh 695 KB gzipped in every page): `/v1/web` offers its icon set by
-name.
+Web facets import individual Elanor icons such as `InboxIcon` from `/v1/web` by name. Shipping the whole icon
+set as a host package would add 695 KB gzipped to every page.
 
-A plugin, a third party's too, uses the exact versions p4 pins, and their types come with the installed p4
+A plugin, a third party's too, uses the exact versions Pi Roam pins, and their types come with the installed Pi Roam
 (`@types/react`, `@types/react-dom`): it never declares a host package as its own dependency. One that does anyway still
 gets the page's instance at run time (the build leaves the specifier to the page), but its type check then runs against
-its own copy, which may not be what runs. The versions are the `dependencies` of the installed p4's `package.json`
-(`node_modules/@earendil-works/p4/package.json`), which `npm ls --depth=1` lists under `@earendil-works/p4` where p4 is
-installed; a p4 upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare `@base-ui/react`) or
-another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a second copy, so a
-build refuses it (`"@base-ui/react/menu": not a host package; the app shares ...`, wherever it is imported, a
-dependency's file too), and the page offers it like the six on request, a base change. Any other package is the plugin's own dependency, bundled into
-its facet.
+its own copy, which may not be what runs. The versions are the `dependencies` of the installed Pi Roam's `package.json`
+(`node_modules/@earendil-works/p4/package.json`), which `npm ls --depth=1` lists under `@earendil-works/p4` where
+Pi Roam is installed; a Pi Roam upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare
+`@base-ui/react`) or another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a
+second copy, so a build refuses it (`"@base-ui/react/menu": not a host package; the app shares ...`, wherever it is
+imported, a dependency's file too), and the page offers it like the six on request, a base change. Any other package is
+the plugin's own dependency, bundled into its facet.
 
 **Typed ids.** Every id, key, registry name, time, path and view id has a brand: a type-only name on a `string` or
 `number` (Chord's `Brand<B, N>`, its schema `str<T>()`, `int<T>()`, `num<T>()`), the same JSON, check and fingerprint
@@ -244,7 +257,7 @@ name, in `/v1`:
 |---|---|---|
 | a workspace, a session (a session's id passes as its workspace's, not the reverse), a person, a group | `WorkspaceId`, `SessionId`, `PersonId`, `GroupId` | `workspace`, `session`, `person`, `group` |
 | any thing | `ThingId` | `thing` |
-| a thing of one kind or interface | `IdOf<typeof Kind>` (a `ThingId` that also carries the kind's name and its interface's); aliases `<KindNoun>Id` (`AgentThingId`, `MachineId`, `ProviderId`, `NotebookId`, `CodingToolsId`) | `agentThing`, `machine`, `provider`, `notebook` |
+| a thing of one kind or interface | `IdOf<typeof Kind>` (a `ThingId` that also carries the kind's name and its interface's); aliases `<KindNoun>Id` (`AgentThingId`, `MachineId`, `ProviderId`, `DocumentId`, `CodingToolsId`) | `agentThing`, `machine`, `provider`, `document` |
 | a thing or a workspace (a grant's target, a list row, a mark's or a row fact's row) | `ThingOrWorkspaceId` | `thing`, `row` |
 | a key a key function makes | `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `ConversationKey` | `partyKey`, `callerKey`, ...; `conversation` (below) |
 | a kind's name | `KindName` | `kind` (never `of`) |
@@ -256,7 +269,7 @@ name, in `/v1`:
   `from`); a generic one is named for what it holds.
 - A field holding a key is `<noun>Key` where a `<noun>` field would hold the object itself (`partyKey`: `party` holds
   a `Party`); a key that is its noun's only identifier is named after the noun (`conversation: ConversationKey`).
-- A plugin's own brand is named `<plugin>.<noun>` (`Brand<string, "pi.notes.note">`), as kinds are:
+- A plugin's own brand is named `<plugin>.<noun>` (`Brand<string, "acme.polls.vote">`), as kinds are:
   brands are told apart by name only, so two plugins' `"device"` ids would pass for each other. A convention: a brand
   is type-only and `plugin()` makes none ("Names" below).
 - Tick names have no brand: `TickName<C>` (Chord's) where the kind is known, `string` in generic rows, field `tick`.
@@ -274,7 +287,7 @@ name, in `/v1`:
 - **New UUID ids are UUIDv7s:** an id the base or a plugin mints as a UUID (a thing's, a workspace's, a person's, a
   group's, an invite's, a plugin's own row id such as a note's, a request id) is `uuidv7()` from `/v1`, Chord's
   generator (`/v1/server` and `/v1/worker` export the same function, in place of pi-ai's); one derived from a key is a
-  UUIDv5 (`thingIdFor`, section 4, "Things kept by server code keep their id").
+  UUIDv5 (`thingIdFor`, section 4, "Keyed things keep their id").
   - The ids one generator mints sort in the order it minted them, so new keys sit together in their index instead of
     anywhere in it. That is locality, not an order: older UUIDv4 rows and UUIDv5 keys stay where they sort, ids of
     different processes (the server, each session's worker, a restarted one) interleave by their milliseconds only,
@@ -299,12 +312,13 @@ refuses the second whole for a served name ("served twice": objects, kinds, Sele
 component, a preference or a route silently goes to the first plugin by name; message namespaces merge. So every name a
 plugin declares is its **plugin name**, a dot and a short name, and `plugin("<name>")` is the only way to make one. The
 plugin name is plain: dot-separated kebab-case parts, each starting with a letter (`polls`, `acme.polls`, `my-tools`),
-at most 128 characters (every name it makes is `<name>.<short>`, and a view id is at most 256), its author's to make unique (dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays
-no role, a scoped `@acme/…` one included). The built-ins are `pi.<plugin>` (`pi.notes`, `pi.things`, `pi.sign-in`); the
-base's own names are `pi.<short>` and no plugin is named `pi`. `pi.` is reserved for pi core (the base, the built-ins
-and Durable's own names): other plugins never name anything `pi.…`, by convention (nothing checks it). A plugin keeps
-its maker in a module of its own, `plugin.ts`, named `<plugin>Plugin`: `contract.ts` imports `messages.ts` for its
-ticks' labels, and both name things with it.
+at most 128 characters (every name it makes is `<name>.<short>`, and a view id is at most 256), its author's to make
+unique (dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays no role, a scoped
+`@acme/…` one included). The built-ins are `pi.<plugin>` (`pi.markdown-documents`, `pi.things`, `pi.sign-in`); the base's own names
+are `pi.<short>` and no plugin is named `pi`. `pi.` is reserved for pi core (the base, the built-ins and Durable's own
+names): other plugins never name anything `pi.…`, by convention (nothing checks it). A plugin keeps its maker in a
+module of its own, `plugin.ts`, named `<plugin>Plugin`: `contract.ts` imports `messages.ts` for its ticks' labels, and
+both name things with it.
 
 ```ts
 // polls/plugin.ts
@@ -322,11 +336,12 @@ pollsPlugin.id("poll");                                              // "acme.po
 |---|---|
 | `thing`, `workspace`, `interface` | a kind, a workspace kind, an interface (sections 3, 8, 7) |
 | `thingValue(Kind, short, { version, schema, empty, migrate? })` | a value per thing of one of the plugin's own kinds, stored, versioned and retired with its thing by the base (section 4, "A value per thing") |
+| `text(short)`, `textServer(Kind, text, { source?, maxLength?, check? })` | a shared text per thing: the members a kind spreads into its contract, and its server side (section 4, "A text per thing") |
 | `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds; `remote(short, declaration, { linger: false })` for a contract whose holding counts: a page's reference to it never lingers (section 18, `useHeld`) |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the plugin name; a second catalog of its own, `<plugin>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
 | `preference` | a personal preference's declaration (section 16) |
-| `view(name)`, `app(name)` | a view or app id (section 21), a `ViewId` keeping its name in the type: the token other plugins name it by (`Recommended`, "Opens with", section 8). A plugin exports its tokens from its `contract.ts` (`export const CodingApp = codingPlugin.app("app")`, `export const NotesView = notesPlugin.view("notes")`), other plugins import a built-in's from its contract (`import { CodingApp } from "@earendil-works/p4/v1/coding"`), and everything naming an app or view takes the token (`appView`'s `app`, a view's `view`, a `Face`, `offerDefaultApp`, a kind's `views`, `Recommended`): no id is written as text. A component drawing a view or app is named apart from its token (`NotesScreen`, `CodingAppView`) |
+| `view(name)`, `app(name)` | a view or app id (section 21), a `ViewId` keeping its name in the type: the token other plugins name it by (`Recommended`, "Opens with", section 8). A plugin exports its tokens from its `contract.ts` (`export const CodingApp = codingPlugin.app("app")`, `export const DocumentView = markdownDocumentsPlugin.view("document")`), other plugins import a built-in's from its contract (`import { CodingApp } from "@earendil-works/p4/v1/coding"`), and everything naming an app or view takes the token (`appView`'s `app`, a view's `view`, a `Face`, `offerDefaultApp`, a kind's `views`, `Recommended`): no id is written as text. A component drawing a view or app is named apart from its token (`DocumentScreen`, `CodingAppView`) |
 | `modalRoute(name)` | a modal route's id (section 21, "Modal routes"), a `ModalRouteId`: a view id's characters, a brand of its own (it goes nowhere a view's or an app's id goes); the token a link to it and its registration take (`export const MeModalRoute = chromeWeb.modalRoute("me")` in the chrome's `contract.web.ts`) |
 | `route(path)` | an HTTP route, `/x/<plugin>/<path>` |
 | `entry(name)` | a Durable entry kind (what `defineEntry` takes) |
@@ -364,9 +379,9 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
   contract's), table columns and index names (their table's), message keys (their namespace's), summary fields, the
   segments of a view's piece; direct tools' names, which model APIs limit to about `[a-zA-Z0-9_-]{1,64}` (`read`,
   `bash`), and other always-installed tools' `<noun>__<verb>` (`walk__wait`): the harness reports their clashes; and
-  `ServerCommands` names, which people type (`p4 owner-link`): the registry reports a duplicate. A kind's tools and
+  `ServerCommands` names, which people type (`pi-roam owner-link`): the registry reports a duplicate. A kind's tools and
   its code-mode namespace are not short: they are the kind's declared name, plugin prefix included, in agent form
-  (`acme__tally__tally__add`, `pi__notes__notes`, section 6). They are behind code mode, never declared to a model
+  (`acme__tally__tally__add`, `pi__markdown_documents__document`, section 6). They are behind code mode, never declared to a model
   API, so no length limit applies.
 - **No registration check.** Nothing checks that a plugin declares only its own plugin name's names: authors make their
   names unique, and a clash surfaces where it does harm, through Chord's "served twice" (a kind, an object, a
@@ -382,19 +397,21 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
   path, `PluginPath`), which moves with a folder and is the host's alone.
 - **In addresses** (section 21): a view or app id goes as it is, in a query value (`?view=pi.transcript.session`) and
   inside a path segment (an app's piece, a tab key: `~v.pi.transcript.session`), since no name holds `/` or `~`. A
-  plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_p4/`
-  (`route(path)` builds the path; sign-in serves `/_p4/sign-in/`, `/_p4/sign-out` and the invite page at
-  `INVITE_PATH`, `/_p4/invite/`, base paths). No short aliases:
-  they would bring the clashes back. `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each
-  starting with a letter, at most 256 characters.
-- **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and p4's plugin names are
-  narrower still. No name, view or app id holds `~` or `/`, so a host's `~` delimiter is safe by construction (an
-  app's piece segments, `~settings`, `~plugins`).
-- **Stored data carries the plugin's names** (`pi.notes.notes`; plugin-own brands too, section 2 "Typed ids"):
+  plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_pi-roam/`
+  (`route(path)` builds the path; sign-in serves `/_pi-roam/sign-in/`, `/_pi-roam/sign-out` and the invite page at
+  `INVITE_PATH`, `/_pi-roam/invite/`, base paths), each also under the old prefix `/_p4/` until step 3 of the rename
+  (`install.md`, "Open"), where the desktop apps ask, the owner link points, Radius's shell opens its sign-in, and
+  invite links made and pages loaded before the upgrade ask. No short aliases: they would bring the clashes back.
+  `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each starting with a letter, at most 256
+  characters.
+- **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and Pi Roam's plugin names
+  are narrower still. No name, view or app id holds `~` or `/`, so a host's `~` delimiter is safe by construction (an
+  app's piece segments, `~settings`, `~side`).
+- **Stored data carries the plugin's names** (`pi.markdown-documents.document`; plugin-own brands too, section 2 "Typed ids"):
   things-store rows naming a kind or a plugin, marks, Selection and preference names, Chord tables and documents (their
   names are SQL table names). A plugin renamed (another `plugin("<name>")`) renames its stored data (accepted).
 
-Each entry point lists p4's own names here exhaustively, types included, and names what it re-exports, each surface
+Each entry point lists Pi Roam's own names here exhaustively, types included, and names what it re-exports, each surface
 with its members or as a whole module. The base exports only what exists today (the base's names and the re-exports
 above); the item that builds a name adds it. `apps/p4/test/entry-points.test.ts` pins each entry point's runtime names
 (types leave no trace at run time: the type names are this table's promise, checked by the code and tests that import
@@ -407,7 +424,7 @@ Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with
   host needs go into `contract.<host>.ts` (`contract.server.ts`, `contract.worker.ts`, `contract.web.ts`: only that
   host's part, never the shared contract again; always `.ts`, a component token being no JSX). Its facets import it relatively.
 - **A built-in kind** comes with its plugin's contract: other plugins import it as `@earendil-works/p4/v1/<plugin>`
-  (`import { NotesKind } from "@earendil-works/p4/v1/notes"`), never from the plugin's other files. Every name a
+  (`import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents"`), never from the plugin's other files. Every name a
   built-in's contract files export is its API, as `/v1*`'s are. The contract is
   bundled into each importer as a tracked copy, no input of the base: editing it (a kind's `contract.ts` too) rebuilds
   its importers, a reload; a consumer still on an old copy binds through `accepts` or waits `contract_mismatch` until
@@ -452,7 +469,8 @@ Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with
 ## 3. Things: `<plugin>Plugin.thing`
 
 A kind is declared once, as data: its members, its ticks with the lowest role that has each, and who may make one
-(`atLeast`, `make`, `seed`, `override`). Notes is the running example (all files in section 24):
+(`atLeast`, `make`, `seed`, `override`). Notes is the running example (all files in section 24): the notes plugin is
+gone, taken over by Markdown documents (`pi.markdown-documents`), and its code here shows the pattern:
 
 ```ts
 // notes/plugin.ts: the plugin's maker, in a module of its own that every file declaring a name imports (section 2)
@@ -525,7 +543,7 @@ keeps every version's contract handle (`Kind.info.versions`), what holders of ol
 `thingServer`'s `accepts` maps them through (section 4).
 
 **Permission or contribution.** Problem: some ticks guard something, others hand the party something, and both come
-from the party's role. Example: notes' Write lets a party add notes, Send lets it write to a session's agents, Make
+from the party's role. Example: a document's Write lets a party write it, Send lets it write to a session's agents, Make
 and Share let it work on a workspace (permissions). Instructions' Read, held by an agent, puts their text in its
 prompt, the coding tools' Use puts the tools switched on in its hands, a login's Use lets its models answer the agent
 (contributions). Rule: both are ordinary ticks, handled the same way. **A switch is no tick**:
@@ -551,7 +569,7 @@ Rules:
     built-in kind people meet has a people tick at Viewer. A kind with no people tick lets no person in, the owner
     included (no reference, Settings or state); Hide and Move holders see its rows in the management listing (section
     14).
-- **No Open tick.** A kind that wants a read-only level declares Read, as notes does.
+- **No Open tick.** A kind that wants a read-only level declares Read, as Markdown documents does.
 - **No settings.** A setting is state plus a method behind a tick (`setOrder`); the Settings part (section 5) and tools
   (section 6) call that method.
 - **Events** are fire-and-forget members, declared as a schema per event (`events: { voted: Vote }`): a tick gives one
@@ -565,8 +583,9 @@ Rules:
 - **A tick may give ticks.** `moderate: { gives: ["history", "export"] }` with `export` a tick of its own: granting
   Moderate grants Export too (Chord takes the closure; a cycle is refused at declaration). A tick's `atLeast` is never
   above that of a tick that gives it (Moderate at Editor giving Export at Admin is refused): a rung's ticks are closed.
-- **An editing tick gives the reading one.** Problem: a party given Write but not Read could change notes it can't
-  see. Rule: a kind's editing tick lists its reading tick in `gives` (notes' `write: { gives: ["read", "add", ...] }`),
+- **An editing tick gives the reading one.** Problem: a party given Write but not Read could change a document it
+  can't see. Rule: a kind's editing tick lists its reading tick in `gives` (a document's `write: { gives: ["read",
+  "writeText", ...] }`),
   never Read's members again (one list, no drift). Writing without reading (a drop box) is a tick of its own
   (`drop: { label, gives: ["add"] }`) at its own rung.
 - **Names are unique.** A name is one member or one tick, never both, over the kind's whole history (a tick is never
@@ -591,7 +610,7 @@ does each write in its own transaction. `thingServer` serves the kind's object f
 whose data is one value per thing needs no store: a thing value (below, "A value per thing").
 
 ```ts
-// notes/store.ts
+// notes/store.ts (the running example of section 3: the notes plugin, taken over by Markdown documents)
 export const NotesStore = notesPlugin.local("store", {               // "pi.notes.store"
   version: 1,
   params: {},
@@ -635,6 +654,7 @@ thingServer(host, NotesKind, {
 | `exported`, `imported` | section 17 | both or neither; to be decided |
 | `accepts` | Chord's `accepts` over the kind's contract, keyed by older version | how holders of an older version are served (below) |
 | `values` | the kind's thing values (`<plugin>Plugin.thingValue`) | serves each value's owner; a thing's values are retired with it, after `deleted` (below, "A value per thing") |
+| `texts` | the kind's shared texts (`<plugin>Plugin.textServer`) | serves each text's owner and store; a thing's text is retired with it, after `deleted` and its values (below, "A text per thing") |
 
 - **Older holders through `accepts`.** A kind's older versions stay served for holders built against them: for each
   older version, `accepts` maps what changed since (state, results and changed events current to old, method arguments
@@ -677,14 +697,73 @@ thingServer(host, NotesKind, {
   safe to repeat, its kind's `deleted` running as for any delete; `rename({ thing, name })`; `nameOf({ thing })`,
   `null` once gone), and makes one for the machine's owner (`owner({})`, the owner's `PersonId`, as `by`). Trusted,
   server code only (`Things` version 2).
-- **Things kept by server code keep their id:** `makeThing(things, Kind, { …, key }, ctx)` derives the thing's id from
+- **Keyed things keep their id:** `makeThing(things, Kind, { …, key }, ctx)` derives the thing's id from
   `key` (`thingIdFor(pi, Kind, key)`, `/v1/server`: a UUIDv5 of Pi's id, the kind's name and the key), so a thing a
   plugin deletes and makes again (a switch off and on, a machine gone from a listing and back) comes back under the same
   id, and every stored choice naming it (a model choice's `provider`, a location's machine) works again. A live thing of
   the id is answered and nothing is made; an archived one refuses (`keptArchived`); a make waits until the id's earlier
   `making`, `made` and `retire` runs settled, so never await one inside the same thing's `deleted`. Grants and
   placement go with a delete as always. Only `Things.make` takes a key, never a make over the wire (`Things` version
-  5). Things people make get new ids (UUIDv7s: section 2, "Typed ids").
+  5). Things people make get new ids (UUIDv7s: section 2, "Typed ids"). A keyed thing a plugin keeps in step with a
+  config file is a kept thing (below).
+- **Kept things: things kept from a config file** (`Things` version 8). A plugin (the thing's keeper) that keeps
+  things in step with the entries of a config file (the mcp plugin's servers from `mcp.json`) makes each with `key`
+  (the entry's name) and `kept: { keeper, layer, file, generation }` (`KeptClaim`, `/v1`): its keeper's name, the
+  config layer of the entry (`admin`, `organization`, `pi`), the file's name and the generation of the file's state
+  the keeper decided from. Only server code, only in Pi, only with a key and not `fixed` (else `invalid`).
+  - **Kept from its first commit, never marked later:** the make writes `keptBy`, `keptLayer` and `keptFile` in its
+    first commit, which commits only while `generation` is the file's current one (checked before the kind's `making`
+    and again at the commit; else `staleConfig`, and what `making` prepared is undone). The kind's `making` gets
+    `kept` (`ThingMaking`: `null` for every other make, a workspace's made-with things included), which only server code
+    sets, so a kind may trust it (a provider's make without a sign-in).
+  - **A live thing of the id:** one kept by the same keeper from the same file in Pi gets the claim's layer, written
+    only when it differs (one fenced write; an unchanged one writes nothing); any other (a plain keyed thing, one moved
+    out of Pi, a fixed one) refuses (`keptOtherwise`). One deleted meanwhile is made again, under the same id.
+  - **Removed only by server code:** `Things.remove({ thing, kept: { keeper, file, generation } })` (`KeptRemoval`)
+    removes it in one write in Pi, only while it is still kept by `keeper` from `file` at the commit (else
+    `keptChanged`, a thing gone meanwhile included) and `generation` is the file's current one (else `staleConfig`);
+    either refusal removes nothing. Only its keeper removes it, by convention (the store can't tell plugins' server code
+    apart).
+  - **Reads:** `Things.kept.ofKeeper({ keeper, file })` lists a keeper's kept things from one file (`KeptRow`:
+    `{ thing, kind, kept }`, paged as every query); `Things.keptOf({ thing })` answers who keeps it from where
+    (`KeptFrom`), `null` for a thing nobody keeps or one gone (one keyed read); `Things.restoring` follows whether a
+    restore is under way (a keeper writes nothing meanwhile and passes again when it turns false).
+  - What people and agents may do with it: section 8, "Kept things".
+  - **The keeper's loop:** `keepThingsFrom(self, File, spec)` (`/v1/server`), in a local object's factory, keeps one
+    kept thing per entry of a config file (`defineConfigFile`, section 28) in step with it: `spec` names the keeper
+    (`keeper`, `reporter`), the kinds it keeps (their registration wakes it, a hot reload's replacement too, and so
+    does a change of device policy's part for one of them: an entry the policy refused is made once it relaxes; the
+    plugin contributes the answer's `declarations` to `KeptDeclarations`, which policy judges its makes by, `make:
+    "listed"` included), its other `dependencies` (JSON
+    watchables: This device's id for the mcp plugin), who makes (`by(ctx, context)`), where a key's entry is
+    (`pointer(key)`: every record's pointer), each read layer's raw entries by file key (`rawEntries`, pure) and their
+    checked preparation (`entries(read, ctx, context)`: per key an `entry` built by `keptEntry(Kind, ...)` with its
+    make's `input`, its `prepared` value and an `update` for a live thing, or `disabled`, `refused` or `waiting` with a
+    value-free reason); `ctx` is for `ctx.get`, `context` (cancelled by a newer wake) for every call that may wait. One
+    serialized pass per wake (the file's generation, the kinds, their policy, a restore, the dependencies); a different
+    wake cancels a running pass, the same one never. A pass decides one verdict per key and per row the keeper keeps
+    from the file (`Things.kept.ofKeeper`) before it writes anything, the layers from the strongest: an `unreadable` layer holds (no
+    takeover, no removal), an entry keeps (a live thing's `update` first, then the kept make, its layer written only
+    when it changed), a refused or waiting entry holds, an entry off removes, and a key no layer names is removed only
+    when every layer was read whole or is absent; a key's thing of another kind (its entry's kind changed) goes after
+    the new one is made, on that same proof. Every write is fenced by the generation it was decided from; a restore
+    under way holds every key. Each pass ends in one `file.report(...)` with one record per key (the winning layer,
+    `rule: "strongest"`, a weaker layer's entry named as overridden in its text), a failed write or removal included
+    (value-free; a failure that isn't a refusal also goes to the server's log); a kept thing whose key the loop doesn't
+    know is reported at `/`, named by its id. It answers `{ declarations, settled }`: the declarations in force
+    (`KeptDeclaration`: `{ keeper, kind, key, layer, prepared, file, generation }`, the generation provenance, never a
+    fence; an unchanged entry keeps its object across passes), withdrawn per id by the state that no longer lets its
+    entry win as it was prepared, back only once a pass prepares it again, and never published from a pass a newer
+    state overtook; and the ids whose entry is in force and whose writes for that very preparation succeeded
+    (`settled`).
+    The providers plugin keeps one model provider per entry of `models.json` this way (`ModelsKeeper`, section 7).
+- **Things named by key** (`ThingByKey`, `/v1`): a config file names a thing as `{ "thing": "<kind>:<key>" }` (a keyed
+  thing, kept or not: `pi.mcp.server:linear`, Radius's `pi.mcp.server:pi.radius.mcp`) or `{ "thing": "<kind>" }`
+  (the kind's seeded thing). `namedThing(byKey)` reads it: `{ kind: "keyed", thingKind, key }`, `{ kind: "seeded",
+  thingKind }`, or `{ kind: "invalid", reason }` (value-free; the kind checked by `plugin()`'s rule, `kindNameOf`, the
+  key 1 to 200 characters). A keyed thing's id is `keyedThingId(pi, named)` (`/v1/server`), known before the thing
+  exists; a seeded thing's is read once where the value is applied (`OneThing`'s `thing`, `""` while not made yet).
+  Read once, at the moment of use: nothing is followed. Which value fields take one is their reader's schema's.
 - **Store writes need no gone check:** the things layer removes what a late write through a call leaves (section 22).
   Background work only updates rows that still exist.
 - **Shared connections stay shared** (a machine's host, a provider's catalog loop): in the plugin's store or a
@@ -697,7 +776,7 @@ thingServer(host, NotesKind, {
   loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
 - **Check access through a reference's `granted`;** an answer read as data (`things.answerOf`, `givesTo`,
   `SessionAccess`) is already complete: its `ticks` are the ticks given with every tick they give, as `granted` holds
-  them. Notes with Write given answer `["read", "write"]`, so `answer.ticks.includes("read")` holds for a Write holder
+  them. Documents with Write given answer `["read", "write"]`, so `answer.ticks.includes("read")` holds for a Write holder
   and nobody expands the set by hand.
 - **Events** come from one source every caller's object shares, as main's canvas motion (`BoardMotion`) does: a
   `local` per thing declares the member with Chord's `event(Vote)`, its server object makes the source with
@@ -750,6 +829,423 @@ thingServer(host, CounterKind, {
 - **A store instead** for anything that reads across things (a list, an order, a sum, a search), several rows per
   thing, or a write that commits with another table: a value is read by its thing's key only.
 
+### A text per thing
+
+A text several people and agents edit at once (a document's Markdown, a pad, later a file), each seeing the others'
+text and cursors live, nothing refused and nothing lost: the base keeps it, the page binds it to CodeMirror. The whole
+use, from the recipe `rc-pad`:
+
+```ts
+// rc-pad/contract.ts: the members, spread into the kind
+export const PadText = padPlugin.text("text"); // text, textOpen, textEdit, textSelect, textCursors
+export const PadKind = padPlugin.thing("pad", {
+  version: 1,
+  make: { atLeast: editor },
+  state: { ...PadText.state },
+  methods: { ...PadText.methods, replace: method(obj({ edits: arr(TextReplacement, { min: 1 }) }), int({ min: 0 })) },
+  events: { ...PadText.events },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
+    write: { label: messages.message("tickWrite"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
+  },
+});
+
+// rc-pad/server.ts: the text kept by the base, one per pad; `replace` is an agent's edit
+const Text = padPlugin.textServer(PadKind, PadText);
+thingServer(host, PadKind, {
+  texts: [Text],
+  implement: ({ thing, caller, self }) => {
+    const text = Text.at(self, thing, caller);
+    return { ...text.members, replace: async ({ edits }, ctx) => (await text.replace(edits, ctx)).counter };
+  },
+});
+
+// rc-pad/web.tsx: one hook, one component
+const text = useCollabText(PadText, held.can.read, held.can.write);
+return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" text={text} /> : null;
+```
+
+- **The model** (no transforms): every character has a stable id (`articulated`'s `IdList`; a run typed in one go is
+  one entry of consecutive ids, `{ bunchId, counter }`). An insert says "after id X, these characters, ids from (bunch,
+  counter) on"; a delete names an id range. The text's owner applies a client's batch in arrival order and drops a
+  mutation it can't anchor: an unknown anchor, ids it knows already (a resend), an in-word insert whose left neighbour
+  was deleted (no half words), a delete whose range others typed more than 10 characters into (their text isn't
+  deleted along), one that would split a surrogate pair. The client keeps the owner's state and its own pending batches
+  and shows them replayed over it: its own edits at once, the others' as rows arrive; a batch is dropped at its own
+  row, answered or not. Replay is idempotent, so a batch sent again after a lost answer changes nothing twice.
+- **The members** (named after `short`): `text`, the log window clients follow, each batch one small row on the wire,
+  never the text; `textOpen`, a snapshot (the text, its ids, the counter, the lineage), the caller's client number and
+  the last batch of that client the owner took (`taken`), read once at a join, and again by a client behind the window
+  (a member keeps its number, on any lineage); `textEdit`, a batch, made on a lineage, its sequence the client's next,
+  answered `{ kind: "applied" }` (taken, now or before) or `{ kind: "resync" }`; `textSelect`, the caller's selection
+  (`{ lineage, client, selection }`; `null` when it leaves), shown to the others through the event `textCursors`
+  (`{ kind: "person", name, client, selection, lineage }` or `{ kind: "agent", session, client, selection, lineage }`:
+  a person by their name, a session's agents by their session, which each page names for its reader, below;
+  `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their own; `writes`
+  adds the edits. Ids made outside the client's own bunches refuse the batch.
+- **Members, each batch taken once:** a client is a member of the text, committed state: its join is a row with its
+  caller's mark (a digest of the caller key: every reader follows the log, and a person's id is not theirs to see), so
+  an edit, select or leave under another caller's number changes nothing (an edit is answered `resync`), and the
+  membership survives the owner's restart. The owner takes a member's batches in order, each once: every batch taken
+  is a row (an empty one when it dropped all of the batch's mutations), and one taken already (a retry after a lost
+  answer) changes nothing, whatever happened since. A client drops a pending batch at its own row, before anything
+  replays it, so a delete that committed never runs again over what others typed into its range since; a reopen
+  learns `taken` and drops what it covers. A member whose session closes with nothing pending leaves (a row); one gone
+  without a word stays as evidence until a join finds more than `KEEP_MEMBERS` (1,024), the member heard from least
+  recently going first. A `resync` answer is the owner's word that it took nothing of that attempt: the client reopens
+  and sends the batch again. A client the owner no longer knows reopens as a new member and gives up only the batches
+  an attempt of which may have landed (a call whose answer never came: it can't be told apart from a taken one; a
+  later attempt declined proves only that one didn't land), never sending them again; its other edits are kept by
+  position: its editor says so (`textUnconfirmed`), and a `flush` waiting for them is refused. The server's own clients
+  (agents' and outside edits) get a number, never a membership: they don't retry.
+- **Many texts of one thing, by key:** a thing's own text is key `""`; a kind with many (a board's text items) names
+  each by a key of its own: `Text.at(self, thing, caller, key)` in a factory (a per-key object, its members a page
+  holds), `Text.writing(thing, key, caller, ctx, fn)` from any call (an agent's edit of one of them), `Text.start(thing,
+  text, ctx, key)`, and `Text.retire(thing, key, ctx)` when what the key named goes. A keyed text notes itself among
+  its thing's texts at its first step (the store's `Keys`), so the thing's deletion retires every one of them with its
+  own text: no kind keeps a list. Each key is a text of its own: its owner (`{ thing, key }`), ids,
+  members, cursors and stored log (under `<thing>/<key>`; key `""` under the thing's id, as before).
+- **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
+  edits, each answering what it committed, `{ counter, text }` (the text as that commit left it):
+  - `read(ctx)`, the text now;
+  - `replace(edits, ctx)`, exact replacements on the text now, each `old` once, as the server's own delete and insert
+    (an agent's edit merges with people typing); refused whole, nothing written, when one doesn't apply
+    (`textNotFound`, `textNotUnique`) or would split a character (`textSplitsCharacter`);
+  - `setText(text, ctx, { base? })`: without `base`, the one stretch where `text` differs from the text now (a
+    whole-value write); with `base`, the text `text` was made from, only what changed from `base` to `text`, mapped
+    onto the text now, so what others wrote since `base` stays (a file changed on disk while people typed; where both
+    changed one place, both stay);
+  - `quote(anchors, ctx)`, what each anchor names now (below).
+  `Text.start(thing, text, ctx)` (the declaration's own, server code: no thing object needed) gives a text nothing
+  was stored for yet its first state, a new thing's (`making`, which runs before the thing exists:
+  `making: async ({ thing, input }, ctx) => { await Text.start(thing, input.markdown ?? "", ctx); }`): from its first
+  read on the text is `text`, never the source's seed nor empty; no row, no cursor; `false` when one is stored already
+  (it stays). Checked as a server edit is (`maxLength`, `check`, a well-formed text).
+  Each caller's edits come from a client of its own on the owner (its own number, colour and caret). The owner knows
+  a caller by its mark only, made once per `Text.at` (a hash per object, not per call). `maxLength`
+  refuses a batch that would leave the text longer (`textTooLong`): the client takes that batch back. `check(text)`
+  refuses a server edit by throwing, given the text it would leave, before anything is written: a bound of the text's
+  own data (a document's 2 MiB of UTF-8), O(n) once per server edit, never per person's batch.
+- **Anchors** (`text-anchor.ts`): a stretch named by its characters' ids, `TextAnchor` (`{ lineage, start, end }`, the
+  ids of its first and last character), plain data a page keeps (a comment) and sends. `session.anchor(from, to)` makes
+  one; `session.rangeOf(anchor)` finds it in the text shown, O(log n): its range (moved with every edit around and
+  inside it, and the anchor as the text names it now, to keep instead), `deleted` once every character of it was, or
+  `lost`. `session.committedRangeOf(anchor)` answers the same against the owner's text as the session last received it,
+  its own pending edits left out (offsets in that text): what a comment sent now may name, and the only word on a
+  deletion that counts (a pending delete the owner refuses comes back; until its row arrives a stretch only the session
+  typed is `lost` there). Ids name characters within one lineage: a session keeps the last fold it saw (the ids shown,
+  and the owner's, right before and right after it) and finds an anchor made before it by position, exactly; one from
+  before an older fold, or kept by a page that reopened onto another lineage, is `lost` (a page keeps a fallback, the
+  words it selected). On the server, `Text.at(...).quote(anchors, ctx)` answers each anchor's text and place now, or
+  `deleted`; one of a lineage the text has left is refused (`textMoved`): the page finds it again and retries; one whose
+  stretch would end inside a character (half a surrogate pair) is refused (`textSplitsCharacter`). The anchors across a
+  fold delivered together with other rows are found through the text shown right before the fold, those rows taken.
+- **An agent's cursor:** an agent's server edit shows where it wrote as a cursor of its session's agents (`{ kind:
+  "agent", session }`): the last insert's characters selected, or a caret where its last delete was. The cursor
+  carries no name: each page names it as its reader may see it (§8, "Hidden names"): `TextEditor` names the shown
+  carets' sessions together (`useTargetNames`, one names hold), by the session's name where the reader is present in
+  it, else "Agent" (`textAgent`). A person's server edit and the
+  server's own (a source's outside change) show no cursor. Every page drops an agent's cursor `AGENT_CURSOR_MS` (4 s)
+  after the edit: an agent's edit is a moment, not a presence, so its caret marks where it just wrote and a finished
+  agent leaves none behind; 4 s is long enough to see a run of its edits as one presence. Any kind's `replace` or
+  `setText` shows it the same way (the recipe's `replace`).
+- **The source** (`source`, `/v1/server`'s `TextSource`) owns loading, persisting and outside changes. Each step of the
+  owner (an open, a batch, a server edit, a fold) runs in the source's transaction on the state as committed, and
+  answers the row the source appends: published and persisted in one commit (`commit`); a check that writes nothing
+  (a cursor's member) reads the state as committed (`read`, at once while the source's own state is the log's). A new
+  thing's first text is written by `start`. `documentSource(store, { seed? })`
+  (`store` the thing's place in the store, given to `source`), the default, keeps the text in the base's store for the
+  declaration (`<name>-store`: per thing a log and a snapshot with the members, their version the base's: a change to
+  their schemas is a base change with its migration); its first open starts from `seed` (a document's newest version).
+  The log is checkpointed into the snapshot once its rows weigh as much as the text (at
+  least 64 KiB, `CHECKPOINT_AT_LEAST`): the store writes at most about twice what was edited, and a join replays at
+  most about as much as the text; the log keeps its newest 16 KiB of rows (`KEPT_AFTER_CHECKPOINT`) for clients a
+  moment behind; a fold (below) is always a checkpoint, so the log stays bounded (at most about the text's weight, at
+  least 64 KiB, plus 16 KiB) however long the history. A source with `follow(edits)` brings in outside changes (a
+  file's watcher): `edits.setText(next, ctx, { base })` applies what changed since `base` (the file's content before)
+  as the server's mutations, merged with whoever types.
+- **Folds** (`text-fold.ts`): a deleted id stays known (a tombstone), so a pending insert after it (another's, sent
+  before they saw the delete) still lands; and an edit inside a run splits it. Over a long history the id list
+  outgrows the text: a 100 KB document made of 100,000 edits would carry 1-2 MB of ids to every open, in the owner's
+  memory and in the store. So the owner folds: the text as it is, with fresh ids (one run, bunch `0.0`), no
+  tombstones, as a new **lineage** (the ids' history: ids name characters within one lineage only).
+  - The rule: a fold is due once the deleted runs outnumber the present ones, or the saved list weighs more than a
+    quarter of the text plus 16 KiB (`FOLD_IDS_BEYOND`): an open then carries at most about a quarter more than the
+    text, and below 16 KiB a fold is not worth its cost (a row every client applies, a remap of their pending edits, a
+    snapshot written whole). The owner measures the list (one walk of its runs) at most once per 256 mutations or an
+    eighth of its runs, whichever is more, so the check costs a constant per mutation.
+  - A fold is a commit like any other, right after the batch that made it due: one row, `[2, counter, lineage]`; the
+    store writes the folded snapshot whole (a checkpoint: the log keeps only its newest rows) and appends the row.
+    Every copy folds the same way, in O(1): the same text makes the same fresh ids. Two steps finding a fold due at
+    once fold once.
+  - A client applying the fold's row maps its pending edits by position, exactly: replayed over the state right before
+    the fold they are changes by position, and the fresh ids match that text character by character, so they are made
+    anew as one open batch on them (a batch taken before the fold left at its own row first). Nothing typed is lost,
+    and the text shown doesn't change.
+  - A batch in flight on the old lineage is answered `resync`, never mapped by the owner: the owner keeps no old ids
+    after a fold (that is what a fold frees), so it can't read the batch's anchors. The fold's row was published before
+    the answer, so the client takes it from the log it holds, which remaps the batch; it goes again on the new lineage.
+  - A client further behind than the window (the fold's row already left the log) reads the new snapshot (with
+    `taken`: what of its own the snapshot holds goes first) and maps its other pending edits over the difference of the two texts (one stretch between their common start and end,
+    `ChangeSet.map`): exact where its edits and the others' since don't overlap; where they do, its insert lands at
+    the stretch's edge. It is rare: only a client away for more than the window's rows across a fold.
+  - Cursors carry their lineage: a page shows only a cursor of its own lineage, and each open session takes its own
+    selection by position at a fold and sends it again at once (ids of two lineages may spell the same and mean other
+    characters), so cursors stay where they were on every page.
+  - Measured (`test/things/text-client.test.ts`, "a long history"): a 100 KB Markdown document made of about 100,000
+    edits by two people and an agent (typing runs, jumps, replaced selections, deletes, the agent's whole-paragraph
+    replaces) folds while both type, every client converging with nothing lost. An open there (the snapshot and the
+    log a page reads) weighs 144 KB before a fold and 75 KB after; at the end 176 KB (snapshot 106 KB, log 70 KB; the
+    text 88 KB); a fold of it takes the snapshot to 89 KB. On real holds, a 100 KB pad after 100,096 mutations at its
+    tail opens at 115 KB (snapshot 100 KB, log 15 KB: `test/things/thing-text.test.ts`). The owner's ids drop from
+    about 370 KB to tens of KB; the fold takes under 1 ms. A 1 MB text whose ids are 50,000 runs (~100,000 runs with
+    their tombstones) folds in under 80 ms (measure, fold, snapshot), its open from 2.0 MB to 1.05 MB and its ids'
+    memory from 24.5 MB to about nothing. A client's remap at a fold's row takes under 1 ms; rows stay a median of 85
+    bytes (99th percentile 511), the fold's row a few dozen.
+- **The page:** `useCollabText(text, read, write)` (`/v1/web`) opens a session (`none` without `read`, `loading`,
+  `open`, `failed`) while the component is mounted, one per visit to a held reference (a grant change keeps it;
+  another reference, or the same one again after none, shows `loading` at once and only that opening's answer, never
+  a session of a visit before; `writable` follows Write, and an edit made after Write went is refused `forbidden`); a
+  reader gets a session too: a view rendering the text, or a list of what is anchored in it, reads `session.text` and
+  follows it with `session.follow(onChange)` (called after every change of the text shown: the person's own, others'
+  rows, a correction, a reopen, a fold; and when the owner's text as received moves with the text shown unchanged,
+  one of the session's own rows arriving or a reopen's snapshot acknowledging its batches, which may change what
+  `committedRangeOf` answers; answers the stop), beside the editor's one listener. `TextEditor` (`/v1/web`) is CodeMirror 6
+  over it, in a shadow root of its own (CodeMirror's styles are adopted style sheets there: as a `<style>` in the page
+  the CSP, `style-src 'self'`, would refuse them), filling its box (height 100% unless the class sets one) and
+  scrolling in it. The person's edits go out a batch per animation frame (typing "hello" fast is one insert), at most
+  one batch out, the next when it is answered; a batch inserts at most 256 Ki UTF-16 code units (`BATCH_TEXT_MAX`):
+  it is one call over the page's link, whose frame carries at most 1 MiB, and a code unit is at most 3 bytes of UTF-8,
+  so a longer insert (a pasted file) goes as consecutive inserts of one run, a batch each, in order; a batch whose
+  call failed goes again when the reference is live again; the session's changes patch the editor as change sets
+  (O(edit + pending), never the whole text); others' carets and selections show in their colours with their names; a
+  reader's editor is read-only; an edit refused for good (past `maxLength`, Write gone, `textUnconfirmed`) is taken
+  back and its words show under the editor until the person types again. `session.flush()` resolves once every edit
+  made so far is the owner's (sent at once, not on the next frame; across split batches, reopens and a dropped link)
+  and rejects with a refusal: what a "Done" waits for. While a `flush` or a close waits, each next batch goes right
+  after the answer, reopen or reconnect before it, one at a time, never waiting for an animation frame (a hidden tab
+  gives none); otherwise typing goes a batch per frame. A session's close stops hearing cursors at once, then drains
+  its edits, for at most `CLOSE_DRAIN_MS` (10 s, a dropped link's time to come back), its reference and context kept
+  for that (the hook keeps the reference held, and its calls go through that reference's snapshots, also once the
+  component shows another thing), then leaves, that last call bounded by `CLOSE_DRAIN_MS` too (an owner out of reach
+  keeps the membership; the hold is given back either way). One that couldn't drain ends without leaving: it stays a
+  member, sends nothing more (a send queued for the next frame is cancelled), and every `flush` still waiting is
+  refused. One reopen at a time, however many log values ask for one; a log taken after it that needs another is read
+  once the first is done, and one asked for while a batch was out is read once that batch's call ends, answered or
+  failed (a read that fails waits for the next log value or the link); a batch declined on the lineage it was made on
+  decides the reopen before anything more is sent. A session that ended reads and sends nothing more, whatever late
+  answer comes. One timer
+  fades every cursor: an agent's `AGENT_CURSOR_MS` after its edit, anyone's `CURSOR_GONE_MS` (a minute) after it was
+  last heard, also on an idle text; an open session sends its own again every 20 s.
+- **A text on an existing kind:** a kind that exists already adds the text's members in its next version with
+  `evolve`: Chord's `addMembers` adds the group `<plugin>Plugin.text` gives (state, methods, event, typed as declared),
+  and the ticks give what `reads` and `writes` name. Adding members maps nothing of the version before, so its holders
+  bind when `thingServer` accepts it (`test/things/thing-text.test.ts`, "a text added to a kind that exists"):
+  ```ts
+  const NoteBody = notesPlugin.text("body");
+  const Note = NoteV1.evolve((e) =>
+    e
+      .addMembers(NoteBody)
+      .changeTick("read", { gives: ["ping", ...NoteBody.reads] })
+      .changeTick("write", { gives: ["read", ...NoteBody.writes] }),
+  );
+  const NoteServer = notesPlugin.textServer(Note, NoteBody);
+  thingServer(host, Note, {
+    texts: [NoteServer],
+    implement: ({ thing, caller, self }) => ({ ...NoteServer.at(self, thing, caller).members, ping: async () => "pong" }),
+    accepts: { 1: {} }, // version 1's holders bind: version 2 only added members
+  });
+  ```
+- **Numbers** (`test/text-editor.test.ts`, two browsers on one server): a remote keystroke shows on the other page
+  15-27 ms after it was typed on a short text, 18-42 ms on 1 MB of Markdown (one Chord round trip and a frame, on a
+  loaded test machine); a typing burst is one row of tens of bytes whatever the text's length
+  (`test/things/thing-text.test.ts`, "cost"); on a 1 MB text a keystroke costs the client 0.07-0.16 ms and a row
+  replaying 20 pending edits 0.17-0.38 ms (`test/things/text-client.test.ts`, "cost").
+
+### Device policy: a kind an admin may restrict
+
+An admin's `pi.json` (the device policy, read before the server starts; later the organization's) restricts what
+people, agents and plugins make or connect to, per kind or per interface; the Pi's own `pi.json` never restricts:
+
+```jsonc
+"kinds": {
+  "pi.providers.model-provider": { "make": "none" },      // an interface: every kind implementing it
+  "pi.providers.radius":         { "make": "kind" },      // ... but this one, as its own `make` says
+  "pi.mcp.server": { "allow": [{ "url": "https://mcp.acme.internal/" }], "deny": [{ "command": "npx" }] }
+}
+```
+
+A kind opts in with its policy part in `thingServer` (its `value` and `lock` are a seeded kind's: [ERNDL-1844
+Policy: values and locks](https://linear.app/earendil/issue/ERNDL-1844)):
+
+```ts
+thingServer(host, McpServerKind, {
+  policy: { restrict: { runs: {
+    prepared: McpPrepared,                                          // what a make's input resolves to, as stored
+    prepare: async (input, { workspace, by }, ctx) => placed(input, workspace, by, ctx), // once, after the caller's Make
+    runsOf: ({ transport }) => transport.kind === "http"            // pure: what a prepared value runs
+      ? { kind: "url", url: transport.url }
+      : { kind: "command", command: transport.command, args: transport.args, folder: transport.folder ?? null },
+    recover: (thing, ctx) => ...,                                   // settles a thing's fact under the owner's line
+  } } },
+  implement: ...,
+});
+// `policy: { restrict: {} }`: only `make` restricts the kind (a model provider, an SSH machine).
+```
+
+- **The rules.** `make`: `"kind"` (the kind's own `make`), `"listed"` (only what a keeper's file of that layer or a
+  stronger one lists: [ERNDL-1841 Things kept from files](https://linear.app/earendil/issue/ERNDL-1841)), `"none"`; the strictest layer wins. `allow` (every layer's must admit)
+  and `deny` (any layer's refuses) match what a thing runs: a URL at or below a prefix of the same origin (path names
+  compared at their boundaries, unreserved escapes decoded), or a program with its arguments when given and its folder
+  at or below a folder (none: the server's home). A kind's own entry needs its `restrict`; an interface's entry binds
+  every kind implementing it, declared or not, when the interface's owner lets policy restrict it
+  (`thingInterface(host, Face, { restrict: true })`), and also while its owner isn't registered (reloading, or off:
+  fail closed); it is reported not applied on an interface whose owner says no, whatever implements it. A seeded kind
+  is never restricted (This device exists whatever the policy on machines); a workspace kind or a kind without
+  `restrict` gets its own entry reported, never applied.
+  `allow` or `deny` on a kind whose things run nothing, a matcher that doesn't parse, or a restricting layer that
+  can't be read with nothing held blocks the kinds it could govern whole (fail closed): the restrictable ones and those
+  of any interface but one its owner registered unrestrictable.
+- **A blocked thing gives no answer.** No ticks, not even Read, in every answer (`Gives`, `answerOf`, a make's
+  requirement, the agents' answers); its id still locates (`placedOf`). Server code is denied too (`admitThing`),
+  except for a lock's blocks. A thing of a kind no plugin registers is held back from use while anything is
+  restricted, listed as unavailable as before.
+- **What a thing runs** is a fact of its row (`runsState`, `runs`, `runsMark`; section 23). A make of a runs kind
+  prepares its input (`prepare`), judges `runsOf(prepared)` at `making`'s boundary and again at the commit, and writes
+  the fact with the thing; `making` gets the prepared value. A server make may hand a keeper's placed value
+  (`makeThing`'s `prepared`, checked against the kind's `prepared` schema) instead of running `prepare`. A change after the make is the owner's one write: mark, write, settle.
+
+  ```ts
+  const { token } = await things.markRuns({ thing }, work);            // closed for everyone, server code included
+  try {
+    await self.tx(async (tx) => {
+      tx.check(() => {                                                // the policy at the write's turn
+        const block = writeBlock(policyNow(policy), facts, row, runs, writer);
+        if (block !== undefined) throw policyRefusal(Kind.name, block);
+      });
+      ...                                                              // the document's write
+    }, ctx);
+  } finally {
+    await things.settleRuns({ thing, token, current }, work);           // `SET` with the committed value
+  }
+  ```
+
+  `work` is `storeWork(ctx, live)`: the call's chain with the store object's lifetime signal, so a cancelled caller
+  still settles what committed. A second mark replaces a leftover one (the row never reopens); a settle of an older
+  token is dropped; `Things.judgedRow` reads the row as the judgements do. Rows a crash or an older version left
+  unjudged are handed to the kind's `recover` by the things store's pass, as it goes live, on each kinds change, at
+  a restore's end and after a workspace's restore (archived rows wait for it). A settle opens only a row changing
+  under its token. A change the policy refuses at its start is refused before the mark (nothing closes for a write that
+  can't commit; the commit still decides), so a row a crash left unjudged stays "Being checked" until the pass settles
+  it rather than being settled by a refused write.
+- **Live gates.** `ThingBlocks { thing, kind }` (`/v1/server`) is a thing's judgement, live: `{ block, runs }`, `gone`
+  without a live row (an archived thing among them, so server code loses it too while archived). A connection holds it
+  and runs an attempt only while `runBlock(judged, captured)` admits what the attempt captured; a change ends a denied
+  attempt. A registration change is judged at once, by the kinds the World installed.
+- **What follows a judgement.** A thing judged again is re-answered by key where it is available, and what its answer
+  gave elsewhere follows: its Share lists, the open invite and move previews, an owner's Selections (a blocked thing is
+  in none). A make refusal changing asks only each workspace's own offer and the role places asking for that kind.
+- **The snapshot.** `policySnapshot(self)` (a factory's) is the installed policy, read synchronously anywhere, a
+  transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A
+  listener follows that handle (`self.on(handle, …)`) and compares `policySlice(now, facts)` with `sameSlice`.
+- **Kept on by a lock.** A thing a locked switch keeps (`LockedKeeps`: Radius's MCP server while its `tools` switch is
+  locked on, its models while `models` is) refuses its removal for everyone, and a caller's removal or archive of a
+  workspace holding it (archived there already too). The Radius account's four switches are its policy values
+  (`sync`, `models`, `tools`, `remote`), each switch write checked by `checkLocks`; a kept thing found deleted while its
+  switch is locked on has only its place cleared and is made again, and a removal refused because a lock came in after
+  the switch turned off puts the place back as made, the switch as it stands.
+- **What people see.** A kind the policy refuses to make is off "+ New" with the reason (`ThingKindsView.policies`);
+  owners read the restrictions and every problem in `PolicyReportView`, and `pi-roam config` in `pi.json`'s report. A
+  manager's list shows a blocked thing as a bare row with the reason and Delete; its Settings face says the reason.
+
+### Device policy: a seeded kind's values and locks
+
+A seeded kind's thing in Pi (one per Pi: coding tools, subagent tools, the prompt's and MCP files' switches, the Radius
+account's, session defaults) takes values from the config layers' `kinds` entries, and a layer may lock them (not
+session defaults: they take values only). A file names a thing a value refers to by key (`{ "thing":
+"pi.providers.anthropic:anthropic" }`, a seeded one as `{ "thing": "pi.environments.this-device" }`): the kind's
+`convert` resolves it, and places a folder on its machine. Session defaults from a file reach Pi's thing only; a project
+made later takes them as the nearest defaults:
+
+```jsonc
+// ~/.config/pi/server/<name>/pi.json (the Pi's own) or /etc/pi/pi.json (device policy)
+"kinds": { "pi.tools.coding": { "value": { "disabled": ["bash"] }, "lock": true } }
+```
+
+```ts
+thingServer(host, CodingToolsKind, {
+  policy: {
+    value: {
+      fields: { disabled: Disabled },                         // the stored form of each settable field
+      // file: { … }                                          // a field's file form where it differs (a reference, a folder)
+      convert: async (thing, { disabled }) => …,              // file form → stored form, per field (absent: as given)
+      read: async (thing, ctx) => ({ disabled: … }),           // the seed's fields as its store holds them now
+      apply: async (thing, { disabled }, ctx) => { …; return { disabled: { kind: "written" } }; },   // per field
+      // messages,                                             // the plugin's own: its reasons in English in
+                                                               // pi-roam config
+    },
+    lock: { withholds: ["edit"] },                             // ticks taken out of every rung while a lock is in force
+  },
+  …
+});
+// every store write of a value field checks the lock in its commit:
+tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]));
+```
+
+- **Merging.** Per field the strongest layer that sets it gives its value (admin, organization, then the Pi's own
+  file), checked against the field's file schema; a field that fails is left out with a value-free reason, and no
+  weaker layer steps in. A lock is the strongest locking layer's; on a kind whose lock withholds ticks it names every
+  value field (ticks can't be withheld per field), otherwise the fields the files set (all of them for a lock with no
+  value). `value` and `lock` on a kind that isn't seeded, under an interface's key, or `lock` on a kind without one
+  (Session defaults) are reported problems, never applied (`policy-values.ts`).
+- **Declaration policy** (thrown at registration): `value` only on a seeded kind, `lock` only with `value`, each
+  withheld tick a tick of the kind that gives no state member directly, none given by a kept tick, and no tick left
+  that only a withheld one gives (`checkWithholds`), so every rung's set stays closed.
+- **Effects follow the lock.** `effectsOpen(self, kind)` (`/v1/server`, a factory's) is live: closed before the
+  things store installed a snapshot, while the kind isn't registered, and while a lock on it is requested but not in
+  force; an effect acting on a seeded kind's stored values (backup's uploads and catch-up) runs only while it is open,
+  and stops when it closes. The Pi's backup takes `enabled` and `target` (a target in its stored form, a folder's
+  machine by key; a Radius target names its organization; `enabled: true` waits for a valid target), its lock fixing
+  only the fields it names.
+- **The check.** `checkLocks` (through the factory's `policySnapshot(self)`) binds only the kind's seeded thing: a
+  write is admitted when it leaves a locked field unchanged or writes its locked value, refused otherwise, server
+  writes included; `unavailable` while the things store isn't open.
+- **Pushed when the file's field changes**, per field, through `apply` (the things layer's pusher, one per seeded kind
+  with a `value` hook): a person's later change stands until that field changes in the file; a field gone from the
+  files loses its record, so set again it is pushed again (an answer from before the removal is refused for that field
+  alone); nothing is pushed while a restore runs; while a layer can't be read (nothing of it held) no field counts as
+  gone. An answered push is kept before its record is written, so a record that fails to write is written at the next
+  step and the push is never repeated for it; only a server stopping between the owner's commit and the record pushes
+  a field again.
+- **A lock** gates the seed ("Being applied": every other caller but server code held back) from the install that
+  requests it until the store reads the locked values (each locked field frozen, the seed the store has bound from the
+  install, one made later at once, until the pusher binds its stored form), then is in force: the withheld ticks out of
+  every rung, other things of the kind not applied, the seed coming down through every hide and quiet place, hiding it
+  refused. A locked field waiting on a seeded thing not made yet keeps the lock gated. A lock that can't apply within a
+  minute of its attempt (or whose fields fail, or whose hooks throw) is released when the Pi's own file set it, held
+  closed when device policy did; a field a weaker layer set wrongly is left out without failing a stronger layer's
+  lock (it stays frozen at the value read). A released lock is gated again at its next step, a new attempt with a
+  minute of its own, and comes in force only on a read made under that gate.
+- **What `pi-roam config` and agents read:** `pi.json`'s report has the things store's reporter
+  `pi.things.policy-values`, every generation: an entry at each field's own pointer (`/kinds/<kind>/value/<field>`,
+  shown at `/value`) saying it was pushed, is being applied, waits (for a plugin, for a seed), couldn't be applied or
+  was left out, with the stored value only as `shownValue` of the field's stored schema shows it; one at
+  `/kinds/<kind>/lock` for the lock (in force over its fields, being applied, held closed, released, not lockable). A
+  key the kind doesn't have is never named in the text.
+- **What pages read:** `FilePolicy` (`/v1`, anyone signed in): per seeded kind its seed, its lock (layer, fields,
+  `applying`, `inForce` or `heldClosed`) and the unlocked fields a file sets, by layer; no value, no reason.
+  `useFilePolicy(kind)` (`/v1/web`) answers one kind's row, `null`, or `"loading"` (never read as "no lock");
+  `useLockedFields(kind, thing)` the fields a lock fixes on that thing when it is the seed, with the lock's layer: a
+  plugin's part draws each one's control read only with the lock's words (backup's switch and target, the Radius
+  account's switches), and offers none while loading.
+  Owners read the states and shown values themselves in `PolicyValuesView` (`/v1`, `admitOwner`).
+- **On the page:** a locked kind's seed has the 🔒 line on its Settings face ("Set in pi.json", "Set by device
+  policy", by the lock's layer; "Being applied" or "can't be applied" while gated) and no Hide switch, nor Hide in its
+  row's sheet (nothing lock-dependent is offered while `useFilePolicy` loads); another thing of the kind says "Not
+  applied here: set in pi.json", beside Delete; a seed with unlocked values from a file says "Default from pi.json:
+  user, project" and stays editable. Owners read it all on the Policy page (§21, "Plugins": `-/policy` in the Plugins
+  app).
+
 ---
 
 ## 5. A thing's page side: `thingPage`
@@ -757,10 +1253,9 @@ thingServer(host, CounterKind, {
 `thingPage` tells the page how to name, show and make things of a kind.
 
 ```tsx
-// notes/web.tsx (shape)
+// notes/web.tsx (shape; the running example of section 3: the notes plugin, taken over by Markdown documents)
 export default defineFacet((_host, self) => {
-  // the add dialog's heading, keyed by the plugin's declared name (its maker's `name`)
-  pluginTitle(self, { plugin: notesPlugin.name, title: messages.message("plugin"), icon: DescriptionIcon });
+  // the add dialog's heading is the plugin's manifest (`plugin.json`: its title and icon), never its page code
   thingPage(self, NotesKind, {
     title: messages.message("kindTitle"),
     icon: DescriptionIcon,
@@ -785,12 +1280,12 @@ Every page registration names its parts one way: ids are `id`, components `compo
 |---|---|
 | `title`, `icon` | how the page names and shows the kind (never by its id); `icon` is any React component |
 | `views` | `{ id, title, area, component, route?, read?, keepMounted? }`, the kind's views in order: this registration is its one list (section 3); `area` `"main"` (beside the navigation) or `"page"` (whole page); `route` its piece of the address (section 21); `read` the kind's state members the view reads (below); `keepMounted: true` for a view whose state lives only in the page (an HTML widget's frame): a pane grid keeps it mounted, hidden, while its pane is open and another pane shows, at the cost of what it costs while hidden (section 21, "The pane grid"). The first is the default |
-| `settings` | `{ component, read? }`, its part in the thing's Settings view, `read` the members every reader of it has (a member only some readers have is watched through `held.can.<tick>?.member`); optional |
+| `settings` | `{ component, read? }`, its part in the thing's Settings view, `read` the members every reader of it has (a member only some readers have is watched through `held.can.<tick>?.member`); its props are `ThingSettingsProps`: a view's, `readOnly` (section 18, `ThingPart`) and `kept` (who keeps the thing from which config file, `null`: nobody; a kept thing's part shows the fields its file declares read only, its other controls, a sign-in, as for any thing: section 8, "Kept things"); optional |
 | `status` | `{ component, read? }`, a one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"); optional |
 | `hiddenLine` | an `override` kind's words for what hiding one from above means at a place (none of the kind applies there and below, section 3), the note of a from-above row's sheet: coding tools "Disabled here: agents here and below get no coding tools.", AGENTS.md files "Disabled here: no AGENTS.md files are read here and below.", session defaults "Disabled here: new sessions here start from the built-in defaults (no model chosen, your home folder, shared)."; left out, the things layer's "Disabled here: none of these apply here and below."; optional |
-| `configuration` | `true` for a configuration kind: one that shapes how the places below work (coding tools, instructions, AGENTS.md files, skills, templates, session defaults, a model provider, a machine, MCP servers, ports, backup, the agent thing), against content people open and work in (Notes; left out: content). Its own field, never read from its views (a content kind may have no view of its own yet). `isConfiguration(page)` (`/v1/web/kit`) reads it (a kind no plugin registers on the page counts as configuration); Share's default derives from it (`face` below) and a session's "+ New" folds such kinds (`workspacePage`'s `configuration`, section 8); optional |
-| `face` | what its Settings face shows around its parts (`ThingFace`, `{ share?, manage? }`): `share`, its Share section (its parties, invites; and whether the invite sheet offers it as a target); `manage`, the Manage rows that make sense for the kind (`"move"`, `"delete"`). Left out, its interface's (`interfaceHeading`'s `face`, section 7), else derived: Share for a content kind (Notes, a guestbook; a configuration kind, `configuration: true`, `isConfiguration(page)` (`/v1/web/kit`), is shared through its place), Manage `["delete"]` for an `override` kind (one is made where it applies: moving it makes no sense), else Move and Delete. A kind's own wins, part by part. What a reader sees is the face, the host's `manage` (section 18 `Settings`) and the ticks, intersected; `thingFaceOf(page, heading)` (`/v1/web/kit`) decides it, `useThingFaces()` per kind on the page; optional |
-| `make` | `{ component }`, its make form when the input needs one (a sign-in): `MakeProps<Input>`, `{ workspace, overrides?, blocked, onState(state: MakeState<Input>) }`, typed by `input`. The add sheet's make step is the thing's Settings face before it exists: the frame draws the kind's icon, the name as the title (prefilled with the kind's title, renamed in place: pressed, a text field; Enter or leaving it keeps it, Escape takes it back), where it will live, and at the bottom the one Make with one muted line saying what is missing; the form draws only the kind's rows (the settings rows of section 18, as its Settings part) and tells the frame at each change how it stands, with `useMakeState(onState, () => state, deps)` (`/v1/web`: in the commit of the change, so a Make pressed right after it sends it; told again when one of `deps`, what the state is made of, changes): `{ kind: "ready", input }` (Make sends it), `{ kind: "missing", line }` (Make held, the line under it), or `{ kind: "waiting" }` (Make held while what the form reads loads), each with an optional `name`, the name the form proposes from its fields (an SSH host's `user@host`): the step's name shows it until the person edits the name, `""` or none the kind's title. A blank name holds Make with "Give it a name."; `blocked`: a make is out or done. A kind without a form asks nothing but its name: the add sheet makes it at once, named by its kind's title, and opens it (its first view, else its Settings face). `overrides` is the thing from above it overrides (Override here): the form starts from its values through `useOverriddenStart(Kind, workspace, overrides, read, pick, first)` (`/v1/web`): the hold reads the members `read` names, so its first answer carries them, and `pick(held.data)` is the form's value of them; the first value picked stays its start, also once the thing can't be read any more; where it can't be read from the start (unavailable: denied, gone, or a member the reader's grant doesn't give; or its hold failed), `first` (the kind's own first values), never a blank form |
+| `configuration` | `true` for a configuration kind: one that shapes how the places below work (coding tools, instructions, AGENTS.md files, skills, templates, session defaults, a model provider, a machine, MCP servers, ports, backup, the agent thing), against content people open and work in (documents; left out: content). Its own field, never read from its views (a content kind may have no view of its own yet). `isConfiguration(page)` (`/v1/web/kit`) reads it (a kind no plugin registers on the page counts as configuration); Share's default derives from it (`face` below) and a session's "+ New" folds such kinds (`workspacePage`'s `configuration`, section 8); optional |
+| `face` | what its Settings face shows around its parts (`ThingFace`, `{ share?, manage? }`): `share`, its Share section (its parties, invites; and whether the invite sheet offers it as a target); `manage`, the Manage rows that make sense for the kind (`"move"`, `"delete"`). Left out, its interface's (`interfaceHeading`'s `face`, section 7), else derived: Share for a content kind (a document, a guestbook; a configuration kind, `configuration: true`, `isConfiguration(page)` (`/v1/web/kit`), is shared through its place), Manage `["delete"]` for an `override` kind (one is made where it applies: moving it makes no sense), else Move and Delete. A kind's own wins, part by part. What a reader sees is the face, the host's `manage` (section 18 `Settings`) and the ticks, intersected; `thingFaceOf(page, heading)` (`/v1/web/kit`) decides it, `useThingFaces()` per kind on the page; optional |
+| `make` | `{ component }`, its make form when the input needs one (a sign-in): `MakeProps<Input>`, `{ workspace, overrides?, prefill?: Partial<Input>, blocked, onState(state: MakeState<Input>) }`, typed by `input`. The add sheet's make step is the thing's Settings face before it exists: the frame draws the kind's icon, the name as the title (prefilled with the kind's title, renamed in place: pressed, a text field; Enter or leaving it keeps it, Escape takes it back), where it will live, and at the bottom the one Make with one muted line saying what is missing; the form draws only the kind's rows (the settings rows of section 18, as its Settings part) and tells the frame at each change how it stands, with `useMakeState(onState, () => state, deps)` (`/v1/web`: in the commit of the change, so a Make pressed right after it sends it; told again when one of `deps`, what the state is made of, changes): `{ kind: "ready", input }` (Make sends it), `{ kind: "missing", line }` (Make held, the line under it), or `{ kind: "waiting" }` (Make held while what the form reads loads), each with an optional `name`, the name the form proposes from its fields (an SSH host's `user@host`): the step's name shows it until the person edits the name, `""` or none the kind's title. A blank name holds Make with "Give it a name."; `blocked`: a make is out or done. A kind without a form asks nothing but its name: the add sheet makes it at once, named by its kind's title, and opens it (its first view, else its Settings face). `overrides` is the thing from above it overrides (Override here): the form starts from its values through `useOverriddenStart(Kind, workspace, overrides, read, pick, first)` (`/v1/web`): the hold reads the members `read` names, so its first answer carries them, and `pick(held.data)` is the form's value of them; the first value picked stays its start, also once the thing can't be read any more; where it can't be read from the start (unavailable: denied, gone, or a member the reader's grant doesn't give; or its hold failed), `first` (the kind's own first values), never a blank form |
 
 Views and parts get `ThingViewProps<K, R, P>`: `{ workspace, thing, held, route }`, `held` the thing as the person
 reads it with the members its registration's `read` names (`R`), `route` the view's piece of the address (section 21;
@@ -815,7 +1310,8 @@ itself, so a view renders only once its hold is ready.
   `read` names that the reader's grant doesn't give makes the hold `unavailable`; one that failed on its own makes it
   `failed`. A member only some readers have stays out of `read`: watch it through its tick,
   `useWatch(held.can.read?.member)`. The page's reference follows every member its holders named until it is released,
-  also while it lingers after its last reader left (`useHeld`'s linger, section 18), so Back shows it with no message.
+  also while it lingers after its last reader left (`useHeld`'s linger, section 18), so Back shows it with no message;
+  a plugin apply ends the linger (section 18), so Back right after one may load once.
 - **`held.can.<tick>` is a snapshot per grant:** the tick's members (watchables, events) and its methods bound to the
   reference, never the reference itself; `undefined` without the tick, typed by what the tick gives. `held.plain` has
   what no tick gives. A snapshot carries state, method and event members only, and its type says so: a local contract's
@@ -872,14 +1368,14 @@ itself, so a view renders only once its hold is ready.
   author shows by its session's name where `useTargetNames({ workspaces: sessions })` (section 14, "Names by id")
   names that session with the reader present there, else as "an agent" (the hidden-names rule, section 8: an inert
   crumb of the session names the place, never its agent as an author): one call for every author a view shows, never a
-  hold per author (the notes view's).
-- **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as notes'
-  `written` does); **sizes in bytes** with `formatBytes(bytes)` ("21 bytes", "1 byte", "1.5 kB": `Intl`'s units, the
+  hold per author (as the notes plugin's view did; Markdown documents took it over).
+- **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as the notes
+  plugin's `written` did); **sizes in bytes** with `formatBytes(bytes)` ("21 bytes", "1 byte", "1.5 kB": `Intl`'s units, the
   largest keeping the number at least 1, at most one decimal, bytes in words and the larger units short), in a message
   too so it follows the reader's language (the files plugin's `size` and `sentOf`, the composer's pending chip's
   `fileSize`).
 - **Texts from another plugin:** a plugin translates another's messages by contributing a catalog for that namespace,
-  `self.contribute(Translations, [{ namespace: "pi.notes", locale: "de", messages: { tickRead: "Lesen" }
+  `self.contribute(Translations, [{ namespace: "pi.markdown-documents", locale: "de", messages: { tickRead: "Lesen" }
   }])`; missing keys fall back to the first catalog.
 - Persons, groups and preferences take views too (`personView`, `groupView`, `preferenceView`, section 16); tool cards
   come from `toolCard` (section 18).
@@ -892,14 +1388,14 @@ Both come from the harness plugin's worker contract (`@earendil-works/p4/v1/work
 `defineTool`, `getThing` and the agents' make helpers below; the things layer in the base holds no harness code (agents
 are parties to it, section 9).
 
-A session's agent works with things in two ways. An **acting** kind gives the agent tools to act on its things (notes,
+A session's agent works with things in two ways. An **acting** kind gives the agent tools to act on its things (documents,
 session defaults, the session and project workspace kinds, coding tools' make/read/switch): nothing is held for
 it; each tool opens what it acts on for its call (`getThingWith`, below) and the server decides at the call what the
 agents may do. A **shaping** kind changes what the agent is (its tool list, prompt, models, where its tools run: coding
 tools' Durable tools, machines, model providers): its part is given the things of the kind the agent holds.
 
 ```ts
-// notes/worker.ts: an acting kind (target §24)
+// notes/worker.ts: an acting kind (target §24; the notes plugin, taken over by Markdown documents)
 export default defineFacet((_host, self) => {
   thingTools(self, NotesKind, {
     description: "Notebooks: lists of notes everyone here sees.",
@@ -933,9 +1429,10 @@ function add() {
   named after the kind, from the first applied holding on, whether or not a thing of the kind is in the session;
   the declaration's hooks (a gate on `add`) with them, always. A kind with a part and tools (coding tools) gets one
   extension, the part's tools first. `tools(objects)` is called once per session's objects.
-- **A tool's name is its verb** (kebab case); the harness installs it under the kind's agent form: `pi.notes.notes`
-  reads `pi__notes__notes` ("." written "__", "-" written "_"), its tools `pi__notes__notes__add`; a script calls
-  `tools.pi__notes__notes__add({...})` or, dotted, `tools.pi.notes.notes.add({...})`. `agentKind`, `kindOfAgent`,
+- **A tool's name is its verb** (kebab case); the harness installs it under the kind's agent form:
+  `pi.markdown-documents.document` reads `pi__markdown_documents__document` ("." written "__", "-" written "_"), its
+  tools `pi__markdown_documents__document__edit`; a script calls `tools.pi__markdown_documents__document__edit({...})`
+  or, dotted, `tools.pi.markdown_documents.document.edit({...})`. `agentKind`, `kindOfAgent`,
   `agentTool`, `toolOfAgent` (`/v1`) convert both ways (names start with a letter: no two agent forms meet in one
   script identifier). Every installed name is checked (a fixed point of code mode's identifier rule, a kebab verb, a
   part's own tools under its kind's form) and one that fails is left out and reported once; the first extension with a
@@ -979,7 +1476,7 @@ A shaping kind's part (`thingHarness`):
 ```ts
 // providers/worker.ts (section 7): an interface-wide part, given the model providers the agent holds
 const tools = [modelsTool(inUse)];                 // built once: an unchanged give installs nothing again
-thingHarness(object, ModelProviderV4, (things, objects) => {
+thingHarness(object, ModelProviderV5, (things, objects) => {
   const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
   inUse.keep(usable);
   return {
@@ -1134,8 +1631,9 @@ or a thing; removing a place or a thing."):
   in between) fails the call with "a place on w1's path moved while it was read: try again", never a row without its
   name.
 - **`pi__things__workspace__workspaces({ under?, kind? })`**: the workspaces where the agents have a role
-  (`RolePlaces`, section 14), each `{ workspace, name, kind, role, path }` with their effective role there and its
-  path from Pi, sorted by path (a parent before its children); without `kind` also every ancestor of those places, at
+  (`RolePlaces` with `activity`, section 14), each `{ workspace, name, kind, role, path, madeAt, touchedAt,
+  attention }` with their effective role there, its path from Pi and its activity (when it was made, its last input or
+  answer, `working` while a run goes on: what "older than an hour and idle" is decided by), sorted by path (a parent before its children); without `kind` also every ancestor of those places, at
   or below `under`, where the agents have no rung, as an inert row `{ workspace, name, inert: true, path }` (no kind,
   no role: named only, `things` refuses it and nothing is made there, as people see inert names on their own path,
   section 8; no children, no siblings). Each row's path is walked up from its parent to the first step listed already
@@ -1143,14 +1641,18 @@ or a thing; removing a place or a thing."):
   session; agents Admin of a project in a team where they have no role also get the team, inert. `kind` takes a
   workspace kind's agent form ("… is no workspace kind here" otherwise) and answers only places of that kind. It
   reads only `RolePlaces`, and the kinds view only for `kind`.
-- **`pi__things__workspace__open({ thing })`**: shows a thing to everyone viewing the session. It checks the agents
+- **`pi__things__workspace__open({ thing })`**: shows a thing to every page viewing the session, whichever conversation
+  it shows (a subagent's too). It checks the agents
   are let in on the thing at its own place (`ThingPlace`, then a `Locate` there), else as `things` lists it (a `Locate`
   from the session: coming down to it); a hidden row counts at neither (it says what a Hide holder would get were it
   shown, no way in), and the page's card and the session's area place a thing by the same rule (section 18); every
   other case is one refusal naming no place. It answers `{ opened: true }` and, before that, writes its details
   `{ thing }`, so the call's live slot has them (where the thing lives is the reader's to find: the card locates it as
-  the reader). Nothing else is stored: the page does the showing (section 18, "Tool cards": its card is `standalone`
-  and every transcript that sees the call end opens the thing by `arrived`).
+  the reader), then emits `{ thing }` on the worker's `Shows` (`/v1/worker/harness`), which `ShownThings { session }`
+  (`/v1/harness`, on the session's worker, its one tick Read, `admitBySessionAccess`) re-exposes as its event `shown`:
+  every session area showing the session holds it and opens the thing beside its transcript without the focus (the
+  coding app's session frame, `useShownThings`). An event, never kept: a page opening the session later has only the
+  call's card (section 18, "Tool cards": `standalone`, with Open). Nothing else is stored.
 - **`pi__things__workspace__rename({ name, workspace?, thing? })`**: renames, as the agents, the session itself
   (neither given), a place (`workspace`: its `Workspace.setName`) or a thing living at a place (`thing`:
   `Workspace.renameThing` there; `workspace` defaults to the session), so their role there decides (the Rename tick) and
@@ -1161,8 +1663,8 @@ or a thing; removing a place or a thing."):
   whole conversation again): name it once, when its topic is clear. A session named from its first message (section 9)
   keeps a name the agents gave first: that naming renames only while the name is still its stand-in. Its card is the
   transcript's normal one: "Renamed to “Release plan”".
-- **`pi__things__workspace__remove({ thing?, workspace? })`**: deletes for good, as the agents (archiving stays a
-  person's choice): a thing living at a place (`thing`; `workspace` where it lives, the session by default) through that
+- **`pi__things__workspace__remove({ thing?, workspace? })`**: deletes for good, as the agents (`archive` keeps a
+  workspace to restore): a thing living at a place (`thing`; `workspace` where it lives, the session by default) through that
   place's `Workspace.removeThing`, or a workspace with everything in it (`workspace` alone) through its parent's
   `Workspace.removeWorkspace`. Their role decides (the Move tick, as a person's Delete), so a thing a person made goes
   where their role allows it. Never the agents' own session or a place on its path ("you can't remove your own
@@ -1171,50 +1673,88 @@ or a thing; removing a place or a thing."):
   place where their role gives no Move is refused as such; a call naming nothing is invalid. Answers
   `{ removed: true }`; the name, read before the remove, is the call's details (`{ name, removed: "thing" |
   "workspace" }`). Its card is the transcript's normal one: "Removed a thing" or "Removed a place".
+- **`pi__things__workspace__archive({ workspace })`** and **`__restore({ workspace })`**: archive a workspace with
+  everything in it, and bring an archived one back, as the agents, each through the parent's
+  `Workspace.archiveWorkspace` (section 8). Their role decides (the Move tick in the parent, as a person's Archive and
+  Restore). Archiving never takes the agents' own session or a place on its path ("you can't archive your own session
+  or a place above it": their own work would end in the call; their own session alone is refused naming
+  `pi__sessions__session__archive`, section 9, which archives it once their run answered); a workspace they aren't present at is one refusal, naming no place
+  beyond the id given; a parent where their role gives no Move is refused as such. An archived workspace is no place
+  anyone can read, so a restore takes its id alone and finds its parent through `ArchivedPlace` (section 14): only where
+  an archive list would show it to the agents; one refusal ("… is no archived workspace you can restore") for one that
+  is live, inside an archived one (its archive brings it back), gone or never theirs. Answer `{ archived: true }` and
+  `{ restored: true }`; the name, read before the write, is the call's details (`{ name }`). Their cards are the
+  transcript's normal ones: "Archived a place", "Restored a place".
+- **`pi__things__workspace__move({ to, workspace?, thing? })`** and **`__preview_move({ workspace, to })`**: move, as
+  the agents, a workspace with everything in it (`workspace`) through its parent's `Workspace.moveWorkspace`, or a
+  thing living at a place (`thing`; where it lives found by `ThingPlace`) through `to`'s `Workspace.moveThing`, into
+  `to` (section 8, "Moving a workspace"), as a person does with the Move dialog; exactly one of `workspace` and `thing`,
+  else the call is invalid. Their role decides: the Move tick where it is (a workspace's parent) and in `to`. Unlike
+  removing and archiving, a move may take the agents' own session or a place on its path: the subtree keeps its ids,
+  transcripts and the role rows written in it, so their work goes on, and what they lose from above is what the report
+  says. A workspace or a `to` they aren't present at is one refusal ("… is no place you have a role in"), a thing they
+  can't reach where it lives another, each naming no place beyond the id given; Pi has no parent; no Move where it is
+  ("you may not move …: your role where it lives gives no Move") or in `to` ("you may not move … into …: your role
+  there gives no Move") is refused as such; the rest the move's own check refuses (a leaf, itself or below it). For a
+  workspace, `MovePreview`'s report is read first (refused exactly as the move would be) and given in the agents'
+  words: lost things with their kinds' agent forms, lost parties as `{ party, name, role }`, each choice's `what` as
+  `<namespace>:<key>` of its message (the worker has no other plugin's catalog). `__preview_move` (a read) answers
+  that report alone, moving nothing; `move` answers `{ moved: true, report, groupUses }` (`groupUses` the commit's
+  count), a thing's `{ moved: true }`. The description has the agent read the preview first and, when it takes
+  anything, tell the person and ask before moving. The kinds' move options (`moveOption`, the dialog's) are not run: a
+  moved session keeps its location and model. The name, read before the move, is the call's details (`{ name, moved:
+  "thing" | "workspace" }`). Its card is the transcript's normal one: "Moved a thing" or "Moved a place".
 - **Every field is described where the model reads it:** both tools' parameters and rows carry a description per
   field in their schemas (`described(schema, text)`, `/v1`), which code mode renders beside each field's type in the
   declaration `api()` shows (`role: … /* Your effective role at this workspace */`).
-- **The `where` section:** `You are in session "Fix deploy" (s1), in project "webshop" (w1).` (`right below Pi` at the
-  top), then the make tools the model may use there: `You may make things here with pi__notes__notes__make.`: of
-  the kinds the session's `makes` offers, each whose `<agent form>__make` the request offers the model directly, or
-  that its scripts can call while the model is offered code mode; sorted; no such sentence when there are none (a
-  conversation offered no tools hears of none). It reads a `Locate` of the session the extension holds for the
-  worker's life, and the session's `Workspace` from the open harness's objects (`SessionHarness`, `objects.here`;
-  none while no holding is applied): it changes on a rename or a move of the session or its parent, a change of what
-  the agents may make there (a role, a plugin installed or removed, an `override` thing made there) and a make tool
-  offered or withdrawn, each a prompt cache cost once (a notebook made changes nothing). Until that `Locate` is live (a
+- **The `where` section:** `You are in session s1, in project w1.` (`in no workspace` right below the root), by kind
+  and id, never by name: a rename (a session's automatic first one too) would change the leading prompt, which a model
+  that takes no system message mid-conversation (Gemini, Bedrock) gets rebuilt, missing the provider's cache for the
+  whole conversation; the agent reads names from `pi__things__workspace__workspaces`. Then the make tools the model
+  may use there: `You may make things here with pi__markdown_documents__document__make.`: of the kinds the session's
+  `makes` offers, each whose `<agent form>__make` the request offers the model directly, or that its scripts can call
+  while the model is offered code mode; sorted; no such sentence when there are none (a conversation offered no tools
+  hears of none). It reads a `Locate` of the session the extension holds for the worker's life, and the session's
+  `Workspace` from the open harness's objects (`SessionHarness`, `objects.here`; none while no holding is applied): it
+  changes on a move of the session or its parent, a change of what the agents may make there (a role, a plugin
+  installed or removed, an `override` thing made there) and a make tool offered or withdrawn, each a prompt cache cost
+  once (a document made changes nothing). Until that `Locate` is live (a
   cold worker's first request) it keeps the text the model read last (`shownText` of `/v1/worker/harness`), none at a
   conversation's very first request: a section that disappears and comes back makes Durable send the whole prompt
   again. Things in reach stay out of the prompt (they would change it at every
   make): the rows' `toolsIn` answers for them.
-- Each tool reads its lists once in its call scope: nothing stays followed after the call (`replay: "safe"`). Asking
-  people for a thing (`pi__things__workspace__request`, section 13, ERNDL-1280) and for a role (`__ask_role`,
-  ERNDL-1551) join this namespace (planned).
+- Each list tool reads its lists once in its call scope: nothing stays followed after the call (`replay: "safe"`).
+  The same namespace has `pi__things__workspace__request` and `__ask_role` (section 13). They return a receipt, not
+  authority to make a thing or use a role before a person approves.
 
-### The control plugin's tools: apply and restart
+### The control plugin's tools: apply, restart, config and plugin sources
 
-Problem: a person tells the agent of a session in p4 to change a plugin ("make the notes card show the date"), and the
-agent edits its files; the change must reach what runs, and an edit of Pi's own code needs a restart, without the person
-leaving for a shell. Rule: the agents get what `p4 apply` and `p4 restart` do from a shell on the server's machine, with
-the same power: only while the session's agents hold Work on This device, that machine. Installed in every conversation,
-behind code mode, the namespace `pi__control__plugins` ("Apply your edits of Pi's plugins … and restart the server …"):
+Problem: a person tells the agent of a session in Pi Roam to change a plugin ("make the document view show the date"),
+and the agent edits its files; the change must reach what runs, and an edit of Pi's own code needs a restart, without
+the person leaving for a shell. Rule: the agents get what `pi-roam apply` and `pi-roam restart` do from a shell on the
+server's machine, with the same power: only while the session's agents hold Work on This device, that machine. Installed
+in every conversation, behind code mode, the namespace `pi__control__plugins` ("Apply your edits of Pi's plugins … and
+restart the server …"):
 
 ```ts
-// a script, after the agent edited plugins/notes/notes-card.tsx
+// a script, after the agent edited plugins/markdown-documents/document-view.tsx
 const applied = await tools.pi__control__plugins__apply({});
-// { kind: "applied", plugins: ["notes"], record } (record.restartNeeded names a base file edited)
+// { kind: "applied", plugins: ["markdown-documents"], record } (record.restartNeeded names a base file edited)
 if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   await tools.pi__control__plugins__restart({});   // answers { restarted: true } after the restart
 ```
 
-- **`pi__control__plugins__apply({})`**: the base's one apply path (as `p4 apply`; section 21), answering `{ kind:
+- **`pi__control__plugins__apply({})`**: the base's one apply path (as `pi-roam apply`; section 21), answering `{ kind:
   "applied", plugins, record }`: the plugins it added, changed or removed on some host (sorted; none when nothing
-  changed) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
+  changed; each `name (path)`, its manifest's name beside the Chord name the record keeps, from the rows after the apply
+  or, for one it removed, before it) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
   `file:line:column: text` lines, the step that stopped it, `restartNeeded` with the changed base files, whether every
   base was compared; the page's step publishes the new web scripts and runs none, so it lists the web facets that failed
   to load in the owner's pages, reported by them and not published anew since; while a file of the page's base changed
   it publishes nothing and fails "base code changed: restart first", then those files). Its text is "Applied: 1 plugin
-  (notes)", then the record's lines as `p4 apply` prints them (one formatter, `applyAnswer(record, restartBy)`), a
+  (pi.markdown-documents (markdown-documents))", then the record's lines as `pi-roam apply` prints them (one formatter,
+  `applyAnswer(record, restartBy, named)`: on the server each failed plugin `name (path)`, `namedBy`; a worker's tools
+  print the record's Chord names, as stored), a
   restart needed naming `pi__control__plugins__restart`; a plugin failing, a host failing or the apply stopped makes it
   an error result, its value still the record (a script's call resolves with it). The apply reloads every running
   worker, the calling one too: its call goes on (the call runs in the harness's objects, which a worker plugin's reload
@@ -1233,47 +1773,74 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   restart), which cuts it off; it is replay safe, so the next worker runs it again, finds a server started later than
   the one it memoized before asking (`started`, below) and answers `{ restarted: true }` without asking again. A call
   that answered at once would let the run go on into the closing server: its next model request fails on the closed
-  link. Refused, saying why, where no supervisor runs the server (`p4 server`: a restart would only stop it), and where
-  the server would not start on the checkout as it is now (`ServerRuntime.startCheck`, section 21 "Plugins": its
-  packages not installed as `package-lock.json` says, a built file its bases load older than its source, or its code
-  not loading): the server keeps running, and the error names each problem and what to run (`npm ci --ignore-scripts`,
-  `npm run build`). Its answer after a restart whose new server only served after its supervisor started it again
-  says how many starts died before it served, their exits and the server's log ("The server restarted, but 2 starts
-  died before it served (exit 1 at …) and its supervisor started it again; the server's log says why: …").
+  link. Refused, saying why, where no supervisor runs the server (`pi-roam server`: a restart would only stop it), and
+  where the server would not start on the checkout as it is now (`ServerRuntime.startCheck`, section 21 "Plugins": its
+  packages not installed as `package-lock.json` says, a built file its bases load older than its source, or its code not
+  loading): the server keeps running, and the error names each problem and what to run (`npm ci --ignore-scripts`, `npm
+  run build`). Its answer after a restart whose new server only served after its supervisor started it again says how
+  many starts died before it served, their exits and the server's log ("The server restarted, but 2 starts died before
+  it served (exit 1 at …) and its supervisor started it again; the server's log says why: …").
+- **`pi__control__plugins__config({ check? })`**: the server's config files as `pi-roam config` prints them (section
+  28): per file its layers and sources, the parts its display lets show (the rest `(set)`), its problems and each
+  owner's entries; `check: true` reads every file again first and waits for every owner's report (`checked`). Its text
+  is `configReportLines`; nothing of a credential reaches the transcript. Not standalone on its card: it changes
+  nothing.
+- **The plugin sources** (section 21, "Plugin sources"): `pi__control__plugins__sources({})` and
+  `pi__control__plugins__check_updates({})` answer `{ sources: SourceRow[] }` (the check reads registries and remotes
+  only; both replay safe); `pi__control__plugins__install({ source, turnOn? })` looks up and installs in one call (no
+  confirm: the call shows in the transcript; its description says what the install screen says: its server code runs
+  on the server's machine with access to all of this Pi's data) and answers an `InstallAnswer`;
+  `pi__control__plugins__remove({ source })`, `update({ source? })` and `retry({ source })` answer `SourcesChanged`
+  (`retry` installs and rolls out code). Their text is `sourceAnswer`'s lines (as `pi-roam plugin` prints them); a
+  refusal, a failure, a pending outcome, an owed rollout, a failing host or an install's switch turning its requirements
+  on refused or owed is an error result with the answer as its value. Cards: "Installing npm:@acme/polls", "Installed
+  npm:@acme/polls", "Removed …", "Updated …", "Retried …" (the source as the call's arguments give it: a card is drawn
+  from its call, not its answer, so it names no plugin or version; "Updated plugins" for Update all), or "Install
+  failed", and alike; the four changes are `standalone`.
 - **Who may:** the session's agents while they hold Work on This device (the machine rule, section 14: their answer on
   the one This device thing at their session), asked at each call, so a role taken back or This device hidden in the
-  session refuses the next call: "control: applying and restarting need Work on This device (the server's machine) for
-  this session's agents: ask a person for that role". No person's approval per call: an agent with Work on the server's
-  machine has a shell there already.
+  session refuses the next call: "control: applying, restarting, switching plugins and changing plugin sources need
+  Work on This device (the server's machine) for this session's agents: ask a person for that role". No person's
+  approval per call: an agent with Work on the server's machine has a shell there already.
 - **On the server** the tools call `pi.control.agent-plugins { session }` (the control plugin's, not in its contract),
   admitted
   for that session's own worker only: `started` (when the server process started, one value across a plugin reload),
   `failedStarts` and `log` (`ServerRuntime`'s), `apply()` answering `{ plugins, record }`, `restart()` answering `{}`
   before the server closes (the control plugin's one restart rule with the owner's: refused where no supervisor runs
-  the server or where the checkout would not start, else the restart after the answer).
-  The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the whole plugin view.
-- **`pi__control__plugins__new({ folder, name, description, title? })`** (ERNDL-1667, planned): writes a plugin
-  repository into a new folder on the server's machine (a full path or `~/…`; an existing target, and one inside any
-  plugin root, refused before anything is written; staged in the parent and published by one rename, all or nothing),
-  then adds it as a folder source through the sources' one add path. Its answer `{ kind: "made", folder, files,
-  install, lines, failed }` names the made folder whatever the install answered (`not_known` when the install's answer
-  was lost); never retried. The same as `p4 plugin new` (section 21, "Plugins"), whose running Pi sends the control
-  plugin's server command `plugin-new`; its arguments `NewPluginArgs` and the made repository `MadePlugin` are `/v1`'s
-  (built: the schemas and the scaffold, `src/plugin-kit/`).
-  Who may: as apply.
+  the server or where the checkout would not start, else the restart after the answer), `config()`, `list()` (every
+  listed plugin, as `pi-roam plugin list` reads them), `switch()` (through `ServerRuntime.plugins.change`, as the
+  owner's; both version 4) and the plugin sources' methods (version 5: `sources`, `install`, `removeSource`, `update`,
+  `retrySource`, `checkUpdates`, over `pi.control.sources`) and `new` (version 7: `makeAndInstall`,
+  `plugins/control/new-plugin.ts`). The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the
+  whole plugin view.
+- **`pi__control__plugins__new({ folder, name, description, title? })`**: writes a plugin repository into a new folder
+  on the server's machine (`ServerRuntime.newPlugin`, version 15: a full path or `~/…` in the server's home; an
+  existing target, a name a plugin of the Pi has, and a target inside any plugin root of any Pi of the machine (the
+  shipped root, the device policy's folders, each Pi's owner roots and sources root, made or not, active or not)
+  refused before anything is written; staged in the parent and published by one rename, all or nothing), then adds it
+  as a folder source through the sources' one add path (`add`). Its answer `{ kind: "made", folder, files, install,
+  lines, failed }` names the made folder whatever the install answered (`not_known` when the install's answer was
+  lost; failed as `sourceAnswer` judges, `not_known` always); never retried, and a call whose object was replaced
+  answers `{ kind: "replaced", folder }` (it may have been made). The same as `pi-roam plugin new` (section 21,
+  "Plugins"), whose running Pi gets the control plugin's server command `plugin-new`; its arguments `NewPluginArgs`
+  and the made repository `MadePlugin` are `/v1`'s, with `dashedNameWarning`. Who may: as apply. Its card: "Made a new
+  plugin" or "Making the plugin failed", `standalone`.
 - **Cards** (the control plugin's web facet, section 18 "Tool cards"): both `standalone`, so an apply or a restart is a
   row of its own after the script that made it: "Applied plugin changes" or "Apply failed", "Restarted the server" or
   "Restart failed", with the lines while its script runs and the error once it settled (a settled script keeps no
   output of its calls).
 - **Turning plugins off and on** ([ERNDL-1666 Turn any plugin off and on in Pi's
-  Settings](https://linear.app/earendil/issue/ERNDL-1666), planned): `pi__control__plugins__list({})` answers `{ plugins:
-  AgentPluginRow[] }` (name, title, description, origin, switch, state, `requires`, `needs`: what `p4 plugin list
-  --json` prints) and `pi__control__plugins__switch({ plugins, on, others? })` answers a `ChangeAnswer` (section 21,
-  "On and off"), under the same Work on This device rule. A refusal is an error result with the refusals as its value,
-  its text what to send ("pi.files is needed by pi.coding, pi.notes: switch them too, or send others: \"leave\""). Not
-  replay safe: a call cut off is never run again and claims nothing (`list` says where the change stands); turning off
-  a plugin the session runs on ends the session's run. Its card: "Turned off SSH hosts", "Turned off 3 plugins",
-  "Switched SSH hosts off, not removed everywhere yet", "Switch refused".
+  Settings](https://linear.app/earendil/issue/ERNDL-1666)): `pi__control__plugins__list({})` answers `{ plugins:
+  AgentPluginRow[] }` (name, title, description, origin, switch, state, `requires`, `needs`: what `pi-roam plugin list
+  --json` prints) and `pi__control__plugins__switch({ plugins, on, others? })` answers a `SwitchedAnswer` (the base's
+  `ChangeAnswer` with each switched plugin's state after it, `states`; section 21, "On and off"), under the same Work on This device rule. A refusal (nothing written) and an `owed` answer (written,
+  not on or off everywhere yet) are error results, the answer still their value (a script's call resolves with it);
+  the text says what to send instead ("acme.files is needed by acme.notes: name them too (send plugins:
+  ["acme.files","acme.notes"]), or switch acme.files alone (send others: "leave")"). Not replay safe: a call cut
+  off is never run again and claims nothing (`list` says where the change stands); turning off a plugin the session
+  runs on ends the session's run. Its card, `standalone`: "Turning off pi.ssh", "Turned off pi.ssh", "Turned on 3
+  plugins", "Switch failed" (refused, or not delivered everywhere: its lines say which); the list's card is not
+  standalone ("Listed the plugins").
 
 ### Who the agent is, and the docs
 
@@ -1287,7 +1854,7 @@ extension (`HarnessPlugins`) in every conversation:
 - **The `docs` namespace**, behind code mode, with instructions under code mode's 400 characters:
 
 ```ts
-const listed = await tools.docs__list({});         // { base: DocRow[] }: id, title, summary, tokens, whole, path?
+const listed = await tools.docs__list({});         // { base: DocRow[], plugins: { plugin, title, description, state, folder?, docs }[] }
 const outline = await tools.docs__read({ doc: "pi:recipes", outline: true });   // { headings: [{ key, level, title, own, span }], page, pages }
 const { text } = await tools.docs__read({ doc: "pi:recipes", section: "h12" }); // a section by key or heading text
 const piece = await tools.docs__read({ doc: "pi:recipes", part: 1 });           // { text, part, parts, chars }
@@ -1296,12 +1863,15 @@ const piece = await tools.docs__read({ doc: "pi:recipes", part: 1 });           
 - **Docs and ids:** the base's shipped docs are `pi:<topic>` (`SHIPPED_DOCS`, `/v1/server`: the overview
   `pi:pi-roam`, the plugin guides, the guides they link, and `pi:things`, `pi:sessions`, `pi:target-api` read by section
   only, their title's key answering only their introduction); a plugin's `README.md` is its name and each
-  `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state, on or
-  off (planned, with the manifest's rows: [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)).
-- **Reading:** text, lossless: whole within the plugin-file reader's 1 MiB bound, or one section (a key `h<n>`, the
-  heading's index, or a heading's exact text; to the next heading of its level); `part` cuts any of them into pieces of
-  at most 30,000 characters, at line breaks, that joined are the text exactly (a script's answer is cut past 40,000
-  characters); the outline is paged by 30,000 characters of JSON. Read at each call, nothing cached; every file through
+  `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state
+  (`entryState`, `/v1/server/control`), on or off; `prefix` narrows the plugins. Refused and shadowed folders aren't
+  listed: they hold no name. A plugin's README row takes its manifest's title and description; a topic's its head.
+- **Reading:** text, lossless: a whole doc within the plugin-file reader's 1 MiB bound (a section-only doc is read as
+  large as it is, Pi Roam's own file, and answered a section at a time, each within that bound), or one section (a key
+  `h<n>`, the heading's index, or a heading's exact text; to the next heading of its level; headings as CommonMark
+  reads them, none inside fenced or indented code); `part` cuts any of them into pieces of at most 30,000 characters,
+  at line breaks, that joined are the decoded text exactly (a UTF-8 byte order mark is no text; a script's answer is
+  cut past 40,000 characters); the outline is paged by 30,000 characters of JSON. Read at each call, nothing cached; every file through
   the base's plugin-file reader.
 - **Who may:** any session's worker (`pi.docs.docs`, the plugin's own remote object, admitted for workers only); a
   file's path on This device only for a session whose agents hold Work there (`agentsHoldWork`,
@@ -1339,8 +1909,8 @@ session's logins. No `tool_search` is installed.
   always-installed (`HarnessPlugins`) extension's, with Durable's `deferred: true` and `callers: ["tools"]` unless it
   says `direct: true`; the harness owns `deferred` and `callers` for every tool, so a tool gives neither (`HarnessTool`
   refuses them, and the harness drops them from a direct tool that gives them anyway). The model looks such tools up
-  with `api()` and calls them from scripts (`await tools.pi__notes__notes__read({ notebook })`, or dotted,
-  `tools.pi.notes.notes.read(...)`).
+  with `api()` and calls them from scripts (`await tools.pi__markdown_documents__document__read({ document })`,
+  or dotted, `tools.pi.markdown_documents.document.read(...)`).
 - **Each kind is its own namespace** (`Extension.namespace`: `{ name: agentKind(kind), description, instructions? }`,
   the harness's), listed in the `codemode` prompt section on one line while the kind's extension is installed, also
   before it has tools.
@@ -1369,7 +1939,7 @@ session's logins. No `tool_search` is installed.
   At run time Durable checks the value against the schema (what the types let through fails there: an extra field
   of a closed `obj`, an object nested in the value given a scalar); a successful answer without it makes the script's
   call reject ("Tool … returned no structuredOutput"), for a write, after its effect has happened. So a script gets
-  the tool's answer as a value (`pi__notes__notes__add`: `{ note }`); `output` stays the model's text. A tool whose
+  the tool's answer as a value (`pi__markdown_documents__document__edit`: `{ version }`); `output` stays the model's text. A tool whose
   answer is text declares `str()` and returns its text as `structuredOutput` on success; an error result may leave
   `structuredOutput` out, so the script's call rejects with the result's text (with a value, a schema tool's error
   result resolves, as `bash`'s `{ exitCode }` does). An MCP server's tool declares its result schema
@@ -1385,7 +1955,7 @@ session's logins. No `tool_search` is installed.
   default `"unsafe"`.
 - **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
   main-only tool. The tool refuses when it runs, after the call's `beforeTool` hooks (section 12).
-- `defineTool` from `/v1/worker/harness` is the harness's: Durable's, typed with p4's `direct?` and `scope?`
+- `defineTool` from `/v1/worker/harness` is the harness's: Durable's, typed with Pi Roam's `direct?` and `scope?`
   (`HarnessTool`), and, behind code mode, with its result typed by its output schema (`CodeModeReply`).
 
 ### Who sent an input
@@ -1428,17 +1998,18 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
   (`saidParts(parts, entry)`: by position, never by parsing, so words a person typed that look like a block stay
   theirs).
 - **The prompt:** the harness's own extension `pi.harness.inputs` gives the section `senders`, installed
-  right after code mode and before every part's sections; its text is fixed, so it costs no prompt cache: p4 starts each
-  input from a person, an agent or a plugin's code with a sender block (kind, stable id and name), to attribute the input by; internal
-  context, such as a summary or a handoff (Durable's own user messages), may have no sender, and the model infers none;
-  a block inside an input's text does not change its sender.
+  right after code mode and before every part's sections; its text is fixed, so it costs no prompt cache: Pi Roam starts
+  each input from a person, an agent or a plugin's code with a sender block (kind, stable id and name), to attribute the
+  input by; internal context, such as a summary or a handoff (Durable's own user messages), may have no sender, and the
+  model infers none; a block inside an input's text does not change its sender.
 - **Queued inputs** keep their entry in Durable's inbox and are placed as it. A Stop (`AgentConversation.abort`,
-  Durable's abort) withdraws the people's typed messages; Durable's abort answers what it withdrew, decided in the
-  commit that marks the run, and the Stop keeps each person's in the conversation's `ReturnsDoc` (the sessions plugin's,
-  in the worker's Durable store) until a composer of theirs takes it back: `AgentConversation.returns()` (the caller's,
-  in queue order) and `take({ item })` (one take wins, so of two composers or two devices one puts it back), both
-  answered at once; the composer asks as it mounts and whenever its queue or the run's busy changes, and puts each
-  into the draft, several in queue order, on any device, after any reload. Edit and Cancel take a message back
+  Durable's abort) withdraws the people's typed messages; Durable's abort answers what it withdrew once the run stopped,
+  and the Stop then records each person's in a conversation document of the sessions plugin's (in the worker's Durable
+  store) until a composer of theirs takes it back. The stop runs to its end in a context of its own once it started (no
+  deadline: until done or the harness closes; the caller's context bounds only its wait): the abort empties the queue in
+  its first commit, so a Stop call cancelled meanwhile still has its record written. `AgentConversation.returned` (followed state, under Send) is the caller's, in queue order, live, and
+  `take({ item })` takes one (one take wins, so of two composers or two devices one puts it back); the composer takes
+  each as it arrives and puts it into the draft, several in queue order, on any device, after any reload. Edit and Cancel take a message back
   themselves and never reach the list. Everything else (a subagent's report, an agent's message, a plugin's news, a
   widget's send) the harness submits with Durable's `onAbort: "keep"` (`inputDraft`): nobody could send it again, so
   it stays queued and the next input places it before itself. A subagent archived has its queue emptied, kept inputs
@@ -1505,7 +2076,7 @@ places the expansions after the said text; pages draw chips from the data, never
   with a tick granted; `getThing`'s refusal (gone, of another kind, no role where it is) is unavailable, not an error.
   The kind's `expand` gets the reference opened for the call and its call scope `ctx`, and answers
   `{ kind: "expanded", content, cut? }`, or `{ kind: "unavailable" }` when the tick it reads with is not on it
-  (`withTicks`): no id, no content reach the model.
+  (`withTicks`): the block keeps the thing's kind and id, no content reaches the model.
 - **Workspaces** (the mentions plugin's own `workspace` type, `pi.mentions.workspace`, `WorkspaceMention`; its subject
   `{ workspace }`): a place, so a message names where to work ("work in @webshop"). Its source lists the workspaces the
   person has a role in anywhere (`RolePlaces` under Pi, held whole once per page, asked only for the workspace kinds
@@ -1517,9 +2088,20 @@ places the expansions after the said text; pages draw chips from the data, never
   (its `Locate` as them is ready): `<mention n type="pi__mentions__workspace" workspace kind name path label>` (the
   kind in agent form, the path the stored names from the root joined by ` › `), its content the session defaults in
   effect there (`inEffectAt`: the location's folder and machine, by its name where the agents are let in on it there,
-  and the model), how to work in its folder (`pi__sessions__session__edit({ location: { machine, folder } })`) and where
-  its things are listed; else unavailable, its `reason` that the agents have no role there and a person can give them
-  one. A mention moves nothing: the agent's own edit does, when asked.
+  and the model), how to work in its folder (`pi__sessions__session__configure({ location: { machine, folder } })`) and where
+  its things are listed; else unavailable, its block its id and no name, its `reason` that the agents have no role
+  there and a person can give them one. A mention moves nothing: the agent's own edit does, when asked.
+- **Sessions** (the sessions plugin's `session` type, `pi.sessions.session`, `SessionMention`; its subject
+  `{ session }`): another session, so a message names one ("as in @Fix login"). Its source lists the sessions right
+  below the place it looks in (`useSessionsHere`, Switch session's list: a session's siblings, a place's own, so a
+  workspace chip's scope lists that place's), named ones the person is present in, the composer's own session left out,
+  each labelled by its name; a bare `@` lists them newest first, a typed query only those it matches by a word, a prefix
+  or a substring, the newest first among equal matches; never for cmd+K (Switch session lists them). Every session of
+  the Pi needs a server search (ERNDL-1634). Its chip is the generic one, a click opens the session, dragged out it is
+  the session's address. On the worker it is readable while the session's agents have a role there (its `Locate` as
+  them is ready and names a session): `<mention n type="pi__sessions__session" session name path label>`, its content
+  the session's name and id, the place it is in and where its things are listed; else unavailable, its block its id
+  and no name, its `reason` that the agents have no role in that session and a person can give them one.
 - **Files** (the files plugin's `file` type, `pi.files.file`): a file or a folder by its machine and full
   path, as its system joins one (POSIX's `/…`; Windows' `C:\…` or `\\server\share\…`, `\` alone between names).
   Its source looks in each place the composer's completions look in (§18, "Scopes"; an item two places find
@@ -1571,7 +2153,8 @@ places the expansions after the said text; pages draw chips from the data, never
   (`OpenHarness.env(location)`: a machine held with Work, its reference live); a mention of another machine than the
   conversation's is read through the agents' environment there (`ExpandAt.envAt` at the path's folder: a machine they
   hold with Work now), its block's `note` saying it lives on another machine than where the conversation's tools run
-  and to move there with `pi__sessions__session__edit` to use them; else it is unavailable, its `reason` a machine the
+  and to move there with `pi__sessions__session__configure` to use them; else it is unavailable (its block its machine and
+  path, no content), its `reason` a machine the
   agents may not work on (a person can give them Work there) or no machine at all to read with. Its path is resolved
   on that machine first (a link to a folder is the folder, to a file the file); a folder is its entries (folders
   first, 200), an image (PNG, JPEG, GIF, WebP by its bytes, whatever its name, at most 20 MB) one image block the
@@ -1600,10 +2183,11 @@ places the expansions after the said text; pages draw chips from the data, never
   (`SessionModels.definition`, held for the call as the session's worker, asked once its list is complete; the
   composer's check of one takes at most 5 s, then marks it unreadable; a Use taken back while the block is made leaves
   it unavailable): `<mention n type="pi.providers.model" provider model name providerName label/>`, each name cut to
-  200 characters, no content; else unavailable, its tag saying why (`reason`: not offered to the session's agents, and
+  200 characters, no content; else unavailable, its tag its provider and model, no names, saying why (`reason`: not
+  offered to the session's agents, and
   that a person can give them a model provider that offers it). A level is always readable (the harness clamps it to the
   model): `<mention n type="pi.providers.thinking" level label/>`. A mention switches nothing: the agent's own
-  `pi__sessions__session__edit` does, when asked (section 9, "Models and locations: one writer").
+  `pi__sessions__session__configure` does, when asked (section 9, "Models and locations: one writer").
 - **Skills** (the prompt plugin's `skill` type, `pi.prompt.skill`): a skill by its name, as the skills found where the
   agent works name it, so a message asks for one ("@commit the staged files"). Its source looks in the composer's own
   place only (`base`; cmd+K opens none) and lists the skills an agent there gets (section 18, the skills paragraph after
@@ -1641,28 +2225,34 @@ places the expansions after the said text; pages draw chips from the data, never
   `undefined`; a send whose holding never came places each mention `failed` ("the session was not ready to read it").
   Never inside a Durable commit; a queued input carries the snapshot of its send; a retry with one request id may expand
   again, Durable places it once. The model reads a snapshot and the ids to read it again with its tools.
+- **Its ids on every block:** a type's `ids(subject)` gives the ids naming its subject with their kind, as the agents'
+  tools take them (`workspace`; `kind` and `thing`; `machine` and `path`), from the subject alone, no read. Every block
+  of a mention carries them, read or not (unavailable, failed, `over`): the person who mentioned it passes on what it
+  names, and an id opens nothing by itself (every tool checks its ticks when it opens what it names), so the agent can
+  hand it to someone who may read it, or read it once it may. Only a type the worker doesn't have gives none.
 - **As the agents, never as the sender:** `available(subject, at, ctx)` (no content: the composer's marks) and
   `expand(subject, at, budget, ctx)` (`at`: the session's objects, `SessionObjects`, and the conversation; `ctx`: a call
   scope of the session's worker of its own per mention, its references released when it settles; `Expanded`: `expanded`
-  with `attributes` (the ids with their kind, and a fixed `note` where the model needs one), `content` and `cut`, or
+  with `attributes` (what was read of the subject past its ids, a name or a path, and a fixed `note` where the model
+  needs one), `content` and `cut`, or
   `unavailable` with an optional `reason`, or `failed` with a reason) read only what the session's agents may read. A
   type's `forbidden` (a tick gone meanwhile) places it unavailable; any other
   error is reported and placed `failed` with a fixed reason ("it could not be read"; "it took too long to read" past the
   deadline): the model never reads an error's words. A mention the agent can't read is placed as `<mention n="1"
-  type="…" label="Q3 plan" available="false" reason="…"/>`: no id, no content, but the fallback the agent acts on: its
-  label and why it can't read it with what would change that (the type's `reason`: fixed words naming nothing the
-  agents may not know, such as "on a machine this session's agents may not work on"; else the plugin's "this session's
+  type="…" thing="…" label="Q3 plan" available="false" reason="…"/>`: its ids and no content, and the fallback the
+  agent acts on: its label and why it can't read it with what would change that (the type's `reason`: fixed words, such
+  as "on a machine this session's agents may not work on"; else the plugin's "this session's
   agents may not read it; a person can give them a role where it is"). There is no sender check: Send already lets a
   person
   ask the agent for anything it holds, and the transcript's tool cards show what it read; a later limit on what the
   agent may read for a person limits tools and mentions alike.
-- **The block:** `<mention n type …attributes label …>` (attributes in a fixed order, every value escaped), the content,
+- **The block:** `<mention n type …ids …attributes label …>` (attributes in a fixed order, every value escaped), the content,
   `</mention>`; without content one self-closing block; `cut="…"`, `available="false"`, `failed="…"`, `over="…"` say
   how it went. The mentions plugin's fixed prompt section `mentions` says how to read them, and how to name a file, a
   person or a thing in an answer so the transcript draws its chip (a path in backticks, `@` and a label as given:
   section 18, "An answer's mentions"). Names in it are in agent
-  form, as in every listing the agents read (`agentKind`): `type="pi__notes__notes"`, a thing mention's
-  `kind="pi__notes__notes"` (its tools' namespace) and a missing type's reason; the stored `SentMention.type` keeps
+  form, as in every listing the agents read (`agentKind`): `type="pi__markdown_documents__document"`, a thing
+  mention's `kind="pi__markdown_documents__document"` (its tools' namespace) and a missing type's reason; the stored `SentMention.type` keeps
   the declared name.
 - **Bounds:** a send carries at most `MENTIONS_MAX` (100) mentions (`/v1/mentions`; `Send` refuses more, and so does the
   composer's check). The first 20 are read; each read mention's budget is 2,000 lines, one image and its share of the
@@ -1708,7 +2298,7 @@ export const MachineV1 = environmentsPlugin.interface("machine", {   // "pi.envi
     work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },        // the agents run commands there
   },
 });
-thingInterface(host, MachineV1);   // environments/server.ts: the owner registers its history
+thingInterface(host, MachineV1, { restrict: true }); // environments/server.ts: its history; device policy may restrict its kinds
 
 // ssh/contract.ts: a kind implementing it, with members and a tick of its own
 export const SshHost = sshPlugin.thing("host", {                   // sshPlugin: plugin("pi.ssh")
@@ -1745,10 +2335,13 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
   name at load, naming the first, so a second owner, or a kind or workspace kind of the interface's name, fails to
   load. The object contributes the interface's history (each version's identity) to `ThingInterfaces`;
   `ThingKindsView` carries it to workers and pages as `interfaces[name]: { plugin, versions }`. Kinds don't need the
-  owner installed: each works on its own copy.
+  owner installed: each works on its own copy. `{ restrict: true }` lets device policy restrict every kind implementing
+  it (section 4, "Device policy"): model providers and machines; a key vault's interface doesn't. The policy reads it
+  from the owner's registration: an interface registered without it is the one policy can't restrict, and one whose
+  owner isn't registered (reloading, off) is restricted meanwhile (fail closed).
 - **Its contract has a test kit** where third parties implement it: a case set in `/v1/testing` that an implementing
   kind's test calls with a setup, the cases every implementation must pass (`machineConnectorCases` for a machine
-  kind's connector, `modelProviderCases` for `ModelProviderV4`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
+  kind's connector, `modelProviderCases` for `ModelProviderV5`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
 
 ### A kind implements one interface: merged
 
@@ -1768,7 +2361,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
 - **Rungs:** the interface's ticks keep the interface's `atLeast` and `for` in every kind; the kind declares them only
   for its own ticks.
 - **Everything else is an ordinary kind:** `thingServer` with its `implement`, hooks and `accepts`, its own store keyed
-  by thing (as notes has); `thingPage` with its views, `settings` and `make`; `thingHarness` with its part; its own
+  by thing (as Markdown documents has); `thingPage` with its views, `settings` and `make`; `thingHarness` with its part; its own
   `make`; one plugin per kind name. A kind's own data lives in its own store, and its
   `Settings` view shows some or all of it.
 - **What a kind implements is its current declaration**, read from the kinds registry (`KindInfo.interface`); nothing is
@@ -1841,26 +2434,35 @@ contract, checked in the types and again at runtime, in the declaration and in e
   `deleted` calls it; nothing checks one that forgets), on `reconnectMachine(machine, ctx)` (a kind's data changed: an
   SSH host's new address), when its kind's connector changes (reloaded, uninstalled, replaced: each composition
   compared by identity, in order) and at its own end; its waiting callers are refused at the drop, and a connect that
-  resolves after it is closed, never kept. A machine's `status` is the keeper's last connect outcome
-  (`machineStatus(self, machine)` in a kind's `implement`: `unavailable` after a failed connect until one succeeds). The
+  resolves after it is closed, never kept. A machine its judgement holds back (`ThingBlocks`: device policy, or
+  removed, or its place archived) is never reached: the keeper holds the judgement while it keeps the connection,
+  checks it before connecting and before handing out a finished connect, and drops the connection (a connect under
+  way too) when a block appears; once let in, the next reach connects. A machine's `status` is the keeper's last
+  connect outcome (`machineStatus(self, machine)` in a kind's `implement`: `unavailable` after a failed connect until
+  one succeeds). The
   keeper's side is the registry `MachineConnections` (`MachineKeep`), and `reachMachine(things, keep, workspace,
   machine, ctx)` finds a machine's native `MachineHost` through it (`env`, its files and commands; `home`, the folder
   `~` names there, a full path: the home of the account its connection runs as, This device's the server option
   `home`; `hidden`, Pi's own data folder, which the backup's folder target refuses (Files goes anywhere the
   machine rule lets the person reach, that folder too);
   `platform`, `MachinePlatform`: `posix` or `windows`, as its connector
-  knows it; `fetch`, `MachineFetch`: a standard fetch whose requests leave from the machine, This device's the plain
+  knows it; `uploads`, the machine's uploads folder, a full path: Pi's uploads folder where the machine's system puts
+  it (pi-env's `packages/env/docs/paths.md`; This device's from the server's own environment, elsewhere from its
+  daemon's `hello`); `fetch`, `MachineFetch`: a standard fetch whose requests leave from the machine, This device's
+  the plain
   fetch, a machine reached through pi-env sending them through `pi-env http` on its connection, one program per
   connection opened at the first request and again after it ended or a request was refused as lost
   (pi-env's `connectionFetch`; an older daemon refuses them `not_supported`)) by the kind of the server's answer there (the backup's folder target, Files and Terminals use it; a host's
   `terminals`, `KeptTerminals`, are the machine's kept terminals, absent where it has no pi-env daemon).
   Server code that has only a `ctx` (a workspace kind's `making`) reads a
   machine's home with `machineHome(workspace, machine, ctx)` (the keeper's object `MachineKeeper` answers it through
-  the same reach; `null` when it is no machine there), and places a typed location with `placedLocation(workspace,
+  the same reach; `null` when it is no machine there), makes a new scratch folder with `machineScratch(workspace,
+  machine, name, ctx)` (in `scratchRootOf(host)`, `scratch` beside the uploads folder; its parents with it, placed;
+  one already there taken as it is), and places a typed location with `placedLocation(workspace,
   location, ctx)` (below). A host is valid until the keeper drops its connection (a
   closed pi-env connection never works again): reach again for each use, never keep one. This device runs on Node by
   default, for speed (`LocalExecutionEnv`: `listFiles` through this machine's pi-env daemon where `piEnvDaemons` finds
-  one, else `NodeExecutionEnv` without it), and wholly through the daemon with `P4_LOCAL_PI_ENV=1`
+  one, else `NodeExecutionEnv` without it), and wholly through the daemon with `PI_ROAM_LOCAL_PI_ENV=1`
   (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote machines' path anywhere); the flag
   without a daemon throws in the environments plugin's setup, so the server refuses to start. The providers plugin
   similarly has per-kind sign-in and model code. Secrets resolves Pi's primary `VaultV1` thing through its kind's
@@ -1873,8 +2475,10 @@ contract, checked in the types and again at runtime, in the declaration and in e
   input, init, ctx) }` (`workspace`: where the
   agent holds the machine, so a kind's own server objects can admit it there), contributed by its worker facet; the
   owner's interface-wide part asks the entry of a held machine's kind for `env` (offered while the published grant has
-  Work; the machine's reference, live with Work, decides at the call), so it never names a kind, and a kind without an
-  entry on the worker gives no environment. The first in plugin order keeps a kind; the second is reported. `process`
+  Work; the machine's reference, live with Work, decides at the call). While This device's own entry is absent during
+  a reload, its lookup waits for the entry or the call's cancellation, then checks the live grant again before use.
+  Another kind without an entry on the worker gives no environment at once: its plugin may be absent.
+  The first in plugin order keeps a kind; the second is reported. `process`
   starts a program with plain pipes in the location's folder on the machine (`MachineProcess`: pi-env's `openProcess` on
   the kind's own connection, killed with it; This device without a daemon on Node, in a process group of its own,
 which a watchdog kills when the worker dies without its close; on Windows only with the daemon), for a
@@ -1885,7 +2489,10 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   part did not give, or a machine that lost Work, is refused, so no other plugin checks the machine rule or names a
   kind. Requests leave from such a machine the same way: `MachineFetches` (the owner's one fetcher) answers
   `fetch(env, ctx)`, a `MachineFetch` whose every request goes through the machine kind's entry while the machine's
-  reference is live with Work, refused otherwise (the MCP servers of `mcp.json` files named by URL).
+  reference is live with Work, refused otherwise (the MCP servers of `mcp.json` files named by URL). And so is the
+  machine's uploads folder named: `MachineUploads` (the owner's one uploader) answers `folder(env, ctx)`, the full path
+  of `MachineHost.uploads` on that machine through its kind's entry (`MachineEnvironment.uploads`), refused the same
+  way (the model tools' images).
 - **mcp.json** (`pi.mcp.files`, the mcp plugin; an `override` kind seeded in Pi, its title and the seeded thing
   "mcp.json"; version 2): while the agents hold one with Read, the servers of two `mcp.json` files run at each location
   the session's conversations work at, on the session's worker: the machine's own `~/.config/pi/mcp.json` (`machineFile`,
@@ -1922,6 +2529,18 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   and tools (one by URL with its address and key), as the session's worker reports them to `pi.mcp.file-report`
   (section 9, "Reaching the worker"); `null` while no worker reports. So showing the Settings part never starts a
   worker nor keeps one up; it says the session isn't running instead.
+- **This Pi's mcp.json** (the mcp plugin's `McpFile`, `mcp.json` in this Pi's own folder `server/<name>`, and the
+  administrator's beside the device policy's `pi.json`; read by the server, never the agents' file): each entry is a
+  kept MCP server thing in Pi (`keepThingsFrom`, section 4 "Kept things"), keyed by its name, every session of the Pi
+  using it as any server in Settings. An entry is checked one by one (an `enabled` that isn't a boolean, credentials in
+  an address, `${NAME}`, a relative `cwd` are refused, value-free; `headers`, `oauth` and `env` are refused for now;
+  `timeout` and `protocol` are kept and reported not applied; `"enabled": false` is off, no thing); a stdio entry runs
+  on This device, its `cwd` placed there (waiting while This device isn't set up). An admin entry wins over the Pi's of
+  the same name. A changed entry keeps its thing's id, roles and shares: its address changes through
+  `McpStore.setTransport`, the one writer of a live change (another address needs signing in again, the same address
+  keeps the sign-in), fenced by the file's generation; a server's first document is written by its make
+  (`McpSignIns.make`). Over the wire, a kept server's address can't be changed (`keptField`); its Settings part shows it
+  read only with a line saying the file sets it, its alias, sign-in and Reconnect as for any server.
 - **The SSH host** (`pi.ssh.host`, the ssh plugin; version 3, older holders refused): its address (`{ host, port?,
   user? }`) and its sign-in in its own store, given with the trusted keys' fingerprints (a list, one row per key type),
   the last connection problem (one from a connection prepared before the host changed is dropped), `setAddress` and
@@ -1964,7 +2583,7 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   organization leaves the first one's. A thing deleted by hand isn't made again until an owner adds it back from
   Settings → Radius, which list the machines with their state and where each is in Pi, and offer "Add a machine"
   (a one-time code with the `sh` and PowerShell install commands). A machine's thing is made with its Radius server id
-  as its key (section 4, "Things kept by server code keep their id"): made again (back in the listing, added back), it
+  as its key (section 4, "Keyed things keep their id"): made again (back in the listing, added back), it
   has the same id, and sessions working on it keep their location. Edit gives `machine` (its Radius id) and `problem`
   (each channel's last outcome, whatever the keeper's status: in plain words, a status or fixed reason as details, never
   Radius's body). The Radius thing (`RadiusAccount`, Manage) shows the owner's machines (kind `env`) as the sync last
@@ -1980,31 +2599,34 @@ which a watchdog kills when the worker dies without its close; on Windows only w
 - **Machine paths: one spelling, the machine's.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`,
   NFC `한글` where the disk keeps NFD, a link, an 8.3 name) is not the machine's spelling, and two spellings of one folder
   compared as text are two folders; case folding in JavaScript is not NTFS's either (`ς` and `σ`). So the machine
-  decides: every path p4 stores or compares is **placed** first, by `placedFolder(env, path, context)` (`/v1/server`,
-  the one minting point of `FolderPath`): the machine's `env.canonicalPath` (its realpath: links resolved, the on-disk
-  case and long names on Windows, the on-disk Unicode form on macOS), a folder there, joined as its system joins one;
-  refused `not_found`, `not_directory` or `invalid` (no full path). No path is `.normalize()`d. A request takes a
-  `TypedPath` (any full path; `LocationInput`, `McpTransportInput`), a stored row or an answer a `FolderPath` (a strict
-  schema, `PLACED_PATH_PATTERN`: a tripwire for a path that skipped the machine; a column stores `FolderColumn`, no
-  pattern), and the writers place at the write: `placedLocation(workspace, location, ctx)` for server code with a `ctx`
-  (the keeper's `place`: refused in words when the machine isn't there or can't be reached, the folder is missing or a
-  file), `placedFolder(host.env, …)` with a host. The writers: the agent thing's `moveLocation` and `addAgent`, a
-  session's start, a project's make (placed in its parent: its fixed Defaults, made in the same commit, can't reach a
-  machine from the new project), session defaults' `setFields` (a Defaults' make takes placed values: the page's form
-  gets them from `Files.folder` and `Files.home`, the agents' `make` places its location first with `placedFolder`
-  (`/v1/worker`, the same function) through the environment they get on its machine, then makes once, so a location that
-  can't be placed makes nothing), a terminal's open (the agents' `cwd` too), an MCP stdio server's folder (on This
-  device), the backup folder target's choice, the SSH and Radius connectors' `home` (once per connect), and Files'
-  `home`, `folder` and `complete` (its answer's `folder`: what the `@` completion's chips and keys are built from).
-  Equality is then `===` everywhere (no comparison key). The page and the plugins take a path apart by `full-paths.ts`,
-  never `node:path` in a page or worker facet; `npm run check:machine-paths` (part of `npm run check`) holds p4's own
-  code to it, matching syntax nodes TypeScript's own parser gives, and a plugin's author runs it on their own folders
-  (`plugins.md` §7, "Store only placed paths").
+  decides: every path Pi Roam stores or compares is **placed** first, by `placedFolder(env, path, context)`
+  (`/v1/server`, the one minting point of `FolderPath`): the machine's `env.canonicalPath` (its realpath: links
+  resolved, the on-disk case and long names on Windows, the on-disk Unicode form on macOS), a folder there, joined as
+  its system joins one; refused `not_found`, `not_directory` or `invalid` (no full path). No path is `.normalize()`d. A
+  request takes a `TypedPath` (any full path; `LocationInput`, `McpTransportInput`), a stored row or an answer a
+  `FolderPath` (a strict schema, `PLACED_PATH_PATTERN`: a tripwire for a path that skipped the machine; a column stores
+  `FolderColumn`, no pattern), and the writers place at the write: `placedLocation(workspace, location, ctx)` for server
+  code with a `ctx` (the keeper's `place`: refused in words when the machine isn't there or can't be reached, the folder
+  is missing or a file), `placedFolder(host.env, …)` with a host. The writers: the agent thing's `moveLocation` and
+  `addAgent`, a session's start, a project's make (placed in its parent: its fixed Defaults, made in the same commit,
+  can't reach a machine from the new project), session defaults' `setFields` (a Defaults' make takes placed values: the
+  page's form gets them from `Files.folder` and `Files.home`, the agents' `make` places its location first with
+  `placedFolder` (`/v1/worker`, the same function) through the environment they get on its machine, then makes once, so
+  a location that can't be placed makes nothing), a terminal's open (the agents' `cwd` too), an MCP stdio server's
+  folder (on This device), the backup folder target's choice, the SSH and Radius connectors' `home` (once per connect),
+  and Files' `home`, `folder` and `complete` (its answer's `folder`: what the `@` completion's chips and keys are built
+  from). Equality is then `===` everywhere (no comparison key). The page and the plugins take a path apart by
+  `full-paths.ts`, never `node:path` in a page or worker facet; `npm run check:machine-paths` (part of `npm run check`)
+  holds Pi Roam's own code to it, matching syntax nodes TypeScript's own parser gives, and a plugin's author runs it on
+  their own folders (`plugins.md` §7, "Store only placed paths").
 - **A machine's folders on the page** are the files plugin's: `Files { workspace, machine }` (held by a person with Use
   on the machine there) reaches them, and the folder and file pickers (section 18) browse through it: any folder its
   connection reaches, Pi's own data folder too. Its followed `home` (version 6) is the host's `home`, placed, and
-  `folder({ path })` (version 7) a folder placed (what the location picker's Browse… stores), so `~` names one folder
-  for Files, the pickers and a new session's start (This device's is the server option `home`). A folder's entries are a
+  `folder({ path })` (version 7) a folder placed (what the location page stores for a path typed or found), so `~` names one folder
+  for Files, the pickers and a new session's start (This device's is the server option `home`). `search({ folder,
+  query, only: "folders" })` (version 8) answers folders alone, ranked on their own paths (through the daemon: the
+  folders among its matches and those above them, as it ranks folders by a name's start only): the location page's
+  search. A folder's entries are a
   list of their own, `FolderListing { workspace, machine, path, folders, hidden, screen }` (`entries`: folders first,
   then by name, `FILES_PAGE` at first, `more` widening it; `folders`: only its folders; `hidden` (version 3): hidden
   entries too, else left out on the server, so a page never pages through them: a dotted name but a project's own
@@ -2016,7 +2638,8 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   path names is `FileShown { workspace, machine, path }` (`entry`, followed, read again when an upload lands on it). A
   followed read that fails answers why as its value (`ReadFailure`: `home`, `entry`, a listing's `status`), so a holder
   shows the failure and its Retry (`refresh`), never an empty folder or a load that doesn't end. A file attached to a
-  message from the browser lands in the workspace's uploads folder in that home, `~/.pi/p4/uploads/<workspace>/`,
+  message from the browser lands in the workspace's folder in the machine's uploads folder (`MachineHost.uploads`,
+  `~/Library/Application Support/Pi/uploads/<workspace>/` on macOS),
   outside any project (`Files.attach({ name })`, version 5: the folder made when missing, the file named
   `<8 hex>-<name>` so two of one name never meet, its path and a single-use upload address answered; section 18, "The
   composer's parts").
@@ -2110,13 +2733,13 @@ the kind's table (whom each tick is for, its `atLeast`, the ticks each gives, wh
 summary's form, and answers the kind's things by that record while no plugin registers the kind, also across
 restarts; a kind never registered on the store has no record, and its things are answered for nobody. A delete
 meanwhile waits for the kind's `deleted` hook. Reinstalling restores everything. A plugin turned off
-([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666), planned)
-leaves its kinds as uninstalled ones; turning it on brings them back.
+([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)) leaves its
+kinds as uninstalled ones; turning it on brings them back.
 
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
 | `pi.environments.machine` | `pi.environments.this-device`, `pi.ssh.host` (the ssh plugin), `pi.radius.machine` (the Radius plugin) | server: its `MachineHosts` connector; worker: its execution environment (`MachineEnvs`); page: title, icon, Settings, Make (none for a Radius machine: the sync makes them) ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)) |
-| `pi.providers.model-provider` | one per pi-ai built-in provider (`pi.providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`), `pi.radius.models` (the Radius plugin: Radius's models over the Pi's sign-in to Radius, section 15), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`; none for Radius's models) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make (none for Radius's models: the plugin makes them), Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
+| `pi.providers.model-provider` | one per pi-ai built-in provider (`pi.providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`), `pi.radius.models` (the Radius plugin: Radius's models over the Pi's sign-in to Radius, section 15), a compatible endpoint (`pi.providers.compatible`, `CompatibleKind`: below) | server: its sign-in flow (`CredentialFlows`; none for Radius's models) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make (none for Radius's models: the plugin makes them), Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
 | `pi.secrets.vault` | `pi.secrets.file`, its one thing fixed in Pi | server: its built-in file key custody ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
 
 `VaultV1` identifies the built-in key-custodian role so Things can record `pi.secrets.file`; it is not
@@ -2124,7 +2747,7 @@ an extension mechanism in the MVP. Vault kind and backend registration are not p
 preserve the single-vault and migration guarantees of [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521), rather
 than becoming eligible merely by implementing the interface.
 
-**The model provider interface** (`pi.providers.model-provider`, `ModelProviderV4`, `/v1/providers`): `info` plain
+**The model provider interface** (`pi.providers.model-provider`, `ModelProviderV5`, `/v1/providers`): `info` plain
 (`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain",
 catalog }`: `providerType` pi-ai's provider id, a `ProviderTypeId`; `catalog`, a `ModelCatalog`: `{ kind: "listed" }`, or
 `{ kind: "failed", message, details }` while its models can't be listed (its provider's module won't load, say: its
@@ -2137,15 +2760,14 @@ for agents, gives `authorize` (one request's `RequestAuth`, refreshed on the ser
 time per model provider); Manage, for people, gives `signInAgain({ attempt })` (the caller's finished sign-in of the
 kind's flow replaces the credential); Use at Viewer (agents use a login that comes down at any rung), Manage Admin's
 (its maker is Admin of it). One kind per pi-ai built-in provider (`pi.providers.<id>`, `make: { atLeast: editor, for:
-"people" }`, input `{ attempt }`, no ticks of its own; version 2 adds one plain member, `source`, `LoginSourceInfo`:
-`{ kind: "stored" }`, or `{ kind: "env", variable, followed }` for a login whose API key follows environment variable
-`variable` of the login shell, `followed` false while its changes are not picked up: the shell environment plugin's
-last read failed, until a read succeeds, or its watch failed twice, until that plugin's object starts again, a reload or
-the server's start; Settings show the login "not followed" meanwhile), made with the maker's own
-finished sign-in (section 15). Version 3 adds a link to the Pi's Radius sign-in (`{ kind: "radius" }`, a make input
+"people" }`, input `{ attempt }`, no ticks of its own), made with the maker's own finished sign-in (section 15).
+Version 2 added one plain member, `source` (`{ kind: "stored" }`, or a login whose API key followed a variable of the
+login shell). Version 3 adds a link to the Pi's Radius sign-in (`{ kind: "radius" }`, a make input
 `{ source: "radius" }`); version 4 drops it again (version 3's holders are refused, a page holding version 3 reloads):
 the Radius plugin's models are a kind of its own, `pi.radius.models` (section 15), and the providers plugin knows no
-Radius; version 5 implements `ModelProviderV2`, version 6 `ModelProviderV3`, version 7 `ModelProviderV4`. **Version 2 of the interface** takes
+Radius; version 5 implements `ModelProviderV2`, version 6 `ModelProviderV3`, version 7 `ModelProviderV4`, version 8
+`ModelProviderV5` (below); version 9 drops the login import's `env` source (no login follows a variable).
+**Version 2 of the interface** takes
 the models out of `info` into their own list
 (`evolveInterface(ModelProviderV1, (e) => e.state("info", ModelProviderInfo).addState("models", listOf(ModelInfo)),
 …)`): a kind born on version 1 keeps `implements: ModelProviderV1` in its first declaration and
@@ -2161,11 +2783,92 @@ while the Pi has no usable Radius sign-in, section 15) and the test kind `pi.tes
 prompt cache settings, `promptCache`, plain (`PromptCache { retention: "short" | "long", warm }`, pi's defaults
 `DEFAULT_PROMPT_CACHE` `{ retention: "short", warm: true }` until changed), and `setPromptCache({ retention?, warm? })`
 under Manage (the fields given, the others kept; answers the settings committed): version 3's holders get neither.
-A kind implements version 4 to be offered to agents: a session's worker, `SessionModels` and the model lists
-(`ModelProviderModels`) hold version 4, so a kind that stops at an older one is refused there (`interface_version`,
+**Version 5 of the interface** (`ModelProviderV5`) lets `authorize` name the model a request is for and the revision of
+its definition (`authorize({ model?, revision? })`, both or neither; version 4's `{}` maps to itself): a kind whose
+definitions depend on a configuration (the providers plugin's) answers only for the model and revision the request was
+built from (another revision: `pi.providers.stale`; a model it no longer offers: `pi.providers.not-offered`; a
+configured provider asked with neither, as a version 4 holder asks: `pi.providers.needs-model`, never paired with
+another configuration's auth); a kind without one ignores both (`pi.radius.models` version 5, the test kind version 4).
+A kind implements version 5 to be offered to agents: a session's worker, `SessionModels` and the model lists
+(`ModelProviderModels`) hold version 5, so a kind that stops at an older one is refused there (`interface_version`,
 reported once per holder and registration) and its models are listed nowhere, until its plugin moves it on with
-`evolve(…, { implements: ModelProviderV4 })`; a new kind is born on version 4 (`implements: ModelProviderV4`), with no
+`evolve(…, { implements: ModelProviderV5 })`; a new kind is born on version 5 (`implements: ModelProviderV5`), with no
 older history.
+**The built-in kinds' version 8** implements version 5 and is configurable: a configuration is pi's `models.json`
+provider entry less its key (connection `baseUrl`, `api`, `compat`, `authHeader`; custom `models`; `modelOverrides` by
+model) plus headers, one per thing, checked whole on every write (`checkConfig`: pi's provider schema, a Radius
+address never overridable, a custom model's API its provider's own or one a compatible endpoint speaks, model headers
+plain). Two ticks, both Admin's: **Configure** (for all: its maker, owners, an agent a person gave Admin) gives
+`config` (`ProviderConfigView`: the connection, `headers` as `HeaderShown`, an owner's value without its text, the
+custom models and overrides, `problems` of a stored configuration that no longer fits pi-ai's schema, `revision`),
+`model({ model })` (`ModelView`: effective and catalog values) and the setters `setConnection`, `setHeader` (plain
+values only), `setModel`, `setOverride` (`null` per field removes it) and `replaceConfig({ config, revision })`, each
+answering the committed view under a new revision; **Sign in** (people) gives `signInAt({ attempt, revision })`, a
+sign-in for the route the configuration at `revision` gives (Settings' sign-in row, keyed by the revision it shows, so
+an attempt is for the address the person saw; none while a file gives the key or a kept entry isn't in force).
+`signInAgain` (Manage) is for the default route only: refused `pi.providers.sign-in-at` on a configured one. A provider whose key or a header is an owner's value
+(`"$NAME"`/`"!command"`) takes configuration changes from owners only (`pi.providers.owners-only`). `source`
+(`LoginSourceInfo`) is `stored`, `{ kind: "config-value", where, variables, command }` (an owner's key value: the
+variables it reads and whether it runs a command, never its text) or `{ kind: "none" }` (a route change cleared the
+stored credential: sign in again); versions 2 to 7 show the last two as `stored`, version 8 also knew the login
+import's `env`. `problem` (`RequestProblem`, plain) says what the last request met resolving its key or a header (a
+variable missing, a command failed, the login shell not read now), while the configuration it met is the current one. `status` is `signInAgain`
+also for a stored credential signed in for another route. The make's `attempt` is optional only for a provider kept
+from a file (below). Its models are its account's catalog composed with the configuration in pi's order
+(the account's `ProviderSetup`, `compose.ts`): an untouched model keeps its catalog definition, and each composed
+model has a revision a request binds to.
+**Kept from models.json** (`plugins/providers/models-keeper.ts`, `ModelsKeeper`, the things layer's
+`keepThingsFrom`): the Pi's own `models.json` (its config folder, `~/.config/pi/server/<name>/models.json`, never the
+config family folder) and the device policy's (`/etc/pi/models.json`, its drop-ins) in pi's format (`ModelsFile`,
+`jsonc`; only that an entry is set is ever shown) each keep one model provider per entry of `providers`, under the id
+its kind and the entry's name derive: an entry named as a pi-ai built-in provider (`anthropic`) is a provider of that
+built-in kind, any other (`ollama`) a compatible endpoint. Each entry is checked whole (`checkConfig`, from a file at
+its layer: a literal key in the device policy's file refused); a refused one is reported, value-free. The machine's
+owner makes them, with no sign-in (the make's `kept`); their declarations go to `KeptDeclarations`, so device policy
+judges them as people's makes (`policy: { restrict: {} }` on both kinds). The file is the one copy of a kept
+provider's configuration: its setup (`ProviderSetup`) is the entry in the newest state at its declaration's layer
+while the keeper's `settled` holds the thing, else `pending` (before the first pass, a refused or held entry, a layer
+that can't be read: its account offers no model and every request is refused); an edit elsewhere in the file moves no
+revision. Its configuration setters and owners' key values are refused (`pi.providers.kept-field`); Sign in stays
+while its entry declares no key (`pi.providers.key-in-file` otherwise), as do the prompt cache rows. A key the entry
+declares (`apiKey`: a literal, `"$NAME"` or `"!command"`) is resolved per request like an owner's key value and
+preferred over a stored credential, which stays (removing the declaration brings it back); `source` says
+`{ kind: "config-value", where: "file", … }` and `status` `signedIn`. The entry's provider headers are resolved per
+request too; its variables are followed with the others. A change of the entry's route drops a credential signed in
+for another one (`settleKept`, the keeper's `update`, fenced by the file's generation). Every generation of the file
+gets the keeper's report, so `pi-roam config check` completes.
+**The compatible kind** (`CompatibleKind`, `pi.providers.compatible`, version 2, on `ModelProviderV5`) is a model
+provider for any server speaking one of `COMPATIBLE_APIS` (`openai-completions`, `openai-responses`,
+`anthropic-messages`, `google-generative-ai`, `mistral-conversations`) at an address: a local Ollama or vLLM, a
+company gateway. It has the built-in kinds' version 9 members and ticks (its version 1 the version 8 ones); its models are its configuration's alone (no
+catalog: `modelsRefreshedAt` `none`, `refreshModels` refused), its `info.providerName` "Compatible endpoint" (its address
+only in `config`, Configure's), its `providerType` `COMPATIBLE_TYPE` (no pi-ai provider has that id). A person makes one
+with `{ connection: { api, baseUrl }, attempt }` (an http(s) address; the sign-in of its own flow, one method, a typed
+key, which a local server takes whatever it is) and adds its models in Settings: until then it offers none, and a model
+that inherits the connection keeps the key (no route change). Its key is plain key auth (no refresh); its requests go
+through pi-ai's lazy request code of the model's API (`/v1/worker`'s `openAICompletionsApi`, `openAIResponsesApi`,
+`anthropicMessagesApi`, `googleGenerativeAIApi`, `mistralConversationsApi`), as does a built-in kind's custom model on
+one of those APIs its provider doesn't stream. Its `signInAgain`, as the built-in kinds', is for the default route only
+(`pi.providers.sign-in-at` for a configured one, always its case): a person signs in with `signInAt` at the revision
+they saw. On the page
+a person makes one with its address, API and key (`compatible-make.tsx`, the name proposed from the address's host).
+**A configurable provider's Settings** (`model-provider-settings.tsx`, `config-sheets.tsx`) show Configure its address
+(and a compatible endpoint's API), its headers (a plain one's value, an owner's variables or command, a file's "Set"),
+the Bearer header and Edit as JSON (pi's entry less the key and the provider's headers, checked as typed, saved at the
+revision it opened at), each in a sheet of its own, and its models (`model-sheet.tsx`): a model's sheet shows its
+effective values with the catalog's under an override ("Default: …"), a catalog model's name, context window, max
+output and reasoning overridden and reset field by field, a custom model added ("+ Add model": its id, name, API
+(none chosen: the provider's or the endpoint's, no route of its own), limits, reasoning, images and prices) or removed; and the Key row
+(`key-sheet.tsx`: where the key comes from, never a value; an owner's sheet sets the key and header values through
+`ProviderKeys` at the revision shown); a kept provider's are read only. The status line says the last
+request's `problem`.
+**Owners' key values** (`ProviderKeys`, the plugin's own remote, owners only, `admitOwner`): `setKey({ provider, value,
+revision })` sets a provider's key to a `"$NAME"`/`"!command"` value (replacing a stored credential: one key per
+provider), `setHeader({ provider, name, value, revision })` a header to one (`null` removes it; the key stays), each
+refused for a literal (a typed key is a sign-in's, a typed header a plain one) and when the configuration moved past
+`revision`, each answering the revision it committed (the owner's sheet binds its next save to it, its first to the
+revision its values were read at); `values({ provider })` answers the owner's own texts for the form. Such a value is resolved on the server
+per request (`ModelProviderStore`'s key values, above).
 `retention` (`PromptCacheRetention`) is the pi-ai retention tier the agents' requests ask for, `short` or `long`; how
 long each lasts is the model's (pi-ai's `model.promptCache`, seconds per tier); what a request asking for it sends is
 pi-ai's, per API, also on a model without that tier. A request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
@@ -2191,20 +2894,22 @@ refresh is older than 4 h, then every 4 h while held (nothing refreshes a provid
 Refresh: a new catalog (an empty list is one with no models), or its absence (404, 501), replaces the models at once;
 the time moves once the file holds the answer; a failed check (an error, a body that is no list or a non-empty list
 with no usable model, pi.dev not reached, a file not written) keeps the file and the time and is tried again after a
-quarter of an hour while there is no catalog at all, else after 4 h, a background one reported. Models p4 can't use (no
-id, no summary: `ModelInfo`'s fields) are left out of pi.dev's answer and of the file, each id listed once. A provider
-that cuts an account's models (`filterModels`, Copilot's) cuts them from the live catalog at sign-in and at a token's
-rotation. Radius's provider has no pi.dev catalog (its gateway lists its models); with `modelCatalogOrigin` `null` no
-pi.dev catalog is fetched or refreshed, the models are the shipped ones and the saved catalog (a login's own list
-below is fetched still). An OpenRouter or Radius login has a catalog of its
+quarter of an hour while there is no catalog at all, else after 4 h, a background one reported. Models Pi Roam can't use
+(no id, no summary: `ModelInfo`'s fields) are left out of pi.dev's answer and of the file, each id listed once. A
+provider that cuts an account's models (`filterModels`, Copilot's) cuts them from the live catalog at sign-in and at a
+token's rotation. Radius's provider has no pi.dev catalog (its gateway lists its models); with `modelCatalogOrigin`
+`null` no pi.dev catalog is fetched or refreshed, the models are the shipped ones and the saved catalog (a login's own
+list below is fetched still). An OpenRouter or Radius login has a catalog of its
 own (`plugins/providers/account-catalog.ts`, on its account), saved in the store's table `account-catalogs` (one row
 per login: the secret it was fetched with and an `AccountCatalog`; never read with the login's row, which a request's
 auth reads) and shown instead of its provider's once it has one: OpenRouter's is its key's list (`/models/user`
 through pi-ai's `personalizeOpenRouterCatalog`, at the request auth's `baseUrl` or OpenRouter's own) over the
 provider's live catalog, Radius's its gateway's (`/v1/config`, a fresh pi-ai Radius provider's `refreshModels`; one of
-another gateway is not shown). It belongs to the secret the login selects: saved only while the login still selects
-the one it was fetched with, and shown only while it does, so after a sign-in again or a followed variable's new key
-the login has none and fetches at once (a row left behind goes as the store opens, and with its login); a rotation
+another gateway is not shown). It belongs to the key source the login uses (its stored secret, or the configuration
+digest of an owner's key value or a file's key with its address, never a key's text: a change elsewhere in the
+configuration keeps the list): saved only while the login still uses
+the one it was fetched with, and shown only while it does, so after a sign-in again or a new key value the login has
+none and fetches at once; it is fetched at the credential's own endpoint, else the provider's configured address (a row left behind goes as the store opens, and with its login); a rotation
 keeps it. Fetched while the account is held: at once without one, 4 h after
 its last check, at once when OpenRouter's catalog is another than the one it was built from (`catalogAt`,
 `ProviderCatalog.catalogAt`), and by a Refresh (OpenRouter: pi.dev's catalog first, then the key's list whatever pi.dev
@@ -2213,36 +2918,36 @@ refused; until its own list was fetched once, `modelsRefreshedAt` is `never`, it
 The credential comes through the store's `authorize`; a fetch's request has up to 30 s from its credential on
 (OpenRouter's `/models/user` pi-ai's own 15 s), its save not included; a Refresh's steps run under the account's life,
 not its caller's; a failed one keeps the list and is tried again after a quarter of an hour while the row selects the
-same secret (one under a secret no longer selected is no failure); models p4 can't use are left out
-(`usableModels`), a non-empty list with none usable is a failed fetch. Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
-credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`, a variable never empty (the store's column for a key used as stored): the login
-import's keys from a variable of the login shell); a sign-in again makes it `stored`. A sign-in is selected only over
+same secret (one under a secret no longer selected is no failure); models Pi Roam can't use are left out
+(`usableModels`), a non-empty list with none usable is a failed fetch. Server code hands a finished sign-in of its own
+(`CredentialSignIns.hold({ flow, credential })`: a restore's carried logins, Radius's account). A sign-in is selected only over
 the key source it read before it was saved (a sign-in or an owner's key value that landed meanwhile refuses it,
 `pi.providers.changed-meanwhile`), and only for the route the provider's configuration gives then (its address and
 API, `signedFor`): a change of the route clears the stored credential, so it never goes to another destination. Besides
 Secrets, a provider's key can be an owner's key value, `"$NAME"` or `"!command"` as pi's `models.json` writes it, kept
 as its text and resolved per request on the server (a command run once per request with the server's environment in
 the server user's home folder, 10 s at most; a variable read from the login shell), every wait of one request within
-15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login
-(ERNDL-1422; the configuration's setters on the kinds and the request bound to a model's definition are planned). The
-providers plugin follows the variables of its logins, owners' key values and header values itself, from each login's commit on (a login removed or signed in again stops it when it was
-the variable's last), through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,
-`/v1/server/shell-env`), which reads the login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a
-startup file it traced changes (it tells its followers when a read fails and when values can be trusted again, never
-handing a follower added meanwhile an older value; it runs programs through its one runner, `runProgram(file, args, {
-env, cwd, timeoutMs, maxBytes, signal?, texts })`, exported for other server code that reads what a program prints: the
-program's input closed, both outputs bounded, its own process group killed at the deadline or the signal, rejecting
-with the caller's texts only): every login following a variable that holds another key takes its new value as a new
-secret, selected only while the login still selects the one it compared, so a sign-in again meanwhile keeps its own (a
-new secret, unlike a rotation: the login's own model list, if it has one, is fetched again with the new key); one whose
-stored key can't be read (a restored Pi's) takes it the same way and works again; a value that failed for a login (the vault) is tried again;
-keys are compared on the server, never logged. On a session's
+15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login. The
+providers plugin follows the variables of owners' key values and header values, and those of the `models.json`
+entries in force, itself, from each value's commit on,
+through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`, `/v1/server/shell-env`), which reads the
+login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a startup file it traced changes (it tells its
+followers when a read fails and when values can be trusted again, never handing a follower added meanwhile an older
+value; it runs programs through its one runner, `runProgram(file, args, { env, cwd, timeoutMs, maxBytes, signal?,
+texts })`, exported for other server code that reads what a program prints: the program's input closed, both outputs
+bounded, its own process group killed at the deadline or the signal, rejecting with a `ProgramFailed`: its `reason`
+(`start`, `long`, `much`, `stopped`) and the caller's text for it, never the command or its output); values
+stay in the server's memory, never logged. On a session's
 worker the providers plugin's one interface-wide part gives a provider per held model provider with Use whose kind has request
 code, registered under the thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,
 section 14) and given to the provider before the harness configures a conversation with it; the
-`pi__providers__model_provider` namespace's `models` tool; and `ready` (the session's models complete and the models in
-use defined). The part holds the interface at version 4: each request asks for its thing's `promptCache.retention`, and
+`pi__providers__model_provider` namespace's tools: `models`, and for the providers plugin's own kinds `config` (`{
+provider, model? }`: the configuration as Configure shows it, one model's values) and `configure` (`{ provider, change
+}`: one tagged change, `connection`, `header` (a plain value), `model` or `override`), both through `getThingWith(…,
+"configure")`, so only agents a person gave Admin; agents never set a key or a key value nor sign in; and `ready` (the
+session's models complete and the models in use defined). The part holds the interface at version 5 (a request of the
+providers plugin's own kinds bound to its definition, `harness.md` "Models and environments"): each request asks for its thing's `promptCache.retention`, and
 prompt cache warming (`plugins/providers/cache-warming.ts`, its policy pi-ai's) is the part's Durable hooks. A response
 (`afterResponse`) of a provider whose `promptCache.warm` is on starts its conversation's run, unless a refresh would not
 pay off even while the conversation's run goes on (pi-ai's `evaluateCacheWarming`, streaming); the conversation's next
@@ -2282,10 +2987,10 @@ ordered member only through a reference). A kind's Settings part shows its model
 "Models 16 ›" opening the list in a sheet), and when they were last refreshed with `ModelsRefreshedRow { refreshedAt,
 refresh? }` ("Models last refreshed" with Refresh for Manage, `refresh` its `run` and `pending`; nothing for `none`;
 the part runs the refresh in an action of its own and shows its failure where it says). `usableModels(models, source)`
-(`/v1/server/providers`) is the check a catalog's models pass (each one p4 can use, each id once). `AccountCatalog`
+(`/v1/server/providers`) is the check a catalog's models pass (each one Pi Roam can use, each id once). `AccountCatalog`
 (`/v1/server/providers`) is the stored shape of a login's catalog (`{ models, checkedAt, catalogAt?, source? }`,
-`checkedAt` p4's clock at the save, 0 for never), p4's own: an adapter copies pi-ai's `ModelsStoreEntry` into it field
-by field.
+`checkedAt` the Pi's clock at the save, 0 for never), Pi Roam's own: an adapter copies pi-ai's `ModelsStoreEntry` into
+it field by field.
 `CheckSchedule` (`/v1/server/providers`) is a background check's timer: `dueAt(at)`, `dueIn(ms)`, `pause()`,
 `resume()` and `run(check, ctx)`, the loop that runs `check` whenever it is due and not paused, woken when either
 changes, until `ctx` ends; its owner keeps when a check is due, what it does and that one runs at a time (pi.dev's
@@ -2320,7 +3025,10 @@ reload) interrupts its running attempt and drops its unadopted result. Another p
 `SignInForm` (`/v1/web/auth`; `methods` narrows the methods it offers, the Pi's Radius connection's OAuth only; `label`
 and `press` its press: a button, the methods as choice rows above it, or a row among rows with its `Icon`, a Settings
 part's sign-in in place, whose press with several methods shows them, each starting its own; `forThing` starts it
-through the thing). Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
+through the thing). `SignInPress` (`/v1/web/auth`) is the same attempt with a press the caller draws (Home's
+provider cards): its child is given the press's state (loading, none, rest with `start`, choosing with `cancel`,
+waiting with `cancel`, done); with several methods `start` opens them, rows Auth draws that the card places inside
+itself (`options`), and Auth draws under the card the attempt's steps and "Doesn't work?". Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
 (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click, pointed at the address when
 it comes, closed when the flow shows anything else first; the address's link row stays for a browser that refuses the
 tab). The flow's choice of way (pi-ai's `select` prompt, its `default` a browser login over a headless one) is answered on
@@ -2418,7 +3126,7 @@ removes and renames in every session below P.
 | Tick | Rung | Gives (on `Workspace`) |
 |---|---|---|
 | **Present** (`present`) | Viewer | `makes` and `activity`, through the internal tick `present`, granted to everyone present (things-decisions 173); `info` and `children` are plain members, an inert holder's too ("Inert ancestors", below) |
-| **Request** (`request`) | Participant | `requestThing` (section 13; the tick comes with its methods: [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280), planned) |
+| **Request** (`request`) | Participant (people only) | `raise` (section 13) |
 | **Make** (`make`) | each kind's `make` | `makeThing`, `makeWorkspace`, through the contract's internal tick `make`, granted while `makes` offers anything (things-decisions 173): each kind's `make` decides who may make it (Editor for most built-ins; a forum thread's Participant) |
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` (moves it with its subtree, Move here and at `to`; what it would take first: `MovePreview`; "Moving a workspace", below). There is no linking: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
@@ -2464,7 +3172,7 @@ removes and renames in every session below P.
 - **Method names differ from tick names** (section 3, "Names are unique"): the Move, Hide and Rename ticks are `move`,
   `hide`, `rename`; the methods they give are `removeThing`, `moveThing`, `hideThing`, `renameThing` for things, a
   workspace's own `setName` and `setOpensWith`, and for a workspace right below `removeWorkspace`, `archiveWorkspace`
-  and `moveWorkspace`; `make` and `request` give `makeThing`, `makeWorkspace` and `requestThing`.
+  and `moveWorkspace`; `make` gives `makeThing` and `makeWorkspace`; `request` gives `raise` to people.
 - **Hidden rows** show only to Hide holders there, in every list.
 - **Things come down** unless hidden; people come down unless the place is Private or a None row removes them
   (section 11). Below, a workspace adds its own things and rows; things from above only get fewer.
@@ -2531,7 +3239,7 @@ hold. A kind installed later is in `makes` wherever its `make` allows, with noth
 kind and an interface never share a name (Chord refuses the second `<name>.kind` at load).
 
 ```ts
-NotesKind      = notesPlugin.thing("notes", { make: { atLeast: editor }, ... });          // people and agents
+DocumentKind   = markdownDocumentsPlugin.thing("document", { make: { atLeast: editor }, ... });   // people and agents
 AnthropicKind  = providersPlugin.thing("anthropic", { make: { atLeast: editor, for: "people" }, ... });   // a person signs in
 ThreadKind     = forumsPlugin.thing("thread", { make: { atLeast: participant }, ... });   // Participants start threads
 ThisDevice     = environmentsPlugin.thing("this-device", { seed: { name: "This device", input: {} } });  // no make: only seeded
@@ -2666,7 +3374,7 @@ await family.moveWorkspace({ workspace: kids, to: work }, ctx);                 
   destination, ready only with both, so A, B, A never shows A's earlier offers).
 - **The page:** `MoveDialog` (a token; `moving: "workspace"`, a thing's is above; a destination picked level by level
   from the parent's level, the level shown held (`useWorkspace(level, ["info", "children"])`, its rows the ready
-  `held.data.children`), a row enabled where it holds workspaces (its `leaf`), the reader is present there, and it
+  `held.data.children`; a leaf, one holding no workspaces such as a session, not listed), a row enabled where the reader is present there, and it
   isn't where the workspace is now nor the moved workspace or below it, nothing held per row; Move at the destination read once one is
   chosen, through the move's report, refused as the move would be; the report; the kinds' options; Move). An app offers
   it from a row's Move to where the reader has Move on the parent, on a desktop and a phone alike; there is no
@@ -2712,7 +3420,8 @@ workspaceServer(host, Project, {
       requires: [...(tick === undefined ? [] : [{ kind: "answer", workspace: parent, thing: machine, caller, tick }]),
         ...(model === null ? [] : [modelOfferedCheck(parent, model)])],   // the sessions plugin's check
       things: [{ kind: SessionDefaultsKind, name: "Session defaults", fixed: true, input: { defaults: {
-        model, location: { machine, folder: input.folder }, shared: above.shared, opensWith: above.opensWith } } }],
+        model, location: { kind: "folder", location: { machine, folder: input.folder } }, shared: above.shared,
+        opensWith: above.opensWith } } }],
     };
   },
 });
@@ -2818,6 +3527,16 @@ making: async ({ workspace, parent, name, input, by }, ctx) => ({ ...,   // mode
   Settings, the management listing) and one line under its name in its Settings, worded by its workspace kind:
   `workspacePage`'s `fixedLine` ("Part of this session: it can't be removed or moved."), else the things layer's "Part
   of this workspace: ...".
+- **Kept things** (section 4, "Kept things": kept from a config file by a plugin, its keeper) live only in Pi: nobody
+  moves them (`keptStays`, server code included), and people and agents never remove them (`Workspace.removeThing`:
+  `keptStays`, after the Move check and `notHere`, so a caller with Move elsewhere learns nothing more than of a
+  missing one); only server code does (`Things.remove`, its keeper by convention). Rename, Share, roles, Disable here
+  below Pi and a sign-in work as for any thing. No archive or workspace removal touches them (Pi is neither). Lists
+  carry `kept` (section 14), so a page offers no Delete or Move; a kept row's Settings shows Rename and one lock line
+  saying where it is set, by its layer: "Set in this Pi's mcp.json. Edit the file to change or remove it." (`pi`),
+  "Set by this machine's administrator in mcp.json." (`admin`); its kind's Settings part gets `kept`
+  (`ThingSettingsProps`, section 5) and shows the fields its file declares read only. With its plugin away, its rows
+  are unavailable as for any kind, still without Delete or Move.
 - **A session's agent thing has the session's id** ([ERNDL-1484](https://linear.app/earendil/issue/ERNDL-1484),
   planned): the session kind's `making` gives its fixed agent thing the session's own id, so a page or server code that
   knows the session holds its agent in one step, `useThing(AgentKind, session, session, read)` (server:
@@ -2857,7 +3576,7 @@ it with `OneThing { kind }` (`/v1/server`): its `thing` is the id, `""` until it
 There is no Coding workspace kind: the coding tools are seeded in Pi (section 18) and the coding app is a global app Pi
 opens with (section 20).
 
-**No generic workspace kind.** Pi, projects and sessions are all the built-ins have: p4 has no kind that is only "a
+**No generic workspace kind.** Pi, projects and sessions are all the built-ins have: Pi Roam has no kind that is only "a
 place to hold things". A plugin that wants one declares its own workspace kind with its look and hooks, as the coding
 app has its projects and the recipes have their team and hub (`docs/recipes/rc-team`).
 
@@ -2985,32 +3704,43 @@ export const RunState = union([
   stored and answered. A request names one as `LocationInput` (`folder`: a `TypedPath`, any full path of either
   system: `c:/work/`, `/a/./b`), and the server places it on its machine before the write (`placedLocation`, "Machine
   paths: one spelling, the machine's" in section 7): a move (`moveLocation`, which answers the location written; a
-  subagent's `addAgent`), a session's make input (`LocationInputOrNull`), a project's folder, session defaults'
-  `setFields`, a terminal's open. A missing folder, or a machine that can't be reached, refuses the write in words. So
+  subagent's `addAgent`), a session's make input and session defaults' `setFields` (a folder choice of
+  `LocationChoiceInputOrNull`), a project's folder, a terminal's open. A missing folder, or a machine that can't be reached, refuses the write in words. So
   two locations are one place exactly when their fields are `===`.
 
 ```ts
 // sessions/contract.ts: the session workspace kind
-/** Where a new session starts: a checked location (asked, the defaults' preset, or This device's home), or nowhere. */
-export const StartLocation = union([obj({ kind: lit("at"), location: Location }), obj({ kind: lit("nowhere") })]);
+/** Where new sessions work, as chosen: a folder on a machine, or a scratch folder made for each session on a machine. */
+export const LocationChoice = union([
+  obj({ kind: lit("folder"), location: Location }),
+  obj({ kind: lit("scratch"), machine: MachineId }),
+]);   // `LocationChoiceInput`: its folder a `LocationInput`; `…OrNull`: null is a scratch folder on This device
+
+/** Where a new session starts: a checked folder (asked or the preset), a scratch folder made for it, or nowhere. */
+export const StartLocation = union([
+  obj({ kind: lit("at"), location: Location }),
+  obj({ kind: lit("scratch"), location: Location }),  // kept out of the maker's recent folders
+  obj({ kind: lit("nowhere") }),
+]);
 
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
   leaf: true,
   agent: true,                                       // its own agent is present in it
   make: { atLeast: editor },                         // people, and agents with Editor at the parent
-  // What the form may set; a field left out comes from the nearest defaults. location null: This device's home.
-  // nameFromFirstMessage: the make's name is a stand-in the session's first message replaces ("A session's name").
-  input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(LocationInputOrNull), opensWith: opt(ViewOrNull),
-               nameFromFirstMessage: opt(bool()) }),
+  // What the form may set; a field left out comes from the nearest defaults. location null: a scratch folder on This
+  // device. nameFromFirstMessage: the make's name is a stand-in the session's first message replaces ("A session's
+  // name").
+  input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(LocationChoiceInputOrNull),
+               opensWith: opt(ViewOrNull), nameFromFirstMessage: opt(bool()) }),
   summary: SessionSummary,                           // what every list shows of a session (below)
 });
 
 // sessions/session.ts: S writes no data of its own; A's `making` does, before the one commit of S and A
 workspaceServer(host, SessionWorkspace, {
-  making: async ({ parent, name, input, by }, ctx) => {
+  making: async ({ thing: session, parent, name, input, by }, ctx) => {
     const defaults = await nearestDefaults(parent, ctx);                  // read as the server
     const model = input.model === undefined ? defaults.model : input.model; // shared and opensWith likewise
-    const start = await startLocation({ parent, asked: input.location, preset: defaults.location, by }, ctx);   // R41
+    const start = await startLocation({ parent, session, asked: input.location, preset: defaults.location, by }, ctx); // R41
     return {
       // the maker's Use (person) or Work (agent) on the start machine; a model the new session's agents are offered
       requires: model === null ? start.requires : [...start.requires, modelOfferedCheck(parent, model)],
@@ -3037,25 +3767,28 @@ How `making` resolves the input:
   passes); its maker (Admin) and its own agents (Editor) are in it from its first commit.
 - **What it resolved reaches A as A's input** (through `things`), never as an `input` answer: S's make stores no
   pending input (section 8; A's input is stored with its `made` job). A's `made` (after the commit, which a refused
-  make never reaches) only records the make in its maker's recent folders (a person's make; below): nothing the
-  session needs comes after its commit.
-- **The start location** follows **R41**: where a new session starts, either an explicit location, a permitted preset,
-  This device's home, or nowhere (`startLocation`, the cases of `sessions/session.ts:startsAt`).
+  make never reaches) only records the make in its maker's recent folders (a person's make in a folder, never a
+  scratch folder; below): nothing the session needs comes after its commit.
+- **The start location** follows **R41**: where a new session starts, either an explicit choice, a permitted preset,
+  a scratch folder on This device, or nowhere (`startLocation`, `sessions/start-location.ts`).
   "May use" (usable) is the machine rule (section 14: `checkMachine`, `machineAvailable` over the maker's answer in the
-  parent, `machineAnswer`; a thing that is no machine is not usable). The home is the machine's own
-  (`MachineHost.home`, section 7: This device's is the server option `home`, `os.homedir()` unless given), resolved at
-  the make through the keeper (`machineHome(workspace, machine, ctx)`, `/v1/server/environments`); a connect that fails refuses the
-  make, never a session working nowhere (This device's kind with no connector on the server has no home to reach:
-  `nowhere`, as with no machine). A `null` location (asked, or a session defaults' stored one) means This
-  device's home.
+  parent, `machineAnswer`; a thing that is no machine is not usable). A **scratch folder** is a new empty folder made
+  for the session at the make, before its commit, through the keeper (`machineScratch(workspace, machine, name, ctx)`,
+  `/v1/server/environments`), named by the session's id in the machine's scratch root (`scratchRootOf`: `scratch`
+  beside its uploads folder, in Pi's data family folder); a connect or a make of the folder that fails refuses the make,
+  never a session working nowhere (This device's kind with no connector on the server has nothing to reach: `nowhere`,
+  as with no machine). Nothing removes a scratch folder: not a refused make, not the session's removal; a forked or
+  duplicated session works in the same one. A `null` choice (asked, or a session defaults' stored one) means a scratch
+  folder on This device.
 
 | Asked | Starts |
 |---|---|
-| a location | `at` it, if the maker may use its machine; else the make is refused |
-| `null` | `at` This device's home, if the maker may use This device; else `nowhere` |
-| left out; the defaults name a location on a machine that still exists and the maker may use | `at` it (a permitted preset) |
-| left out, otherwise (no preset, a `null` one, or its machine not usable) | `at` This device's home, if the maker may use This device; else `nowhere` |
-| server code making it (a plugin) | the given location as it is; else the preset if its machine still exists; else `at` This device's home |
+| a folder | `at` it, if the maker may use its machine; else the make is refused |
+| a scratch folder on a machine | `scratch` there, if the maker may use its machine; else the make is refused |
+| `null` | `scratch` on This device, if the maker may use This device; else `nowhere` |
+| left out; the defaults name a folder or a scratch folder on a machine that still exists and the maker may use | `at` it, or `scratch` there (a permitted preset) |
+| left out, otherwise (no preset, a `null` one, or its machine not usable) | `scratch` on This device, if the maker may use This device; else `nowhere` |
+| server code making it (a plugin) | the given choice as it is; else the preset if its machine still exists; else `scratch` on This device |
 
 ### Agents, ids and data
 
@@ -3069,10 +3802,10 @@ How `making` resolves the input:
   the worker's address (`Session({ session: S })`) carry S. A is found by `(S, AgentKind)`.
 - **A owns the session's data,** in its kind's own store (`AgentStore`, private, SQL only: nothing cached), keyed by
   thing with the session as an indexed column: A's row (desired `model` and `location`, the report fence, the observed
-  run, busy count, newest message and answer, next wake, the session's stand-in name), one settings row per conversation
-  with its own choice, one row per conversation the worker reported (its observed name, model, location, run and
-  activity, and the `archived` flag `archiveAgent` writes, which a report keeps), and each person's recent folders
-  (below). A subagent's settings row is the session's registry of subagents: its `name` (unique in the session), the
+  run, busy count, whether Durable has a task that can run, newest message and answer, next wake, the session's
+  stand-in name), one settings row per conversation with its own choice, one row per conversation the worker reported
+  (its observed name, model, location, run and activity, and the `archived` flag `archiveAgent` writes, which a report
+  keeps), and each person's recent folders (below). A subagent's settings row is the session's registry of subagents: its `name` (unique in the session), the
   entry a fork read up to, its tools allowlist and whether it is archived, beside its model and location ("Subagents"
   below).
   A's `making` writes A's row at the location S's `making` resolved (nothing is made on disk) before the one commit of S
@@ -3093,9 +3826,11 @@ How `making` resolves the input:
 - **The session's own agent always runs its conversations.** Its ticks on A only gate the methods: with `configure`
   (Editor), it may switch its model or move itself, through the same methods and checks.
 - **Subagents' tools are their own kind** (`subagents.tools`, a toolset like `pi.tools.coding`). Its Use
-  gives the `subagent` tool, so subagents can be switched on for a whole workspace from above; it configures a
-  subagent's tool list only. Messages already queued for a subagent are delivered whatever happens to the subagent tools
-  thing (hidden, removed); losing Use only stops offering the tool.
+  gives the `subagent` tool while its switch (`enabled`, Edit's `set`) is on, so subagents can be switched on or off
+  for a whole workspace from above (Override here below, Pi's from the files, a lock there fixing it everywhere); it
+  configures a subagent's tool list only. Subagents already running go on, and messages already queued for one are
+  delivered, whatever happens to the subagent tools thing (switched off, hidden, removed); it only stops offering the
+  tool.
 - **Inviting into a session** is Share, as for any workspace (Admin): an invite with a role. A Viewer reads the
   transcripts, a Participant sends and stops, an Editor configures (section 11).
 
@@ -3128,21 +3863,21 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
 - **Desired and observed stay apart.** `settings`, `model`, `location` are what people and agents chose, on the server.
   `conversations` is what the worker reported (run states, the model each conversation actually used). A report never
   writes a setting (nor the `archived` flag); the worker follows the settings.
-- **Reports** go through `OwnAgent { session }`, an object admitted for worker S only:
-  `report({ kind: "whole", ... })` or `report({ kind: "changes", ... })`, carrying run states, the conversations,
-  the newest message's and newest final answer's times (`lastMessageAt`, an input or a final answer, never a run's
-  step; `answeredAt`: both only forward) and the next wake
-  (`wakeAt`), sent on transitions only, one at a time. The fence is decided in the report's transaction: A's row keeps
-  the incarnation (Chord's `ctx.incarnation` of the reporting worker, never from input) and `seq` of the last applied
-  report; an incarnation other than the one the base records for S's current worker is refused (`stale`), a new
-  incarnation must start with a `whole` report (`sendWhole` otherwise), the same one applies only the next `seq`; no A
-  row answers `gone`. The `seq` is the server's: the current worker's report at or below the stored `seq` answers
-  `behind` with it, and the reporter goes on after it with a whole report. That covers a reporter restarted on the same
-  worker (a reload of the sessions facet: the same incarnation, counting from 1 again) and one whose answer was lost; a
-  report whose answer didn't arrive (applied or not: unknown) makes the next report whole. A report the old reporter
-  still had under way then arrives behind, so the restarted reporter's whole report is the last applied. The rail's last
-  activity is `lastMessageAt`, never the time a report arrived. The reporter also follows the session's settings: a move
-  changes only them, and the next report reads each conversation's location again.
+- **Reports** go through `OwnAgent { session }`, an object admitted for worker S only: `report({ kind: "whole", ... })`
+  or `report({ kind: "changes", ... })`, carrying run states, the conversations, the newest message's and newest final
+  answer's times (`lastMessageAt`, an input or a final answer, never a run's step; `answeredAt`: both only forward), the
+  next wake (`wakeAt`) and whether Durable has a task that can run (`active`, `wake().active`), sent on transitions
+  only, one at a time. The fence is decided in the report's transaction: A's row keeps the incarnation (Chord's
+  `ctx.incarnation` of the reporting worker, never from input) and `seq` of the last applied report; an incarnation
+  other than the one the base records for S's current worker is refused (`stale`), a new incarnation must start with a
+  `whole` report (`sendWhole` otherwise), the same one applies only the next `seq`; no A row answers `gone`. The `seq`
+  is the server's: the current worker's report at or below the stored `seq` answers `behind` with it, and the reporter
+  goes on after it with a whole report. That covers a reporter restarted on the same worker (a reload of the sessions
+  facet: the same incarnation, counting from 1 again) and one whose answer was lost; a report whose answer didn't arrive
+  (applied or not: unknown) makes the next report whole. A report the old reporter still had under way then arrives
+  behind, so the restarted reporter's whole report is the last applied. The rail's last activity is `lastMessageAt`,
+  never the time a report arrived. The reporter also follows the session's settings: a move changes only them, and the
+  next report reads each conversation's location again.
 - **Conversations:** the main conversation (A's `main`) is known from the start. A new conversation can be configured
   once the worker reported it, which `spawn` does before it returns.
 - **Conversation keys:** the agent thing, `OwnAgent` and `SessionSettings` name a conversation by its
@@ -3176,7 +3911,7 @@ await topLevel(api, context)                          // "is the caller a subage
   (`useMainConversation`; their loading rows until A answers, so no other conversation's transcript is ever drawn in its
   place).
 - **Top-level by its record:** what only the session's top-level conversations may do (`scope: "main"`, the session's
-  own fields of `pi__sessions__session__edit`) checks the calling conversation's record (`owner` unset), never its id.
+  own fields of `pi__sessions__session__configure`) checks the calling conversation's record (`owner` unset), never its id.
 - A fork of the main conversation gets a new id, its own inbox, `pi.usage` and `pi.provider`, and Durable copies no
   task: the subagents' anchors and carriers stay where they were made, and their reports go to the main conversation
   A names when they deliver. A whole-session fork (a new session) takes no subagents with it.
@@ -3194,7 +3929,7 @@ index `by_archived`; `subagents` and `archivedSubagents`, index `by_subagents` o
 conversation and of a registered subagent are the server's: no worker report removes them (a report sent before it saw
 a registration or a move of main included); `setMain` refuses a subagent. The main agent manages them through one direct tool, `subagent`, in every conversation
 (the subagents plugin, `pi.subagents`; its kind `SubagentToolsKind`, `pi.subagents.tools`, seeded in Pi: Use gives the
-tool), each action checking who calls it:
+tool while it is switched on), each action checking who calls it:
 
 ```ts
 subagent({ action: "spawn", name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, wait | once, schema })   // wait, once, schema: a script's
@@ -3234,7 +3969,7 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   verbatim. A failed input reports what ended its run
   in full (the settlement's reason and detail; a missing model's name from `pi.live`), each input of a failed run for
   itself. A person's Stop (and an archive's) is reported to each sender once ("The user stopped this subagent."),
-  however many inputs it ended: p4 counts each such stop in the conversation's `pi.sessions.stops` before Durable's
+  however many inputs it ended: Pi Roam counts each such stop in the conversation's `pi.sessions.stops` before Durable's
   abort (`stopConversation`), and the subagent's `pi.subagents.delivered` keeps the count reported to each. An input withdrawn
   before it ran says nothing, nor does the main agent's own stop: it quiets every carrier of the run it stops, and only
   what its abort ended (an answer that lands first is reported). A tool's error never ends a run, so it is never
@@ -3258,14 +3993,14 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
 - **Tools:** a subagent's allowlist (`setTools`, the main agent's only: people are refused) is its Durable tools filter,
   made by the harness from the tools installed now: the direct tools it names, a named namespace's tools, code mode
   (its tool and section) only when it names `codemode` or a namespace (`["read"]`: read and subagent;
-  `["read", "codemode"]`: those and code mode; `["read", "pi__notes__notes"]`: read, subagent, code mode and the
+  `["read", "codemode"]`: those and code mode; `["read", "pi__markdown_documents__document"]`: read, subagent, code mode and the
   namespace), `subagent` (and a one-shot's `reply`) always; `[]` leaves `subagent` alone; none: everything the main
   agent has. Namespaces are granted whole: a member's own name grants nothing (an exact name matches only a tool the
   model calls). `spawn` and `configure` store only the names that select something the main agent offers, so what
   they answer is what applies: exactly what each subagent got (`tools: ["read", "subagent"]`), as `list` says it to
   the main agent, and `list` offers `codemode` among the tools to give; a subagent's `list` says each allowlist as
   given (`null`: none, everything the main agent has). A subagent changes its own model, thinking and location
-  (`pi__sessions__session__edit`), never its tools.
+  (`pi__sessions__session__configure`), never its tools.
 - **One-shot:** `once: true` on a script's spawn waits as `wait` does, and its carrier archives the subagent once it
   answered (with a schema, after the last ask), or once it ended without sending the task (its model gone after a
   restart), which frees its name, whether or not the script still waits. `schema` (a JSON Schema of an object), on a spawn with `wait` or `once` only ("schema needs
@@ -3280,60 +4015,45 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   stays queued, kept inputs too (`emptyQueue`: nobody places a put-away conversation's queue; queued writes stay); Durable's
   Stop of the main conversation never reaches a subagent (the background anchor is a boundary). No cap: subagents run
   on the session's one worker and share its budget; people see and stop them.
-- **On the page**, all read from A on the server (never waking the worker), in the session's own
-  view and the coding app's frame alike, each of which places the subagents plugin's tokens and provides its
-  conversation opener (section 18, `OpenConversationProvider`):
-  - **The bar** (`SubagentsBar { session, conversation }`), one line in the transcript's dock right above the composer
-    of the conversation shown, the main one's and a subagent's alike, hanging with the composer's field, while the
-    session has subagents not archived (nothing otherwise: an archived one is the agents' to restore when a person
-    asks): in a subagent's view "Main" first (Elanor's soft chip; its press goes back to the main conversation, as ‹
-    does), then one summary chip (Elanor's soft chip). While any subagent runs, the agents' working mark (`WorkingMark`,
-    section 18) runs and it counts them ("Subagents · 3 running"); at rest the same mark, still, its six dots alike, and
-    how many there are ("Subagents · 8", the title muted); failed ones counted in either ("· 1 failed", the negative
-    colour); one subagent by its name (at rest its name alone). A run that ends keeps the running look 1.5 s, so a
-    subagent steered on at once never flickers it; a start shows at once. It reads A's `subagents` and `main` alone, so
-    the main conversation's activity renders none of it. Its press opens the list.
+- **On the page**, all read from A on the server (never waking the worker), in the coding app's frame, which places
+  the subagents plugin's tokens and provides its conversation opener (section 18, `OpenConversationProvider`); a
+  subagent is viewed in its tab alone (below), never as the whole session view; the session's own view opens none:
+  - **The bar** (`SubagentsBar { session }`), one line in the transcript's dock right above the session's composer,
+    hanging with the composer's field, while the session has subagents not archived (none left: nothing): one summary
+    chip (Elanor's soft chip). While any subagent runs, the agents' working mark (`WorkingMark`, section 18) runs and it counts them
+    ("Subagents · 3 running"); at rest the same mark, still, its six dots alike, and how many there are ("Subagents ·
+    8", the title muted); failed ones counted in either ("· 1 failed", the negative colour); one subagent by its name
+    (at rest its name alone). A run
+    that ends keeps the running look 1.5 s, so a subagent steered on at once never flickers it; a start shows at once.
+    It reads A's `subagents` alone, so the main conversation's activity renders none of it. Its press opens the list.
   - **The list**, in Elanor's popover over the conversation at every width (as the model picker's lists, `usePopup`:
     Escape, a press outside and Back close it, the focus back on the chip): as wide as the composer's field, above the
     chip as far as the chip is from the field, at most about nine rows high (a title and eight rows of a finger's
     height: 9 × `size.x-large`) and never more than the room above, scrolling past them; never moving the transcript or
     the composer. Every line starts where the composer's words do (the composer's text inset) and ends as far from the
-    popover's other edge. Its title names it ("Subagents"); in a subagent's view Main first, the way back (its time and
-    what it does); then the subagents grouped by what their runs came to: Failed, Running (busy, or starting before its
+    popover's other edge. Its title names it ("Subagents"); then the subagents grouped by what their runs came to: Failed, Running (busy, or starting before its
     worker first reported it), Done (answered or stopped), each group under its label, running first then by last
     activity, newest first; a group alone drops its label unless it has an action. A row is two lines with no mark
     before the name: the name (a fork's icon after it when forked, `CallSplitIcon`) and its time at its end (while it
     runs the working mark and how long its run has gone on, counting each second; else `TimeAgo`); then what it does
     (its step and step count: thinking, running its tools, compacting; starting; answered; stopped; failed with
-    Durable's reason in the negative colour) and its model where it differs from the main one's. The shown
-    conversation's row is selected (`aria-current`, the selected fill). Its press closes the list and opens it: in a
-    tab of the session's area beside the conversation shown where the host has one (the coding app's frame:
-    `SubagentPane`, below), else in place; Open in full view (on hover and keyboard focus beside Archive, always where
-    there is no hover; where a press opens a tab) and Main open it in place.
+    Durable's reason in the negative colour) and its model where it differs from the main one's. Its press closes the
+    list and opens its tab (`SubagentPane`, below).
     Archive (A's Archive tick) shows in its time's place on hover and keyboard focus, always where there is no hover;
     Archive all for Done with two or more (not while a name filter is typed). Past eight a name filter on top. The
-    archived ones are one more section at the end, its label a fold (`archivedSubagents`, read whole, followed only
-    while open), each with Restore. Stopping is the subagent's own composer's, as for the main one. Not in the rail.
+    archived ones are one more section at the end, its label a fold (`archivedSubagents`, read whole), each with
+    Restore. Stopping is the subagent's own composer's, as for the main one. Not in the rail.
   - **A subagent's tab** (`SubagentPane`, the subagents plugin's side entry, `opens: "open"`, a tab per subagent:
     `~side/pi.subagents.pane/<conversation>`): its transcript over its composer beside the conversation the area
     shows, so the person watches it work and writes to it without leaving where they are; named by the subagent's
-    name (its `tabName`, from A's `subagents` and `archivedSubagents`). The summary's list, a call's chip and a
-    report's sender line open it (`OpenConversation`'s `"beside"`). Its answers mark nothing read.
-  - **A subagent's view** is the session view bound to its conversation: the address's piece `~c/<conversation>` (a
-    history step; Back, or ‹, returns to the main one), its area's own views after it (`~c/7/~side/pi.files.pane/…`).
-    In the coding app's frame its header names it with a breadcrumb (`SubagentTitle`: ‹, the session's name (a press
-    goes back to the main one too) and the subagent's, not editable; ⋯ Archive, or Restore once archived; its name and
-    whether it is archived from its `ConversationChoice`), then where it works (`SessionLocation` with
-    its `conversation`: the folder picker with Configure), then the same header items and "+" menus as the main
-    one's, each given the conversation (`SessionPartProps`, `SidePartProps`), so Files opens at its folder (its run's,
-    else its chosen one, also once archived); its area (panes and tabs) is its own, stored per person, device, session
-    and conversation, so going to a subagent and back shows each one's layout again. The session's own view (no
-    header) shows the breadcrumb and its location on a line above the transcript. Its composer ("Message reviewer…",
-    its model picker for its conversation, from its `ConversationChoice`; an archived one's says "Sending restores this subagent" to a reader with
-    Archive, whose send restores it first; a reader without Archive gets no composer there). Only the main
-    conversation's answers mark the session read.
+    name (its `tabName`, from its `ConversationChoice`). The summary's list, a call's chip, a report's sender line and
+    the command menu's Open subagent… open it (`OpenConversation`). Its composer ("Message reviewer…", its model
+    picker for its conversation, from its `ConversationChoice`; an archived one's says "Sending restores this subagent"
+    to a reader with Archive, whose send restores it first; a reader without Archive gets no composer there). Its
+    answers mark nothing read. An address of an older version naming a subagent's whole view (`~c/<conversation>`,
+    a view of its area after it) shows the session, the view kept.
   - **Their messages in the main transcript** are messages under their sender line (a press on it opens the
-    subagent's view, an archived one's too), their words agent output: drawn as Markdown, as an answer's, cut at
+    subagent's tab, an archived one's too), their words agent output: drawn as Markdown, as an answer's, cut at
     about four lines under Show more; the main agent's messages to a subagent show
     as written in its transcript (by the author's `main`, as written). The `subagent` tool's card says what a call did to which subagent, its verb and
     the subagent's chip (a robot and its name: "Messaged [helper]"); the chip opens the transcript of the conversation
@@ -3433,8 +4153,8 @@ What the session does with it:
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
-- **The agents read and edit their own session** with `pi__sessions__session__read({})` and
-  `pi__sessions__session__edit({ name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
+- **The agents read and edit their own session** with `pi__sessions__session__config({ session? })` and
+  `pi__sessions__session__configure({ session?, name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
   tools on the session kind, behind code mode): the fields Session defaults have (what a session starts with is what
   it then has), plus its `name` and a `thinking` level alone. `edit` changes only the fields given, each through the
   method that owns it, as the agents: `model` and `location` through A's `setModel` and `moveLocation` (Configure);
@@ -3451,11 +4171,26 @@ What the session does with it:
   the composer's picker writes the whole choice from A's row and its pick in flight; of two changes at once the last
   commit wins, so the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model`
   with a level, `thinking` a level. It answers the settings as written and `note`, when they apply: a model and a
-  location from the conversation's next run (after this answer; a move "You'll work in <folder> on <machine> from your
-  next run (after this answer)."); an agent's move records no recent folder (a person's does). `read` and `edit` give
+  location from the conversation's next tool call or request, later calls of the same script too (a move "You work in
+  <folder> on <machine> from your next tool call or request."); an agent's move records no recent folder (a person's does). `read` and `edit` give
   `model` and `location` as the calling conversation's own, else the main conversation's, else the session's. No
   transcript entry is written for a model change: each answer records the model that gave it; a move's card says the
   folder.
+- **Another session:** `read`'s `session` answers that session's settings (its name, sharing and view from its
+  `Workspace`, its `model` and `location` its main conversation's own, else its default: never the calling
+  conversation's), with Read on its agent thing (Viewer), the same refusals as `edit`'s.
+- **The main agent edits another session** with `edit`'s `session` (a session's workspace id, a row of
+  `pi__things__workspace__workspaces`), as a person would from that session's header and Settings: its `Workspace` and
+  its agent thing held as the agents for the call (the agent thing living there; one refusal where they have no role,
+  another for a workspace that is no session or whose agent thing they aren't let in on); `model` and `location` written
+  through that A's `setModel` and `moveLocation` for its main conversation (so its default too), with Configure there
+  (Editor), a machine named by id or a name exactly one of that session's machines has, checked by A as any move (the
+  machine rule for the calling agents, Work for that session's agents); `thinking` alone keeps that session's model (its
+  main conversation's own, else its default; refused while it has none); `name` and `opensWith` with Rename at it,
+  `shared` with Share. The same order: every tick first, nothing written when one is missing. It answers that session's
+  settings as written, its `note` saying they apply from its next tool call or request. A subagent is refused
+  `session`. A moved session keeps its location and model (the move tool runs no move options): this is how the agents
+  make it work in its new place's folder when a person asks.
 - **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.
@@ -3470,16 +4205,28 @@ What the session does with it:
   inherited). A conversation with its own entry follows it: change it through A, as a change made in Durable directly
   is overwritten. A submit or a resume configures nothing; each waits, as for the holding, until the worker has applied
   the current settings.
-- **A move applies from the conversation's next run:** a run works where it started. The harness takes the
-  conversation's location at the run's first call for its environment (Durable's `env`, by the run's first entry,
-  `pi.live`'s `run.first`) and gives that one to every later tool call and request of the run, so a move mid-run,
-  by a person or by the agent, leaves the run under way where it is (a run: every turn from an input to its final
-  answer) and the next run starts in the new place. A subagent with no location of its own takes its owner's at its
-  own next run. The pin is the worker's memory: a worker restart mid-run takes the location as it is then for the
-  rest of that run (accepted: rare). `OpenHarness.location` answers where a run under way works, so the reporter's
-  `conversations` row shows it.
-- **The agents move themselves** with `pi__sessions__session__edit`'s `location` (above): the main agent moves the
-  session, a subagent only itself, from the conversation's next run.
+- **A move applies at once:** the harness reads the conversation's location from the settings at each call for its
+  environment (Durable's `env`: each tool call, each request's sections), so a move, by a person or by the agent,
+  applies from the conversation's next tool call or request, also in a run under way; a call already running keeps the
+  environment it got. A script's later calls take the new place too: an agent that removes its worktree and moves back
+  runs its next command in the folder it moved to. A subagent with no location of its own follows its owner's the same
+  way. The worker's settings have the move before the move's call answers (Chord: a call's answer follows its state),
+  so the agent's own next call sees it. The changed `machine` section reaches the model at its next request.
+  `OpenHarness.location` answers the same, so the reporter's `conversations` row shows it.
+- **The agents move themselves** with `pi__sessions__session__configure`'s `location` (above): the main agent moves the
+  session, a subagent only itself, from the conversation's next tool call or request.
+- **Archiving its own session:** `pi__sessions__session__archive({})` (`archive-own.ts`) archives the agents' own
+  session once the calling run answered, never during the call: an archive freezes the session's work at once, so a
+  call that archived would be cut off, and the run a restore resumes would see it interrupted and might archive again.
+  The tool marks the run (a conversation document holding the run's first entry, `LiveRun.first`) and answers
+  `{ archives: "when this run ends" }`; the model writes its last message as usual. Once that run answered, an
+  `afterRun` hook asks for a task the run waits for, which archives through `OwnAgent.archive`; a run that fails or is
+  stopped archives nothing, and a later run is another run. The task writes a memo before the archive, so the restored
+  session's resumed task ends without archiving again. Main agent only (a top-level conversation: a subagent's would
+  end its owner's work). The agents' role in their session decides, not their parent's Move as for a person's Archive
+  (they rarely have a role in the parent): Move in the session (Editor, as made), checked at the call and again by the
+  server, which archives as the server through the parent's `Workspace`. A restore is a person's (or another agent's
+  `pi__things__workspace__restore`).
 - **Checks:** A's admission gives the method (`configure`, `archive`); A's writes check the rest,
   before their transaction (`choice-checks.ts`): a model the session's model providers offer (`SessionModels`, held as
   the server, through `listOffers`; `null` always); a conversation of S (A's `main`, or one the worker
@@ -3502,15 +4249,26 @@ What the session does with it:
   the routed subject.
 - **The worker's objects stay on the worker,** as on main: the sessions plugin's `AgentConversation { session,
   conversation }` (`pi.sessions.agent-conversation`, drawn by the transcript plugin; one conversation: Durable's
-  conversation view, earlier pages, an image's bytes, `submit`, `withdraw`, `returns`, `take` and `abort`) and the conversation objects
-  check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAccess`: `host.serve(AgentConversation,
+  conversation view, earlier pages, an image's bytes, `submit`, `withdraw`, `returned`, `take`, `abort`, `compact` and `cancelCompaction`) and the conversation objects
+  check their caller's ticks on A (`read`, `send`, `stop`, `configure`) through `SessionAccess`: `host.serve(AgentConversation,
   factory, { admit: admitBySessionAccess(AgentConversation) })` grants each of its ticks, named like A's (`read` gives
-  `view`, `entries` and `image`; `send` gives `submit`, `withdraw`, `returns` and `take`; `stop` gives `abort`), when the caller's answer
+  `view`, `entries` and `image`; `send` gives `submit`, `withdraw`, `returned` and `take`; `stop` gives `abort` and `cancelCompaction`; `configure`
+  gives `compact`), when the caller's answer
   carries it (every tick on A includes Read, above, so every holder reads). Behind it one local object per conversation
   follows Durable's view once (`self.follow(harness, ...)` across the harnesses the worker opens), however many people
   read it, and maps it once to images as references (`ImageReference`: the type, where its bytes are, `ImageRef`, and
   its size; `image(ref)` answers the bytes) and with each input's mentions' expansion blocks emptied in place (section
-  6, "Mentions"); a key of no conversation of S answers `view: null` and refuses the methods. `submit({ parts, whenBusy,
+  6, "Mentions"); a key of no conversation of S answers `view: null` and refuses the methods. `compact({ instructions? })` (`Compact`: what the summary should keep, at most `SAID_MAX` characters) starts
+  Durable's manual compaction of the conversation once the harness is ready, as a send waits, and answers once
+  it ended, as pi's `/compact` does (refused "Nothing to compact yet" when there was nothing to cut, and with the error
+  when its summary failed; one asked by hand at a time per conversation, a second meanwhile refused): the conversation keeps
+  working while the summary is made, and Durable places it at once when idle, else at the run's next step (pi's
+  `/compact [instructions]`; the transcript's "Compacting context…" marker shows it from its start). `cancelCompaction({ task })`
+  stops a running compaction by its Durable task (as `pi.live` lists it): one no generation waits for (a background one,
+  one asked by hand, whose `compact` then answers) alone, the run going on; a blocking one, which its run waits for and whose
+  abort alone would fail the run, by stopping the conversation as `abort` does (the run "Stopped"); one ended already is
+  left as it ended. An automatic one cancelled may start again at the run's next step, as in pi. The transcript's
+  marker of a running compaction offers it to a holder of Stop, "Compacting context… · Cancel". `submit({ parts, whenBusy,
   requestId })` (`Send`: words and mentions, at most `MENTIONS_MAX` mentions, the said text they make at most `SAID_MAX`
   characters and not blank; `whenBusy` (`WhenBusy`) how it reaches a conversation that works, Durable's: `steer` at its
   next step, `followUp` once its run ended) records its caller as the input's author (a person by id and name, section
@@ -3520,8 +4278,8 @@ What the session does with it:
   Send is the people's tick, so they refuse them (`forbidden`), and their code submits through `SessionHarness` with an
   author of its own. `withdraw({ item })` (`Withdraw`: a queued item's id in Durable's `pi.inbox`) takes back a queued
   input, only its sender's (the item's author is the caller, by person), never a Stop holder's (Stop withdraws every
-  person's queued input at once, each kept for its sender's composer to take back, `returns` and `take`; one person's
-  message is theirs alone), through
+  person's typed queued message at once, each kept for its sender's composer to take back, `returned` and `take`, and
+  keeps a widget's send queued; one person's message is theirs alone), through
   Durable's abort of a queued submission:
   `withdrawn`, or `gone` when it is not queued (the run took it, or a Stop withdrew it), nothing changed. The worker
   follows its settings through the sessions plugin's `SessionSettings`, contributed from `OwnAgent` (above).
@@ -3547,9 +4305,9 @@ What the session does with it:
 
 ### Who is here
 
-A session shows who else has it open now (the coding app's header, section 20). It is Chord's presence (Chord's
-design §19), in two objects the sessions plugin serves on the server, so a join sends every viewer a number, never the
-list:
+A session shows who else has it open now (a chip in the coding app's session dock, section 20). It is Chord's
+presence (Chord's design §19), in two objects the sessions plugin serves on the server, so a join sends every viewer a
+number, never the list:
 
 ```ts
 // sessions/contract.ts
@@ -3601,13 +4359,14 @@ server starts it once when it could have lost it. There is no waker on the serve
   stops after its idle time (5 minutes), as for any idle worker, with the run still busy in its transcript and its
   row; delivering the answer holds the worker, which starts it again. The cost: a session that
   sleeps until a far time keeps its worker up until then. The reporter hands each change of the earliest sleep's
-  deadline to A's row (`wakeAt`).
+  deadline (`wakeAt`) and of `wake().active` (`active`; the open harness's `deadline` and `active`) to A's row.
 - **One start pass when the runner the route uses changes** (a runner appears: the server's start, the runner plugin's
   reload; or a wrap over it changes): first the sweep, then every session whose A row reports work (a conversation
-  working) or a wake set (A's `pending` index column), each once, archived ones skipped (`Things.archivedOf`), at most
-  four starts at once; each worker arms its own sleeps again. Starting is holding the sessions plugin's worker object
-  `SessionStart { session }` until it answers. The pass reads A's own rows, never the World's `attention` (a projection
-  published after A's commit, without `wakeAt`).
+  working, or a task Durable can run outside a run: a compaction asked by hand on an idle conversation, a background
+  one that outlived its run) or a wake set (A's `pending` index column), each once, archived ones skipped
+  (`Things.archivedOf`), at most four starts at once; each worker arms its own sleeps again. Starting is holding the
+  sessions plugin's worker object `SessionStart { session }` until it answers. The pass reads A's own rows, never the
+  World's `attention` (a projection published after A's commit, without `wakeAt`).
 - **One pass at a time, for the runner now:** a change of the runner or the wraps abandons the pass under way. Every
   runner call takes the pass's context (`WorkerRunner.stored(context)`, `remove(id, context)`: an abort lets its caller
   go at once, the work goes on, and nothing is deleted after the abort), so a replaced runner's call holds up nothing.
@@ -3632,8 +4391,33 @@ server starts it once when it could have lost it. There is no waker on the serve
 People change persons, groups and roles on the page, as themselves, through `Workspace` and `Group`; the checks are the
 things layer's, by roles. The server-side writes behind them
 (`People.makePerson`, `makeGroup`, `addToGroup`, `removeFromGroup`, `Things.setRole`, `unsetRole`, `setPrivate`,
-`invite`) are internal to the things layer: no plugin writes people. Server code of other plugins reads names
-through `People`'s named query `persons.ofIds({ persons }) → { person, name }` (notes' authors).
+`invite`) are internal to the things layer. Server code of other plugins reads names
+through `People`'s named query `persons.ofIds({ persons }) → { person, name }` (a list's authors). A sign-in provider can
+also enroll Pi people from a verified roster through `SignInFlow.syncPeople`, without issuing sign-ins or granting
+roles. The things layer records scope membership with the enrolled person in one write; sign-in associates the
+verified subject with that person. Removing a local person clears every enrollment naming them in the same commit.
+The existing people picker and `Workspace.setRole` work with those local people.
+
+Radius syncs the connected organization's complete roster when the connection starts (`plugins/radius/roster-sync.ts`).
+It waits five minutes after a successful refresh and one minute after a failure before trying again. The connecting
+account is excluded. Members are keyed by Radius user ID, not email; another deployment of Radius has its own identity
+namespace. A member can be enrolled by more than one organization. A successfully verified roster can remove an
+enrollment; only people made by the enrolling plugin, and no longer enrolled anywhere, are then removed by the usual
+person cleanup. Owners can revoke their roles but cannot remove them directly or make them owners. A failed fetch,
+disconnect or switch to another org is not a removal; the old people and their direct roles stay while their org is not
+being checked. An isolated failed refresh is quiet. If the next refresh also fails, Pi logs a reason for that failure
+without logging the roster or credentials. Later failures on the same connection stay quiet until a refresh succeeds.
+
+The same refresh syncs Radius's groups, including empty groups and the built-in role groups, as ordinary Pi groups.
+The group's key includes its deployment, organization and Radius group ID, so a rename keeps Pi's grants and the
+same ID in another organization cannot inherit them. The owner can give a new role through the existing picker only
+while the group is verified. Existing grants remain editable, but only Radius changes membership. A complete snapshot
+removes deleted groups and their grants through normal group cleanup. A roster plugin publishes its scope as connected
+through `PluginGroupSources`, applies the validated groups through `People.syncPluginGroups`, then marks that scope
+verified. A failed refresh, logout, organization switch or server restart suspends group membership until Radius verifies
+it again; the group and its grants stay. If the people are valid but their membership fields are not, Pi can still enroll
+people, but suspends groups without applying a group list. People and direct grants are unaffected by suspending a
+group. Remote participant sign-in is separate.
 
 ```tsx
 // page, as the person: Share's Invite link and role menu (Admin in Family)
@@ -3657,9 +4441,18 @@ const rename = leoHeld.kind === "ready" ? leoHeld.held.can.rename : undefined; /
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`, the base's invite
-  address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's secret after `#` (kept only hashed; the page adds its
-  origin); `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
+- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`: at the Pi's join
+  address when a plugin names this Pi's public addresses (`PublicAddresses`, `/v1/server`: at most one contribution,
+  `{ origin, joinUrl }`; the Radius plugin's while remote access is on, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)), `<joinUrl>/<id>.<secret>`
+  with the token in the path; else the base's invite address (`INVITE_PATH`, `/_pi-roam/invite/`, `/v1`) with the link's
+  secret after `#` (the page adds its origin); the secret kept only hashed. The page reads the public origin through
+  `PublicOrigin` (`/v1`) for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
+  `PublicOrigin` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
+  one, a framing host's, as it is; a path at the public origin, at the page's own where the answer is `null`), so Copy
+  link (the target command and the coding rail's item) is offered only once that function is there and never copies
+  the page's local address on a Pi that has a public one; a drag carrying a link (a rail row's, a sent chip's: section
+  18, "Mentions on a drag") takes the public origin once that function is there and the page's own address before,
+  never held back; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
   a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
   who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
   `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
@@ -3718,7 +4511,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   page: their row from the workspace (name, their role and where it comes from, the group they are here through, "Owner"
   for an owner, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name
   with Rename for themself, their groups with who manages each and how they came in, each opening the group's page at
-  its home), on their own page a link to their sign-ins (their own modal route at its sign-ins, over the page).
+  its home), on their own page their account rows (Profile, Preferences) and their sign-ins, each their own modal
+  route at that section, over the page.
   A group's page: its row (name, from, who manages it), its members (one row per person, each name opening their page
   through the view host where `Locate` places them from there), Remove and Add member (the people picker's persons, one
   pick at a time) for its manager; for its manager too, its name renamed in place, Invite link (Share's invite sheet at
@@ -3728,11 +4522,13 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   without one, a normal state; left out for a reader not present there), and Delete… under Manage, asking first, then
   the Settings of the place it was seen from; a reader the group's row shows to but its admission refuses reads that
   they can't see its members. **Every group's page opens at its home** (`/w/<path>/g/<group>` at its managing workspace,
-  or at Pi for a group the people, a sign-in provider or a plugin manage; read-only where p4 can't change it) for its
-  manager, its members and the owners, with a role anywhere or not (section 14, `Locate`'s `"group"`): Make group, All
-  groups and a person's groups open it there; from a place where it has a role it opens as that place's people row.
+  or at Pi for a group the people, a sign-in provider or a plugin manage; read-only where Pi Roam can't change it) for
+  its manager, its members and the owners, with a role anywhere or not (section 14, `Locate`'s `"group"`): Make group,
+  All groups and a person's groups open it there; from a place where it has a role it opens as that place's people row.
   The person's own modal route (`pi.chrome.me`, section 21 "Modal routes") shows their profile as rows (their name,
-  typed in place, their role, Owner for an owner, their groups). Share's person and group names open their pages.
+  typed in place, their role, Owner for an owner, their groups). Share's person and group names open their pages, but
+  the reader's own: their party sheet's Your account opens their own modal route at Profile, the one place a person
+  edits themself.
 - **Groups** are managed by `people` (the owners), a workspace, a sign-in provider or a plugin. One manager check
   decides every change of members, direct or through an invite: for a workspace-managed group, Share (Admin) in that
   managing workspace (a person, or a setup agent holding it), not where the group is merely used; for a
@@ -3795,10 +4591,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   spent or expired too), a removed person's go with them, and a removed workspace's or thing's go with it.
 - **The owners' people:** `AllPeople {}` (`/v1`, `useAllPeople()` on the page, `/v1/web/kit`'s; whole and live,
   admitted for owners only, one of the World's Pi-wide lists as `AllGroups` is) lists every person in the Pi, rows
-  `PiPersonRow { person, name, owner, machineOwner, firstRole, roleCount }` (`machineOwner`: the machine's owner, whom
+  `PiPersonRow { person, name, owner, machineOwner, firstRole, roleCount, roster? }` (`machineOwner`: the machine's owner, whom
   the owner link signs in as, who stays an owner): a summary of the role rows naming them at a live place, the first by
   place name, then thing name (`null`: none; `comparePersonRoles`, `/v1/web/kit`'s: folded names, no locale, the order the
-  person's sheet lists them in), and how many; asked again by any change of role rows, presence, names
+  person's sheet lists them in), and how many. For a roster-created person, `roster` names the managing plugin and
+  whether the person has any direct grants at live places. The list is asked again by any change of role rows, presence, names
   (persons made, renamed or gone) or workspaces. A person's every row is `PersonRoles { person }`
   (`usePersonRoles(person)`, `/v1/web/kit`'s; owners only), held for the one person whose sheet or page shows them:
   `roles: listOf(PersonRoleRow { at, workspace, place, thing, role, extras })`, keyed by `at` (the workspace the row is
@@ -3819,16 +4616,21 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   them in one commit (their row, every role row and group membership naming them, their marks and the invite links they
   made, revoked; after it the plugins' steps for removed persons run, `PersonsRemoved`: the sign-in plugin ends their
   sign-ins, their links closed), while the rows they set for others, the things and sessions they made (reached by the
-  owners from Pi) and whom they brought in stay. End sign-ins is the sign-in plugin's: `PeopleSignIns.endSignIns({
+  owners from Pi) and whom they brought in stay. For a roster-created person, **`revokeDirectAccess({ person })`**
+  clears direct grants across workspaces and things, including archived places, in one commit. It keeps existing
+  exclusions, group memberships, and sign-ins. End sign-ins is the sign-in plugin's: `PeopleSignIns.endSignIns({
   person })` (owners only, never an owner's: `ownerNotSignedOut`) ends every sign-in of theirs and keeps them (an invite
   link signs them in again). The removal is `AllPeople`'s, not `Person`'s: a removal ends
   every hold of the person, so a call over one could not answer. This Pi's **All people** (section 20) lists them
   (name; roles and sign-ins in a line); a person's sheet shows their roles by place (each removed there through that
   place's Share), their groups (opening the group's page), their sign-ins, Make owner or Remove as owner, End sign-ins
-  and Remove from this Pi, each through its question (Make owner's says owners can do everything on the machine,
-  its sign-ins and keys included; Remove as owner's that the Admin role in Pi goes with it, their roles in places stay);
-  none on the reader's own row (an owner steps down through another owner), and on the machine's owner's a line saying
-  they stay one; the person page shows an owner the same roles and acts around the person's groups.
+  and Remove from this Pi, each through its question. A roster-created person's sheet shows who manages their
+  membership and offers Revoke direct access while they have direct grants (access from groups may still apply).
+  A synced group's page names its provider below the Pi role controls, with membership changes managed by that provider.
+  Make owner's question says owners can do everything on the machine, its sign-ins and keys included. Remove as owner's
+  question says the Admin role in Pi goes with it and their roles in other places stay. No acts on the reader's own row
+  (an owner steps down through another owner). The machine owner's row says they stay an owner. The person page shows
+  an owner the same roles and acts around the person's groups.
 - **What people see of people** (picker, Share, group members) is checked on the server before search, sort and
   serialization: the picker offers the parties with a role where the caller sees people (and the groups the workspace
   manages); a group's members show to its managers and to members present where it has a role (the same readers
@@ -3844,30 +4646,30 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 - **Signing in:** the owner link signs in the machine's owner (the person made at the first start, who stays an owner:
   `setOwner`); an invite link makes a person (or adds a signed-in one)
   and signs them in. The invite page (at `INVITE_PATH`, which the sign-in plugin serves; its `invite` provider keeps
-  only its title and routes nothing under `/_p4/sign-in/`) posts the fragment's token, with the browser's own sign-in as
-  a bearer token when it keeps one: a browser signed in as a person who exists gets the role as that person and keeps
-  its sign-in (so a signed-in person lured to a link gets its role as themself: a link always comes from someone with
-  Share here); an anonymous one is asked its name first: posted without one, the link is checked as a redemption would
-  be and the answer asks, offering the inviter's note, nothing written; the page shows "Your name" and posts again with
-  what was typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made and given the
-  link's role in one commit, then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`), then a one-use
-  link is spent. Until then the link stays marked with its new person, so a failed sign-in spends nothing and the next
-  post signs the same person in; of two completions racing, only the one that spends the link keeps its sign-in (the
-  other's is revoked, as is one whose spend fails). A several-use link marks no one: a redemption whose sign-in failed
-  leaves its person without a sign-in, and a retry is a new redemption, a new person (several uses make distinct people
-  by design). Any link is revoked from Share (`revokeInvite`). Both link pages (the owner link's too) post with the
-  browser's own sign-in as a bearer token when it keeps one: a refused link in a browser still signed in as a person who
-  exists answers that person's name (as they are named now) beside its reason, and the page says "You're already signed
-  in as <name>.", "Next time, open Pi at <its address>: this browser stays signed in." and offers Continue to Pi (`/`),
-  so nobody asks for a fresh link they don't need. It names only whom the request proved to be and grants nothing; a
-  valid link is still used first, whoever is signed in. A person sees and ends their own sign-ins in their own modal
-  route's sign-ins (section 21, "Modal routes") through `MySignIns` (`/v1/sign-in`, the page's object beside the
-  server's `SignIns`: `list`, all their sign-ins, the latest used first (`rows.ofPersonByLastUse`, paged by `more`),
-  each with its label, its provider and that provider's title as people read it (`via`, from the providers there now);
-  and `revoke({ signIn })`, which ends one of theirs and closes its links). It is one object per person, held by all
-  their devices, so it says nothing of one device's: a page knows its own sign-in by the token it started with
-  (`pageSignIn()`, `/v1/web/sign-in`, beside `signOut`: the id of the token `<id>.<secret>` this tab keeps, read with
-  the server's own parse). A browser's sign-in is labelled at the sign-in by its browser and system, read from the
+  only its title and routes nothing under `/_pi-roam/sign-in/`) posts the fragment's token, with the browser's own
+  sign-in as a bearer token when it keeps one: a browser signed in as a person who exists gets the role as that person
+  and keeps its sign-in (so a signed-in person lured to a link gets its role as themself: a link always comes from
+  someone with Share here); an anonymous one is asked its name first: posted without one, the link is checked as a
+  redemption would be and the answer asks, offering the inviter's note, nothing written; the page shows "Your name" and
+  posts again with what was typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made
+  and given the link's role in one commit, then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`),
+  then a one-use link is spent. Until then the link stays marked with its new person, so a failed sign-in spends nothing
+  and the next post signs the same person in; of two completions racing, only the one that spends the link keeps its
+  sign-in (the other's is revoked, as is one whose spend fails). A several-use link marks no one: a redemption whose
+  sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new person (several uses make
+  distinct people by design). Any link is revoked from Share (`revokeInvite`). Both link pages (the owner link's too)
+  post with the browser's own sign-in as a bearer token when it keeps one: a refused link in a browser still signed in
+  as a person who exists answers that person's name (as they are named now) beside its reason, and the page says "You're
+  already signed in as <name>.", "Next time, open Pi at <its address>: this browser stays signed in." and offers
+  Continue to Pi (`/`), so nobody asks for a fresh link they don't need. It names only whom the request proved to be and
+  grants nothing; a valid link is still used first, whoever is signed in. A person sees and ends their own sign-ins in
+  their own modal route's sign-ins (section 21, "Modal routes") through `MySignIns` (`/v1/sign-in`, the page's object
+  beside the server's `SignIns`: `list`, all their sign-ins, the latest used first (`rows.ofPersonByLastUse`, paged by
+  `more`), each with its label, its provider and that provider's title as people read it (`via`, from the providers
+  there now); and `revoke({ signIn })`, which ends one of theirs and closes its links). It is one object per person,
+  held by all their devices, so it says nothing of one device's: a page knows its own sign-in by the token it started
+  with (`pageSignIn()`, `/v1/web/sign-in`, beside `signOut`: the id of the token `<id>.<secret>` this tab keeps, read
+  with the server's own parse). A browser's sign-in is labelled at the sign-in by its browser and system, read from the
   request's `User-Agent` as product names ("Chrome · Android"; empty when it names neither, and the modal route says "A
   browser" in the reader's language). The modal route lists them one row each: the page's own first under "This
   browser", wherever the server's order puts it (nearly always first: the device in use is the one used last), then
@@ -3876,19 +4678,24 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   browser's "Signed in <day> with <provider>"), one a line on a phone, and ends with Sign out, an icon button named
   "Sign out <name>" ("Sign out of this browser"), which asks in place (`ConfirmPopover`, section 18): this browser's
   signs the page out (`signOut`), another's `revoke`s it; its row goes, the focus moves to the next row's Sign out
-  (else to the section's heading) and the page announces "Signed out <name>". No row has a sheet. **Signing out** is `signOut(ctx)` (`/v1/web/sign-in`): a `POST` to
-  `SIGN_OUT_PATH` (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one),
-  ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it); then the page
-  forgets its token, only while it is still the one stored, and loads again: signed out, or, when another tab stored
-  another sign-in meanwhile, signed in with that one (whoever it signs in, another person included). The sign-in it ends
-  is the one the page started with (its link's; the page keeps that token in this tab's `sessionStorage`), never
-  whatever the origin's storage holds at the click: another tab may have stored another token, or none. It goes over
-  HTTP, not the page's link: ending the sign-in closes that link, so an answer sent over it would be lost. The route
-  ends only sign-ins the sign-in plugin's own authenticator made, whatever a token looks like: it marks the principals
-  it signs requests in as, a mark a reload of the plugin keeps and an object spread, `Object.assign`, JSON and a
-  structured clone drop. A request another authenticator signed in is refused (403), and `signOut` rejects with Chord's
-  `forbidden`; a server that can't be reached or fails rejects with an error; either way the page stays signed in. A 401
-  (a sign-in the server doesn't know) counts as ended: the page forgets its token and loads signed out.
+  (else to the section's heading) and the page announces "Signed out <name>". No row has a sheet. Where the page's
+  host keeps its sign-in (`HostKeepsSignIn`, `/v1/web/chrome`: the macOS and Windows apps and the Radius shell, which
+  sign the page in again whenever it shows signed out) the page offers no Sign out of its own sign-in: not in this
+  browser's row, not in the modal route, not as a command; the other rows keep theirs. **Signing out** is `signOut(ctx)` (`/v1/web/sign-in`): a `POST` to
+  `SIGN_OUT_PATH` (`/_pi-roam/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without
+  one), ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it; on a request
+  a relay with identities verified, `RelayedIdentities` below, 200 `{ leave }`, the relay's path the page goes to
+  instead of loading again, since the relay's own sign-in would sign it in again); then the page forgets its token, only
+  while it is still the one stored, and loads again: signed out, or, when another tab stored another sign-in meanwhile,
+  signed in with that one (whoever it signs in, another person included). The sign-in it ends is the one the page
+  started with (its link's; the page keeps that token in this tab's `sessionStorage`), never whatever the origin's
+  storage holds at the click: another tab may have stored another token, or none. It goes over HTTP, not the page's
+  link: ending the sign-in closes that link, so an answer sent over it would be lost. The route ends only sign-ins the
+  sign-in plugin's own authenticator made, whatever a token looks like: it marks the principals it signs requests in as,
+  a mark a reload of the plugin keeps and an object spread, `Object.assign`, JSON and a structured clone drop. A request
+  another authenticator signed in is refused (403), and `signOut` rejects with Chord's `forbidden`; a server that can't
+  be reached or fails rejects with an error; either way the page stays signed in. A 401 (a sign-in the server doesn't
+  know) counts as ended: the page forgets its token and loads signed out.
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
@@ -3899,9 +4706,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   ranged reads need; `Files.download` passes its own `lasts` on, `Files.page` asks for an hour, as a frame loads its
   page again when the layout moves it); no cookie is ever set. `issue({ person, name,
   provider, subject, label, kind })` makes one. The page keeps its token in `localStorage`
-  (origin-scoped); once `/_p4/signed-in` refuses it, the page forgets the token only while it is still the one kept
+  (origin-scoped); once `/_pi-roam/signed-in` refuses it, the page forgets the token only while it is still the one kept
   (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without
-  a token, where no plugin runs and the plugins' `SignedOutPageScripts` (section 2) speak for it (the host bridge's
+  a token, where no plugin runs and the plugins' `PageHeadScripts` run with `when: "signedOut"` (section 2) speak for it (the host bridge's
   tells its host). The page's head reads the token once and runs those scripts by that read; the page's
   entry follows it (shown signed out when the head read none; loaded again when the token went since), so another tab
   signing in or out meanwhile never leaves the two apart. `rows.ofPersonByLastUse` lists a person's sign-ins by their
@@ -3917,11 +4724,29 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `complete({ provider, subject, name, makes, groups?, label, kind })` maps the identity to its person (making one for a
   new subject when `makes` is `"person"`), replaces the provider's groups of that person, and issues a sign-in, ended
   again when a removal took the person meanwhile; `identify` maps an identity to a person the provider knows (the
-  owner's), `revokeIdentity` ends its sign-ins. `SignInProviders` holds one value per provider (its name, title and
-  routes), served under `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. The `owner` provider is
-  built in: `p4` asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data
-  directory's socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the
-  link's page posts the fragment's token, which never reaches a server log.
+  owner's), `personOf` reads whom an identity is (`null`: unknown, or its person gone; version 3), `revokeIdentity` ends
+  its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities, each with its person, live
+  (version 3, with `personOf`). `SignIns.rows.ofProvider({ provider })` lists one provider's sign-ins by subject (version 3). `SignInProviders` holds one value per provider (its name, title and
+  routes), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under `/_p4/` until
+  step 3 of the rename: a page asked there posts there), public. A URL token rides in `?pi-roam-token=`.
+  `RelayedIdentities` (`/v1/server/sign-in`, one value per relay by its name,
+  [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)) says who stands
+  behind a request a relay (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission
+  (an identity that lasts as long as its sign-ins) or one that may only join (`RelayedIdentity`), with the name of the
+  relay's sign-in route, the path a page signed out leaves to and `joined`, told of a redemption for a joining identity
+  before its answer (`RelayedIdentitySource`). On such a request a token is honoured only when its sign-in is of that
+  identity (Rule 2; a relay with no identities, and a request not relayed, keep every token); the route
+  (`/_pi-roam/sign-in/<route>/`, its page and the page's post, refused to anything else) signs in the owner as the
+  machine's owner, an identity as the person who has it when they have a role (`RolePersons { workspace }`,
+  `/v1/server`: the persons with a role at a live place at or below the workspace, or the owner flag, live; computed
+  only while held), an admission likewise only while one of its sign-ins lives, and answers anyone else known or not 403
+  `{ refused: "no-access", owner }`. On a relayed request the invite page (also at `INVITE_PATH<token>`, the token in
+  the path, its stylesheets and its post under `INVITE_PATH`, or under `/_p4/invite/` for a page asked there) redeems
+  for the identity the relay names when the browser is signed in as no one: as the person who has it, else as a newcomer
+  with it (a joiner's); the owner and a request naming no one are refused. The `owner` provider is built in: `pi-roam`
+  asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data directory's
+  socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the link's page
+  posts the fragment's token, which never reaches a server log.
 
 ---
 
@@ -3990,15 +4815,15 @@ a row on the thing itself counts on the roleAt(L) side (an invite to one thing i
 with nothing else of theirs deciding): a None row on a thing takes the party out from every side, through a place below
 too, as `(X, Kim, None)` does at X and below; an Admin row from above still passes it, as at places.
 
-Rows below a thing's place let a party use and change it (Participant's ticks: write notes, send to agents, use a
+Rows below a thing's place let a party use and change it (Participant's ticks: write documents, send to agents, use a
 machine), never configure it (Editor's: project rules, Defaults, switches), which stays with whoever has a role where it
 lives; without presence at X (X Private, or removed there) nothing comes through X, whatever the role at L. The same for
 persons, guests and agents. "Different here" is Override here: make a nearer one of an `override` kind (section 20);
 hiding one thing of an `override` kind hides its kind from above at the place and below (none of it applies there, no
 fallback to one further up), a quiet place (`showsThings: false`) hides it with everything from above, and showing a
 chosen one brings it back (the nearest shown applies); other things from above are hidden at the place one by one
-(Hide). Instructions add up (`override: false`): a session's own rules come beside the project's. An agent
-may `request` at a place above its session (section 13). The rule lives in one function of the things layer.
+(Hide). Instructions add up (`override: false`): a session's own rules come beside the project's. The thing access
+rule lives in one function of the things layer. Letting agents raise requests above their sessions is planned (section 13).
 
 ### What a rung gives
 
@@ -4013,7 +4838,7 @@ model](https://linear.app/earendil/issue/ERNDL-1534); in short:
 | Rung | Places | Things |
 |---|---|---|
 | Viewer | see it, its things, its people | read; agents use what comes down (tools switched on, logins, machines, Defaults) |
-| Participant | request a thing (ERNDL-1280, planned) | change content (write notes), send to a session's agents and stop them, start sessions on a machine |
+| Participant | Request: `Workspace.raise` (people only; section 13) | change content (write documents), send to a session's agents and stop them, start sessions on a machine |
 | Editor | make, move, remove, rename, Opens with, hide (agents: Admin); archive, move and remove a workspace below | configure (a session's model and folder; Defaults, instructions, switches: agents at Admin) |
 | Admin | Share: roles, Private, invites, groups | everything, a login's Manage, the backup |
 
@@ -4168,53 +4993,174 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 
 ---
 
-## 13. Requests: "make me a thing" (the inbox)
+## 13. Requests and the Inbox
 
-A request asks people for a thing the asker can't make (an OAuth login needs a person). Participants and above may
-ask (ERNDL-1280, planned: the `request` tick comes with its methods); the answer goes back where the ask came from.
+`plugin(...).request(shortName, declaration)` declares a request type under the plugin's qualified name. Import
+`RequestDeclaration` and `RequestType` as types from `/v1`, which also exports the rule builders `first()`,
+`quorum(needs)`, `majority(field)`, `everyone()` and `custom(decide, schema)`. Pass a rule as `resolve`, for example
+`resolve: majority("vote")` when the answer schema has a `vote` field.
+`serveRequestTypes(self, [Type])` (`/v1/server`) explicitly contributes it from a server facet; declaring it alone
+does not contribute it. Things records each accepted version and schema fingerprint. A downgrade or a changed shape
+at the same version is reported without replacing the stored form. Reads interpret older inputs and responses through
+the accepted type without rewriting stored rows. Things contributes `Question` (`/v1`), with free text or offered choices.
 
 ```ts
-// worker: through the session's Workspace (`here`), as the agents (planned, ERNDL-1280)
-const { request } = await here.requestThing({ kind: ModelProviderV2.name, why: "No model is available" }, ctx);
-// server: no reply; one open request per plugin and key, so a retry answers the open one
-await requestThing(things, ModelProviderV2, { workspace: lab, why: "For nightly runs", key: "nightly", by }, ctx);
-// page: the asker follows it in their inbox list
-await ws.requestThing({ kind: ModelProviderV2.name, why }, ctx);
+// Trusted server code: supply the source and workspace.
+const { request } = await raiseAsServer(things, Question, {
+  workspace: lab, input: { question: "Proceed?", choices: ["Yes", "No"] }, why: "Review", by, key: "review",
+}, ctx);
+// Person: the held workspace and signed-in caller supply both identities.
+await ws.raise({ type: Question.name, input: { question: "When is the review?" }, why: "Scheduling" }, ctx);
 ```
 
-- **The shapes:** `here.requestThing({ kind, why }, ctx)` (the session's, or another place's `Workspace` held as the
-  agents) and `requestThing(things, Kind, { workspace, why, key, by }, ctx)` answer `{ request, status }`; `kind` names
-  a kind or an interface (any kind implementing it will do: "a model provider"). The wire method
-  `Workspace.requestThing({ kind, why })` takes names; `requestThing` is on the reference of a caller with Participant
-  or above (section 8). The agent tool `pi__things__workspace__request` (planned, ERNDL-1280) takes `{ kind, workspace?,
-  why }` (by name, as its description lists the kinds that may be asked for) and answers `{ request, status: "waiting
-  for a person" }`.
-- **Who may ask where:** a person where they are Participant or above; an agent in its session (where it is Editor), at
-  any place above its session (proposing upward: what comes from above it can't change, it may ask for there),
-  and where an Admin gave `agent:S` a role. The asker shows under the hidden-names rule.
-- **The inbox:** the things layer raises an item for the people there whose rung reaches that kind's `make` (or a kind
-  implementing that interface), wherever they are: a sheet over the open app, the inbox list, a push
-  ([ERNDL-839 Push notifications](https://linear.app/earendil/issue/ERNDL-839)). It draws the kind's `Make` part (for
-  an interface, the person picks a kind implementing it first), never in the transcript.
-- **Completing is bound to the request:** `Workspace.completeRequest({ request, kind, name, input }, ctx) → { thing }`
-  makes the thing in the stored workspace, of the stored kind (or, for a stored interface, the kind given, which must
-  implement it), through `make`'s path: the responder present with Make for exactly that kind, the input checked, all
-  again at the commit after `making`. The make's commit consumes the request. One winner: a second completion, or a
-  retry after a restart, is refused ("already done") and makes nothing; its sign-in attempt is discarded. A request
-  naming an interface records the kind it was completed with.
-- **Declining:** `Workspace.declineRequest({ request, why? }, ctx)`, with Make there for the stored kind (for an
-  interface, for any kind implementing it). A request closes when its session or workspace goes.
-- **Answer:** `RequestOutcome` (`/v1`), `{ kind: "made"; request; thing } | { kind: "declined"; request; why? }`: what
-  the reply carries and what the asker's inbox list shows.
-- **The reply** is stored with the request in the completing commit and delivered until acknowledged: to a conversation
-  as a notice with `SubmissionDraft.requestId` set to the request's id (repeats dropped), through the worker's
-  `SessionInbox`. A request from server code gets no reply: the thing it asked for appears where it asked (the asking
-  plugin watches for it there; the coding app's first-login ask is the page's, section 25). A gone destination leaves
-  the reply on the request, shown as not delivered; nothing is made again.
-- **The agent's tool** (step 5) **answers at once** (`{ request, status: "waiting for a person" }`), in code mode too;
-  it never parks, so people can keep talking to the agent while a person takes hours.
-- **OPEN (Armin): claims.** A: none, the first to complete wins (two people may both start a sign-in; the second is
-  refused). B: claims (open → claimed "Anna is on it" → done or declined), lapsing when the claimer closes it.
+- **Raise.** `Things.raise` and the typed `raiseAsServer` helper are server-only. `Workspace.raise` is given to
+  people with Participant or above, checked again at the write's turn. It takes `type`, `input`, `why`, and optional
+  `to`, `key`, and `lasts` (milliseconds, at most the type's limit). The built-in Role and Make requests are
+  worker-only for now. While the original request is retained, a retry
+  with the same workspace, asker, type and key can return its receipt without adding recipients. The store checks the
+  current lifetime limit before looking up the receipt. A type upgrade that lowers the limit can refuse the same
+  explicit `lasts` without changing or duplicating the original request.
+  The receipt is `{ request, status }`, where `status` is `"open"` or the stored outcome.
+- **Read.** `RequestInbox` (`/v1`) serves the signed-in person. `page` lists stored open or closed memberships, including
+  observers and people who already replied. `count` is narrower: eligible, unanswered, unexpired requests that the
+  person can still answer. `actionablePage({ after?, limit })` lists those same requests newest first. It returns
+  `{ rows, next? }`, with `next` present only if another actionable request follows the last row. Both paging methods
+  accept limits from 1 to 100. The version 2 `RequestInbox` also serves version 1 holders with the same `page`, `count`
+  and `revision`. An actionable request needs a readable form and saved replies, including an available resolver if
+  its frozen rule is custom. A settled request keeps its historical result after its resolver is removed. An unprocessed
+  expiry does not move a row to the closed page. `revision` changes when rows,
+  registered types, or access change. The asking conversation's name, link, and entry IDs require transcript Read.
+  Authority to answer comes from the workspace. `Request({ request }).read({})` remains on version 1 and uses the
+  same visibility rules as the Inbox.
+- **Session history.** `SessionRequests({ session })` (`/v1`) serves only that session's worker. `page({ closed,
+  after?, limit })` returns `{ rows, next? }`. Open rows are newest by raise, closed rows newest by settlement,
+  with the request id breaking ties. Pass `next` back as `after` within the same section. `read({ request })` gives
+  the same status row by id. A request missing or raised by another source is unavailable. Each row has only
+  `request`, `type`, `status`, `raisedAt`, `expiresAt`, and `closedAt` when settled. Version 2 keeps version 1
+  holders working and adds `requestSchema({ kind })`, the JSON Schema for a Make request's `prefill` object.
+- **Ask from a session.** `raiseAsAgents(Type, { input, why, workspace?, to? }, context)` (`/v1/worker`)
+  runs inside an executing tool. The harness binds the conversation, call and invocation from Durable, not the
+  tool's arguments. `withRequestInvocation` is the harness adapter for trusted worker code. The server independently
+  authenticates the session, not the invocation: `SessionRequestWrites` trusts the worker facet to supply the origin
+  and retry identity for that session. It does not expose those fields to the agent. Version 2 (`/v1`) checks that
+  the registered type opts in (`workerRaise: true`) and permits agents as a source; it also serves version 1
+  holders, mapping their raises to Question in their own session and keeping `withdraw` unchanged. The target
+  defaults to the live session; an explicit target normally requires Participant there. An exact invocation retry,
+  for the same type and target, returns the original request id and current status while the request is retained.
+  New Role asks require a live strict ancestor and use that place's eligible Admins (no `to`). The desired rung
+  can be the same as, higher than, or lower than the session's current role. A new invocation coalesces with a
+  pending ask for the same session, place and rung. The store remembers each invocation that joined,
+  so its retry still returns that request after a decline or approval. `AskRole` and its `RoleRequestWhy` schema
+  are in `/v1/worker`. The worker's `ThingRequest` takes `{ kind, prefill? }`. The store freezes whether that is an exact
+  kind or an interface, and who can make it. The tools are
+  `pi__things__workspace__ask_role({ workspace, role, why })`,
+  `pi__things__workspace__request({ kind, workspace?, why, prefill? })`, and the session's Question `__ask`.
+  `ThingRequest.prefill` describes `{ name?, input? }`. `__request_schema({ kind })` gives the schema for that
+  target. For a concrete kind, the server makes the top-level Make fields optional and checks each supplied field
+  against its declared schema. An interface accepts only a suggested name. Suggestions are stored with the request.
+  Use only public values.
+  `__withdraw({ request })` closes a request raised by that session's worker. For ordinary plugin requests, it
+  checks the recorded conversation membership, not whether the plugin is still registered. Asking returns a
+  status-only receipt as soon as the Things write commits.
+- **Respond.** `Request.answer({ answer })` and `decline({ why? })` bind the reply to the signed-in person. The store
+  checks the original electorate, current rung, and deadline before accepting a reply. Reply and settlement are one
+  commit. `Question` settles on the first answer or decline; a racing second reply does not overwrite it. A promotion
+  does not add a recipient. Individual responses and outcome details follow the type's tally visibility.
+- **Close.** The person who asked can call `Request.withdraw({})`. Expiry settles open requests, including a final
+  evaluation for custom rules. Archiving or removing a workspace closes its outstanding requests; restoring does not
+  reopen them. Removing a person drops their memberships and any response snapshots attributed to them. It does not
+  change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
+  writes pause during a restore and catch up when the store is live.
+- **Deliver.** An admitted `raiseAsAgents` records the asking conversation and queues a stored card in the same
+  write. On settlement, Things queues a notice for each recorded conversation. Neither delivery needs the request
+  type still registered. A Role request shared by several conversations has one card and one notice in each. The
+  server checks that a request is retained before sending a pending delivery to its exact Durable conversation.
+  Question and generic deliveries wait for a ready worker. Before admitting a new entry the worker checks whether
+  the conversation is archived; a retry of an already committed placement still returns the original entry.
+  Durable deduplicates the card and notice independently. Notices contain only the request id and settlement status.
+  Question keeps its existing delivery, including checked answer text on resolution, visible to anyone who can read
+  that conversation. The pending job stores a reference, not the answer: it reads the checked result from the
+  retained request once the bridge is available. When the store finds older delivery jobs, it requeues pending
+  placements from the retained requests and drops the old records even if the bridge is absent. Purging a request
+  does not remove a reply already committed in the transcript. A server raise attributed to agents does not supply a
+  conversation, and retries of older plugin requests without an origin do not create one. Recovery can place a queued reply after a
+  model failure. If the run policy withdraws queued inputs on failure, delivery saves the reply as a passive entry.
+  A deliberate Stop leaves the reply queued for a later turn. Archiving a subagent withdraws its unplaced replies, and
+  an `asker-gone` closure skips reply delivery. Agent receipts and history contain only status and identifiers or dates.
+
+**Forms on the page.** A web facet registers the request declaration once with `requestForm` from `/v1/web`.
+The same component receives `compact: true` in the transcript's `RequestCard` and `compact: false` in
+`RequestSheet`. The Inbox opens the sheet directly. An inline form can call `openSheet()` to show the full form.
+When the description needs a name known only to the page, pass `{ description: Description }` as the fourth
+argument to `requestForm`. The component receives the checked `input` and returns inline text for the Inbox row,
+card and sheet. By default all three use the server's description, which the type can supply with `describe(input)`.
+
+```tsx
+// In the plugin's web facet, for a type with input { file: string } and answer { allow: boolean }.
+requestForm(self, Review, ({ input, compact, openSheet, canAnswer, pending, answer, decline }) =>
+  compact
+    ? <Button disabled={!canAnswer || pending} onClick={openSheet}>Review {input.file}…</Button>
+    : <Stack direction="row">
+        <Button disabled={!canAnswer || pending} onClick={() => void decline()}>Decline</Button>
+        <Button disabled={!canAnswer || pending} onClick={() => void answer({ allow: true })}>Allow</Button>
+      </Stack>);
+```
+
+`RequestFormProps<I, A>` provides the checked input, request id, reason (`why`), asker, progress, and the person's
+own answer (`mine`, null for a decline). `answer(value, ctx?)` and `decline(why?, ctx?)` use the held request.
+The form can read `pending` and `failed`. `useRequest` follows the Inbox revision and checks permission on a fresh
+read before allowing either action. The device deadline prompts a reread. The server decides expiry.
+The Question form keeps the person's own text field mounted during that check and hides the earlier prompt.
+The Make form keeps its kind's draft and any running sign-in mounted but hidden and inert during a reread; a lost
+response grant or inline address unmounts it.
+
+For a simple type, `requestForm(self, Type)` makes its schemas available to the page. The default `ChoiceForm`
+offers Allow for `obj({})`, Yes and No for a single required boolean, or one button per `oneOf` value, plus
+Decline. The sheet stays read-only for a missing page registration or an unsupported shape without a form.
+
+**Inbox and transcript.** Coding's **Waiting for me** list follows `actionablePage` and its badge follows `count`.
+**History** uses `page({ closed: true, … })` on the same hold. It lists closed requests in order of creation,
+newest first. Rows show the viewer's projected outcome and time since closure, omitting answer text. The full
+Question form can show the reader's own validated answer from `mine` on a fresh read of a resolved request.
+The list opens in Coding's main area. A request opens in a sheet on desktop and on its own page on a phone.
+**Open conversation** needs transcript Read and
+a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
+The built-in asking tools show call summaries separate from their stored cards. For an inline response,
+`Request.read({ at: { session, conversation, entry } })` requires transcript Read and a matching committed placement.
+A refused or missing read leaves a neutral card. Question accepts an exact choice or text in either view. Its delivered
+`pi.things.reply` shows its checked answer text or status; other worker requests use the status-only
+`pi.things.request-status`. Delivery comes from the admitted worker raise, not the form registration.
+
+**Role settlement.** The target must be a live strict ancestor. The store uses the ordinary owner fallback when
+freezing the Admins. A new invocation after the deadline can close and replace the old request without waiting for
+the deadline loop.
+The card and approval sheet identify the session's agent as the beneficiary when its name is readable. They do not
+use **Where** as the beneficiary: it is the target of the grant. The sheet defaults to the requested place and role.
+**Where** lists places above the session where the responder is an Admin. Without the session path, the list is
+limited to the requested place and its known ancestors.
+At approval the server checks the responder's original eligibility, current authority at the asked place, and Share at
+the chosen strict ancestor. A new or changed direct rung is recorded as that person by `RoleWrites.put`, which makes
+the session Private in the same transaction that resolves the request. An identical direct rung resolves without
+rewriting the role or changing Privacy. A matching inherited rung is not a direct grant: approval sets the direct
+row. Declining or expiring changes no role. An addressee without Share at the chosen place sees only settlement
+status. The worker's history remains status-only. A responder with Share can see the approved rung and place,
+separately from the original ask.
+
+**Make settlement.** `pi.things.thing` is raised by the worker tool; people and trusted server raises do not accept
+this type. All response paths require current Make authority;
+an answer also checks the chosen kind at commit. Make runs as the person who answered. The thing and the settlement
+commit together. If the commit loses or fails, Make retires its preparation. The recorded answer keeps only the
+chosen kind and name. The generic response path does not publish a Make completion payload for plugins.
+The form reads the stored target category from `ThingRequestForm`. For an interface, the responder first chooses
+a matching implementation from the workspace's Make offers. The chosen kind's `KindMake` part supplies its
+input and readiness. The sheet starts with the suggested name when present. The form receives the suggested input
+as `MakeProps.prefill` if it still fits the kind's schema. Use it once to initialize editable fields. Keep sign-in
+and other private state in the form. Only the explicit Make action sends `Request.answer({ answer: { kind, name, input } })`
+with the current form values.
+When the kind uses Auth's shared sign-in UI, the request form accepts only a sign-in started from that open form
+(`SignInResume` set to `"started-here"`). It does not silently reuse a completed sign-in from ordinary Make or a
+different request. A finished sign-in attempt is single-use, as in ordinary Make. If preparation consumes it and the
+commit loses or fails, the attempt is not restored. If the request is still open, sign in again before retrying.
 
 ---
 
@@ -4243,7 +5189,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | the sessions' agents the caller may give a role here, searched | | `useAgentsPicker(workspace, { query })` (`AgentsPicker`, a paged live view) | |
 | where one target sits, by id (a deep link) | | `useLocate(target)` (a `Target`) | |
 | where one thing lives, for a caller let in on it there | `ThingPlace { thing }` | | `getThing`'s second step (section 6) |
-| the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kind, containers, makes }` | `useRolePlaces(under, { containers?, makes? })` | `pi__things__workspace__workspaces` (section 6) |
+| where one archived workspace would come back, for a caller an archive list shows it to | `ArchivedPlace { workspace }` | | `pi__things__workspace__restore` (section 6) |
+| the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kind, containers, makes, activity }` | `useRolePlaces(under, { containers?, makes? })` | `pi__things__workspace__workspaces` (section 6) |
 | the workspaces and things of ids a page keeps in its own rows, named (a backup's sessions, a sidebar's places) | | `useTargetNames({ workspaces?, things?, at? })` (`TargetNames`, a chunk of up to 50 ids each, stable membership) | |
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing, read)` (a `Hold`, section 5), `useWorkspace(workspace, read)` (the same) | `HeldThing.ref`; a tool: `getThing(Kind, thing, ctx)`, with a tick `getThingWith(Kind, thing, tick, ctx)` (section 6) |
@@ -4262,12 +5209,21 @@ other page hooks above are `/v1/web`'s.
   every other case (gone, archived, no role, a None row on it, no tick of its kind), so no existence oracle; a move to a
   place where the caller isn't let in denies them without the new id ever being sent. The frame that denies carries
   `workspace: ""` (no place, never passed on).
-- **`RolePlaces { under, kind, containers, makes }`** answers every live workspace at or below `under` (`PI_WORKSPACE`:
+- **`ArchivedPlace { workspace }`** answers an archived workspace's `parent` (where `archiveWorkspace` restores it) and
+  `name`, for a caller an archive list at or above that parent would show it to (the archive list's rule below, over
+  its one line read by key): one live answer, read from the store as the archive list is, one denial for every other
+  case (gone, live, inside an archived workspace, no role once restored), so no existence oracle; a restore denies its
+  holders. The frame that denies carries `parent: ""` and `name: ""` (never passed on). A session's agents hold it as a
+  person does; the server is no party.
+- **`RolePlaces { under, kind, containers, makes, activity }`** answers every live workspace at or below `under` (`PI_WORKSPACE`:
   Pi) where the caller has a rung, of workspace kind `kind` (`""`: any; the worker's `workspaces({ kind })`), with
   `containers` only those of a registered kind holding workspaces (decided from the server's catalog, live: a kind
   uninstalled takes its places out, its return brings them back; a mention's places, Start's Where), and with `makes`
   (a kind's name; `""`: none) only those where they may make that kind (its make rule over their role there, inherited or their own; the one-here check is the make's
-  own), each `{ workspace, kind, name, role, path }` (`path` from Pi, named), for a caller present or inert at `under`.
+  own), each `{ workspace, kind, name, role, path }` (`path` from Pi, named), for a caller present or inert at `under`;
+  with `activity` each also with `activity: { madeAt, touchedAt, attention }` (when it was made, its row facts' last
+  activity and attention: `working` while a session's run goes on), patched by key as a listed row's facts change, so
+  only a reader that wants it is told every turn of the sessions below (the agents' `workspaces`; a page asks none).
   Whole and live, ordered by key like every whole list (a reader sorts by path). Found from the caller's own role rows,
   never by a walk from Pi: the root is `under` when the caller has a role there, else the topmost of their places
   strictly below it; each root's subtree from the cached lines. Its cost is counted in three parts (grants read, subtree
@@ -4316,7 +5272,7 @@ other page hooks above are `/v1/web`'s.
   let in on it (and as a bare row for managers).
 - **Answers read as data are complete.** A caller's answer on a thing, however it is read (`thingsSourceOf`,
   `things.answerOf`, `givesTo`, `SessionAccess`, the Agents party's), lists the ticks given and every tick they give,
-  the same ticks a reference to the thing is granted for that caller (section 3): notes with Write given answer
+  the same ticks a reference to the thing is granted for that caller (section 3): documents with Write given answer
   `["read", "write"]`. Check access through a reference's `granted`; code reading an answer expands nothing.
 - **Whole lists.** A workspace's things, its management listing, its people, the people and groups picker and a level of
   the tree are small (a workspace holds tens of things and children, a team a few hundred persons and groups) and come
@@ -4356,7 +5312,8 @@ other page hooks above are `/v1/web`'s.
   from or sits is a workspace id, named by the page by id (from a path it located, or `FromLabel { from }`, section
   18, through `useTargetNames`), never by a name the server put on the row.
 - **Thing row** (`ThingListRow`): `{ thing, kind, implements, name, view, from, level, hidden, available, letIn: true,
-  fixed, shares }`; `shares` whether the reader may share it here (Share here and Admin on it as seen from here, the
+  fixed, kept, shares }`; `kept` who keeps it from which config file (`KeptFrom`: `{ keeper, layer, file }`, `null`:
+  nobody; section 8, "Kept things"); `shares` whether the reader may share it here (Share here and Admin on it as seen from here, the
   check `Workspace.setRole` and `invite` make: a page offers Share, Add people and an invite to it exactly there);
   `view` its Opens with (`null`: none); `from` `null` for a thing living here, else the id of the workspace above it
   comes from, on the caller's own path (present or inert there: its name is theirs to see); `level` that workspace's
@@ -4367,11 +5324,15 @@ other page hooks above are `/v1/web`'s.
 - **Child row** (`ChildRow`, `Workspace.children`): `{ workspace, kind, name, leaf, presence }`, `leaf` whether it holds
   no workspaces (a leaf kind's, or one no plugin registers now: a move takes nothing into it), decided from the server's
   catalog, live as a workspace kind is installed or uninstalled; `presence` tagged: `{ kind:
-  "present", touchedAt, attention, summary, marks }` (its facts, below, and the marks the caller has stored on it) or
-  `{ kind: "inert" }` (a workspace on the caller's way to where they are present: its id, kind and name only, section
+  "present", touchedAt, attention, summary, access, marks }` (its facts, below, its own access, and the marks the
+  caller has stored on it) or `{ kind: "inert" }` (a workspace on the caller's way to where they are present: its id, kind and name only, section
   8). A level lists every live workspace right below that the caller is present in or on their way through, of a
   registered kind or not (a workspace whose kind's plugin is gone keeps its place, the way to what is below it).
-  Whether it is archived is the archive list's (a workspace anyone holds is live). The caller's topmost places are
+  Whether it is archived is the archive list's (a workspace anyone holds is live). **Its own access** (`RowAccess`,
+  `{ private, count }`): whether it is Private, and how many people and groups have a role set right at it (not from
+  above; not None), owners (they reach every place), agents and the caller left out: Share's list of the place shows
+  the caller the same rows, so it reveals nothing more, counted, with no names. Live for every viewer of the level: a
+  role row at it, its Private, an owner flag given or taken. The caller's topmost places are
   Pi's children: `useWorkspace(PI_WORKSPACE, ["children"])` holds Pi (`Workspace { workspace: "" }`, whatever its id),
   and a page lists its present children and, in place of each inert one, the places below it.
 - **Archive list:** `useArchived(workspace)` (`ArchivedList { workspace, screen }`, rows `ArchivedRow { workspace,
@@ -4436,16 +5397,19 @@ other page hooks above are `/v1/web`'s.
   "Use inherited (Editor from P)", `from` the workspace whose row decides, `null` for a row on the thing itself, a
   group's; held only for a party with its own row there).
 - **The pickers.** `usePicker(workspace, { purpose })` holds `PickerList { workspace, purpose }` for a Share holder
-  (Admin) there: `"people"` the persons and groups they may give a role here (a few hundred at most), `"inviteGroup"`
-  the groups an invite from here may join; whole and live (the World asks it again at every change of who has a role
-  anywhere), the page filtering by words (`matchesWords`) and sorting by name. Rows are `PickerRow { partyKey, party,
-  name, unnamed }`. A pick not offered is refused by its `setRole`. The sessions' agents are never a whole list
-  on the wire (an agent for every session the caller sees people in: tens of thousands in a team):
-  `useAgentsPicker(workspace, { query, screen? })` (`/v1/web/kit`'s; its object, `AgentsPicker { workspace, screen }`,
+  (Admin) there: `"people"` the persons and groups they may give a role here, `"inviteGroup"` the groups an invite
+  from here may join; whole and live (the World asks it again at every change of who has a role anywhere), the page
+  filtering by words (`wordsOf`, `matches`) and sorting by name. Rows are `PickerRow { partyKey, party,
+  name, unnamed, rosterPlugin?, members? }`. The optional `rosterPlugin` names the plugin syncing an external group.
+  The distinct member count is shown where the caller may see a group's members. A pick not offered is refused by its `setRole`. The sessions' agents
+  are never a whole list on the wire (an agent for every session the caller sees people in: tens of thousands in a team):
+  `useAgentsPicker(workspace, { query, screen?, parent? })` (`/v1/web/kit`'s; its object, `AgentsPicker { workspace, screen, parent }`,
   one per screen, Share there, is the things plugin's own, no `/v1` export) holds a paged window (`more`, 50 a page)
-  over the server's live view of the agents offered (rows `AgentPickRow { partyKey, party, name, unnamed, rank, sort
-  }`), newest first (`rank` the session's activity negated) or, once a query is sent (`search({ query })`), those the
-  caller may name whose session's folded name starts with it, by that name (`sort`); a new query starts the window
+  over the server's live view of the agents offered (rows `AgentPickRow { partyKey, party, name, unnamed, rank, sort,
+  madeAt?, place? }`), newest first (`rank` the session's activity negated). Creation time and workspace appear only
+  for sessions the caller may name. The `parent` filter narrows the offer to those sessions directly in one workspace.
+  A query matches a session title prefix and, without a parent filter, a workspace name prefix. Matching rows sort by
+  session name (`sort`). A new query starts the window
   again from its first page. The server keeps the view per caller, workspace, screen and query: one sorted array of the
   offered agents (O(offered sessions) pointers while a picker is open), found from the agents' rows on the workspaces
   on the caller's places' paths from Pi and below them (never by walking every session, never a role row on a thing),
@@ -4684,7 +5648,7 @@ Pickers use actor projections, not raw rows:
     provider thing shared by every session and page, followed only while followed (the model picker's holds name
     `models`). Any signed-in person, session workers and the server are admitted: its rows carry no secret and no
     workspace or thing name (`providerName` is the provider's, "Anthropic").
-  - `SessionModels { workspace, agents }` (version 4), small: `providers` (the model provider things some agents in the
+  - `SessionModels { workspace, agents }` (version 5), small: `providers` (the model provider things some agents in the
     workspace may Use, nearest last, as every list ordered by nearness: the server's and the worker's), `listed` (a list
     of them, each `ListedProvider { provider, name, at }`: its name as people know it there, its thing's, "Personal
     Radius", else its provider's for a thing with none, read from the agents' answers, so a reader present there sees
@@ -4702,7 +5666,13 @@ Pickers use actor projections, not raw rows:
     keeps only the models in use; the thing's kind defines it through the server registry `ModelDefinitions`, keyed by
     kind; a model the provider doesn't offer is refused with its own code, `NOT_OFFERED`, which the worker tells from a failure to answer, tried again), and `list({ query? })`,
     the merged rows filtered on the server (the agent's `pi__providers__model_provider__models`; each word of the query
-    a prefix of a word of the folded provider names, its own and its pi-ai provider's, or model name, as names fold).
+    a prefix of a word of the folded provider names, its own and its pi-ai provider's, or model name, as names fold),
+    and `typed({ type, query? })`, the listed providers' image or classifier models (`TypedProviderRows`), read from each
+    kind's `ModelDefinitions` entry (`typed`) at the call and filtered as `list` is: never in the rows, so pickers and
+    the chat list stay chat. `definition` also answers such a model its kind's `typed` lists now (the same Use rule). On
+    the worker, `TypedModels` (`/v1/worker/providers`) lists them and fetches one for a call, which the harness's
+    `Models` then calls through its held provider (`generateImages`, `classify`), bound to its definition as a chat
+    request is: the model tools plugin's tools use it.
   - `useSessionModels(workspace, agents)` holds the provider list and each listed provider's
     `ModelProviderModels` through `useHeld` (one hold per provider for the page, shared across sessions) and answer
     `ProviderRows[]` (`{ provider, name, providerName, models }`, `provider` the model provider's thing id, a
@@ -4762,7 +5732,7 @@ await secrets.remove({ token, thing }, ctx);
 and clears the returned buffer in `finally`; a caller that uses `get` directly clears its own copy.
 
 - **One active vault:** `put` requires Pi's seeded `pi.secrets.file` thing and uses the active custodian.
-  Plugins' value calls take no vault or workspace selector. The owner's Secrets settings can switch custody for the
+  Plugins' value calls take no vault or workspace selector. The owner's Vault settings can switch custody for the
   whole Pi. A migration makes a new vault Thing and encryption key, switches new writes to it, and re-encrypts the
   existing values. Choosing the current kind rotates the key. An interrupted migration can resume from its saved phase.
 - **Key-only custody:** the custodian receives only the vault id and its registered key fingerprint. It returns a
@@ -4815,8 +5785,11 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Settings and Home use the same `SignInForm` for pi-ai's Radius login (OAuth only, browser or device code).
   Its Auth flow is named `pi.radius.account`, not `pi.providers.radius`, so Home never resumes or adopts an
   attempt meant for a Radius model provider with its own sign-in. The owner hands the finished attempt to `signIn`.
-  The plugin checks the gateway and reads the principal, organization and name at `/v1/context` before selecting the
-  credential.
+  The plugin checks the gateway and reads the principal and organization at `/v1/context` before selecting the
+  credential, and the person's name, which the context leaves out, as their member's
+  (`/v1/organizations/<organization>/members/<user>`, every member may read their own: the display name, else the
+  email). Where Radius has none (or refuses), the account names nobody (`AccountState`'s `user` is `null`): Settings
+  and Home show the organization alone, never the user's id; the next verified bearer asks again.
   `saveSignInCredential` stores it in Secrets under the fixed thing,
   not a model provider. The plugin's own store selects and refreshes it (`credential.ts`, its table `credential`) through
   the same pi-ai code and refresh lease as a model provider's (`authorizeStored`, section 7). It works even with no model
@@ -4828,18 +5801,37 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Server code uses `RadiusAccess` (`/v1/server/radius`, section 19). Concurrent callers share one request for a fresh
   bearer. Each new bearer (compared by hash) must match both the principal and organization at `/v1/context` before
   use. A changed identity, an ended session or another gateway asks for a fresh sign-in (`account`, `AccountState`,
-  `SignInAgainWhy`). The plugin and pi-ai share `radiusGateway` (`/v1/server`: `P4_RADIUS_GATEWAY`'s origin, `https:`
-  or a loopback `http:`, else Radius's own). `P4_MODEL_CATALOG` names, by the same rule, where the server fetches live
-  model catalogs (`ServerRuntime.modelCatalogOrigin`, pi.dev otherwise; a bad value is reported, naming the variable,
-  and turns them off instead of stopping the server). A credential is bound to the gateway that issued it: pi-ai refuses a
-  different one before request auth, credential refresh or catalog refresh. A non-default gateway lists Radius's models
-  once its `/v1/config` answered (below: pi-ai ships Radius's models for Radius's own gateway only).
-  The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
-  `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
+  `SignInAgainWhy`). The plugin and pi-ai share `radiusGateway` (`/v1/server`: `PI_ROAM_RADIUS_GATEWAY`'s origin,
+  `https:` or a loopback `http:`, else Radius's own). `PI_ROAM_MODEL_CATALOG` names, by the same rule, where the server
+  fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`, pi.dev otherwise; a bad value is reported, naming the
+  variable, and turns them off instead of stopping the server). A credential is bound to the gateway that issued it:
+  pi-ai refuses a different one before request auth, credential refresh or catalog refresh. A non-default gateway lists
+  Radius's models once its `/v1/config` answered (below: pi-ai ships Radius's models for Radius's own gateway only).
+  The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow, held with
+  `CredentialSignIns.hold`: by device code, answering `{ status: "signingIn", way: "code", code, uri, expiresAt }`; with
+  the arguments `{ "way": "browser" }` by the system browser, answering `{ status: "signingIn", way: "browser", url }`,
+  Radius's address: the owner's attempt through Auth (`CredentialSignIns.start`, `browserOrigin` the Pi's own
+  `http://127.0.0.1:<port>`), as a page's, which Auth's callback finishes and its deadline ends, and which the owner's
+  pages show; other arguments are refused, `invalid`) and `radius-logout`. `radius-status` shows the one under way. Signing in on the page or signing out ends a pending command sign-in. Every page of the owner showing
+  their finished sign-in hands it to `signIn` (two windows, a tab): one attempt signs the Pi in once, a second hand-over
+  of it waits for the first and gets its outcome; one no longer the owner's finished attempt (used, cancelled, replaced,
+  run out) is refused saying so (`signInEnded`), one of another flow or method saying only OAuth signs in (`apiKey`).
+  Each answers the sign-in with the Radius server id the Pi last registered as for remote access (`server`, `null`
+  before its first link), the name an owner gave the Pi at Radius (`name`, `null` while Radius has the device's) and
+  the arrival address of Global Radius's Settings face (`settings`). For the desktop apps,
+  which list and open the owner's other Pis through this Pi's sign-in (the bearer never leaves the Pi):
+  `radius-pis` answers the owner's own Pis in the sign-in's organization and the Pis other people share with the owner
+  in any organization, as Radius lists them (`GET /v1/pi/servers`), each with its server id, name, status and
+  `hostBridge` (its page speaks the host bridge, known while it is online), a shared one also with `shared: true` and
+  its `organization` (`{ id, name }`), in which it opens; a person Radius doesn't offer Pi of their own gets the shared
+  ones alone, or `notEnabled` while none is shared with them. `radius-open { server, path, organization? }` answers the
+  one-minute grant Radius mints that opens `path` of that Pi on its Radius origin (`POST
+  /v1/pi/servers/{organization}/{server}/open`, the organization the sign-in's own unless the arguments name a shared
+  Pi's), `notFound` or `notEnabled`. Both answer `signedOut` while the Pi isn't signed in.
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one thing of Radius's models in Pi
-  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV4`, version 4: version 1
-  implements `ModelProviderV1`, version 2 `ModelProviderV2`, version 3 `ModelProviderV3`; its prompt cache settings a
-  thing value; no make),
+  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV5`, version 5: version 1
+  implements `ModelProviderV1`, version 2 `ModelProviderV2`, version 3 `ModelProviderV3`, version 4
+  `ModelProviderV4`; its prompt cache settings a thing value; no make),
   named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `models` lists
   Radius's models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise (`info.catalog` failed while
   pi-ai's Radius provider can't be read, tried again a quarter of an hour later); Use's `authorize` gives the
@@ -4892,23 +5884,43 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Remote access through Radius** (the Radius plugin, `remote.ts`): the switch "Remote access" in Settings
   → Radius (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
   keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,
-  `pi-server.host.v5`, the sign-in's bearer fresh at each connect, `name` the machine's host name (p4 has no Pi name
-  yet, so no rename is sent), `bridge=pi-host`, `replace=1` unless another host replaced it); the thing shows how it
-  stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline and
-  trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or gateway
-  signs in (the sign-in's verified
-  principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
-  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
-  for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
-  owner's channels (principal id and organization) to p4's own page are opened; members, guests, streams and Pi
-  clients' channels are refused (1008). A channel naming one of This device's forwards (the ports plugin's, below)
-  goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never p4's own port):
-  the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008). The
-  relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
-  `x-radius-public-forward-origin`, a literal `{forward}`), which p4 fills with a forward's id. The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
-  sends a signed-out frame) signs in the owner's principal as the machine's owner (`SignInFlow`, identity `radius` and the
-  principal's id). Turning the switch off, signing out or another account's sign-in closes the link; Radius has no
-  way for a Pi to remove its registration (it drops a Pi offline for 30 days).
+  `pi-server.host.v6`, the sign-in's bearer fresh at each connect, `name` the Pi's name at Radius: the one an owner gave it
+  in the same Settings (`remoteName`, `setRemoteName`: one line of at most 63 characters, emptied back to none), else
+  the machine's host name; a rename while the link is up goes at once as `PUT /v1/servers/<server id>/name`, without
+  a reconnect, one that fails or comes while the link is down with the next connect), `bridge=pi-host`,
+  `join_prefix=/_pi-roam/invite/`, `replace=1` unless another host replaced it; the upgrade's answer names the Pi's
+  origin and join URL at Radius, kept with the registration and contributed as `PublicAddresses` while the switch is on,
+  [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)); the thing shows
+  how it stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline
+  and trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or
+  gateway signs in (the sign-in's verified principal and organization, `RadiusAccess`; Radius derives the Pi's origin
+  from them). Channels go to the Pi on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
+  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own:
+  `PI_ROAM_RADIUS_SHELL` for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of
+  their own. Only the owner's channels (principal id and organization), Radius users' (of any organization), guests' (an
+  admission) and anonymous joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service
+  accounts, streams and Pi clients' channels are refused, 1008) to the Pi's own page are opened, each marked with its
+  principal. The Pi's answer to a joiner's channel carries `x-radius-admit: <its channel id>` once the Pi signed that
+  admission's identity in (`("pi.radius.admission", <id>)`, recorded in memory by `RelayedIdentitySource.joined` before
+  the answer and taken out by it; a page's or a forward's own header of that name never passes). A channel naming one of
+  This device's forwards (the ports plugin's, below) goes to its program on `localhost:<port>` as pi-env's forward proxy
+  sends a Radius machine's (never the Pi's own port): the owner's to any forward, no principal's only to a public one,
+  anything else answered as unknown (404, 1008). The relay's upgrade answer names the forward origins' templates
+  (`x-radius-forward-origin`, `x-radius-public-forward-origin`, a literal `{forward}`), which Pi Roam fills with a
+  forward's id. The `radius` sign-in provider (`/_pi-roam/sign-in/radius/`; the shell sends a signed-out frame to
+  `/_p4/sign-in/radius/` until step 2 of the rename, served too) is the sign-in plugin's route of the plugin's
+  `RelayedIdentities` (`remote-identities.ts`): the owner as the machine's owner
+  (identity `("pi.radius.remote-owner", <principal id>)`, not mapped to a person in the roster; when a verified roster
+  includes the subject again, it can repair an old owner mapping without replacing the enrolled person), a Radius user
+  as the person with their roster identity (`("radius", <user id>)`, `radius:<gateway>` for another gateway) when they
+  have a role, an admission as the person who joined with it while one of its sign-ins lives; a link redeemed with a
+  join grant is answered once Radius took a report naming the user (at most 15 s). While the link is kept the plugin
+  reports who may reach the Pi (`PUT /v1/servers/<server id>/access`, `access-report.ts`: the roster identities with a
+  role, the owner's left out; the admissions with a live sign-in; `ReportedAccess`, followed only while the link is
+  kept) at every connect and change; a failure is logged and repaired by the next. Turning the switch off stops the
+  reports (one under way answered first), then reports no one; it, signing out or another account's sign-in closes the
+  link; Radius has no way for a Pi to remove its registration (it drops a Pi offline for 30 days). Signing out through
+  Radius leaves through `/__leave`.
 - **Backup separation:** ordinary Chord backup carries records, recovery metadata, authenticated ciphertext and key
   fingerprints, but no keys. Restoring saved secrets requires the original keys. Keep a file vault's recovery key or
   keep the original Keychain items readable by the macOS account that runs the restored Pi. A backup during migration
@@ -4989,9 +6001,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   I and L read as 1, O as 0). The owner can show it in Backup Settings while backups are on (`RecoveryKeyRow`,
   `VaultRecovery.recoveryKey`) or temporarily after switching to or rotating a file vault. A vault that keeps its own
   key, or no vault, has no recovery key (`no-recovery-key`).
-- **Secrets settings:** Settings → This Pi → Secrets shows things with committed secret bindings, grouped by their
-  plugin, and the active vault. It offers compatible `VaultBackends` registered by their vault kinds' owners. The
-  backend can supply the display label and the Thing's make input. The inventory reads metadata without decrypting values.
+- **Vault settings:** Global's fixed Vault Thing opens the owner's Settings page. It shows the active vault and
+  compatible destinations above the things with committed secret bindings. A vault kind's owner registers its
+  `VaultBackends` contribution and can supply its display label and make input. The inventory reads metadata without
+  decrypting values.
 
 ---
 
@@ -5096,7 +6109,8 @@ preferenceSection(self, { name: "keys", title: messages.message("editorTitle"), 
 ## 17. Export and import (to be decided)
 
 [ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238). It is decided in its first
-version, outside p4's current steps. Settled is the boundary: two `thingServer` hooks, both or neither (a TypeScript union):
+version, outside Pi Roam's current steps. Settled is the boundary: two `thingServer` hooks, both or neither (a
+TypeScript union):
 
 ```ts
 exported(thing: string, out: ArchiveOut, ctx: Ctx): Promise<void>;                      // JSON parts and streamed entries
@@ -5125,30 +6139,30 @@ order (section 2, "Names": by `PluginPath`, the folder path).
 
 | Component | What |
 |---|---|
-| `Settings { target, titled?, manage? }` | the Settings face of a workspace or a thing (persons and groups have their own views), one list of the settings rows, every control applying at once; `titled: "host"`: the host names it (a session's pane, by its tab), the face draws no head and no Rename row. `manage` (`SettingsManage[]`, among `"opensWith"`, `"inheritThings"`, `"move"`, `"archive"`, `"delete"`): the Manage rows the host offers, an app with its own Move, Archive and Delete elsewhere leaving them out (the coding app: a place's `["opensWith", "inheritThings"]`, its rail row's ⋯ having them, a thing's `["opensWith", "move", "delete"]`, `codingManage`; apps.md "Settings screens"); left out, every one. What a face shows around its parts is the kind's `face` (section 5; a workspace kind's, section 8), the host's `manage` and the reader's ticks, intersected; never a Manage heading over nothing. At its top one way up (not a breadcrumb: one step, a tertiary compact button with ‹): on a thing "‹ <place> Settings", the place it is seen from, on a workspace "‹ <parent> Settings" (the root "Global"), none at Pi; it opens that Settings face through the view host, one history step. A workspace (section 20, "A place's Settings"): its name renamed in place (`setName`, its `rename` tick; the root plain "Global", never renamed: names.md "The root on the page") and "<kind> · in <parent>"; Things (local and inherited together by kind, rows alphabetically by displayed name, the kinds implementing an interface whose owner gives a heading as one group under it, as the add sheet groups them: "Model provider", "Machines"; a group with more than one thing one row named by the kind or heading as is ("Model provider") with its icon, their count and ▾ at its end ("2 ▾"), folding open in place (▴, no count) to its things a step in below it, by name, each with its kind's icon and, in an interface's group, its kind's title at its end where the name isn't that title (no sheet, no search; which groups are open is the face's own state, never stored or in the address); inherited things labelled `(from <place>)` individually, never on a group, of an `override` kind only the one in effect; a thing's row opens its Settings face through the view host (one history step), also one the reader isn't let in on, its ⋯ its row sheet (no Settings row there), the ⋯ shown on a row the reader is let in on and on any other only where its sheet holds an action for them (Delete, Override here, Disable here: none over an empty sheet, as on Global's Subagents, which only agents are let in on); + New here), then Inherit things (`setShowsThings`, with Hide, below Pi, where its face and the host offer it), then Disabled here with its count and Enable; at Pi for its owners This Pi (Start app, `PiSettings` rows); Share as rows (Private, not at Pi) where its face shows it; Manage, each row where its face and the host offer it (Opens with: Default or "Inherited: <app>", its views and the listed apps, `setOpensWith`; Move…, Archive and Delete… where the parent gives `move`); at Pi a 🔒 line, no Manage heading over it alone. It reads the place's management listing whole (`useManagedThings`) and groups, counts and filters it on the page. A thing as seen from the workspace it lives in or comes down to: its head (the kind's icon, its name renamed in place with Rename, "<kind> · in/from <place>", the kind's `Status` part); from above the lines over the part: "From Global · read only here" with Override here for a shown one of an `override` kind the reader's `makes` offers there, and for a Hide holder the Disable switch, any kind ("From Global · Disable here", "Disable here" under the override line; one of an `override` kind hides its kind from above there), then "Edit where it lives ›", opening its Settings face at its place (through the view host: in the app drawing the page, one history step), shown where the reader may see it there; a fixed thing living here its one 🔒 line right under the head (after the status line when the host titles it), saying why it can't be removed or moved (its workspace kind's `fixedLine`, section 8), no Manage heading; its kind's Settings part (read only from above: its values shown, nothing to change); Share as rows where the kind's face shows it; Manage for one living here and not fixed: Rename (let in, the workspace's Rename, while the face's head shows its renamable name: it starts that name's edit in place, never a second rename; none in a face its host names, as a session's pane), then each row where the host offers it and the kind's face allows it: Opens with (only with two views or more: with one, Default and that view mean the same), Move… (`MoveDialog`), Delete (`removeThing`, a confirm); a thing the reader isn't let in on: the head, the 🔒 line of a fixed one, Share and Manage where they apply, never a "no access" mark. The face shows whole once its part, status line and Share list drew (at most 400 ms) |
-| `ThingPart { workspace, thing, part, readOnly? }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads (a placeholder the size of the loading part, with page holds that linger: [ERNDL-1562 Parts never push the page: placeholders the size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562), planned), for a bare row, or for a part the kind doesn't have. `part` is `"Settings"`, `"Status"` (its status line) or a view id the kind's `thingPage` registers (`<ThingPart part="pi.notes.notes" ... />`); an id it doesn't register renders nothing, as a typo does. `readOnly`: the Settings part shows its values and offers no write, where a screen shows a thing it doesn't write to (a level's settings screen showing a thing from above, section 20); the part gets it as `ThingSettingsProps`' `readOnly` (`ThingViewProps` and `readOnly`), and a part that writes honours it: it shows what it shows where it isn't read only, with its controls drawn read only or left out, never nothing |
-| `KindMake { kind, ...MakeProps }` *(reference)* (`/v1/web/kit`) | a kind's or workspace kind's make form (its `make` component, given `MakeProps<Input>`: `workspace`, `overrides?`, `blocked`, `onState`), `kind` by name; nothing for a kind without one (the add sheet makes that one at once) |
+| `Settings { target, titled?, manage? }` | the Settings face of a workspace or a thing (persons and groups have their own views), one list of the settings rows, every control applying at once; `titled: "host"`: the host names it (a session's pane, by its tab), the face draws no head and no Rename row. `manage` (`SettingsManage[]`, among `"opensWith"`, `"inheritThings"`, `"move"`, `"archive"`, `"delete"`): the Manage rows the host offers, an app with its own Move, Archive and Delete elsewhere leaving them out (the coding app: a place's `["opensWith", "inheritThings"]`, its rail row's ⋯ having them, a thing's `["opensWith", "move", "delete"]`, `codingManage`; apps.md "Settings screens"); left out, every one. What a face shows around its parts is the kind's `face` (section 5; a workspace kind's, section 8), the host's `manage` and the reader's ticks, intersected; never a Manage heading over nothing. At its top one way up (not a breadcrumb: one step, a tertiary compact button with ‹): on a thing "‹ <place> Settings", the place it is seen from, on a workspace "‹ <parent> Settings" (the root "Global"), none at Pi; it opens that Settings face through the view host, one history step. A workspace (section 20, "A place's Settings"): its name renamed in place (`setName`, its `rename` tick; the root plain "Global", never renamed: names.md "The root on the page") and "<kind> · in <parent>"; at Pi for a person You (their account rows, `AccountRows`: Profile with their name and Preferences, each opening their own modal route at that section over the face, so the one ⚙ reaches both kinds of settings); Things (local and inherited together by kind, rows alphabetically by displayed name, the kinds implementing an interface whose owner gives a heading as one group under it, as the add sheet groups them: "Model provider", "Machines"; a group with more than one thing one row named by the kind or heading as is ("Model provider") with its icon, their count and ▾ at its end ("2 ▾"), folding open in place (▴, no count) to its things a step in below it, by name, each with its kind's icon and, in an interface's group, its kind's title at its end where the name isn't that title (no sheet, no search; which groups are open is the face's own state, never stored or in the address); inherited things labelled `(from <place>)` individually, never on a group, of an `override` kind only the one in effect; a thing's row opens its Settings face through the view host (one history step), also one the reader isn't let in on, its ⋯ its row sheet (no Settings row there), the ⋯ shown on a row the reader is let in on and on any other only where its sheet holds an action for them (Delete, Override here, Disable here: none over an empty sheet, as on a fixed thing only agents are let in on); + New here), then Inherit things (`setShowsThings`, with Hide, below Pi, where its face and the host offer it), then Disabled here with its count and Enable; at Pi for its owners This Pi (`PiSettings` rows); Share as rows (Private, not at Pi) where its face shows it; Manage, each row where its face and the host offer it (Opens with: Default or "Inherited: <app>", its views and the listed apps, `setOpensWith`; Move…, Archive and Delete… where the parent gives `move`); at Pi a 🔒 line, no Manage heading over it alone. It reads the place's management listing whole (`useManagedThings`) and groups, counts and filters it on the page. A thing as seen from the workspace it lives in or comes down to: its head (the kind's icon, its name renamed in place with Rename, "<kind> · in/from <place>", the kind's `Status` part); from above the lines over the part: "From Global · read only here" with Override here for a shown one of an `override` kind the reader's `makes` offers there, and for a Hide holder the Disable switch, any kind ("From Global · Disable here", "Disable here" under the override line; one of an `override` kind hides its kind from above there), then "Edit where it lives ›", opening its Settings face at its place (through the view host: in the app drawing the page, one history step), shown where the reader may see it there; then, for a shown one of a configuration kind that adds up (instructions) with a make form, the reader let in on it, holding Hide and offered the kind by `makes`, Override here: the add sheet on its make form starting from this one, and once made this one disabled here (`hideThing` `shown: false`), so the copy replaces it here and below, its Settings face opening; a fixed thing living here its one 🔒 line right under the head (after the status line when the host titles it), saying why it can't be removed or moved (its workspace kind's `fixedLine`, section 8), no Manage heading; its kind's Settings part (read only from above: its values shown, nothing to change); Share as rows where the kind's face shows it; Manage for one living here and not fixed: Rename (let in, the workspace's Rename, while the face's head shows its renamable name: it starts that name's edit in place, never a second rename; none in a face its host names, as a session's pane), then each row where the host offers it and the kind's face allows it: Opens with (only with two views or more: with one, Default and that view mean the same), Move… (`MoveDialog`), Delete (`removeThing`, a confirm); a thing the reader isn't let in on: the head, the 🔒 line of a fixed one, Share and Manage where they apply, never a "no access" mark. The face shows whole once its part, status line and Share list drew (at most 400 ms) |
+| `ThingPart { workspace, thing, part, readOnly? }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads (a placeholder the size of the loading part, with page holds that linger: [ERNDL-1562 Parts never push the page: placeholders the size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562), planned), for a bare row, or for a part the kind doesn't have. `part` is `"Settings"`, `"Status"` (its status line) or a view id the kind's `thingPage` registers (`<ThingPart part="pi.markdown-documents.document" ... />`); an id it doesn't register renders nothing, as a typo does. `readOnly`: the Settings part shows its values and offers no write, where a screen shows a thing it doesn't write to (a level's settings screen showing a thing from above, section 20); the part gets it as `ThingSettingsProps`' `readOnly` (`ThingViewProps`, `readOnly` and `kept`: who keeps the thing from which config file, read from its located row, section 8 "Kept things"), and a part that writes honours it: it shows what it shows where it isn't read only, with its controls drawn read only or left out, never nothing |
+| `KindMake { kind, ...MakeProps }` *(reference)* (`/v1/web/kit`) | a kind's or workspace kind's make form (its `make` component, given `MakeProps<Input>`: `workspace`, `overrides?`, `prefill?`, `blocked`, `onState`), `kind` by name; nothing for a kind without one (the add sheet makes that one at once) |
 | `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`kind`: a kind or an interface, as list filters take it; no link part: the sheet makes, it never links) | the add sheet, one history entry (Back closes it whatever step it shows): **Recommended here** first (what `Recommended` names for this place's workspace kind and the app drawing the page, `useDrawingApp()`, filtered by `makes`: never greyed), then **More**: everything `makes` offers, Places (workspace kinds) and Things apart, things by interface under the owner's heading, each row naming its plugin; where the place's workspace kind folds configuration (`workspacePage`'s `configuration`, section 8: a session), the configuration kinds (`thingPage`'s `configuration`, `isConfiguration`) not recommended there leave Things for one row after it, "Configuration" with the muted line "Usually set on a place above, so everything below gets it", their count and ▾, opened in place (▴) to their rows (an interface's row there where all its kinds are configuration; the fold is the sheet's own state, kept across its steps, never stored or in the address), a sheet narrowed by `kind` folding nothing; one search over both, ignoring the fold (a configuration kind matching shows in Things, its end "Configuration · <plugin>"); an `override` kind with one from above applying here reads "<Kind> · Override here", its form starting from that one (where every one above is hidden here, a quiet place, the row reads the kind's name alone and its form starts from the kind's defaults: a hidden one is never read). A pick shows the kind's make step in the same sheet (the head with the name renamed in place, the kind's `KindMake` rows, one Make with what is missing; a kind without a form is made at once, named by its kind, and opens), its back control "All kinds" returning to the list; `start: { kind, overrides? }` opens on one kind's form (no list; its back control is Cancel); a refusal shows its text with the form keeping what was typed. Done, with `opens` what was made opens through the view host while the sheet is open (the page takes the sheet's entry: Back from it lands where the person was; a make answered after Back opens nothing), then `onAdded(added)` gets it; without, the sheet closes and `onAdded` gets it: `{ kind: "thing", thing }` or `{ kind: "workspace", workspace }` (made right below) |
 | `HereRows { workspace, rows, tap? }` | the things living at a place grouped as in Settings (`rows`: its management rows living there, as the caller picks them): by kind (the kinds implementing an interface with a heading as one group under it), the override kinds first, then by title (the one rule, pure over plain data in `/v1/web`: `kindGrouping({ kinds, headingOf, kindTitle, kindIcon, text })` and `groupRows(rows, kindOf, grouping)`, `useKindGrouping()` the page's; the coding rail groups by it too); a group with one thing its row, one with more a row named by the kind or heading folding open in place to its things, as on Settings; a thing's row opens its Settings face (`tap: "settings"`, the default: Settings' rule, let in or not; its ⋯ only where its sheet holds an action for the reader), or with `tap: "open"` (a list for opening things: the coding app's Things · N) the thing, either through the view host (`useLinks().open`, so a host providing its own, `ViewHostProvider`, opens it where it shows things: the session's area), and its ⋯ its one sheet. Rows only, placed in a `RowList` |
-| `Share { workspace, thing?, here? }` | the people with a role here (`usePeople`, section 14) and the links: for a Share holder first Add people, Make group (a workspace's), Invite link and Private, so they stay in reach however many parties there are; then one list, one row per party (the owners first, then by role, Admin, Editor, Participant, Viewer, then by name, unnamed agents last: the things plugin's `shareOrder`; with `here`, the people who have the place open now, those first, each with a "here now" dot on their initial, and the reader's row named "(you)"), past eight parties a filter by name above it, the list scrolling in a box of its own, its name opening their page through the view host where that page admits the reader (a party present at the workspace; else text, as an agent's), its role, "from P" for a row from above, "Why?" naming the deciding row and who set it ("Participant, set at Webshop by Badlogic"; a row an invite link wrote: "through an invite link from Ann"); for a Share holder (Admin) a role menu per row (the four rungs, plugin roles under "More roles", Use inherited (its rung from above), Remove from here), a row from above changed by writing one here; each owner marked Owner, locked; for an owner reading a person's row, Make owner or Remove as owner in its sheet (`AllPeople.setOwner` through its question, as on All people's person sheet, section 10); Add people (the picker and the agents picker, then a role; a session's agents given a row outside their session say first that the session goes Private, unless it is Private already, Add waiting while that is unknown), Invite link (`Invite`), Private (with a preview of who stops coming in: `PrivatePreview`'s rows), and, below the list, the open links, each with the people who came through it and Revoke (asking whether to remove them too). A table on a desktop, a card per party on a phone, menus as sheets there |
+| `Share { workspace, thing?, here?, inSheet? }` | **People with access** lists the parties with a role here (`usePeople`, section 14), one row per party (owners first, then by role, Admin, Editor, Participant, Viewer, then by name, unnamed agents last: the things plugin's `shareOrder`; with `here`, people who have the place open now come first with a "here now" dot, and the reader's row is named "(you)"). Past eight parties a filter by name sits above the independently scrolling list. A row shows its role and origin. Where the reader can open the party's page, its name opens that page through the view host. "Why?" names the deciding row and who set it ("Participant, set at Webshop by Badlogic"; a row an invite link wrote: "through an invite link from Ann"). For a Share holder (Admin) the role menu offers the four rungs, plugin roles under "More roles", Use inherited (its rung from above), and Remove from here; a row from above is changed by writing one here. Each owner is marked Owner, locked. Owners can Make owner or Remove as owner in a person's sheet (`AllPeople.setOwner` through its question, section 10). **Add access** sits beside the list heading and replaces that view when the host passes `inSheet`. People, Groups and Agents each have their own searchable tab. Agents lists sessions directly when there are no named workspaces. Otherwise it offers a workspace browse step and search across workspaces. A session's creation time helps identify it. Choosing a recipient opens the role step in the same sheet. A single Back control returns to the preceding step and a successful grant returns to People with access. In inline Share, Add access opens its own sheet. A session's agents given a row outside their session warn that the session goes Private unless already Private, and Add waits while that is unknown. **Sharing options** below the list contains Make group (for workspaces), Invite link (`Invite`), Private (with `PrivatePreview`'s rows), and open links, each row with Revoke at its end and opening the people who joined through it, Revoke there too (both asking whether to remove them too). A table on a desktop, a card per party on a phone, role menus for existing rows as sheets there |
 | `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`pi.things.person`) shows it |
 | `PersonName { person }` (`/v1/web/kit`) | `PersonDetails`' name part alone: the person's name with Rename, for themself; nothing for anyone else. The person page's head draws it |
 | `RailView { model }`, `RailRowView { row, model }` | the coding app's views of its rail over its headless model (section 20), replaceable like any token |
-| `Invite { workspace, thing?, onClose }` | the invite sheet: role (any rung, Admin too; an Admin link of more than one use says that everyone who opens it becomes an Admin here), target (this place, or one thing living here or coming down that the reader may share, its row's `shares`, a thing they manage without being let in on included, whose kind's face shows Share (section 5: never a login or a machine), by name; `thing` to begin with; a chosen thing that leaves the list, or one the list hasn't loaded yet, is never this place in its stead: it shows as not available, and the preview and the link wait until the person chooses again), uses (one, a number, unlimited), how long it is valid (an hour to 90 days, 7 days at first), an optional group (`usePicker`'s `inviteGroup`), a note; a preview, read-only, of what the person would get, in words per thing ("Notes: Read, Write"; "Defaults: Read": a thing from above at most Participant's, rule (c) for a newcomer with no row where it lives), the World's answer (`InvitePreview { workspace, thing, role, group }`, held for the link as it stands, live: the link's rung and the rows of the group it joins, by the same rules as their answers once they come in; a link to one thing without a group read by key, with one every thing here), named by the kinds' tick labels (`ThingKindsView`); for a session, apart, the machines its own agents work on now (`InviteAgents { workspace, agentsOn: MachineV1 }`, held once per sheet); the link to copy (`Workspace.invite`) |
+| `Invite { workspace, thing?, onClose }` | the invite sheet: role (any rung, Admin too; an Admin link of more than one use says that everyone who opens it becomes an Admin here), target (this place, or one thing living here or coming down that the reader may share, its row's `shares`, a thing they manage without being let in on included, whose kind's face shows Share (section 5: never a login or a machine), by name; `thing` to begin with; a chosen thing that leaves the list, or one the list hasn't loaded yet, is never this place in its stead: it shows as not available, and the preview and the link wait until the person chooses again), uses (one, a number, unlimited), how long it is valid (an hour to 90 days, 7 days at first), an optional group (`usePicker`'s `inviteGroup`), a note; a preview, read-only, folded at first (What they will see, its count of things at its end), of what the person would get, in words per thing ("Document: Read, Write"; "Defaults: Read": a thing from above at most Participant's, rule (c) for a newcomer with no row where it lives), the World's answer (`InvitePreview { workspace, thing, role, group }`, held for the link as it stands, live: the link's rung and the rows of the group it joins, by the same rules as their answers once they come in; a link to one thing without a group read by key, with one every thing here), named by the kinds' tick labels (`ThingKindsView`); for a session, apart, the machines its own agents work on now (`InviteAgents { workspace, agentsOn: MachineV1 }`, held once per sheet); the link to copy (`Workspace.invite`) |
 | `ManageDialog { workspace, thing?, onClose }` | Share (of the workspace, or of `thing`) in a modal or a phone sheet |
 | `ModelPicker { models, value, onChange?, returnFocus?, variant? }` | picks a `ModelChoice` (a model and its thinking level) from the `ProviderRows[]` that `useSessionModels` answers; the one picker wherever a model is chosen (the composer's footer, the new-session and project forms, session defaults), on Elanor's `SearchableDropdown` and `Dropdown` as they are. Two triggers, each naming itself and as wide as its value: the model ("Claude Sonnet (Anthropic)": its name, its provider's own name in brackets in the secondary text colour, `ProviderRows`' `name`: "Claude Sonnet 5.5 (Personal Radius)") and, for a reasoning model or one not offered, the thinking level. `variant` `"field"` (the default: Elanor's field triggers in a group named "Model", a `fieldset`, which a caller captions with a legend and never wraps as a field's one control) or `"ghost"` (the composer's footer, Max's Composer spec: compact ghost triggers in the secondary text, 14px/20px, with no chevron and no group, the footer's own controls; in a composer up to 40rem wide the provider is left out, the model's name is cut first, then the thinking level). The model's list: a popover at every width, a search field at its top that takes the focus as it opens (not on a touch screen, where it would raise the keyboard), over the models grouped by model provider, each group headed by the provider's own name (two logins of one provider apart) (the one in use first, then those the person chose last on this device, then by nearness; in a group by name); typing ranks one list (the name starting with what is typed first), each model with its provider, Enter taking the first; nothing matching says "No models found." where the first result would be. The thinking level's: a popover of the levels. A check at the end of the chosen row. Back closes an open list as the page goes back (no history entry of its own). A model picked keeps the thinking level (`medium` without one), a level keeps the model; the choice there is, picked again, changes nothing (no `onChange`). While `models` is `undefined`: both triggers in place, nothing to open, each with a skeleton (a ghost trigger's for its text, as the spec shows; a field trigger's over the whole trigger, whose fill would hide a text's). Read-only without `onChange`: the choice as plain text, "No model chosen" for `null` (a toolbar's in its secondary text, standing where a trigger's text would). With `onChange`, `null` reads "Choose a model". A chosen model not offered: in a form marked "Not available here", also with no models at all (then plain text, nothing to open); in a toolbar plain, its composer saying why above the field (`useModelNotice`). No models and no choice: the no-models line in a form, nothing in a toolbar. `returnFocus`: where the focus goes when a list closes (a pick, Escape, its trigger) instead of the trigger, the new value announced from the trigger (the composer gives its text, not on a touch screen) |
-| `FilePreview { session, path }`, `FilePane` (the files plugin's) | a path a tool card names (full, or relative to the session's location; a tool's spelling: `@`, `file://`), placed on the session's start machine. Its chip, opening the file in the File pane's pending tab, is the transcript's `PathChip` (section 18, "An answer's mentions"). `FilePreview`: the file shown in place by its viewers, in a `FileCard` cut to the card's height with Show more, only for a file a registered viewer that previews lists (`FileViewer.previews`: a picture, a sound, a video, a PDF, a page; a file only the text viewer shows, or Markdown rendered, has its text in the card already), nothing for a reader without Use on the machine, a path that can't be placed or names no file. The File pane (`FilePane`, a side entry opened only by `open`, placed `grouped`, a tab per file titled by its name; piece `<machine>/<path…>`: the path's names, a Windows path's root first as a segment of its own, `C:` or `\\server\share`, each with a `\` as `%5C` and a `%` as `%25`): one file by its viewers, flat, its media whole, a foot of one height (its size and type, its viewers' menu, Download), a text numbered by line; a folder there says so and offers the Files pane at it. The Files pane opens a file tapped in it there as the pending tab, a double-clicked one kept, the file its tree's current row. A picture, in place or in the File pane, opens full screen at a press (Elanor's `ImageViewer`, the transcript's look, as a sheet Back closes), with Download, and in place with Open in tab (the File pane's pending tab, once the sheet closed). The tab is the file's alone: a line asked for it (below) changes no tab and no address |
-| `FileLinks { session, children }`, `useFileLink(path)`, `FileLinking`, `FileLinkingContext`, `FileLinksProvider` (the files plugin's) | links to a session's files for what `FileLinks` holds: `useFileLink(path)` (a path as a tool names it, placed as `FilePreview` places it) answers its opening, `(line?) => void`, once the machine said (`Files.info`, as the reader, once per path per `FileLinks`) it names a file, `undefined` while it is asked, where it names a folder or nothing, outside `FileLinks` and where the session shows without an area. The opening opens the file the machine named in the File pane's pending tab, and a `line` (1-based) is asked for it first (page state, `AskedLines`): its viewers mark it (`FileViewerProps.line`; the text viewer a band behind it in the gutter and the text, `[data-files-line-mark]`), a file shown otherwise (a page, Markdown rendered) shows its text for it, and the pane brings the mark into sight once. `FileLinks` places its token, `FileLinksProvider`, and keeps what it holds as it is while no page facet implements it. The coding tools' steps link through it (section 18, "Tool cards") |
+| `FilePane` (the files plugin's) | a path a tool card names (full, or relative to the session's location; a tool's spelling: `@`, `file://`), placed on the session's start machine. Its chip, opening the file in the File pane's pending tab, is the transcript's `PathChip` (section 18, "An answer's mentions"); a file is never shown in place in the transcript. The File pane (`FilePane`, a side entry opened only by `open`, placed `grouped`, a tab per file titled by its name; piece `<machine>/<path…>`: the path's names, a Windows path's root first as a segment of its own, `C:` or `\\server\share`, each with a `\` as `%5C` and a `%` as `%25`): one file by its viewers, flat, its media whole, a foot of one height (its size and type, its viewers' menu, Download, a "…" menu: Show in Files, the Files pane at the file, inside a session's area; Copy path, the file's full path on its machine), a text numbered by line; a folder there says so and offers the Files pane at it. The Files pane opens a file tapped in it there as the pending tab, a double-clicked one kept, the file its tree's current row. A picture in the File pane opens full screen at a press (Elanor's `ImageViewer`, the transcript's look, as a sheet Back closes), with Download. The tab is the file's alone: a line asked for it (below) changes no tab and no address |
+| `FileLinks { session, children }`, `useFileLink(path)`, `FileLinking`, `FileLinkingContext`, `FileLinksProvider` (the files plugin's) | links to a session's files for what `FileLinks` holds: `useFileLink(path)` (a path as a tool names it, placed as `FilePane` places it) answers its opening, `(line?) => void`, once the machine said (`Files.info`, as the reader, once per path per `FileLinks`) it names a file, `undefined` while it is asked, where it names a folder or nothing, outside `FileLinks` and where the session shows without an area. The opening opens the file the machine named in the File pane's pending tab, and a `line` (1-based) is asked for it first (page state, `AskedLines`): its viewers mark it (`FileViewerProps.line`; the text viewer a band behind it in the gutter and the text, `[data-files-line-mark]`), a file shown otherwise (a page, Markdown rendered) shows its text for it, and the pane brings the mark into sight once. `FileLinks` places its token, `FileLinksProvider`, and keeps what it holds as it is while no page facet implements it. The coding tools' steps link through it (section 18, "Tool cards") |
 | `FileTypes`, `fileTypes(self, types)` (the files plugin's, `/v1/files`) | the MIME types file names say, any plugin's, on each host from its facets there (the server's and the page's): `FileType { extension, type }` (`extension` lower case without the dot), by extension in plugin order (the first by plugin name keeping one, a second reported); the files plugin's own are the extensions it knows, from its one table (`file-type.ts`: each with its type and how Pi treats it: media an element shows, an HTML page, or only named), on both. The download route types a file by the server's (a name none says: `application/octet-stream`), the File pane's foot says the page's. A download is an attachment with `nosniff`, never shown on Pi's origin, so no type makes a file run there; how a file shows is its viewers' (an HTML file's page in a sandboxed frame of the page route) |
-| `FolderPicker { workspace, machine, start?, onPick, onClose, frame? }`, `FilePicker { … }` (the files plugin's) | the pickers: one machine browsed through `Files { workspace, machine }` (the machine rule judged in `workspace`), at `start` resolved through `info` (a link, a trailing `/`, `..`), else at the machine's home; in their own sheet (`SheetFrame`, `frame` `"sheet"`, the default: the caller opens it with its own `useSheet` and renders it while open; Back closes it with the sheets under it, one stack, one entry; its close button only it) or, with `frame` `"inline"`, drawn inside the caller's own popover or sheet (`LocationPicker`'s Browse…; `onClose` never called). The look is `LocationPicker`'s: the path as crumbs (`~ › code` below the machine's home, else `/ › srv`, on Windows `C:\ › srv`), each a tap back up; a filter over the names loaded (`matchesWords`); in the folder picker first the row "Use ~/code", picking the folder shown; then the entries as `ChoiceRow`s (a folder with its ›, a link, a file), More while the list goes on (the folder's `FolderListing`); loading, an empty folder and a failure with Retry (the folder read again) as muted notes; a "…" menu at the crumbs with
+| `FolderPicker { workspace, machine, start?, onPick, onClose, frame? }`, `FilePicker { … }` (the files plugin's) | the pickers: one machine browsed through `Files { workspace, machine }` (the machine rule judged in `workspace`), at `start` resolved through `info` (a link, a trailing `/`, `..`), else at the machine's home; in their own sheet (`SheetFrame`, `frame` `"sheet"`, the default: the caller opens it with its own `useSheet` and renders it while open; Back closes it with the sheets under it, one stack, one entry; its close button only it) or, with `frame` `"inline"`, drawn inside the caller's own popover or sheet (`onClose` never called). The look: the path as crumbs (`~ › code` below the machine's home, else `/ › srv`, on Windows `C:\ › srv`), each a tap back up; a filter over the names loaded (`matchesWords`); in the folder picker first the row "Use ~/code", picking the folder shown; then the entries as `ChoiceRow`s (a folder with its ›, a link, a file), More while the list goes on (the folder's `FolderListing`); loading, an empty folder and a failure with Retry (the folder read again) as muted notes; a "…" menu at the crumbs with
 "Show hidden files" (the Files pane's choice too: `FolderListing`'s `hidden`). Moving between folders is the picker's own state, no history step. The folder picker lists only folders (its listing's `folders`; a link sorts with the files: a linked folder is not offered); the file picker lists folders and files and picks a file by a tap (a link resolved first: to a folder it opens). `onPick(path)` gets a full path, resolved; an answer that comes after the folder, the machine or the open picker changed is dropped; a person without Use on the machine, or whose Use ends while it is open, sees the refusal in the picker. |
-| `FileViewers`, `fileViewer(self, viewer)` (the files plugin's) | the ways files show, any plugin's: `FileViewer { viewer, title, extensions, holds, previews, component }` (`viewer` `<plugin>.<short>`, the first by plugin name keeping one; `title` its tab's words; `extensions` lower case without the dot; `holds` `"text"` or `"bytes"`; `previews` whether a tool card's file shows in place by it, `FilePreview`: not where the card holds its text already). A file shows by every viewer listing its extension, in plugin order, then by the text viewer unless one holds `bytes`; a file none lists by the text viewer alone; several are its choices (a segmented control in a card's header, a menu at the File pane's foot), the first shown at the start. `component` gets `FileViewerProps { file, place, onStatus, line? }`: `file` a `ViewedFile` (`name`, `path`, `size`, `text(ctx)` (`Files.read`'s text, `undefined` past it), `url(lasts, ctx)` (`Files.download`), `page(ctx)` (`Files.page`)), `place` `"pane"` or `"inline"`, and `onStatus` taking `{ kind: "loading" \| "shown" }` or `{ kind: "failed", text }` (the card's placeholder, its media, or the text in its place); it is mounted while loading and on failure too; `line`, a line asked for the file (`FileLinks`), which a viewer that shows lines marks. The files plugin's own: text (read-only, the code typeface, colored in the language its name says where it shows: `CodeText`, `codeLanguage`), picture (a blob URL of its bytes), sound and video (their element from an address lasting a day), PDF (the browser's own viewer in a frame of a blob URL typed `application/pdf`; where the browser has none, `navigator.pdfViewerEnabled` false as on Chrome for Android, it says to download it), page (an HTML file in a sandboxed frame of the page route: its inline styles and `data:` pictures, no scripts, nothing loaded from elsewhere). A Markdown viewer (rendered) is not built yet (ERNDL-1659) |
-| `LocationPicker { workspace, value, onChange?, empty?, look }` | where a session works, the one folder picker wherever a machine and folder are chosen (a project's make step, session defaults, the coding app's start composer in its sentence, its pick for one session's make only: it never changes the Defaults it starts from, where backups go): its words as the trigger, `look` `"pill"` (a ghost pill, machine first: "🖥 This device · ~/code/pi ▾") or `"phrase"` (the same pill in a sentence, folder first: "🖥 ~/code/pi on build-box ▾", the start composer's "Start a session in webshop, working in …") or `"row"` (a settings row's value, folder first: "~/code/pi · This device ›") or `"line"` (a session header's line, machine first, on This device the folder alone: `SessionLocation`'s); a folder below the machine's home as `~` or `~/…` once `Files`' followed `home` is in, a machine no row names said so; `null` is This device's home ("~"), or `empty`'s words where `null` is nothing chosen yet (a project's "Choose", no Home marked current). A press opens its choices, a popover below the trigger on a desktop, a sheet on a phone (`useSheet`: Back closes it; moves inside it are no history steps), each opening at the choosing state: the machines the person may use there (`useMachines`: This device first, then by name; an offline one greyed, not offered), a tap only switching the folders below to that machine; on it Home with its full path, the person's recent folders there (`RecentFolders`, up to five, newest first) and Browse… (only with the files plugin), which draws its `FolderPicker` inline for that machine under a bar with Back (to the choosing state) and the machine's name, opening at the folder shown (the value's on that machine, else the home); its "Use ~/code" picks the folder it shows, placed by the machine first (`Files.folder`; a refusal shows under it). A tap on a folder (Home, a recent one, Use) hands its `Location` to `onChange` and closes. Read-only without `onChange`: the words as text |
-| `SessionLocation { session, conversation? }` | where a session runs, the line beside its title in the coding app's session header on a desktop (under it on a phone): its main conversation's chosen location (its own, else the session's; live, whoever moved it), or with `conversation` a subagent's (its own, else the main conversation's: a subagent's view, section 9 "Subagents"), in the folder picker's words ("slayer · ~/code/webshop"; on This device the folder alone), one line. With Configure on the agent thing it is the folder picker (`LocationPicker` with `look: "line"`): a pick moves the session's default and its main conversation (`moveLocation`, its checks; a person's recent folder), from the next run, a muted "from the next run" after it while the run under way still works elsewhere (section 9). Without Configure a press opens it whole, read only, in the picker's look (a popover on a desktop, a sheet on a phone that Back closes): the machine and the folder as settings rows, the full path under them; nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing |
+| `FileViewers`, `fileViewer(self, viewer)` (the files plugin's) | the ways files show, any plugin's: `FileViewer { viewer, title, extensions, holds, component }` (`viewer` `<plugin>.<short>`, the first by plugin name keeping one; `title` its tab's words; `extensions` lower case without the dot; `holds` `"text"` or `"bytes"`). A file shows by every viewer listing its extension, in plugin order, then by the text viewer unless one holds `bytes`; a file none lists by the text viewer alone; several are its choices (a menu at the File pane's foot), the first shown at the start. `component` gets `FileViewerProps { file, onStatus, line? }`: `file` a `ViewedFile` (`name`, `path`, `size`, `text(ctx)` (`Files.read`'s text, `undefined` past it), `url(lasts, ctx)` (`Files.download`), `page(ctx)` (`Files.page`)), and `onStatus` taking `{ kind: "loading" \| "shown" }` or `{ kind: "failed", text }` (the pane's loading note, its media, or the text in its place); it is mounted while loading and on failure too; `line`, a line asked for the file (`FileLinks`), which a viewer that shows lines marks. The files plugin's own: text (read-only, the code typeface, colored in the language its name says where it shows: `CodeText`, `codeLanguage`), picture (a blob URL of its bytes), sound and video (their element from an address lasting a day), PDF (the browser's own viewer in a frame of a blob URL typed `application/pdf`; where the browser has none, `navigator.pdfViewerEnabled` false as on Chrome for Android, it says to download it), page (an HTML file in a sandboxed frame of the page route: its inline styles and `data:` pictures, no scripts, nothing loaded from elsewhere). A Markdown viewer (rendered) is not built yet (ERNDL-1659) |
+| `LocationPicker { workspace, takes?, value, onChange?, empty?, look }` | where a session works, the one folder picker wherever a machine and folder are chosen (a project's make step, session defaults, the coding app's start composer in its sentence, its pick for one session's make only: it never changes the Defaults it starts from, where backups go): its words as the trigger, `look` `"pill"` (a ghost pill, machine first: "🖥 This device · ~/code/pi ▾") or `"phrase"` (the same pill in a sentence at its type, the folder's path below the home, "at <machine>" after it off This device: "~/code/pi ▾", "~/code/pi at build-box ▾", a scratch folder "a scratch folder", "a scratch folder at build-box" off This device; the start composer's "Work on webshop in …", and read only inside Where's trigger with no project, "Work in …"; the folder's full path its tooltip and its description, read-only too) or `"row"` (a settings row's value, folder first: "~/code/pi · This device ›") or `"line"` (a session header's line, machine first, on This device the folder alone: `SessionLocation`'s); a folder below the machine's home as `~` or `~/…` once `Files`' followed `home` is in, a machine no row names said so; `null` is This device's home ("~"), or `empty`'s words where `null` is nothing chosen yet (a project's "Choose", no Home marked current). With `takes: "choice"` (the start composer, session defaults) its value is a `LocationChoice`, `null` a scratch folder on This device, worded "Scratch folder" ("a scratch folder" in a phrase), and the page offers "Scratch folder" first on the machine shown (marked current where it is the choice); `preset` (a place's own location: the start screen's project folder, a session's place's default folder for its moves, never a scratch folder there) shows above the machine's folders in a group of its own, checked while chosen, a pick going back to it; a session's move, a project's folder and where backups go take folders only. A press opens the command menu on the location page (`useOpenCommandMenu`, its chip "Change location"; Change location… and Change default location… answer the same page): the machine a chip in the field (the value's machine while usable and online, else This device, else the first online; Backspace in the empty field takes it away, listing the machines the person may use there (`useMachines`: This device first, then by name; an offline one shown, not picked), a pick of one its chip again); below an empty query Home with its full path, the person's recent folders there (`RecentFolders`, up to five, newest first), Browse… (the query set to the current folder's path: its subfolders) and the other machines; words rank the recent folders and search the machine's folders below its home (`Files.search` with `only: "folders"`); a path typed (`~/code/`, `/srv/x`, one holding a separator: read in the home) lists the subfolders of the folder it names starting with the name after its last separator (`Files.complete`) under "Use <path>"; Tab on a folder, a press on Browse… or a machine goes on (the folder's path typed with a separator after it). A pick of a folder hands its `Location` (with `takes: "choice"`, a folder choice; New scratch folder a scratch choice on that machine) to `onChange` and closes the menu, a path typed or found placed by the machine first (`Files.folder`; a refusal shows as the menu's failure notice). Read-only without `onChange`, or while the commands plugin is off: the words as text |
+| `SessionLocation { session, conversation? }` | where a session runs, the line beside its title in the coding app's session header on a desktop (under it on a phone): its main conversation's chosen location (its own, else the session's; live, whoever moved it), or with `conversation` a subagent's (its own, else the main conversation's: a subagent's view, section 9 "Subagents"), in the folder picker's words ("slayer · ~/code/webshop"; on This device the folder alone), one line. With Configure on the agent thing it is the folder picker (`LocationPicker` with `look: "line"`): a pick moves the session's default and its main conversation (`moveLocation`, its checks; a person's recent folder), from the agent's next tool call or request (section 9). Without Configure a press opens it whole, read only, in the picker's look (a popover on a desktop, a sheet on a phone that Back closes): the machine and the folder as settings rows, the full path under them; nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing |
 | `FromLabel { from }` (`/v1/web/kit`) | where a row comes from in words: "Set here" for `null`, else "from Team" ("from Global" for the root), naming the workspace `from` (an id on the reader's own path) through `useTargetNames`, "inherited" while it loads; a screen that located the path already names it from there |
-| `Transcript { session, conversation, onShown?, onQuote? }` | a conversation's transcript (the rows only, newest at the bottom), with tool cards and entry renderers, in a virtual list (only the rows near the viewport in the DOM, their heights kept for the 8 conversations shown last, following the end, earlier pages loaded as the reader nears the start). `onShown(answeredAt)` reports the newest answer shown (its row on screen while the page is visible), at most once per answer; whoever hosts the transcript writes the read mark, never the transcript (the session's own view, `pi.transcript.session`, writes the reader's `ReadAt` as the coding app's frame does). With `onQuote`, each finished answer has a Quote action that hands it to the host (which quotes it into its composer through the handle). `SessionComposer { session, conversation, ref? }` (the composer wired to the conversation's `submit` and `abort`, with `ModelPicker` (`variant="ghost"`) in its footer: its conversation's choice (its own, else the session's model for the main conversation and a subagent's reported model for another: `ConversationChoice { session, conversation }`, `/v1/sessions`, on the server by key, with the subagent's name and whether it is archived, held by a person let in on the session's agent thing (never a worker), so another conversation's activity renders the composer not), set with `setModel({ conversation })` on the session's agent thing by a holder of Configure (the main conversation's model is the session's default too), plain text for anyone else, a pick shown at once and a refused one back with its reason above the field; an archived subagent's says "Sending restores this subagent" above the field to a holder of Archive, whose send restores it first (`archiveAgent`), and is none for a reader without Archive (section 9, "Subagents"); the models' hold refused or failed said above the field in its words; no model to answer said above the field as a state, a warning without a ×, announced only when it starts while the person watches (no model offered here, "Messages get no answer until one does"; the chosen model not offered, messages getting no answer until another is chosen; none chosen while some is offered, "No model is chosen"), with Choose model for a holder of Configure while some model is offered, which opens the footer's picker (on a touch screen taking the focus out of the text first, the picker's search not focused); all three in the composer's `header`, one at a time (the archived subagent's first); a pick and a send go out at once, unordered (the settings reach the worker eventually: a send right after a pick may go to the previous model); nothing for a reader without Send; `ref` receives the composer's handle, `SessionComposerHandle`: the field's `ComposerHandle` and `pickModel()`, which opens the footer's model list as a press of its trigger does (on a touch screen as a tap does, its search not focused), nothing while the reader can't change the choice (the session's view calls it from a run that ended for want of a model, its Pick a model)) and `Composer { draft, where, location?, slots?, send, stop?, check?, notice?, header?, footer?, placeholder?, ref? }` (the field, on Elanor's `Composer`; `placeholder` its empty words, "Message Pi…" by default, a subagent's "Message reviewer…": words and chips (mentions of every mention type, a paste of more than ten lines, a quoted long answer) in one field, sent as parts (`send(parts, whenBusy, context, files?)`: words and mentions, a paste and a quote as their text; Send and Enter steer, Alt+Enter queues a follow-up, and in a session Send's menu, a right click or a long press on Send, offers Steer and Queue with their keys, Max's Composer spec); `where` (`MentionWhere`) is where it writes and its completions look, with `location` where work happens there when its host chose it (the start composer's pill), and in the places its chips add (`MentionTypePage.scope`, read from the draft at each change, the same places while they stay the same: section 18, "Scopes"); given `check` (the session's composer gives `Mentions.check`), a mention the agent can't read shows the warning look and "Pi can't read this", asked about its first `MENTIONS_MAX` mentions 300 ms after the set of mentions changes, on a focus from outside the composer and when `check` comes or changes (a restored draft); `slots` the slots of `ComposerParts` it takes (by default all; an app's own composer picks); `header` is what the placing view shows above the field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's `Notice`s: the session's composer's state, a warning without a ×, with its action), `notice` (an event from the placing view, a refused model pick, with a ×) after it; a press on a control in either keeps the focus in the text (a phone's keyboard stays up); `header` and `footer` memoized by the placing view (a new element renders the composer's root again); the composer's parts from `ComposerParts` below; Enter sends and Shift+Enter adds a line, on a touch screen Enter adds a line and only Send sends; a refusal comes back before what was written since with its reason above the field, several in the order they were sent; a send not yet answered lives only in the page (a page load or a closed tab before then loses it); Stop while the agent works for a holder with Stop and only while the field is empty, and Escape under the same rule; the draft per person and `draft` key, kept across page loads; `ComposerHandle.quote(Quote)` inserts a quote, a long answer as a chip, once per answer; `ComposerHandle.attach(files)`, there while the composer can attach, attaches files at the caret as a paste of them does; `ComposerHandle.insert(value)` inserts words and mention chips at the caret as a composer button's `insert` does, spaced, and focuses the text after them but on a touch screen: mentions dropped on the view) are tokens of their own, so an app swaps each alone; all three hold the conversation's `AgentConversation` through `useHeld`, one reference per page. A host that shows the session's conversations (the session's own view, the coding app's frame) provides its opener (`OpenConversationProvider`, `OpenConversation(conversation, where?)`: a subagent's transcript in place of the main one, a step; the main conversation, back; with `"beside"`, a subagent beside the conversation shown where the host has an area, its tab there (the subagents plugin's `SubagentPane`: the coding app's frame), else in place as without), which `useOpenConversation` gives what it shows (the subagent tool's card and a report's sender line open `beside`; the subagents' list's rows too, its Open in full view and Main in place; `undefined` elsewhere). `WorkingMark { working }` is the sign of a working agent (pi's braille comet, a six-dot cell whose head runs while `working`; at rest the same six dots, alike and still, so starting and stopping moves nothing; decorative), a token so every place drawing an agent's work draws it alike: a running line's start, the subagents' summary and list. `SenderLine { sender }` (`MessageSender`: a person by name, a subagent with its conversation and, for a report, its outcome (a press opens it where the host opens conversations), another agent; drawn as Elanor's `Message.Sender`, a robot before an agent's name) is a token as well, so every transcript names senders alike. Who sent a message is the input entry's author (section 6, "Who sent an input"), never its text: the reader's own message sits at the end side, named "You", with room for the status before its time; anyone else's at the start side with the transcript's rows placing `SenderLine` first in it (a person by their name now, looked up by id in the session's people list, held once per page; one not in it by the name the entry stored; a subagent's report after a robot, "· failed" for a failure; another session's agent by its session's name; Durable's own `pi.user` as "Agent"; another plugin's message without a renderer as "Someone"); another agent's message of the session (a subagent's report or message) drawn as Markdown, as an answer's, cut at about four lines under Show more, the main agent's messages as written in a subagent's transcript; every reader sees the names; a run of queued messages carries its one "Queued" note on the last of one sender's run queued the same way; the reader's own queued messages, for a holder of Send, have Edit and Cancel (Max's Message spec: quiet icons beside the bubble on a desktop, on a phone a menu a tap on the bubble opens below it), both taking it back through `withdraw`: Edit then puts its words and mentions back into the composer's draft before what is written there and gives the field the focus, Cancel drops it; one already out of the queue stays, and the composer says so above the field. A person's message shows its quotes as short references in plain text (`Message.Quote`), its own words as written, and its mentions as their types' chips, cut from the said text at the places the input stored (never found in the words: `@Anna` typed by hand stays words); a chip whose type gives somewhere to go opens it on a click (`OpenAt`, through `useLinks().open`) |
-| the transcript's extension points | what renders inside any transcript: **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` its kind and its data typed by Durable's `plugin(...).entry<D>(name)`, never checked at run time, `committed` the entry as Durable placed it, `undefined` while a drawn input is queued, `session`, `conversation`), one per entry kind, the first in plugin order winning and a second reported, a kind with none rendering its model message or nothing; a drawn input of the kind (section 6, "Who sent an input": placed by the harness with its author) is its author's message, the transcript's bubble, sender line and time, the renderer drawing its body with the plugin's data (`drawnInput`), committed and queued (faded, its note; its sender may cancel it, not edit it), and without a renderer its words by its author; a renderer names a thing or a file with **`MessageMention { type, subject, label }`** (a `/v1/web/transcript` token): the chip a sent message's words draw, opening what it names, its words (`@<label>`) outside a transcript; **tool cards** (`toolCard`, below); **the composer's parts** (`composerPart(self, part)`, `ComposerParts`, by part name in plugin order, a second of a name reported): `{ slot: "controls" | "footer", part, button }` (a button beside Send, or in the row below the field: `ComposerButtonProps { where, insert(value), focus() }`; every entry in plugin order, a phone showing two of a row and the rest in a More popover; a press on a button, or on More and its rows, keeps the composer's focus and caret: mouse down kept from moving it; the More popover takes no focus and closes on a pick) and `{ slot: "suggestions", part, trigger, completes }` (Elanor's trigger; `completes` `{ kind: "mentions", types: "all" | names }`, a pick inserting a mention chip, or `{ kind: "text", title, source }`, a plain completion inserting its text: `TextSourceProps { query, where, scope, report }` (`report` takes `Found`'s `{ query, done, error? }` with `TextItem`s: a failed search says why instead of "Nothing found"), `scope` the composer's own place (on a start screen, where the new session will work), and `TextItem`; the prompt plugin's templates are one, at `{ character: "/", position: "start" }`, below, "Built-in kinds an app makes") and `{ slot: "attach", part, attacher }` (how files from the browser attach, Max's Composer spec "Files"; `attacher` is rendered while the composer shows, given `AttacherProps { where, report }`, and reports an `AttachReport`: `{ kind: "attach", attach }`, an `Attach` `{ upload(file, progress, signal) }` answering an `AttachResult`, `{ kind: "landed", mention }` or `{ kind: "failed", why }` in the reader's words; `{ kind: "none", why }` where nothing attaches (outside a session, no machine, no Use), in the reader's words; or `{ kind: "loading" }` while it doesn't know yet; the composer takes the first part in plugin order that attaches, and with none it takes no files. The files plugin's uploads into the uploads folder of the session, the workspace its `Files` are held from (`~/.pi/p4/uploads/<session>/`, "Files" above), on the machine its conversation works on, `Files.attach`; never before a session exists (a new-session screen's files are held until its send, below); the landed file a `pi.files.file` mention labelled by the person's name of it. Given an `Attach`, the composer shows Attach (Elanor's `Composer.Attach`, the browser's picker, the first of the controls) and takes files pasted, dropped on the field, picked or given to `ComposerHandle.attach`: each over 25 MB left out, said in one warning notice with a × until closed or the next send; each other goes in as an upload chip at the caret (several in order, a space between), "Upload › name", the name secondary over a bar filling at its foot while it uploads, and becomes its mention in place once landed; a failed one turns negative, why in its tooltip, with a negative notice "<name> didn't upload: <why>." holding Retry (every failed one) and a ×; Backspace selects an upload, a second removes it and cancels it. A send holding a failed upload sends nothing (its notice shows again); one holding uploads under way leaves the field at once and is sent once they landed, a failure putting it back with its chips; while a send waits on its files, an information notice above the field says so with how far they went together ("Sending once 2 files have uploaded", "40%"; the spec's waiting message in the transcript is not built: until then the message lives only in the page). Upload chips are never stored: a page load drops them with their uploads; a landed one is a mention and is kept as any chip. **Outside a session** (a new-session screen: the coding app's start composer), the composer holds files as pending chips while any `attach` part is there, "Upload › name 1.2 MB" (the size its own label), "Uploads when you send" in the tooltip, nothing uploaded (the place and the location may still change); a send holding them gives the host's `send` a fourth argument, `files: FilesAtSend` (`{ upload(where, context) }`): once the send has made its session, `files.upload({ workspace, session, conversation }, context)` renders the `attach` parts there until the send settles (a later call, the host trying another session, cancels the one before; the context's end ends it; each attempt one cancellation scope from the report's wait through the files landing, its uploads aborted at once), uploads the files with the first that attaches (the files plugin's: into that session's uploads folder, `~/.pi/p4/uploads/<session>/`, on the machine it works on), and answers the parts to send, each file as its mention; it throws as soon as one failed (the others aborted) or nothing attaches there (`none`'s why on the chips). Any failure of such a send puts the message back with its files pending again (a failed one negative, why in its tooltip and the notice, whose Retry sends again), so the next send uploads them where it goes. A failed upload or held file whose `File` the running code never had (a plugin reload since) says to attach it again by its name, with no Retry (closing that notice hides only the files it named); a held-files send under way when the composer's code is replaced comes back with those words (its upload aborted), and what the notices and the waiting line say is read by the running code from the draft's upload data, each file's name kept there, never from the draft itself). One `useSuggestionMatch` matches every contributed trigger; the entries of one character merge into one list when their triggers match alike (Elanor's defaults filled in: `{ character: "@" }` is `{ character: "@", position: "word-start", spaces: false }`), and one whose character an earlier entry took with a trigger matching otherwise is reported where the registry composes and left out. The mentions plugin contributes `@` for every mention type ("Mentions on the page", below), its query holding two single spaces (`{ character: "@", spaces: 2 }`: "@Anna Smith", "@Claude Opus 5.5"); a query holding a space shows neither "Searching…" nor "Nothing found", and no list once it answered with nothing, so words typed on after an `@` nobody picked from keep no list open. A composer takes the slots in `ComposerProps.slots`: by default every slot, in a session and on a new-session screen alike (each part decides from `where` whether it works there, and draws or reports nothing where it doesn't; outside a session the `attach` slot holds files until the send, above); an app's own composer picks. **`AttachDrop { to, children }`** (a `/v1/web` token, `AttachDropProps`): a conversation's view (its transcript and composer) as a drop zone for files, Max's "Files dragged over the view": while files (not text) are dragged over it and the composer `to` names (its handle's `attach`) can attach, a scrim with a dashed outline in the information colour, an upload icon and "Drop files to attach", fading in and out; a drop hands the files to that composer (one dropped on the field is Elanor's own). Mentions dragged from a part of the page's own origin (`dragMentions`, section 18, "Mentions on the page": a file's row in the Files pane) show "Drop to mention" with a link icon the same way, also where the composer attaches nothing, and go in as chips at its caret (`ComposerHandle.insert`), dropped on the field too (the zone takes their drop while it is captured, before Elanor's field would insert the drag's text). The session's own view and the coding app's session frame wrap their conversation in it, the coding app's start composer itself (its mark, heading, pickers and field). Which transcript and composer a session view shows is `Components`' (a plugin replaces either everywhere with `componentOf(Transcript, Terse, { replaces: true })`, below); what a plugin adds around a session's conversation is `SessionParts` (next row); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
-| `SessionParts`, `sidePart`, `useSessionSide` | what any plugin adds to a session view, slots named after their preferred placement; each app that shows a session picks from it as it decides. Entries (`SessionPart`, the registry the transcript plugin's, every plugin's entries in plugin order, a `part` contributed twice keeping the first, the second reported): `{ slot: "header", part, component }` (an item for the session's header, `component` given `SessionPartProps`, `{ session, conversation }`: the conversation the view is bound to, the main one or a subagent's, which the item acts on) and side entries. **A side entry has a token**, declared once in its plugin's `contract.web.ts` with `/v1/web`'s `plugin(...).sidePart<V>(short)` (a `SidePartToken<V>`: its `part`, `<plugin>.<short>`, which the address carries, and by type the value `V` its piece holds), e.g. `export const FilesPane = filesWeb.sidePart<FilesSpot \| undefined>("pane")`; the plugin registers it with `sidePart({ token, title, icon, component, route?, placement?, opens?, tabs?, tabTitle? })` (`component` given `SidePartProps<V>`, `{ session, conversation, route: ViewRoute<V> }`, its route parsed and formatted by `route`, a `RouteShape<V>` of the token's `V`; without `route`, `V` is `undefined`; `placement`, a `SidePlacement`, where it opens the first time: `"beside"`, the default, `"below"` or `"grouped"`; `opens`, a `SideOpens`, how: `"menu"`, the default, from the "+" menu of the session's area, or `"open"`, only by `useSessionSide().open`, as the File pane, which the menu would open at nothing; `tabs`, a `SideTabs`: `"one"`, the default, its piece moving in its one tab, or `"each"`, a tab per piece, as the File pane's per file, each titled by `tabTitle(value)` where it gives one, or by `tabName`, a component given `SideTabNameProps<V>`, `{ session, value, onName }`, that reports a name from what the page holds as it changes (a subagent's tab, from the session's agent thing), drawing nothing, mounted beside the tab while it is open, over `tabTitle` once it reports). The entry `sidePart` makes hosts the pair itself: its `component` takes `{ session, conversation, piece, onPiece }` and parses `piece` with the entry's shape, and its `pieceOf(value)` formats a value of the token's type, so a host passes segments, never a value. A session frame another app places (`SessionFrame`) shows every header item in its own header row (no gear: a session's Settings are its rail row's ⋯); the coding app's own session screen has no header and shows none; the coding app's frame shows a "+" menu at each of the area's tab groups offering the side entries `opens: "menu"` (one with one tab only while it isn't open), and every opened entry or thing as a view of the session's area (section 20, "The session frame"); the session's own view (`pi.transcript.session`) shows none of them. `useSessionSide()` answers the session area around the caller (`SessionSide`), `undefined` outside one (the session's own view, a hosted view); a frame drawing an area provides it with `SessionSideProvider`. Its `area` is the area's key, made by its host once per area (the coding app's frame: `useId()`), by which page state of one area keys (the steps marker). It opens a view there: `open(token, value?, { focus, pending }?)` a side entry at `value` (left out: where it was, else its start), `open(thing, { focus }?)` a thing by its id (seen where it lives, `ThingPlace`, where the reader's `Locate` there lets them in; else from the session where its `Locate` does, a thing coming down to it for a guest of the session; a hidden row never counts: the agent's `open`, a card's Open, Things · N). A view open already stays where it is; else an entry placed `"below"` (the terminals) goes into a new pane split under the transcript's, the transcript keeping 65 % of the height, never as a tab into the pane that last took a view; one placed `"grouped"` (the File pane) as a tab into the pane holding its entry's other tabs, else into a new pane split off right beside the transcript's (the Files pane stays in sight), a pane later views don't join; any other goes as a tab into the pane that last took a view other than the transcript, else beside the transcript (the first time a split to its right, the transcript keeping 60 %). An entry the person picks from a pane's "+" menu opens from that pane by its placement: `"below"` in a pane split under it, `"beside"` as a tab of the pane right of it, else in a pane split off to its right, `"grouped"` as a tab of it. Where the person moves a view afterwards is kept. `focus` (the default) makes it the focused view, named by the address (a step); `focus: false` (the agent's `open`) moves neither focus nor address: the view is active only in a pane other than the focused one, and unseen (a dot) until first shown; `pending: true` opens it as its pane's pending tab (its title in italics, as a code editor's preview tab): the next pending open into that pane takes its tab, in place while it is shown, until the person keeps it (a double-click on its tab, a double tap on its chip) or it is opened without `pending` |
+| `Transcript { session, conversation, onShown?, onQuote? }` | a conversation's transcript (the rows only, newest at the bottom), with tool cards and entry renderers, in a virtual list (only the rows near the viewport in the DOM, their heights kept for the 8 conversations shown last, following the end, earlier pages loaded as the reader nears the start). `onShown(answeredAt)` reports the newest answer shown (its row on screen while the page is visible), at most once per answer; whoever hosts the transcript writes the read mark, never the transcript (the session's own view, `pi.transcript.session`, writes the reader's `ReadAt` as the coding app's frame does). With `onQuote`, each finished answer has a Quote action that hands it to the host (which quotes it into its composer through the handle). `SessionComposer { session, conversation, ref? }` (the composer wired to the conversation's `submit` and `abort`, with `ModelPicker` (`variant="ghost"`) in its footer: its conversation's choice (its own, else the session's model for the main conversation and a subagent's reported model for another: `ConversationChoice { session, conversation }`, `/v1/sessions`, on the server by key, with the subagent's name and whether it is archived, held by a person let in on the session's agent thing (never a worker), so another conversation's activity renders the composer not), set with `setModel({ conversation })` on the session's agent thing by a holder of Configure (the main conversation's model is the session's default too), plain text for anyone else, a pick shown at once and a refused one back with its reason above the field; an archived subagent's says "Sending restores this subagent" above the field to a holder of Archive, whose send restores it first (`archiveAgent`), and is none for a reader without Archive (section 9, "Subagents"); the models' hold refused or failed said above the field in its words; no model to answer said above the field as a state, a warning without a ×, announced only when it starts while the person watches (no model offered here, "Messages get no answer until one does"; the chosen model not offered, messages getting no answer until another is chosen; none chosen while some is offered, "No model is chosen"), with Choose model for a holder of Configure while some model is offered, which opens the footer's picker (on a touch screen taking the focus out of the text first, the picker's search not focused); all three in the composer's `header`, one at a time (the archived subagent's first); a pick and a send go out at once, unordered (the settings reach the worker eventually: a send right after a pick may go to the previous model); nothing for a reader without Send; `ref` receives the composer's handle, `SessionComposerHandle`: the field's `ComposerHandle` and `pickModel()`, which opens the footer's model list as a press of its trigger does (on a touch screen as a tap does, its search not focused), nothing while the reader can't change the choice (the session's view calls it from a run that ended for want of a model, its Pick a model); for a holder of Configure on the conversation, a send whose said text is `/compact [instructions]` compacts its context instead (`compact`, the words after it its instructions; without Configure the text goes to the agent as typed), the `/` list at a message's start offers `compact` (its group "Commands", beside the prompt templates, which leave out a template of that name, `COMPACT_COMMAND`: the composer's own command wins, as pi's built-ins do), and the command menu's Compact context… asks for the instructions as its query) and `Composer { draft, where, location?, slots?, send, stop?, check?, notice?, header?, footer?, placeholder?, ref? }` (the field, on Elanor's `Composer`; `placeholder` its empty words, "Message Pi…" by default, a subagent's "Message reviewer…": words and chips (mentions of every mention type, a paste of more than ten lines, a quoted long answer) in one field, sent as parts (`send(parts, whenBusy, context, files?)`: words and mentions, a paste and a quote as their text; Send and Enter steer, Alt+Enter queues a follow-up, and in a session Send's menu, a right click or a long press on Send, offers Steer and Queue with their keys, Max's Composer spec); `where` (`MentionWhere`) is where it writes and its completions look, with `location` where work happens there when its host chose it (the start composer's pill), and in the places its chips add (`MentionTypePage.scope`, read from the draft at each change, the same places while they stay the same: section 18, "Scopes"); given `check` (the session's composer gives `Mentions.check`), a mention the agent can't read shows the warning look and "Pi can't read this", asked about its first `MENTIONS_MAX` mentions 300 ms after the set of mentions changes, on a focus from outside the composer and when `check` comes or changes (a restored draft); `slots` the slots of `ComposerParts` it takes (by default all; an app's own composer picks); `header` is what the placing view shows above the field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's `Notice`s: the session's composer's state, a warning without a ×, with its action), `notice` (an event from the placing view, a refused model pick, with a ×) after it; a press on a control in either keeps the focus in the text (a phone's keyboard stays up); `header` and `footer` memoized by the placing view (a new element renders the composer's root again); the composer's parts from `ComposerParts` below; Enter sends and Shift+Enter adds a line, on a touch screen Enter adds a line and only Send sends; a refusal comes back before what was written since with its reason above the field, several in the order they were sent; a send not yet answered lives only in the page (a page load or a closed tab before then loses it); Stop while the agent works for a holder with Stop and only while the field is empty, and Escape under the same rule; the draft per person and `draft` key, kept across page loads; `ComposerHandle.quote(Quote)` inserts a quote, a long answer as a chip, once per answer; `ComposerHandle.attach(files)`, there while the composer can attach, attaches files at the caret as a paste of them does; `ComposerHandle.insert(value)` inserts words and mention chips at the caret as a composer button's `insert` does, spaced, and focuses the text after them but on a touch screen: mentions dropped on the view; `ComposerHandle.fill(text)` replaces the draft's whole content with `text` (the empty text empties it), the caret at its end, focusing the text but on a touch screen: a prompt the onboarding tour puts in the box for the person to send) are tokens of their own, so an app swaps each alone; all three hold the conversation's `AgentConversation` through `useHeld`, one reference per page. A host with an area for a subagent's tab (the coding app's frame) provides its opener (`OpenConversationProvider`, `OpenConversation(conversation)`: a subagent's tab there, the subagents plugin's `SubagentPane`; the main conversation's transcript focused), which `useOpenConversation` gives what it shows (the subagent tool's card, a report's sender line, the subagents' list and command; `undefined` elsewhere, the session's own view among them, where nothing opens a subagent). `WorkingMark { working }` is the sign of a working agent (pi's braille comet, a six-dot cell whose head runs while `working`; at rest the same six dots, alike and still, so starting and stopping moves nothing; decorative), a token so every place drawing an agent's work draws it alike: a running line's start, the subagents' summary and list. `SenderLine { sender }` (`MessageSender`: a person by name, a subagent with its conversation and, for a report, its outcome (a press opens it where the host opens conversations), another agent; drawn as Elanor's `Message.Sender`, a robot before an agent's name) is a token as well, so every transcript names senders alike. Who sent a message is the input entry's author (section 6, "Who sent an input"), never its text: the reader's own message sits at the end side, named "You", with room for the status before its time; anyone else's at the start side with the transcript's rows placing `SenderLine` first in it (a person by their name now, looked up by id in the session's people list, held once per page; one not in it by the name the entry stored; a subagent's report after a robot, "· failed" for a failure; another session's agent by its session's name; Durable's own `pi.user` as "Agent"; another plugin's message without a renderer as "Someone"); another agent's message of the session (a subagent's report or message) drawn as Markdown, as an answer's, cut at about four lines under Show more, the main agent's messages as written in a subagent's transcript; every reader sees the names; a run of queued messages carries its one "Queued" note on the last of one sender's run queued the same way; the reader's own queued messages, for a holder of Send, have Edit and Cancel (Max's Message spec: quiet icons beside the bubble on a desktop, on a phone a menu a tap on the bubble opens below it), both taking it back through `withdraw`: Edit then puts its words and mentions back into the composer's draft before what is written there and gives the field the focus, Cancel drops it; one already out of the queue stays, and the composer says so above the field. A person's message shows its quotes as short references in plain text (`Message.Quote`), its own words as written, and its mentions as their types' chips, cut from the said text at the places the input stored (never found in the words: `@Anna` typed by hand stays words); a chip whose type gives somewhere to go opens it on a click (`OpenAt`, through `useLinks().open`) |
+| the transcript's extension points | what renders inside any transcript: **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` its kind and its data typed by Durable's `plugin(...).entry<D>(name)`, never checked at run time, `committed` the entry as Durable placed it, `undefined` while a drawn input is queued, `session`, `conversation`), one per entry kind, the first in plugin order winning and a second reported, a kind with none rendering its model message or nothing; a drawn input of the kind (section 6, "Who sent an input": placed by the harness with its author) is its author's message, the transcript's bubble, sender line and time, the renderer drawing its body with the plugin's data (`drawnInput`), committed and queued (faded, its note; its sender may cancel it, not edit it), and without a renderer its words by its author; a renderer names a thing or a file with **`MessageMention { type, subject, label }`** (a `/v1/web/transcript` token): the chip a sent message's words draw, opening what it names, its words (`@<label>`) outside a transcript; **tool cards** (`toolCard`, below); **the composer's parts** (`composerPart(self, part)`, `ComposerParts`, by part name in plugin order, a second of a name reported): `{ slot: "controls" | "footer" | "below", part, button }` (a button beside Send, in the row below the field, or a chip in the row under the composer's frame, centred and wrapping, shown only while a part of that slot is registered: a new session's Show me around and its ideas: `ComposerButtonProps { where, insert(value), focus() }`; every entry in plugin order, a phone showing two of the field's rows and the rest in a More popover, the row under the frame every one; a press on a button, or on More and its rows, keeps the composer's focus and caret: mouse down kept from moving it; the More popover takes no focus and closes on a pick) and `{ slot: "suggestions", part, trigger, completes }` (Elanor's trigger; `completes` `{ kind: "mentions", types: "all" | names }`, a pick inserting a mention chip, or `{ kind: "text", title, source }`, a plain completion inserting its text: `TextSourceProps { query, where, scope, report }` (`report` takes `Found`'s `{ query, done, error? }` with `TextItem`s: a failed search says why instead of "Nothing found"), `scope` the composer's own place (on a start screen, where the new session will work), and `TextItem`; the prompt plugin's templates are one, at `{ character: "/", position: "start" }`, below, "Built-in kinds an app makes") and `{ slot: "attach", part, attacher }` (how files from the browser attach, Max's Composer spec "Files"; `attacher` is rendered while the composer shows, given `AttacherProps { where, report }`, and reports an `AttachReport`: `{ kind: "attach", attach }`, an `Attach` `{ upload(file, progress, signal) }` answering an `AttachResult`, `{ kind: "landed", mention }` or `{ kind: "failed", why }` in the reader's words; `{ kind: "none", why }` where nothing attaches (outside a session, no machine, no Use), in the reader's words; or `{ kind: "loading" }` while it doesn't know yet; the composer takes the first part in plugin order that attaches, and with none it takes no files. The files plugin's uploads into the uploads folder of the session, the workspace its `Files` are held from (`<uploads>/<session>/`, "Files" above), on the machine its conversation works on, `Files.attach`; never before a session exists (a new-session screen's files are held until its send, below); the landed file a `pi.files.file` mention labelled by the person's name of it. Given an `Attach`, the composer shows Attach (Elanor's `Composer.Attach`, the browser's picker, the first of the controls) and takes files pasted, dropped on the field, picked or given to `ComposerHandle.attach`: each over 25 MB left out, said in one warning notice with a × until closed or the next send; each other goes in as an upload chip at the caret (several in order, a space between), "Upload › name", the name secondary over a bar filling at its foot while it uploads, and becomes its mention in place once landed; a failed one turns negative, why in its tooltip, with a negative notice "<name> didn't upload: <why>." holding Retry (every failed one) and a ×; Backspace selects an upload, a second removes it and cancels it. A send holding a failed upload sends nothing (its notice shows again); one holding uploads under way leaves the field at once and is sent once they landed, a failure putting it back with its chips; while a send waits on its files, an information notice above the field says so with how far they went together ("Sending once 2 files have uploaded", "40%"; the spec's waiting message in the transcript is not built: until then the message lives only in the page). Upload chips are never stored: a page load drops them with their uploads; a landed one is a mention and is kept as any chip. **Outside a session** (a new-session screen: the coding app's start composer), the composer holds files as pending chips while any `attach` part is there, "Upload › name 1.2 MB" (the size its own label), "Uploads when you send" in the tooltip, nothing uploaded (the place and the location may still change); a send holding them gives the host's `send` a fourth argument, `files: FilesAtSend` (`{ upload(where, context) }`): once the send has made its session, `files.upload({ workspace, session, conversation }, context)` has the page render the `attach` parts there (a page hold, so the send goes on when its composer goes) until the send settles (a later call, the host trying another session, cancels the one before; the context's end ends it; each attempt one cancellation scope from the report's wait through the files landing, its uploads aborted at once), uploads the files with the first that attaches (the files plugin's: into that session's uploads folder, `<uploads>/<session>/`, on the machine it works on), and answers the parts to send, each file as its mention; it throws as soon as one failed (the others aborted) or nothing attaches there (`none`'s why on the chips). Any failure of such a send puts the message back with its files pending again (a failed one negative, why in its tooltip and the notice, whose Retry sends again), so the next send uploads them where it goes. A failed upload or held file whose `File` the running code never had (a plugin reload since) says to attach it again by its name, with no Retry (closing that notice hides only the files it named); a held-files send under way when the composer's code is replaced comes back with those words (its upload aborted), and what the notices and the waiting line say is read by the running code from the draft's upload data, each file's name kept there, never from the draft itself). One `useSuggestionMatch` matches every contributed trigger; the entries of one character merge into one list when their triggers match alike (Elanor's defaults filled in: `{ character: "@" }` is `{ character: "@", position: "word-start", spaces: false }`), and one whose character an earlier entry took with a trigger matching otherwise is reported where the registry composes and left out. The mentions plugin contributes `@` for every mention type ("Mentions on the page", below), its query holding two single spaces (`{ character: "@", spaces: 2 }`: "@Anna Smith", "@Claude Opus 5.5"); a query holding a space shows neither "Searching…" nor "Nothing found", and no list once it answered with nothing, so words typed on after an `@` nobody picked from keep no list open. A composer takes the slots in `ComposerProps.slots`: by default every slot, in a session and on a new-session screen alike (each part decides from `where` whether it works there, and draws or reports nothing where it doesn't; outside a session the `attach` slot holds files until the send, above); an app's own composer picks. **`AttachDrop { to, children }`** (a `/v1/web` token, `AttachDropProps`): a conversation's view (its transcript and composer) as a drop zone for files, Max's "Files dragged over the view": while files (not text) are dragged over it and the composer `to` names (its handle's `attach`) can attach, a scrim with a dashed outline in the information colour, an upload icon and "Drop files to attach", fading in and out; a drop hands the files to that composer (one dropped on the field is Elanor's own). Mentions dragged from a part of the page's own origin (`dragMentions`, section 18, "Mentions on the page": a file's row in the Files pane, a row of the coding rail) show "Drop to mention" with a link icon the same way, also where the composer attaches nothing, and go in as chips at its caret (`ComposerHandle.insert`), dropped on the field too (the zone takes their drop while it is captured, before Elanor's field would insert the drag's text). The session's own view and the coding app's session frame wrap their conversation in it, the coding app's start composer itself (its mark, heading, pickers and field). Which transcript and composer a session view shows is `Components`' (a plugin replaces either everywhere with `componentOf(Transcript, Terse, { replaces: true })`, below); what a plugin adds around a session's conversation is `SessionParts` (next row); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
+| `SessionParts`, `sidePart`, `useSessionSide` | what any plugin adds to a session view, slots named after their preferred placement; each app that shows a session picks from it as it decides. Entries (`SessionPart`, the registry the transcript plugin's, every plugin's entries in plugin order, a `part` contributed twice keeping the first, the second reported): `{ slot: "header", part, component }` (an item for the session's header, `component` given `SessionPartProps`, `{ session, conversation }`: the session's main conversation, which the item acts on) and side entries. **A side entry has a token**, declared once in its plugin's `contract.web.ts` with `/v1/web`'s `plugin(...).sidePart<V>(short)` (a `SidePartToken<V>`: its `part`, `<plugin>.<short>`, which the address carries, and by type the value `V` its piece holds), e.g. `export const FilesPane = filesWeb.sidePart<FilesSpot \| undefined>("pane")`; the plugin registers it with `sidePart({ token, title, icon, component, route?, placement?, opens?, tabs?, tabTitle? })` (`component` given `SidePartProps<V>`, `{ session, conversation, route: ViewRoute<V> }`, its route parsed and formatted by `route`, a `RouteShape<V>` of the token's `V`; without `route`, `V` is `undefined`; `placement`, a `SidePlacement`, where it opens the first time: `"beside"`, the default, `"below"` or `"grouped"`; `opens`, a `SideOpens`, how: `"menu"`, the default, from the "+" menu of the session's area, or `"open"`, only by `useSessionSide().open`, as the File pane, which the menu would open at nothing; `tabs`, a `SideTabs`: `"one"`, the default, its piece moving in its one tab, or `"each"`, a tab per piece, as the File pane's per file, each titled by `tabTitle(value)` where it gives one, or by `tabName`, a component given `SideTabNameProps<V>`, `{ session, value, onName }`, that reports a name from what the page holds as it changes (a subagent's tab, from the session's agent thing), drawing nothing, mounted beside the tab while it is open, over `tabTitle` once it reports). The entry `sidePart` makes hosts the pair itself: its `component` takes `{ session, conversation, piece, onPiece }` and parses `piece` with the entry's shape, and its `pieceOf(value)` formats a value of the token's type, so a host passes segments, never a value. A session frame another app places (`SessionFrame`) shows every header item in its own header row (no gear: a session's Settings are its rail row's ⋯); the coding app's own session screen has no header and shows none; the coding app's frame shows a "+" menu at each of the area's tab groups offering the side entries `opens: "menu"` (one with one tab only while it isn't open), and every opened entry or thing as a view of the session's area (section 20, "The session frame"); the session's own view (`pi.transcript.session`) shows none of them. `useSessionSide()` answers the session area around the caller (`SessionSide`), `undefined` outside one (the session's own view, a hosted view); a frame drawing an area provides it with `SessionSideProvider`. Its `area` is the area's key, made by its host once per area (the coding app's frame: `useId()`), by which page state of one area keys (the steps marker). It opens a view there: `open(token, value?, { focus, pending }?)` a side entry at `value` (left out: where it was, else its start), `open(thing, { focus }?)` a thing by its id (seen where it lives, `ThingPlace`, where the reader's `Locate` there lets them in; else from the session where its `Locate` does, a thing coming down to it for a guest of the session; a hidden row never counts: the agent's `open`, a card's Open, Things · N). A view open already stays where it is; else an entry placed `"below"` (the terminals) goes into a new pane split under the transcript's, the transcript keeping 65 % of the height, never as a tab into the pane that last took a view; one placed `"grouped"` (the File pane) as a tab into the pane holding its entry's other tabs, else into a new pane split off right beside the transcript's (the Files pane stays in sight), a pane later views don't join; any other goes as a tab into the pane that last took a view other than the transcript, else beside the transcript (the first time a split to its right, the transcript keeping 60 %). An entry the person picks from a pane's "+" menu opens from that pane by its placement: `"below"` in a pane split under it, `"beside"` as a tab of the pane right of it, else in a pane split off to its right, `"grouped"` as a tab of it. Where the person moves a view afterwards is kept. `focus` (the default) makes it the focused view, named by the address (a step); `focus: false` (the agent's `open`) moves neither focus nor address: the view is active only in a pane other than the focused one, and unseen (a dot) until first shown; `pending: true` opens it as its pane's pending tab (its title in italics, as a code editor's preview tab): the next pending open into that pane takes its tab, in place while it is shown, until the person keeps it (a double-click or double tap on its tab) or it is opened without `pending` |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
 | `SessionMark { status, reason? }`, `markOf(row)`, `reasonOf(row)` with `RowStatus`, `SessionStatus`, `SessionMarkProps` | a session's status mark drawing a status and a failure's reason, `markOf` and `reasonOf` reading them from a row's facts, summary and marks (`RowStatus`: a Selection's row, or a level's child's presence when present), page functions with no data hook (sessions' web contract, section 20) |
 | `AppShell` *(reference)* | a sidebar-and-main layout for apps |
@@ -5159,13 +6173,14 @@ order (section 2, "Names": by `PluginPath`, the folder path).
 | `PaneLayout` (`Components` token `pi.layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21). The host hands its whole tree and its panes (`Pane`: `pane`, `title`, `icon?`, `closable`, `unseen?`, `header?`, `content`, `keepMounted?`), the grid hides what it isn't given, and every change comes back as an edit by ids (`onChange(edit: PaneEdit)`) the host applies to its whole tree with `applyPaneEdit`. A press on a control inside a pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`) is that control's act alone, its pane not focused first, so an open's step is the only one and Back returns to what was shown; a press elsewhere in the pane (its text, a field) focuses it. An open made by something else (a plain element with a click handler) keeps the press's focus: its replace comes first, and Back from what it opened skips the view shown before |
 | `HostedView { target, view?, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends there (a workspace's or a thing's); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current` required: `false` while that is a page only still drawn, `true` for the decided page (a frame drawing only that one, as a page test's, passes `current`) (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same, its pieces' changes mapped to the address by `usePageStep(page, current)`, which pushes and replaces only while `current`; section 21, "While the next address loads") |
-| `TitleBarItem { children }` | a control an app puts into the window's one title bar, which the chrome draws at both widths, its own items (the statuses and the account) at the end (section 21, "The chrome"); the bar has no title and names nothing; the built-in apps put only what must stay in reach there (the coding app's ☰ on a phone): an item renders where it is declared (it keeps its context) and shows at the row's start; the bar shows the items in tree order (an app frame's before its screen's, a part deeper in the screen after both) and, when they don't fit, folds them into ⋯ (a popover; a sheet on a phone) from the end: the deepest and last declared first, a folded item's own content shown there. One control per item: the item is what folds; controls that must stay together (a segmented control) share one and fold as one. No slot, order or priority: the same rule at both widths, the app giving the same items. A page hold's item (`pageHold`) shows on every page, after the app's and the screen's items, folding first. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items render nothing; with no bar (a whole-page view, the chrome hidden) neither |
+| `TitleBarItem { children }` | a control an app puts into the window's one title bar, which the chrome draws at both widths, its own items (the statuses and the account) at the end (section 21, "The chrome"); the chrome names nothing itself; the built-in apps put only what must stay in reach there (the coding app's ☰ on a phone): an item renders where it is declared (it keeps its context) and shows at the row's start; the bar shows the items in tree order (an app frame's before its screen's, a part deeper in the screen after both) and, when they don't fit, folds them into ⋯ (a popover; a sheet on a phone) from the end: the deepest and last declared first, a folded item's own content shown there. One control per item: the item is what folds; controls that must stay together (a segmented control) share one and fold as one. No slot, order or priority: the same rule at both widths, the app giving the same items. A page hold's item (`pageHold`) shows on every page, after the app's and the screen's items, folding first. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items render nothing; with no bar (a whole-page view, the chrome hidden) neither |
+| `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the title bar after its items (section 21, "The chrome"): a heading, the icon before it, its baseline the bar's text baseline (one line of the bar's `ui-primary` type centred on the bar, as the host's controls are on its titlebar area; the subtitle never moves it), the subtitle under it in `ui-tertiary` and the secondary colour, within the bar's height; any content, not only words. It takes only the room the items leave, never making one fold: as that room shrinks it truncates, drops its icon below 8rem, and goes below 4rem (a container query on the title's own width, which is the bar's room left: the host's controls, the items and the account take shares no viewport width tells). The latest mounted shows; with none mounted the bar has no title. Given only where nothing else on screen names what shows: the coding app names its session or focus there only while its rail is out of view (a phone, a collapsed sidebar). Not inside a hosted view, nor with no bar, as `TitleBarItem` |
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport (40rem wide, growing with its content), a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmPopover { trigger, title, text, act, onConfirm, data? }` | a row's act asked in place (a sign-in's Sign out): a popover beside the row's act button (`trigger`, which opens it), at the button's start at every width (it covers its own row's words, never another row's act), its title, what happens in words, a refusal as the server words it, Cancel (focused as it opens) and the act in the danger colour at its end; Escape, a press outside, Cancel and Back close it. While `onConfirm` is out only its outcome closes it (Cancel waits, Escape and a press outside are refused); Back still does and aborts the act's context, as `ConfirmSheet`'s; refused, it stays open saying why; done, it closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on (the next row's act, else a heading): then it is the owner's. Each opening asks afresh. An act with no row to anchor to asks in `ConfirmSheet` |
 | `ConfirmSheet { title, text, act, danger?, onConfirm, onClose, children?, data? }` | the confirm of an act with no row to anchor to (a row's act asks in place: `ConfirmPopover`), a question before it: its title, what happens in words (no counts), optional rows (a `CheckRow`), Cancel at the start and the act at the end (the danger colour unless `danger: false`), a refusal above them as the server words it; a small sheet under a drag handle on a phone, a small modal on a wide viewport; it opens as it mounts and is its own history entry (Back closes it), closes once `onConfirm` is done, then calls `onClose`: the owner renders it while it asks |
 | `RowSheet { Icon, title, line, onClose, children, note?, onRename?, rename?, data? }` | a row's sheet, one rule for every row (section 20): tapping a row opens it, every action for the row in one place (`ActionRow`s, given `{ close, rename }`), its removal last in the danger colour, `note` the muted line saying what the removal does; with `onRename` the head's name becomes a field in place when the rows call `rename()` (Enter or leaving it saves, Escape cancels, a refusal under it); `rename: "only"` (a desktop menu's Rename) opens with the name a focused field and closes once it is saved or cancelled. A bottom sheet sized to its content on a phone, a small modal on a wide viewport, its own history entry |
-| `RowList`, `RowHeading`, `RowNote`, `SwitchRow`, `CheckRow`, `ValueRow`, `PickRow`, `InputRow`, `TextRow`, `ActionRow`, `ChoiceRow` | the settings rows, on one grid (the icon column, the label at the start, the end; 48 px tall on a phone, a separator under each): a list and its heading, a muted line (with `end`, an inherited part's Override here or Hide), a switch (`description` a muted line under the label; read only without `onChange`), a checkbox, a label and its value (`onChoose`: the whole row a button with ›, `href` its link; `control`: a control of the caller's at the end), a pick among values (a menu on a wide viewport, a small sheet of choices on a phone; `onPick` applies one at once), a text field in place (`secret`, `onSubmit` on Enter), up to two lines of text opening its editor (`whole`: all of it, as a path that must not be cut; a long word breaks anywhere), an action (`danger`, `plain`; `href` a link), and a choice among others in a `RowList` (`href` a link, `current`, `depth`, a muted `end`). A pressed row is a link (`href`) or an action (`onChoose`, held by `disabled`), never both: the props are a union, so a link carries neither a press nor `disabled`; a value row or a choice with neither is inert, an action row has one. A thing's Settings face and every kind's Settings part draw only these; no Save buttons: a row applies on change |
-| `SearchField { placeholder, value, onChange, autoFocus?, clearLabel?, data? }` | the one search above a list (the add sheet's, a picker's, a long list's): full width, its placeholder its name, bounded by `QUERY_MAX`, focused on open where a keyboard is (not on a phone, whose keyboard would cover the list), never with `autoFocus: false` (a filter inside a section opened for something else: Share's). With `clearLabel` it draws an Elanor search box and shows a named clear button when it holds text. Pressing the button or Escape clears the text and focuses the field, with Escape left to the input method while composing |
+| `RowList`, `RowHeading`, `RowNote`, `SwitchRow`, `CheckRow`, `ValueRow`, `PickRow`, `InputRow`, `TextRow`, `ActionRow`, `ChoiceRow` | the settings rows, on one grid (the icon column, the label at the start, the end; 48 px tall on a phone, a separator under each): a list and its heading, a muted line (with `end`, an inherited part's Override here or Hide), a switch (`description` a muted line under the label; read only without `onChange`; `more`: a ⋯ of its own after the switch, apart from the row's press, which turns it), a checkbox, a label and its value (`onChoose`: the whole row a button with ›, `href` its link; `control`: a control of the caller's at the end), a pick among values (a menu on a wide viewport, a small sheet of choices on a phone; `onPick` applies one at once), a text field in place (`secret`, `onSubmit` on Enter), up to two lines of text opening its editor (`whole`: all of it, as a path that must not be cut; a long word breaks anywhere), an action (`danger`, `plain`; `href` a link), and a choice among others in a `RowList` (`href` a link, `current`, `depth`, a muted `end`). A pressed row is a link (`href`) or an action (`onChoose`, held by `disabled`), never both: the props are a union, so a link carries neither a press nor `disabled`; a value row or a choice with neither is inert, an action row has one. A thing's Settings face and every kind's Settings part draw only these; no Save buttons: a row applies on change |
+| `SearchField { placeholder, value, onChange, autoFocus?, clearLabel?, data? }` | the one search above a list (the add sheet's, a picker's, a long list's): full width with room for its focus ring around it (`--search-field-ring-room`, the halo's width on every side by default; a place giving some of that room already sets it), its placeholder its name, bounded by `QUERY_MAX`, focused on open where a keyboard is (not on a phone, whose keyboard would cover the list), never with `autoFocus: false` (a filter inside a section opened for something else: Share's). With `clearLabel` it draws an Elanor search box and shows a named clear button when it holds text. Pressing the button or Escape clears the text and focuses the field, with Escape left to the input method while composing |
 | `PickerShell { trigger, title, align?, data?, children }` | the one frame of a picker a trigger opens (Where, the folder picker, where a session runs): a popover from the trigger on a wide viewport, a sheet titled `title` on a phone (its own history entry), the same choices (`children(close)`) in both; each opening starts afresh |
 | `TitleRow { mark?, name, title?, line?, actions?, level, data? }` | the title row of a screen drawn in a pane's content, where no title bar names it (a placed session frame's header): the title block (`mark`, the name or `title` in its place, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), then `actions`; the title truncates first, every button keeps its size |
 | `ErrorLine { text? }` | the one failure line, under the control whose act failed: its words (`text`: a refused call's, as `useAction` gives them, or a hold's or a list's `error`, already in the reader's language), whole, wrapping, in the negative colour, announced as an alert; nothing without words |
@@ -5199,7 +6214,7 @@ the implementations in their plugin, so a live apply of the plugin changes them 
 | `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' last row; `usePicker` and `useAgentsPicker` the kit's); `useThing` and `useWorkspace` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `activity` its row's facts (followed only while read), its `children` the level below (section 14) |
 | `useSessionModels`, `useModelNotice`, `useMachines` | sections 14, 18, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
 | `usePerson(person, read)`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live) |
-| `useWatch`, `useEvents`, `useAction(of?)` (section 5: `of` any snapshot of the object, `held` or `held.can.<tick>`; `run` answers a `Result`, one call at a time, `overlap` never busy), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useTargetNames` | reading, events, calls, texts and names; page code calls a method only through `useAction`'s `run` or `overlap`, never under `BACKGROUND_CONTEXT` (`test/api-surface.test.ts`, over every file a plugin's page facet reaches; the base's own hooks excepted) |
+| `useWatch`, `useEvents`, `useAction(of?)` (section 5: `of` any snapshot of the object, `held` or `held.can.<tick>`; `run` answers a `Result`, one call at a time, `overlap` never busy), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useTargetNames` | reading, events, calls, texts and names (`useMessageText`'s and `useErrorText`'s functions read the page's language at each call, so one kept past a change, a mount's callback, renders the current language and keeps no other; a new function per language); page code calls a method only through `useAction`'s `run` or `overlap`, never under `BACKGROUND_CONTEXT` (`test/api-surface.test.ts`, over every file a plugin's page facet reaches; the base's own hooks excepted) |
 | `useNarrowViewport()` | whether the viewport is a phone's (below 48rem), following it: the one rule the page's phone and desktop forms take (above) |
 | `CodeText { code, language }`, `codeLanguage(name)`; `useCodeColors(code, language, shown?)`, `CodeLines { lines, colors, onShown, line? }`; `useWarmCodeColors()` | code colored by its language (a Shiki id or alias, any case) with the page's Shiki in Elanor's code theme, the one Markdown's code blocks use (light and dark alike), inside the caller's `<pre>` or `<code>`: plain until Shiki and the grammar load, in a language Shiki doesn't color, without one, after a failed load (reported; the next use loads again) and outside the page's provider. Only the lines on screen are colored: the lines go in blocks of 64, each colored once it shows (the first until an observer tells), its text as it is (carriage returns kept); getting there tokenizes the lines above in about 10 ms of each page task, shared by all code on the page, with the grammar's state kept every block, so a megabyte of code never blocks the page (a whole one as spans would weigh about 480 MB of DOM). Code new to it whose grammar is loaded colors its first block before it paints (another window of the same code takes the shared time); a block scrolled away keeps none of the colors it showed; a block holding an end of the selection stays as drawn until the selection moves (a line past Shiki's length limit too); a grammar rebuilt by loading a language it embeds starts the coloring over, the colors shown staying until the new ones. `useWarmCodeColors()`, called by a view that shows code as it mounts (the transcript), loads Shiki and JavaScript's, TypeScript's and JSON's grammars at an idle moment once per page, so the code of a step opened later colors on its first paint. `codeLanguage` reads a file's language from its name (its extension as Shiki names it, a few whole names: `Dockerfile`, `Makefile`; a Windows path too; `undefined` for a name without an extension that names none). `useCodeColors` answers `CodeColors { from, lines }`, the colors of lines `shown` (`ShownLines { from, to }`; the first block while `undefined`) as far as they came, and `CodeLines` draws lines with colors a caller gathers (a diff's two sides), telling `onShown` (the latest one given: an inline callback is fine) the lines on screen; `line` draws a line in an element of its own (a diff's sign and fill) |
 | `useRegistry(Registry)` *(reference)*, `useScreenId()` *(reference)* | a registry's value; the screen's id (the history entry's key, section 14) |
@@ -5209,12 +6224,12 @@ the implementations in their plugin, so a live apply of the plugin changes them 
 | `useDrawingApp()` (the kit's) | the app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it; `undefined` where none draws): what `Recommended` entries naming an app are read against and an app's links name; inside the app its own id in the render it draws |
 | `useDrawnPage(page)` (the kit's) | what the page still draws for `page` (the answer is `page` itself exactly when `page` draws, so `drawn === page` tells a page only still drawn) (section 21, "While the next address loads"): the page drawn last while the next address loads, an app only while its plugin registers it; a page's frame follows it, for its bar and for what it gives `PageView`, which draws the page it's given |
 | `useLinks()` (a `Links`: `href(target, to?)`, `open(target, to?)`, `replace(target, to?)`; `to` a `Destination`: `{ kind: "piece", piece }`, `{ kind: "settings" }`, `{ kind: "app", app, piece? }`, `{ kind: "view", view, piece? }`, `{ kind: "default" }`) | links and moves to a target by its ids (section 21, "Links to a target"): `href` the target's arrival address (`/at/w/<ws>…`) under the link base, made in the app drawing the page, reading nothing (fifty rows: fifty strings, no hold); `open` a move through the nearest view host (the page's: straight to the full address where the target's workspace is on the shown path, else to the arrival address, which the page resolves in place by the target's `Locate`); `replace` the same in place of the current entry (under a provider: the provider's `open`). Left out, `to` goes to a workspace's own app, else the drawing app; a piece pins the drawing app (dropped with no app drawing); Settings the drawing app's declared Settings piece, else the generic face; an app or a view outright; `default` the target's defaults. One object while the drawing app, the link base and the nearest view host stay |
-| `overrideStateOf(rows, kind, makes, may)` | the one rule set of an `override` kind at a place (pure, over its management listing, nearest last): the one in effect (a row the reader is let in on, not hidden there), here or from above, what Override here starts from (`overrides`: the one in effect above, never a hidden one), the ones from above disabled there (Enable), Override here, Use the inherited one again and what applies `after`. A place's Settings reads it |
+| `overrideStateOf(rows, kind, makes, may)`, `inEffectOf(rows, kind)` | the one rule set of an `override` kind at a place (pure, over its management listing, nearest last): the one in effect (a row the reader is let in on, not hidden there), here or from above, what Override here starts from (`overrides`: the one in effect above, never a hidden one), the ones from above disabled there (Enable), Override here, Use the inherited one again and what applies `after`. A place's Settings reads it. `inEffectOf` answers the one in effect alone (`overrideStateOf`'s `inEffect`, the same rule), for a list that shows only what applies (the coding rail's things, once per kind and level) |
 | `useKindIcon()`, `useDialog(onClose)` (the kit's) | a kind's icon (its page entry's); a dialog's sheet open from its mount, `onClose` once it ended |
 | `RailModel`, `RowMenu`, `MenuItem`, `RailDialog`, `RowLook`, `OpensInApp`, `LevelModel`, `LevelThings` (types) | the coding app's rail model's types (section 20): what a replacement view gets as its `model` prop; the models and their fixtures stay the coding plugin's (a coding rule or text edit reloads with it) |
 | `useHeldEach(Type, params[], read)` | one `Hold` per params of a list that changes (one model provider's rows per provider a session lists, each reading `models`), each shared with `useHeld`'s readers, given back when it leaves the list; the same array while every answer is |
-| `useHeld(Type, params, read)` (a `Hold`, section 5), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin, following from its hold the followed members `read` names (section 5: the first answer carries them, `held.data` their values), the union of what its holders named until it is released (`loading` while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and answers `failed`; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once and its holders answer `unavailable`; a reference no component uses lingers 30 s, still following every member its holders named, so Back, Forward and switching tabs or screens within that time reopen what was shown with no message; at most 32 linger after each synchronous burst: one queued microtask releases the oldest still unused first (a burst that gives references back and takes them again, StrictMode's replayed mount, takes them from the linger), and one in use never counts; a contract declared `plugin(name).remote(short, declaration, { linger: false })`, one whose holding counts (a session's `SessionPresence` and `SessionHere`: holding it is being here), never lingers: given back at the turn's end unless taken again in it (a return asks anew). The read set is its members once each, in any order one set; a reference keeps one `held` per read set its readers read now. The things layer's page hooks (`useThing`, `useWorkspace`, `usePerson`, `useLocate`, the list hooks, `useMe`) hold through it. The raw reference never reaches page code: `held` gives the read values, `can` and `plain` snapshots. Each hook call's ready `held` is its own (one per answer, values, `can` and `plain` the shared ones): its `data` records the members got, and at its component's unmount, or when the page hides, each member read and never got is reported once per component and member (`reportWarning`, `/v1`: "p4: <component> reads "<member>" but never uses it: …"), the component named by its registration or by the hook's call site; a page hold's hooks (`pageHold`) are never tracked: it keeps a follow set for later readers by design |
-| `pageSlot(short, { initial, stored? })` (on the plugin's web maker), `usePageSlot(slot, part?)`, `slotOf(host, slot, part?)` | state that outlives a component, across a plugin reload too: a typed slot holding data only (no functions: what acts on it is a module function of the code running now), its value per part kept by the base for the page's life; `usePageSlot` answers `useState`'s pair (its setter answers nothing), `slotOf` the same outside React (`read`, `set`, `subscribe`, `remove`); `stored: { version, schema }` (or `parse`; JSON values only, `StoredSlotValue`, `null` for absence; the compiler refuses it for a slot whose whole type isn't one) keeps it in browser storage too, per person and device, read back through its schema (another version or a refused value: `initial`), written through at each set before the readers are told (`set` answers whether storage kept it; before the page knows its person `true` means queued, `false` where storage is known absent), the person's least recently used records going first on a full storage (`evict: "last"`: only once no other is left, for the person's own words: a draft), what never fits kept in page state; a part's live value is bound to the stored version, declarations ordered as made: a newer declaration of another version starts each part over from its record or `initial`, every older declaration's handles reading their `initial` and writing nothing for good (a rollback too); every piece of browser state is a page slot (page.md says the four that stay outside, and why) |
+| `useHeld(Type, params, read)` (a `Hold`, section 5), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin, following from its hold the followed members `read` names (section 5: the first answer carries them, `held.data` their values), the union of what its holders named until it is released (`loading` while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and answers `failed`; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once and its holders answer `unavailable`; a reference no component uses lingers 30 s, still following every member its holders named, so Back, Forward and switching tabs or screens within that time reopen what was shown with no message, except across a plugin apply: each move of the host's reloads (Chord's `reloadState`, an apply starting and ending) releases every lingering reference, and one a reader took last before the apply ended is given back at the turn's end once its last user leaves (a component's give or a call's answer, however late), unless a reader takes it again in that turn, since each plugin generation's contracts are its own objects and a lingering reference would keep a retired generation's code; references in use and calls out are never cancelled, and Back right after an apply may load once; at most 32 linger after each synchronous burst: one queued microtask releases the oldest still unused first (a burst that gives references back and takes them again, StrictMode's replayed mount, takes them from the linger), and one in use never counts; a contract declared `plugin(name).remote(short, declaration, { linger: false })`, one whose holding counts (a session's `SessionPresence` and `SessionHere`: holding it is being here), never lingers: given back at the turn's end unless taken again in it (a return asks anew). The read set is its members once each, in any order one set; a reference keeps one `held` per read set its readers read now. The things layer's page hooks (`useThing`, `useWorkspace`, `usePerson`, `useLocate`, the list hooks, `useMe`) hold through it. The raw reference never reaches page code: `held` gives the read values, `can` and `plain` snapshots. Each hook call's ready `held` is its own (one per answer, values, `can` and `plain` the shared ones): its `data` records the members got, and at its component's unmount, or when the page hides, each member read and never got is reported once per component and member (`reportWarning`, `/v1`: "pi-roam: <component> reads "<member>" but never uses it: …"), the component named by its registration or by the hook's call site; a page hold's hooks (`pageHold`) are never tracked: it keeps a follow set for later readers by design |
+| `pageSlot(short, { initial, stored? })` (on the plugin's web maker), `usePageSlot(slot, part?)`, `slotOf(host, slot, part?)` | state that outlives a component, across a plugin reload too: a typed slot holding data only (no functions: what acts on it is a module function of the code running now), its value per part kept by the base for the page's life; `usePageSlot` answers `useState`'s pair (its setter answers nothing), `slotOf` the same outside React (`read`, `set`, `subscribe`, `remove`); `stored: { version, schema }` (or `parse`; JSON values only, `StoredSlotValue`, `null` for absence; the compiler refuses it for a slot whose whole type isn't one) keeps it in browser storage too, per person and device, read back through its schema (another version or a refused value: `initial`), written through at each set before the readers are told (`set` answers whether storage kept it; before the page knows its person `true` means queued, `false` where storage is known absent; what waits for the person is data, never a declaration or its `parse`: a record met meanwhile is read through the declaration that reads its part next), the person's least recently used records going first on a full storage (`evict: "last"`: only once no other is left, for the person's own words: a draft), what never fits kept in page state; a part's live value is bound to the stored version, declarations ordered as made: a newer declaration of another version starts each part over from its record or `initial`, every older declaration's handles reading their `initial` and writing nothing for good (a rollback too); every piece of browser state is a page slot (page.md says the four that stay outside, and why) |
 | `useSheet()` | `open(id, { ended }?)`, `close()`, `isOpen(id)`: the one owner of the history entry of the open sheets, one for the whole stack (section 21); the first sheet pushes it and shows once that push was made, a sheet above pushes nothing; an inner sheet's `close()` closes only it, the last one's leaves the entry, Back closes the whole stack; `ended` runs once when that open's sheet ends (closed, cancelled before it showed, the open ignored while another first sheet waited to open, or never made); a navigation from inside a sheet is a plain `navigate` or `route.go` while the sheet is open (not from `ended`): its page takes the stack's entry; a component unmounted takes all its sheets with it: at once when it leaves the page, at the end of the turn when it is still mounted (StrictMode's replayed mount, a hidden `Activity`) unless it connects again first. Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
 | `usePopup()` (a `Popup`: `open`, `onOpenChange`) | a menu's open state, spread on its root (the popup wrappers' `Menu.Root`, `ContextMenu.Root` and `Popover.Root` take it themselves, `/v1/web`; the project switcher's): the menu closes when the page traverses (the browser's Back or Forward), which Base UI's menus don't do themselves, and while open it is one of the page's open overlays, so the view under it gets no commands (section 21, "Commands and keys"); an item navigates with a plain `navigate(path)`; a link item is an `href` from `useLinkHref()` and nothing else: the base follows a plain pick on it and leaves a Ctrl, Cmd, Shift, Alt or middle click to the browser (section 21, "Back, reload, links") |
 | `useLinkHref()` (a function: `href(path)`) | a link's `href` for an address of the Pi's own (`path`, as `navigate` takes it): under the link base a framing host gives (the Radius shell's page of that address, `LinkBase`), else `path` itself, so what a person copies is what a Ctrl or middle click opens; the link has no click handler: the base follows a plain click on it (section 21, "Back, reload, links"). The function stays the same while the link base does, and reads the base in the first render: call it where the links are drawn, or pass the function to memoized rows, which draw again only when the base changed (section 21, "The chrome") |
@@ -5235,32 +6250,44 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
 | Write (Participant) | Read, `writeVersion`, `edit`, `frames`, `run` |
 
 - **State (`pi.state`):** one keyed Chord document per widget in the plugin's store (`{ value, revision }`, `{}` at 0
-  until first changed; across its versions; gone with the widget), at most 1 MiB of JSON. `widgetState` is it live (a
+  until first changed; across its versions; gone with the widget), at most 1 MiB of JSON (checked on what the change's
+  own commit makes, so changes landing together never pass it). `widgetState` is it live (a
   pin of the store's keyed member: holders get Chord's deltas); `changeState({ ops })` applies Chord Delta's ops (`["s",
   path, value]`, `["d", path]`, `["p", path, at, remove, items]`, …; paths from the value's root; checked by Delta's
   validator, no whole replacement) in one step through the document's draft, so the store keeps and sends deltas, and
-  answers the revision that holds them. In the frame:
+  answers the revision that holds them; an op whose path leads to nothing (a missing parent, an element past an array's
+  end) refuses the whole change. In the frame:
 
   ```js
   pi.state.watch((state, { pending }) => draw(state)); // at once and after every change: anyone's, the agents'
-  await pi.state.change((draft) => { (draft.done ??= {})[id] = true; }); // a Delta draft, drawn before it returns
+  await pi.state.change((draft) => { draft[`done:${id}`] = true; }); // a Delta draft, drawn before it returns
   pi.state.value; await pi.state.get();
   ```
 
   The frame keeps the server's value with its own unconfirmed changes on top: a change shows at once, stays on top of
   the values the server pushes until one is at least the revision the server answered for it, and is taken back when
-  refused (the promise rejects). `pi.state`'s module (`state-bridge.ts`: Chord Delta's `track`, 40 KB) comes with the
+  refused (the promise rejects); one that doesn't apply over a pushed value is not drawn there, and only its own answer
+  settles it (the server applies it to its own state, which may take it).
+  Chord sends the value holding a change before the change's answer, so while one of a frame's changes is out the view
+  holds new values, and posts `changed` first, then the latest value. `pi.state`'s module (`state-bridge.ts`: Chord Delta's `track`, 40 KB) comes with the
   plugin's web bundle: the view posts its code into the frame once the bridge listens (the frame's opaque origin makes a
   script from the Pi's route another site's request, which Chord serves no bytes), and the inline bridge queues what
-  the widget asks of `pi.state` until then. Two people changing one key: the last change wins; collections are objects
-  keyed by id, not arrays changed by index. The agents' `state` and `change-state` tools read and change it.
+  the widget asks of `pi.state` until then. Two people changing one key: the last change wins. Collections are keyed
+  by id, never arrays changed by index, and never made inside a change: flat top-level keys (`draft["done:" + id]`), or
+  an object the agent makes once with `change-state` right after the widget (`["s", ["done"], {}]`) that frames fill
+  (`draft.done[id] = true`). A change that makes a shared object (`draft.done ??= {}`) records a set of the whole
+  object, so two frames making it at once each overwrite the other's entry. The agents' `state` and `change-state`
+  tools read and change it; the instructions teach this.
 - **Presence (`pi.presence`):** who has the widget open now, for its readers (`present`: the listed frames, each with
-  the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (each `{ frame, name, person, me,
+  the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (called once the view posted who is
+  there, then at each change; each `{ frame, name, person, me,
   since, visible, value }`, `me` this frame, `visible` whether it is in front: a kept pane behind another is open but
   away) and `pi.presence.set(value)` (JSON, at most 4 KB, sent at most every 100 ms, the
   latest winning; `null` clears it). The frame hub keeps the values in memory beside what frames said of themselves,
   one object per widget; they go with the frame (closed, or its hold ended) and are never saved. A frame sets its
-  value through its `WidgetFrame` hold (`present`, only once its first report claimed the frame).
+  value through its `WidgetFrame` hold (`present`, only once its first report claimed the frame): the page keeps the
+  last value set and sends it once a report of the frame succeeded, and again after each report anew (the connection
+  back), so a value set early or while the link was down is not lost.
 - **Open frames:** each frame the view loads holds a `WidgetFrame { workspace, widget, version, frame }` (a new `frame`
   id per address loaded) while it shows, admitted for a person who may read the widget. It reports its size and
   whether it is in front (its tab and its pane: a kept pane hidden behind another is not), and says `closed` as it
@@ -5291,81 +6318,188 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
 ### Markdown documents: what the agents and people write
 
 The Markdown documents plugin's kind (`DocumentKind`, `pi.markdown-documents.document`, `/v1/markdown-documents`): one
-Markdown document (a plan, a report, notes), every version kept, written by the agents and by people. People read it
-as text, rendered without raw HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no counterpart
-here). Version 2 of the kind: version 1's `writeVersion` took `base` as optional and had no `saveUrl`; its holders are
-accepted from no one (no released Pi had it).
+Markdown document (a plan, a report, notes), written by the agents and by people, as one live text they edit at once
+("A text per thing", section 4): every edit is kept as it is made; there are no versions and no Save. People read it as
+text, rendered without raw HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no counterpart
+here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version (`newest`, `readVersion`,
+`writeVersion`, and in version 2 `saveUrl`); their holders are accepted from no one.
 
 | Tick (`atLeast`) | Gives |
 |---|---|
-| Read (Viewer) | `newest`, `readVersion` (a version whole, the newest when left out), `send` |
-| Write (Participant) | Read, `writeVersion`, `edit`, `saveUrl` |
+| Read (Viewer) | `text`, `textOpen`, `textSelect`, `textCursors` (`DocumentText.reads`), `readText`, `send` |
+| Write (Participant) | Read, `textEdit` (`DocumentText.writes`), `writeText`, `edit` |
 
-- **Versions** are written once and never changed (`DocumentsStore`, keyed by the document); a make writes the first,
-  empty when its input gives none; 2 MiB of UTF-8 per version, checked in the store; line breaks stored as `\n` (the
-  page's renderer reads `\r\n` as `\n`, and a comment's place is an offset in what it read).
-- **`writeVersion({ markdown, base })`** writes the next version whole from `base`, the version the writer started from,
-  refused (`notNewest`) unless `base` is the newest, checked in the write's transaction: a person's save never undoes a
-  version written meanwhile. `base` is required: unlike a widget (written by agents alone), a document is written by
-  people and agents at once. A whole-text write is allowed (plugins.md §2, "A method changes what it names, nothing
-  else") because `base` turns a second writer's change into a refusal instead of a loss. **`edit({ edits })`** applies
-  exact replacements to the newest, each `old` once, all or nothing.
-- **`saveUrl({ base })` and the save route** (`save.ts`, `page-save.ts`): a version is up to 2 MiB, past the 1 MiB one
-  message carries over the page's link, so a person's page saves through `PUT /x/pi.markdown-documents/save/<workspace>/
-  <document>/<base>` with the Markdown as the body, as Files' uploads do: `saveUrl` answers the address signed in as
-  the person for one use (refused to an agent), the route holds the document as that person and calls `writeVersion`;
-  `{ version }`, or 409 with the refusal's details (its words for people), 403 without Write (also Write withdrawn
-  while the body comes or the version is written: nothing is written), 400 for a body that is no UTF-8, 413 past the
-  size; a leading U+FEFF is kept as the Markdown's own.
-- **`send({ version, comments, requestId })`**: a person's comments on a version, each `{ start, end, text }` (a stretch
-  of its Markdown in UTF-16 code units, and what they say), go to the main agent of the session the document lives in,
-  by the person whose signed-in call it is (never anything the request says). Refused, each with words for people, for
-  anyone but a person, a document living in no session (or seen there from above), a person without Send on that
-  session's agents (also once Send goes, or the document leaves the session, while the input waits: both held through
-  the delivery, as a widget's send holds Send), a
-  version it doesn't have, a stretch outside its text or splitting a character, and comments whose escaped text is past
-  an input's bound. The server reads each quote from the version itself (cut at 2,000 code units, never inside a
-  surrogate pair), so a comment can't put words in the document's mouth, and places one input through the harness's
-  `SessionInputs` as a drawn input of `DocumentComments` (`pi.markdown-documents.comments`, data
-  `{ document, name, version, comments }`, each comment with its `quote`), `whenBusy: "followUp"`, its request id
-  `<document>:<requestId>` (a retry is placed once per document). The model reads the person's sender block, then
-  `<document-comments document="…" name="…" version="…">` with a `<comment start end>` holding `<quote>` and `<text>`
-  each, every word escaped.
+- **The text** (`DocumentText = markdownDocumentsPlugin.text("text")`, served by `textServer` with the base's
+  `documentSource`): people type into it through the page's live editor, the agents write it through `writeText` and
+  `edit`, each merged with whoever types; a reader follows it live and shows their cursor. A make's first text (empty
+  when its input gives none) is the text's before the make answers (`making`: `Text.start`), so only documents made
+  before the live text read their old versions. Its bound is 2 MiB: a server edit (`writeText`,
+  `edit`, a make's first text) is refused before anything is written when the text it leaves is past 2 MiB of UTF-8
+  (`check`, `tooLarge`); a person's typing past 2 Mi UTF-16 code units (`maxLength`, `textTooLong`). Its log and
+  snapshot are retired with the document.
+- **Documents from before the live text:** their versions stay in `DocumentsStore`'s table (`pi.markdown-documents.versions`,
+  version 1, no longer written); a document's text, at its first open, starts from its newest version
+  (`documentSource`'s `seed`), and its versions are cleared when it goes. The table goes with the first release's reset
+  of stored names ([ERNDL-1192 A clean first release: stores reset to version 1, names settled, Pi Roam](https://linear.app/earendil/issue/ERNDL-1192)).
+- **`readText({})`** answers the text now (`{ markdown }`). **`writeText({ markdown })`** makes it `markdown`: the one
+  stretch where it differs from the text now changes (a whole-text write by a writer who read right before: what was
+  typed since in that stretch is replaced). **`edit({ edits })`** applies exact replacements to the text now, each
+  `old` once, all or nothing (`textNotFound`, `textNotUnique`). Both show the agents' caret, named by their session.
+- **`send({ comments, requestId })`**: a person's comments, each `{ anchor?, text }` (`anchor` a `TextAnchor`: the
+  stretch it is about, by its characters' ids, so it moves with the edits; none for a comment whose every character
+  the page saw deleted), go to the main agent of the session the document lives in, by the person whose signed-in call
+  it is (never anything the request says). Refused, each with words for people, for anyone but a person, a document
+  living in no session (or seen there from above), a person without Send on that session's agents (also once Send goes,
+  or the document leaves the session, while the input waits: both held through the delivery, as a widget's send holds
+  Send), an anchor of a lineage the text has left (`textMoved`: the page finds it again and sends once more), naming
+  ids it never had, or whose ends split a character (`textSplitsCharacter`), and comments whose escaped text is past an
+  input's bound. The server reads each quote from the
+  text as it is at the send (`ThingTextAt.quote`, cut at 2,000 code units, never inside a surrogate pair; a stretch
+  whose every character was deleted is quoted as deleted), so a comment can't put words in the document's mouth, and
+  places one input through the harness's `SessionInputs` as a drawn input of `DocumentComments`
+  (`pi.markdown-documents.comments`, data `{ document, name, comments }`, each comment `{ quote, text }` or
+  `{ quote: "", deleted: true, text }`; entries placed before the live text also carry a version and each comment's
+  place, which the renderer doesn't show), `whenBusy: "followUp"`, its request id `<document>:<requestId>` (a retry is
+  placed once per document). The model reads the person's sender block, then `<document-comments document="…"
+  name="…">` with a `<comment>` holding `<quote>` and `<text>` each (`<comment deleted="true">` and its `<text>` for
+  one whose text was deleted), every word escaped.
 - **The agents' tools** (`pi__markdown_documents__document__*`, `worker.ts`): `make` (in the session or a place, its
-  first version optional), `read` (a version whole, answering the `version` a `write` passes as `base`), `write` (whole,
-  from a `base`), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`, which the
-  namespace's line and `make`'s description name. No prompt section: nothing comes back on its own, comments arrive as
-  inputs. A mentioned document expands to its newest version's Markdown, its "Version N:" line counted in the mention's
-  budget, the rest named in `cut` with `read`. No transcript cards for its calls, as widgets: the `open` row is the
-  trace a document shown leaves.
-- **The view** (`DocumentView`, `document-view.tsx`): a version rendered with Elanor's Markdown blocks (keyed by the
-  version, so what Elanor keeps per text, a task's tick, is that version's) under a bar that sticks at the scroller's
-  top and steps through the versions (its piece: none for the newest, else the version's number, so Back steps back).
-  Each version shown is read once (`readVersion`), a read no longer wanted aborted: a version never changes, so its text
-  can't go stale, and the newest's number is followed (`newest`). While the next version is read the text read last
-  stays, named by its own number; the reader's place, noted as the next version starts loading, is put back once it is
-  drawn (the block at the top of the nearest scroller, by its tag and text, else the heading above it:
-  `reading-place.ts`). For a writer on the newest version, Edit opens its Markdown in a text area: a stored page slot
-  per document (`DocumentDraft`, `evict: "last"`), so a switch of tabs or a reload finds it; Save writes from the
-  edit's `base` through the save route, a refusal keeping the text with its words, a save answering after a new edit
-  began clearing nothing; Cancel drops it. A document is made at once from "+ New" (empty), and is mentionable (`@`).
-- **Comments on the page** (`comments.tsx`): text selected in the version shown gets Comment, made on the version it
-  was started on. Each of Elanor's blocks is drawn after a hidden marker with its place in the Markdown
+  first text optional; answers `{ document }`), `read` (the text now, `{ markdown }`), `write` (the whole text, as
+  `writeText`: read right before), `edit` (exact replacements in the text now); no answer names a version. Showing and
+  removing are the things tools' `open` and `remove`, which the namespace's line and `make`'s description name. No
+  prompt section: nothing comes back on its own, comments arrive as inputs. A mentioned document expands to its text
+  now, its "Text now:" line counted in the mention's budget, the rest named in `cut` with `read`. No transcript cards
+  for its calls, as widgets: the `open` row is the trace a document shown leaves.
+- **The view** (`DocumentView`, `document-view.tsx`): the text read or edited, one toggle per document and person
+  (`DocumentEditing`, a stored page slot: a switch of tabs or a reload finds the editor open where it was left). Read,
+  it is rendered with Elanor's Markdown blocks and follows the text as others write (the session `useCollabText` opens
+  for every reader, followed through its followers, `session.follow`); the reader's place is kept across a change (the block at the top
+  of the nearest scroller, by its tag and text, else the heading above it: `reading-place.ts`); a run of changes renders
+  once it settles. For a writer, Edit opens the live editor (`TextEditor`: everyone's typing and named cursors at once,
+  an agent's caret for a moment after its edit); Done goes back to reading once every edit made is the owner's
+  (`session.flush()` in its action; an edit refused for good says why under the editor and Done stays). Without Write the view only
+  reads. The renderer reads `\r\n` as `\n`; the view maps offsets between the two (`rendered-text.ts`). A document is
+  made at once from "+ New" (empty), and is mentionable (`@`).
+- **Comments on the page** (`comments.tsx`): text selected in the rendered text gets Comment while the text drawn is
+  the text now. Each of Elanor's blocks is drawn after a hidden marker with its place in the Markdown
   (`source-range.ts`), so a selection's blocks are known exactly, and inside them the selected words are found in the
   source with the inline markup the reader doesn't see skipped, never starting in what the source holds and the reader
   doesn't see (a link's address, an image's alt text, a fence's info string, a reference definition, a list item's
-  mark), the match the selection is (as many passed over, overlapping ones too, as the reader's words show before it),
-  a search examining at most 2 million characters; found, the comment's `start` and `end`
-  cover just them, else the blocks whole (the server reads the quote, so a misread quotes too much, never words that
-  aren't there). The comments not sent yet are a stored page slot per document, on one version at a time, with the
-  request id their send goes with, made anew when they change, and whether that send is out (`CommentDrafts`,
-  `evict: "last"`): while it is, here or before a reload, they don't change (Send again is the same send, placed once),
-  and a comment that can't be added keeps its form and words; listed above the
-  document with their words highlighted (one CSS custom highlight per page, `pi-markdown-documents-comments`, each
-  view adding and taking back its own ranges); Send calls `send` with them all and clears only those it sent; a refusal
-  keeps them with its words. Send shows for every reader: whether the person may send to the session's agent is the
-  server's answer. The transcript draws the input (`entryRenderer`): the document's chip, the version, each quote with
-  its words.
+  mark), the match the selection is (as many passed over as the reader's words have matches starting before it,
+  overlapping ones too), a search examining at most 2 million characters; found, the comment covers just them, else
+  the blocks whole, as an anchor in the live text (`session.anchor`). The comments not sent yet are a stored page slot
+  per document (`CommentDrafts`, version 2, `evict: "last"`), each its anchor (`null` once seen deleted), the words
+  selected and what it says, with the request id their send goes with, made anew when they change, and whether that
+  send is out: while it is, here or before a reload, they don't change (Send again is the same send, placed once), and
+  a comment that can't be added keeps its form and words. Each comment is placed at every change of the text
+  (`session.rangeOf`, `placed-comments.ts`): its stretch now, or deleted ("Its text was deleted.", sent without an
+  anchor); what is kept comes from the owner's committed text (`session.committedRangeOf`, followed at each
+  acknowledgement of the person's own edits): the anchor named anew across a fold, and a deletion as `null`, for good
+  (kept as an anchor, it would be lost at a later fold and found again on other words), so a deletion only the
+  person's own refused edit made is shown and never kept, and Send places them again in the committed text after its
+  flush; one the session can't follow (made before a fold this page didn't see: a page loaded after it) is found again
+  by its selected words, the first match, and anchored anew, else counts as deleted. Listed above the text in both
+  modes, their words highlighted while read (one CSS custom highlight per page, `pi-markdown-documents-comments`, each
+  view adding and taking back its own ranges), on the copy of the words the comment's place is (the match of them in
+  its blocks' Markdown that starts at its anchor and ends at its end; none painted once the words there changed, never
+  past the anchor); Send waits for the person's own edits to be the owner's, then calls `send` with the comments the
+  slot keeps for its request (their anchors as kept meanwhile, a deletion committed while it waited included; gone
+  from the slot, as clicked: the request id places them once) and clears only those it sent; a refusal keeps them with
+  its words, and only `textMoved` sends them again. Send shows for every reader: whether the person may send to the
+  session's agent is the server's answer. The transcript draws the input (`entryRenderer`): the document's chip, each
+  quote (or that its text was deleted) with its words.
+
+### Canvas: boards people and agents sketch on together
+
+The canvas plugin's kind (`BoardKind`, `pi.canvas.board`, `/v1/canvas`): a shared board, live for everyone who has it
+open, people and agents alike. Its items are rows; who has it open is Chord's presence; what moves travels as events,
+never stored. Version 2 of the kind adds Read's `readItems` and `listSnapshots`, the board and its snapshots read now
+(what an agent's tool reads without following the lists; `readItems({ region?, after?, first? })` filters on the
+server, the items past a stacking position through index `by_z`, so a page sends only itself), and Draw's `change` (any of a box's fields, a look's and a
+text's words, by item, in one transaction); version 1's holders are accepted from no one (no released Pi had it).
+Version 3 adds Draw's `restore`. Version 4 drops what no page or tool calls: snapshots (the Snapshot tick and its
+members), `transform`, `restyle`, `retext` and `reorder` (`change` covers them), and `send`'s item selection (a person
+sends what their view shows, a region); version 3's holders are refused.
+
+| Tick (`atLeast`) | Gives |
+|---|---|
+| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `readItems` |
+| Draw (Participant) | Read, `add`, `change`, `erase`, `restore`, `sketch` |
+| Wipe (people, Admin's) | Read, `clear` |
+
+- **Items** (`CanvasStore`, keyed by the board): each `{ id, z, author, x, y, w, h, rotation, style, body }`, a box in
+  board units (x right, y down, no edge) rotated in radians about its centre; `style` a palette name (drawn per theme,
+  never hex), a stroke and a fill; `body` a pencil stroke (its points in units of the box, so a resize scales it), a
+  rectangle, an ellipse, a line with its arrowheads, or a text wrapped at the box's width. The caller mints an item's id
+  (`uuidv7()`): a retried add is taken once, and an item being drawn shares its id with its row. `z` is the board's own
+  counter, never a clock. A board holds 5,000 items, 200,000 pencil points (a stroke 2,000) and 500,000 characters of
+  text (a text 2,000), an add or a change past any refused whole: the view reads a board whole (`items`, one list
+  without pages), and the bounds keep that list, the agent's picture and its context small.
+- **Changes** name what they change, on the rows as stored in the store's transaction, and answer what they applied:
+  `add`, `change` (only the fields each change names, a field left out never written back, words for an item that is
+  no text refusing the whole call), `erase` (anyone's: a shared sketch), `clear`; an
+  item erased meanwhile is skipped, never a failure of the rest. `restore` (version 3) puts erased items back as they
+  were (author, stacking position), each only while it is still gone: the board keeps its newest 1,000 erased, a clear
+  none; the page's undo of an erase restores. Two people working on one board never undo each
+  other.
+- **Who has it open** (`here`): one `BoardViewer { workspace, board, tab }` per open view (a page's mount, an agent's
+  tool), admitted for a person or a session's agents with Read; its holds, through `host.references`, are the rows, so
+  a closed tab or a dropped link leaves at once, with no timer. A view is listed from its first `look({ viewport, cursor
+  })` (at most a few a second) and says `leave` as it unmounts. A row carries the view's last cursor only so that
+  someone opening the board draws everyone's at once; a person's last cursor on a board is kept in memory after their
+  view goes, so their next view starts there (a server restart forgets it). Per workspace: a board linked in two shows
+  each workspace's people only to that workspace's. A view's first look and its leaving publish at once; later looks
+  are joined and published within 100 ms, so however often views look, the rows are rebuilt at most ten times a
+  second.
+- **What moves** (`motion`, about 30 a second, one person each): `point` (a cursor) and `sketch` (a stroke's points
+  added since the last, a shape as it stands, its end or cancel, items being moved, resized or rotated), each stamped
+  by the server with who sent it, through one `BoardMotion { workspace, board }` local whose events every holder's
+  object hands out, at most 60 a second from one caller, counted on that relay so holding the board anew starts no
+  fresh budget (the rest of that second dropped: a flood can't reach every holder; an end or a cancel always goes, so
+  no draft stays on the others' boards). Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
+- **`send({ region, note?, requestId })`**: what a person's view shows (a region) and a note go to the main agent of
+  the session the board lives in, as a widget's send and a document's comments do: refused, each with words for
+  people, for anyone but a person, a board living in no session (or seen there from above), and a person without Send
+  on that session's agents (held through the delivery). Placed through `SessionInputs` as a drawn input of
+  `CanvasSend` (`pi.canvas.send`, data `{ board, name, selection, note }`: an entry kept from before version 4 names
+  items), its request id `<board>:<requestId>`; the model reads `<canvas-send board="…" name="…">` with `<region>` (or
+  `<items>`) and `<note>`, escaped.
+- **The agents' tools** (`pi__canvas__board__*`, `worker.ts`): `make`; `view` (the board or a `region` of it,
+  as a PNG with a coordinate grid labelled in board units, and the items in it as JSON); `read` (the items
+  alone); `draw` (rect, ellipse, line, pencil, text in board coordinates, made into items whose strokes and lines are
+  in units of their box); `change` (the kind's `change`: only the fields given, all at once); `erase`. `view` and `read` answer at most 50 KiB of items by stacking order, with
+  `more` and `next` (into `after`) past it, as the coding tools' read pages a file: a full board would fill the agent's
+  context. While `draw` runs and a person has the board open in the session, the agents hold a view of it there and
+  walk their cursor over the first 20 items they add, each sketched first, pausing 2 s at most in all, then end the
+  sketches (or cancel them when the add failed, also after a Stop); nobody watching, the add goes at once. No prompt section: a person mentions a board or sends what
+  their view shows. A mentioned board expands to its picture and its items as JSON within the mention's budget, the rest
+  named in `cut` with `read`.
+- **The picture** (`raster.ts`, `png.ts`, `stroke-font.ts`): drawn on the worker with no dependency, items through
+  their box and rotation as anti-aliased lines and filled polygons in the palette's light theme, text in the Hershey
+  simplex stroke font (any size and rotation; accented letters as their base, other characters a box, their words in
+  the JSON anyway), at most 1,600 px a side and 2 px a unit, encoded with Node's zlib; the worker's image processor
+  fits it to the model. Its work is bounded: a line costs the band around it, and past 40 million blended pixels the
+  rest of the items are left out (`view`'s `left` counts them), so no board holds the session's worker.
+- **The view** (`BoardView`, `board-view.tsx`), as a widget's canvas: a bar along the top (pen, text, eraser; the
+  palette; three widths; who is here, a chip per person or agent in their colour; undo and redo; Clear for an Admin,
+  confirmed) over the board, on a tinted dot grid that moves with it. Live as a widget's `pi.presence` (`live.ts`): the
+  view holds a `BoardViewer` (a tab id per mount) and says what it shows and where its cursor is (`look`, at most four
+  a second); its cursor and the stroke it draws go out as `point` and `sketch` (at most 30 a second, a stroke's new
+  points batched, `end` once its row is added); the others' cursors (a dot and their name) and strokes in progress show
+  as their events arrive, each person in a colour of their own. Two fingers, the wheel, Space or the middle button pan,
+  a pinch or Ctrl/⌘ and the wheel zoom (the page never zooms); the camera is kept per person and board, fitted once.
+  Undo and redo take back the person's own strokes, texts and erases (a stored page slot per board, 100 entries and
+  512 KB at most). A reader sees who is here and pans. Selecting, moving, shapes and connectors are not the people's:
+  a board is a sketch, and the agent draws boxes and arrows.
+- **Text items' words, shared** (`BoardText`, `BoardTextView`, `board-texts.ts`): each text item's words are a shared
+  text of the board keyed by the item's id (a text per key, above), so people and agents type in one at once, merged,
+  each with their cursor. A page's text tool opens an existing text's editor over it (`BoardTextView { workspace, board,
+  item }`, admitted with Read, edits with Draw); its first open takes the row's words; each edit copies the words into
+  the row, which the picture, `read` and the other pages draw. An agent's `change` of a text's words goes through the
+  text too. Whoever writes a text (a new one in its field, or one in its shared editor) shows it to
+  everyone as typed, the way a stroke shows as drawn: its words and box go out as `sketch` `shape` (at most 30 a
+  second with the cursor and strokes, one event each time), drawn in place of its row until their `end`. An erase, a clear and the board's deletion retire it; a restored item opens from its row again.
+- **Follow:** another's chip follows their view (the camera shows what their `look` says, fitted), until this person presses or scrolls the board, presses the chip again or the other leaves. An agent's draw shows each shape first (`sketch` `shape`), faded, until its row arrives.
 
 ### Built-in kinds an app makes
 
@@ -5378,8 +6512,9 @@ Imported from their plugin's contract (`@earendil-works/p4/v1/<plugin>`, section
 | `AgentsFilesKind` (the prompt plugin's, `/v1/prompt`) | `pi.prompt.agents-files` | `{ people: editor, agents: admin }` (Override here) | `{ serverGlobal?: bool(), machineGlobal?: bool(), workingFolder?: bool() }` (each left out: on) | Read (people and agents: the three switches, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set` of some switches, the others staying), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("AGENTS.md files", every switch on) |
 | `SkillsKind` (the prompt plugin's, `/v1/prompt`) | `pi.prompt.skills` | `{ people: editor, agents: admin }` (Override here) | `{ user?: bool(), project?: bool() }` (each left out: on) | Read (people and agents: the two switches, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set` of some switches, the other staying), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("Skills", both switches on) |
 | `TemplatesKind` (the prompt plugin's, `/v1/prompt`) | `pi.prompt.templates` | `{ people: editor, agents: admin }` (Override here) | `{ user?: bool(), project?: bool() }` (each left out: on) | Read (people and agents: the two switches; never in the agents' prompt), Viewer; Edit (people and agents: Read and `set` of some switches, the other staying), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("Prompt templates", both switches on) |
-| `SubagentToolsKind` | `pi.subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, seeded in Pi |
+| `SubagentToolsKind` | `pi.subagents.tools` | `{ people: editor, agents: admin }` (Override here) | `{ enabled?: bool() }` (left out: on) | Read (all: `enabled`), Viewer; Use (agents: Read, and the `subagent` tool while `enabled`), Viewer; Edit (all: Read and `set({ enabled })`, the Settings switch and the agents' `switch` alike), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("Subagents", on) |
 | `CodingToolsKind` | `pi.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `switchTool`: one switch, in the store's commit, the Settings switches and the agents' `switch` alike; no whole-list setter), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
+| `ModelToolsKind` | `pi.model-tools.tools` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: `classify` and `generate_images` by their switches, `classifiers` and `images`, and `models` with either), Viewer; Edit (all: Read and `switchTool`, one switch in the store's commit), `{ people: editor, agents: admin }` | `override`, not seeded (a person makes one) |
 | `SessionDefaultsKind` | `pi.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read and `setFields`: only the fields given, in the store's commit, the Settings form's save (the fields the person changed) and the agents' `edit` alike; no whole-value setter), `{ people: editor, agents: admin }` (section 20) | `override`, `appliesOnlyBelow` (never in a session), seeded in Pi |
 
 Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
@@ -5419,7 +6554,7 @@ At every place, the AGENTS.md files' Settings part also shows, in one row under 
 `whole`), the files an agent there gets, one full path a line (as the prompt names them), in prompt order, each path
 whole: in a session, its main conversation's agent, where it works now (its run's place while it runs), under
 "This session's agent gets:"; at a project or Global, a new session's, where new sessions there start (the nearest
-Session defaults' location, else This device's home), under "New sessions here get:". One line under the switches
+Session defaults' folder, a scratch folder's machine's home, else This device's home), under "New sessions here get:". One line under the switches
 instead for "Reading…", "The AGENTS.md files could not be read." (the machine can't be reached), "No AGENTS.md files
 apply here." (none found, or every one's switch off), "A nearer AGENTS.md files setting applies here." (the thing in
 effect at the place, as the reader sees it, is another: the place's things of the kind, the last let in on and not
@@ -5499,7 +6634,8 @@ as the skills' does: `TemplatesList { workspace, machine, folder }` (`pi.prompt.
 by the machine rule for people (Use) and a session's agents (Work), version 2: `status` as the skills' and `templates`
 a list of each template (its place, name, description, argument hint when given, full path, source), several of one
 name too; never a template's text, which is read from its file when a send fills it in. A name `/` can't type (a
-space in it, or none: `review all.md`) is never offered, and Settings lists it under "Left out:".
+space in it, or none: `review all.md`) is never offered, nor one named `compact` (the composer's own `/compact`, which
+wins as pi's built-ins do), and Settings lists either under "Left out:" saying why.
 Behind it one server-local `TemplatesAt { machine, kind, folder }` per location, following it as `SkillsAt` does, the
 two folders watched (their entries, not below), and the files their links reach. The session's worker holds no list of templates; a send holds the
 one it needs (below). At
@@ -5548,8 +6684,8 @@ folder until one is picked), the session defaults' (`DefaultsMake`: the Settings
 part's rows, No model in the model's list, from the thing it overrides, else the nearest defaults, else the first
 ones), a model provider's (its sign-in as rows, in the order the flow sends its steps, numbered as they come; missing
 until the sign-in is done), coding tools' (its switches under the Settings note), AGENTS.md files' (`AgentsFilesMake`:
-its switches under the note, from the thing it overrides, else all on). Notebook and Instructions have none: made at
-once, the notebook opens its view, the instructions their Settings face with the editor open.
+its switches under the note, from the thing it overrides, else all on), the instructions' (`InstructionsMake`: the
+text, from the instructions it overrides, else empty). A document has none: made at once, it opens its view.
 
 ### Tool cards
 
@@ -5580,7 +6716,6 @@ type CardArgs = { kind: "object"; value: JsonObject } | { kind: "cut"; text: str
 type CardCall = {
   name: string; args: CardArgs; status: CallStatus;
   session: SessionId;                   // the session's id: `useThing(Kind, call.session, thing, read)` in a card
-  turn?: InputAuthor;                   // who began the call's turn, as the loaded entries show it
   subject?: JsonObject | null;          // a settled script's call: what it acted on, its tool's subject() (write:
 };                                      // { path }), over args (the request); null: its list kept none
 
@@ -5628,10 +6763,10 @@ type ToolCard = {
                                                                     // no diagnostics, its error as its output
   callDetail?: ComponentType<{ call: NestedCall }>;                 // a script's call's part in place of its output
   standalone?: true;                                                // its calls are rows of their own
-  arrived?(call: ArrivedCall, at: { reader: PersonId | undefined; side: SessionSide | undefined }): void;
+  arrived?(call: ArrivedCall, at: { side: SessionSide | undefined }): void;
 };
-// A call that ended while its transcript was shown: its arguments, its last details as seen, its turn's author.
-type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details: JsonValue | undefined; turn: InputAuthor | undefined };
+// A call that ended while its transcript was shown: its arguments, its last details as seen.
+type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details: JsonValue | undefined };
 ```
 
 - **Where the fields come from:** live, from Durable's slots (`pending`, `running`, `sleeping` and `waiting` →
@@ -5673,7 +6808,8 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `result` after
   its turn's answer (once the turn is over), the turn's results one below the other under a quiet heading in their
-  cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"); `inline`
+  cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"), folded
+  under it from four results on (the heading opens them); `inline`
   right after the call, the run's line split around it, no heading. A card with a `result` and no `hasResult` is
   `after`. Never inside the run's line. A settled script's calls show theirs too, at the script's place in the turn's
   results, in its calls' order, counted under their own tools in the heading: each call whose tool's card has a
@@ -5681,10 +6817,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   after: a script's call has no place of its own in the list; a `standalone` tool's calls are rows of their own
   already). A card names what such a call acted on from its `subject` (Durable's `subject()`, from the call's recorded
   final arguments: `write` and `edit` keep `{ path }`), never from its listed arguments, which are the script's
-  request, perhaps cut; a script stored without subjects lists none (`null`), and its writes show no file. The
-  write tool's result is its file's chip (`PathChip`, below) over the file shown in place when a viewer shows it
-  (`FilePreview`), only for a write that is done (one that failed, never ran or has no result, as a stopped answer's,
-  stays a step), whatever its script did; its words name a script's write by its subject's path ("Wrote from-script.txt").
+  request, perhaps cut; a script stored without subjects lists none (`null`). The write tool has no result: a written
+  file is a step (most writes are scratch work, not what the turn was for), and an answer names the files it means;
+  its words name a script's write by its subject's path ("Wrote from-script.txt").
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
   scripts", its description why it failed (the first line of code mode's error) for a failed script, else its first line
   when it is a comment; its input the script (JavaScript); its detail the calls under their count and failures ("4
@@ -5706,16 +6841,12 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   done Durable's `details.diff`, else the replacements it asked for, read as Durable's edit reads its arguments),
   write's its Content in the file's language, never the tool's sentence of success; a read's output in its file's
   language (`outputLanguage`); a diff's added and removed lines marked, their code colored in the file's language, each
-  side of the file (the old, the new) tokenized apart; a closed block draws only the lines it shows; a written file's
-  link and preview as the result after the answer. Each step's file is its card's `file` (read, write, edit). Inside
+  side of the file (the old, the new) tokenized apart; a closed block draws only the lines it shows. Each step's file is its card's `file` (read, write, edit). Inside
   the session's file links (`FileLinks`, the files plugin's): a Durable diff's line numbers open the edited file at that
   line as it is now (an old number moved by the lines added and removed before it), and plain code (a command's output,
   an error) links the paths it names at a line as compilers, test runners, stack traces and `grep -n` write them
   (`src/app.ts:12:5`, `src/app.ts(12,5)`), each once its machine says it names a file. The terminal tools' come with the terminals plugin and subagent (the
   subagents plugin's: its words by action, the subagent's name opening its transcript).
-- **A turn's author** (`turn`): the author of the input that began the call's turn, read from the loaded entries: the
-  first input after a turn's end (an answer with no calls, a stop, a failure) or the conversation's start; a steer into
-  a running turn doesn't change it; above the loaded entries or after a gap it is absent until a turn ends.
 - **`standalone`:** a call people should see without opening anything. A script's call of such a tool is also a row of
   its own right after the script's (the script's activity row ends there), drawn by its card's `callDetail` (its words
   without one): while the script runs from its live nested slot, settled from the script's `details.calls` (cut
@@ -5727,7 +6858,7 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   milliseconds and the live slices keep a frame's newest state only), with its line in the script's result (its
   arguments the cut text, its details the last seen, if any). What had ended when the transcript came is never told:
   a top-level call already over, and the calls of a script running then that had ended by then, so a reload tells
-  nothing. `reader` is the person reading (`undefined` for an agent), `side` the session area around the transcript.
+  nothing. `side` is the session area around the transcript.
   What it keeps is bounded by the calls running.
 - **The agents' `open`** (the harness's card, `plugins/harness/open-card.tsx`): an item card, Elanor's `FileCard`
   (as the File pane's): the kind's icon, "Release checklist" (its press opens it), "shown", **Open**; a script's several
@@ -5737,9 +6868,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   would get were it shown); the session's area places a thing so too (section 20). Open and the name's link go to it
   where it was located; a reader not let in sees "Showed
   something", "Not available" and no Open. Open opens it in the session area
-  (`useSessionSide().open(thing)`, focused), else through the view host. `standalone`; its `arrived` opens the thing
-  in the session area of every transcript that saw the call end, without the focus (`open(thing, { focus: false })`):
-  everyone viewing the session then; whoever comes later gets the card.
+  (`useSessionSide().open(thing)`, focused), else through the view host. `standalone`, no `arrived`: the thing opens
+  without the focus in every session area showing the session when the agents show it (`ShownThings`' event, section
+  6, "Looking around"), whichever conversation it shows; whoever comes later gets the card.
 - **One card per tool name;** the first in plugin order wins, a second is reported.
 
 ### Mentions on the page
@@ -5834,7 +6965,7 @@ which path an answer wrote names one of its subjects.
   UTF-16 code units; a query holding a `/` (a path) matches only labels holding one. A server ranks on the same
   scale.
 - **Things here** (`thingMention` on the page): a thing's hint is its kind's title and, for one coming down from above,
-  the workspace it comes from ("Notes · from Team"). A source's `purpose: "open"` (cmd+K) is not built yet
+  the workspace it comes from ("Document · from Team"). A source's `purpose: "open"` (cmd+K) is not built yet
   ([ERNDL-1000 Going places from the command menu](https://linear.app/earendil/issue/ERNDL-1000)): the things source
   looks only where the composer is.
 - **Where a click goes** (`OpenAt`): a target, opened through the view host (`useLinks().open`), or an entry of the
@@ -5857,9 +6988,14 @@ which path an answer wrote names one of its subjects.
   read then; without `types`: any mention), and reads them at the drop (`droppedMentions`), keeping those it takes:
   none from another origin (another Pi's page, which Chromium shows a page's own type to) or that don't fit, each
   subject checked against its type's schema where it is used, as a draft's chips are. The Files pane's tree drags a
-  file's or a folder's row as its `pi.files.file` mention, labelled by its name (a folder's ending in a slash); every
+  file's or a folder's row as its `pi.files.file` mention, labelled by its name (a folder's ending in a slash); the
+  coding rail drags a row's link as the row's mention (`RailModel.mentionOf`), labelled by its name, from the row's
+  workspace, its text and `text/uri-list` the row's full address (`RailModel.addressOf`: at the Pi's public origin
+  once the page knows it, the page's own meanwhile, the drag never held back; section 10): a place's `WorkspaceMention`, a session's
+  `SessionMention`, a thing's its kind's (`thingMentionType`) where the kind registered a page side (`MentionTypes`;
+  else the link drags as a plain link); every
   sent chip in a transcript drags as its mention, its text the type's `dragText` (a file's full path), else the address
-  a click on it opens, else `@<label>` (the composer's chips are Elanor's to drag); `AttachDrop` takes any mention into
+  a click on it opens (full the same way, through its list's `ChipsProvider`), else `@<label>` (the composer's chips are Elanor's to drag); `AttachDrop` takes any mention into
   the composer (section 18, the transcript's extension points). A mention dragged out of a browser is its text there
   (Chromium's `DownloadURL` for a file's bytes is not built); in the apps a type's `dragFile` (a file's mention:
   `{ name, url }`, read in the workspace the drag started in, `DraggedMentions.from`) makes the drag carry the file
@@ -5880,6 +7016,8 @@ which path an answer wrote names one of its subjects.
   and the composer's own place left out), labelled by their place names, hinted by their paths; a bare `@` lists them.
   The generic chip; a click opens the workspace; a chip's `scope` adds the workspace to where the composer's sources
   look, so on a start screen at Global "@webshop" lets the models and files sources look at webshop too.
+- **Sessions** (`SessionMention`, the sessions plugin's, section 6): a group of their own, the named sessions below the
+  place each scope names, the composer's own left out, newest first; the generic chip; a click opens the session.
 - **`sentValue(entry)`:** an input entry's said text back as a composer value, each mention a chip again, by the stored
   places: the inverse of a send (for recalling a message:
   [ERNDL-1569 Recall or resend a sent message with its mentions](https://linear.app/earendil/issue/ERNDL-1569)).
@@ -5894,13 +7032,14 @@ which path an answer wrote names one of its subjects.
   it stays the reader, each chip following its own path's answer alone (`transcript/path-mentions.ts`). The files
   plugin's places a path where the conversation works (relative in its folder, `~/` in the machine's home) and asks
   `Files.info` as the reader: a path naming nothing, or on a machine the reader may not use, stays as written.
-  Everything else stays as written. The answer is Elanor's Markdown: each of its parts that holds text reads its text
+  Everything else stays as written. The answer is Elanor's Markdown with GitHub's HTML (`githubTags`; a picture, in
+  HTML too, a link to it, never loaded): each of its parts that holds text reads its text
   as one run (the `@` names Elanor reads included, so a label goes on past them), a code span and a link's target their
   own (`transcript/answer-markdown.tsx`). The block still being written in a streaming answer shows its mentions as
   written until it settles (a mention still being typed at the text's very end shows with the next character: Elanor's
   Markdown holds it back); a part follows the known labels only when its text holds an `@`, and a code span always, so
   the people list arriving draws no other part again. `PathChip { path, label? }` (a token of the transcript's) draws
-  a path the same way for what other plugins draw in a transcript (the write tool's result): the chip of what the
+  a path the same way for what other plugins draw in a transcript (a card's result naming a file): the chip of what the
   path reader finds it names, a press opening it as an answer's does; its words (`label`, else the path) as plain text
   while it is read, where it names nothing and outside a transcript.
 - **Testing a source or a type:** on page stand-ins (`/v1/testing/page`, testing.md "The page, stand-ins") the composer
@@ -5943,10 +7082,12 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first (its choice stores the folder placed, so a link to it and the folder are one place), one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
 | server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`browser`, `vault`, `sign-ins`, `machines`), its record's schema (checked once by the backup plugin; `restoreCarryOver` types both halves by it), `exported` (on the new Pi before the restore is staged, under its cancellation; a throw refuses the restore), `refreshed` (optional: read again once the pull is done, for a record the pull can make stale) `apply` (on the restored Pi after the restart, matching what was restored first; idempotent) and an optional `finish` (`CarryOverFinish`: a `checkpoint` with no secret, written for every finishing record once all applied, then `run` from it, again after a throw or a crash); the owner's browser sign-ins, then the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
-| server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
+| server | `PublicAddresses` (`pi.things.public-addresses`, `/v1/server`) | where others reach this Pi and where its invite links start (`PublicAddress`: `{ origin, joinUrl }`), at most one contribution (a second is reported): the Radius plugin's while remote access is on (new) | |
+| server | `RelayedIdentities` (`pi.sign-in.relayed-identities`, the sign-in plugin's, `/v1/server/sign-in`) | a relay's identities: who stands behind a request it verified, its sign-in route, where a page signed out leaves to, and `joined` (section 10) (new) | |
+| server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_pi-roam/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
-| server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
-| server | `SignedOutPageScripts` (`pi.signed-out-page-scripts`) | plain script a page with no sign-in runs (`SignedOutPageScript`, run as section 10 says: the host bridge's tells the page's host) (new) | |
+| server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `pi-roam apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
+| server | `PageHeadScripts` (`pi.page-head-scripts`) | plain script the page's head runs before the first paint (`PageHeadScript`: `when: "always"` on every page, the chrome's theme as this browser last saw it; `"signedOut"` only on a page with no sign-in, run as section 10 says: the host bridge's tells the page's host) (new) | |
 | server | `ForwardCarriers` (`pi.ports.carriers`, `/v1/server/ports`; its name and the plugin's, `pi.ports`, not final yet) | a machine kind's forward carrier, by kind (`{ kind, follow, read, open, setPublic, close }`: a machine's forwards, followed or read now, and whether it can forward; opening a port, one forward per port, making one public or private, closing it), read by the ports plugin; the Radius plugin contributes This device's and the Radius machine's; a kind contributed twice is reported, the first in plugin order kept; a machine kind with none (an SSH host) can't forward | |
 | server | `RadiusAccess` (`pi.radius.access`, `/v1/server/radius`, version 2) | the owner's sign-in to Radius for server code (`RadiusAccessValue`: gateway, the verified principal, organization, a fresh bearer of its Radius account, never another principal's), served and contributed by the Radius plugin (`pi.radius`, section 15; a real-Radius test leaves it out and loads `test/plugins/radius-access`, which serves it in its place); the first contribution by plugin name | |
 | server, page | `Translations` | the plugin's messages in every language | kept |
@@ -5957,8 +7098,8 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `interfaceHeading` (`pi.things.interface-headings`) | an interface group's heading in the add dialog (the owner's only) (new) | |
 | page | `workspaceView` | all-workspace views, on every workspace of every workspace kind, or with `kinds` on those workspace kinds only: `{ id, title, component, read?, kinds?, route?, nests?, area? }` (`read` required where the component reads members: the view's read set comes from `read` alone) (new) | |
 | page | `appView` (`pi.things.apps`, `Apps`) | apps: `{ id, title, icon, component, route?, settingsPiece?, listed?, frame? }`, every one global (`listed: false`: no Switch app, corner button, tile or Opens with offers it), one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
-| page | `Recommended` (`pi.things.recommended`) | what "+ New" puts first at a place: `self.contribute(Recommended, [{ place: Project, app?: CodingApp, kinds: [SessionWorkspace, NotesKind] }, …])`, an array per facet, keyed by the place's workspace kind and, optionally, the app drawing the page (no `app`: in every app, and where no app draws); composed by place kind in plugin order (`RecommendedByPlace`); "+ New" reads it with `recommendedAt` (entries in plugin order, each kind once at its first place, filtered by `makes`); anyone contributes, the place's kind, the app and third parties alike. The built-ins: the coding plugin (Pi in the coding app: Session, Project; a project, in any app: Session, Notes; a session, in any app: Notes) (new) | |
-| page | `pluginTitle` | the plugin's heading in the add dialog, keyed by its declared name (`{ plugin: <maker>.name, title, icon }`) and by its folder (the Plugins page's rows: `PluginTitles`' `byName` and `byPath`) | replaces `PluginTitles` |
+| page | `Recommended` (`pi.things.recommended`) | what "+ New" puts first at a place: `self.contribute(Recommended, [{ place: Project, app?: CodingApp, kinds: [SessionWorkspace, DocumentKind] }, …])`, an array per facet, keyed by the place's workspace kind and, optionally, the app drawing the page (no `app`: in every app, and where no app draws); composed by place kind in plugin order (`RecommendedByPlace`); "+ New" reads it with `recommendedAt` (entries in plugin order, each kind once at its first place, filtered by `makes`); anyone contributes, the place's kind, the app and third parties alike. The built-ins: the coding plugin (Pi in the coding app: Session, Project; a project, in any app: Session, Document; a session, in any app: Document) (new) | |
+| page | `PluginTexts` (`pi.things.plugin-texts`) | other languages' titles and descriptions of plugins, by plugin name and locale (`{ locale, plugins: { [name]: { title?, description? } } }`; of two for one plugin and locale the first by plugin wins, the other reported): a translation plugin's. A plugin's own title, description and icon are its manifest's (`plugin.json`, section 21, "Plugins"), read by every page through `PluginInfo` (`usePluginInfo`) | replaces `PluginTitles` (`pluginTitle`) |
 | page | `pageHold` (`pi.things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
 | page | `preferenceView` | a row each in the person's own modal route's Preferences section, by `group`, with its `description`, the contribution drawing the row's control (new) | replaces `MeSections` |
 | page | `preferenceSection` (`PreferenceSections`, the preferences plugin's) | a section of its own in the person's own modal route, under "Your preferences": `{ name, title, icon, component }`, one per name (a second of a name is reported, the first in plugin order keeps it), its name its piece of the address (section 16) (new) | |
@@ -5968,6 +7109,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `SessionParts` (`pi.transcript.session-parts`, the transcript plugin's) | what any plugin adds to a session view: header items and side entries, in plugin order, a `part` once (section 18) (new) | replaces the coding app's `CodingSessionParts` |
 | page | `entryRenderer` (`EntryRenderers`, the transcript plugin's) and `composerPart` (`ComposerParts`, the transcript plugin's) | renderers keyed by entry kind; composer buttons and completions, by part name in plugin order (section 18) (new) | |
 | page | `mentionType`, `thingMention` (`MentionTypes`, the mentions plugin's) | mention types' page sides by type name: source, chip, where a click goes, group (section 18, "Mentions on the page") (new) | |
+| page | `HostKeepsSignIn` (`pi.chrome.host-keeps-sign-in`, the chrome's, `/v1/web/chrome`) | whether the page's host keeps its sign-in: the host bridge's `true` in an app or a framing shell; true once any contribution is (none: a browser tab), read by the chrome, which then offers no Sign out of the page (sections 10, 21) (new) | |
 | page | `LinkBase` (`pi.link-base`, the base's, beside `pi.page-root` and `pi.page-connection`) | the link base a framing host gives: the host bridge's from the host's checked value, a test plugin's fixed one (`test/plugins/framing-host`); the first contribution that is not `null` (none: `null`), read by `useLinkHref` and by the base's link listener at each click (sections 18, 21) (new) | replaces the host bridge's own `pi.host-bridge.link-base` |
 | page | `command` (`Commands`, `pi.command-declarations`, the base's, `/v1/web/kit`) | the page's commands, one per id, the first in plugin order kept and a second reported, a default key that doesn't parse reported (section 21, "Commands and keys") (new) | |
 | page | `KeyRules` (`pi.key-rules`, the base's, `/v1/web/kit`) | the key changes in effect, the Pi's file's and the person's per command id: the first contribution, the commands plugin's; none: the declarations' defaults alone (section 21, "Commands and keys") (new) | |
@@ -5976,29 +7118,37 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `ModelProviderCode` (`pi.providers.code`) | a model provider kind's request code, keyed by kind, loaded at its first request (new) | replaces `LoginProviders`' request code |
 | worker | `thingTools` / `workspaceTools` (`pi.harness.kind-tools`, `KindTools`, keyed by the kind's name) | an acting kind's tools and the hooks guarding them, built from the session's objects, installed from the first applied holding on, never held (section 6); a second declaration for a kind is reported, the first in plugin order keeps it (new) | |
 | worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume, their tools installed as a part's (behind code mode unless `direct`; a tool made without `defineTool` is outside its type check; a tool name an earlier extension owns is left out and reported: section 6) (new) | |
-| worker | `mentionExpander`, `thingMention` (`MentionExpanders`, the mentions plugin's) | mention types' worker sides by type name: `available`, `expand`, run as the agents in a call scope of their own each, with the session's objects (section 6, "Mentions"; a thing's mention opens its thing for the call, nothing held) (new) | |
+| worker | `mentionExpander`, `thingMention` (`MentionExpanders`, the mentions plugin's) | mention types' worker sides by type name: `ids`, `available`, `expand`, run as the agents in a call scope of their own each, with the session's objects (section 6, "Mentions"; a thing's mention opens its thing for the call, nothing held) (new) | |
 | worker | `SlashRewrites` (the mentions plugin's) | the one rewrite of a send whose said text starts with `/` (the prompt plugin's templates), run as the agents before the mentions expand (section 6, "Mentions") (new) | |
 | worker | `MachineEnvs` (`pi.environments.envs`) | a machine kind's execution environment and programs, by kind, read by the machine interface's part (new) | replaces the machine part's check of a type by name |
 | worker | `MachineProcesses` (`pi.environments.processes`) | the machine part's one starter: a program with plain pipes where an environment it gave runs, while its machine lets the agents work there (new) | |
 | worker | `MachineFetches` (`pi.environments.fetches`) | the machine part's one fetcher: requests leaving from the machine where an environment it gave runs, while its machine lets the agents work there (new) | |
-| worker | `HarnessSettings` (`pi.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); a field none sets is p4's (`steeringMode` and `followUpMode` `"all"`: every queued steer joins the run's next step together, every queued follow-up one next run, where Durable's default gives each a turn of its own), else Durable's; read at each use, so a change reaches the next decision without a commit (new) | |
-| worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
+| worker | `MachineUploads` (`pi.environments.uploads`) | the machine part's one uploader: the uploads folder of the machine where an environment it gave runs, while its machine lets the agents work there (new) | |
+| worker | `HarnessSettings` (`pi.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); a field none sets is Pi Roam's (`steeringMode` and `followUpMode` `"all"`: every queued steer joins the run's next step together, every queued follow-up one next run, where Durable's default gives each a turn of its own), else Durable's; read at each use, so a change reaches the next decision without a commit (new) | |
+| worker | `SessionHarness` (`pi.harness.session`) | the open harness (`deadline` and `active`, Durable's `wake()` live, which the reporter sends; `objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 5;
-its `modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev;
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 16; its
+`modelCatalogOrigin` is where the server fetches live model catalogs: `PI_ROAM_MODEL_CATALOG`'s origin, else pi.dev;
 `null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`,
-`failedStarts` and `log` are the restart's, section 21 "Plugins") and
-`pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
-objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
-backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
-worker up. Not for other plugins: the base's `pi.things.access`, `pi.things.calls` (the calls running per thing and
-workspace, section 22), `pi.page-root`, `pi.page-connection`;
-`HeldThings` and `SessionSettings` (in the harness's
-worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
-contributes them, the harness reads them, and the providers plugin
-reads `SessionSettings` for the models in use; `SessionSettings.ended` says the session's work ended, archived or
-removed, and `known: false` that it ended before any settings were known, with no main conversation, section 9).
+`failedStarts` and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section
+28; version 7 adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off";
+version 8 adds `plugins.rows()` and `plugins.applied`, the judged plugins, section 21 "Plugins"; version 9 adds
+`plugins.sources`, the plugin sources, section 21 "Plugin sources"; version 10 removes `configDir`: a plugin reads its
+config file through `configFile`, section 28; version 11 adds `plugins.policy`, the device policy over plugins, section
+28; version 12 adds `excluded()`, the plugins excluded on purpose, which every host's reporter filters by, section 21
+"On and off"; version 13 adds `plugins.projection`, each listed plugin's switch as committed, section 21 "On and off";
+version 14 `plugins.recheck`; version 15 `newPlugin`; version 16 lets `startCheck` answer `policy`, a device policy the
+start would refuse, section 21 "Plugins"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
+section 28) and `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds
+session-scoped objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or
+directory, as the backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of
+work keeping the worker up. Not for other plugins: the base's `pi.things.access`, `pi.things.calls` (the calls running
+per thing and workspace, section 22), `pi.page-root`, `pi.page-connection`; `HeldThings` and `SessionSettings` (in the
+harness's worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
+contributes them, the harness reads them, and the providers plugin reads `SessionSettings` for the models in use;
+`SessionSettings.ended` says the session's work ended, archived or removed, and `known: false` that it ended before any
+settings were known, with no main conversation, section 9).
 
 ---
 
@@ -6067,21 +7217,37 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   stays on screen across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's
   drawer) is never unmounted while the app shows: a collapsed sidebar hides it, the phone's drawer keeps it while closed
   (`Drawer.Portal keepMounted`, hidden and inert), so a drawer closed and reopened, or a sidebar re-rendered by a
-  navigation, sends nothing and shows its rows at once. The coding app's rail is plain recursion over the model's level
-  source (`coding/rail-data.tsx`, `FRAME_LEVELS`): the root's `Workspace` read with its `children`; each present place
-  row shown holds its own `Workspace` (`info`: the app it opens in), none per session row; a
-  present place the person opens reads its `children` through its row's hold, watched (`useWatch(held.plain.children)`)
-  while it is open, so a fold stops them (a read would follow them as long as its row shows); one the address's path
-  opened reads them (`read`), so its first answer carries them (folded, they stay followed until its row unmounts:
-  bounded by the rows drawn); an inert level, always open, its own with its `children`; with things on, each open present level's management listing (`useManagedThings`) and an open
-  session's listing, and `ThingKindsView` (`useKindGrouping`) while things show; while a row's menu, or a dialog it
-  opened, is open, the `Workspace`s its items read (the row's own and its parent's, or a thing's level: shared with
-  the tree's where it holds them); each plugin section what it draws. The frame keeps what outlives the rail's parts:
-  the things switch and the rail's state (`RailState`: what the main area shows, and each level's opening: a level on
-  the address's path opens when the path first reaches it, then only the person's folds and expansions decide; leaving
-  the path folds nothing), read row by row, so a click or a fold renders only the rows it changes, and makes the rail's
-  model (`useRailModel(root, path, focus)`). The page keeps the app drawn while the next address loads (section 21),
-  so the frame survives every move inside the app; another root starts a rail afresh.
+  navigation, sends nothing and shows its rows at once.
+
+  The coding app's rail recurses over the model's level source (`coding/rail-data.tsx`, `FRAME_LEVELS`). The root and
+  each inert level hold their own `Workspace` and read its `children`. An inert level is always open. Each present
+  place row shown holds its own `Workspace` for `info` (the app it opens in). There is no `Workspace` per session row.
+
+  When the person opens a present place, its row watches `children` on that hold (`useWatch(held.plain.children)`).
+  Folding the place ends the row's watch. A `read` would follow `children` as long as the row shows.
+  When the address opens the place, the row uses `read` so the first answer includes `children`. Even after a fold,
+  the hold follows `children` until the row unmounts. The number of rows drawn limits these holds.
+
+  With things on, the rail holds the management listing (`useManagedThings`) of each open present level and of an
+  open session. It holds `ThingKindsView` (`useKindGrouping`) while things show. Each section holds what it draws.
+
+  A row's menu holds the `Workspace`s its items read: the row's own and its parent's, or a thing's level. The menu
+  shares any of these holds the tree already has. A dialog the menu opens keeps them. A session's menu also holds
+  `MyMarks` to set the pin and, for Unpin, `Locate` to find the nearest visible place. These two holds end when the
+  popup or sheet closes, even if a dialog stays open. Unpin never waits for `Locate`. Without the full path, it uses
+  the session and its parent.
+
+  The pin commands for the session shown share the transcript's `MyMarks`. To get the reader's mark on the session
+  row, the commands watch `children` on the parent's hold even behind a fold.
+
+  The frame makes the rail's model (`useRailModel`) and keeps the things switch and the rail's state (`RailState`).
+  The state says what the main area shows and whether each level is folded or open. For an open level it says
+  whether the person or the address opened it. Each row reads its own answers, so a click or a fold renders only
+  the rows it changes. The page keeps the app drawn while the next address loads (section 21), so the frame survives
+  every move inside the app. A different root starts a fresh rail.
+
+  A level opens when the address first reaches it, unless the person folded it. Leaving the path folds nothing.
+  Opening a session shown in Pinned leaves the whole path alone because the row is already visible.
 - **Built so the look can change:** every rule of the rail lives in a headless model, a pure function of plain inputs
   (`railModelOf`: the coding plugin's own, its model's types `RailModel` and its parts in `/v1/web/coding`) the frame's
   hook feeds (`useRailModel`), with a level source (`RailModel.source`, `LevelSource`: the hooks a view calls to hold
@@ -6105,87 +7271,191 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   reported and the first kept):
 
   ```ts
-  /** A group of the rail, in order: Active (10) and Places (50) are the coding plugin's own. */
+  /** Coding contributes pi.coding.inbox (4), pi.coding.pinned-section (10) and pi.coding.places (50). */
   type CodingRailSection = { id: string; title?: MessageData; order: number;
     section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; icon?: ComponentType<{ row: RailRow }>;
+    // given: at the row's end in its line's place while it draws one; no lead unless the row folds (a place keeps its fold)
+    mark?: ComponentType<{ row: RailRow }>;
     line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
-  /** A menu item on rows of any kind; order 50-89 sits between the base items; `run` moves through `links.open`. */
+  /** A menu item on rows of any kind, among the base items by `order` (section 20, "The rail"); `run` moves through `links.open`. */
   type RailAction = { id: string; title: MessageData; order: number; icon?: ComponentType;
     appliesTo?: (row: RailRow) => boolean;
     run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void> };
   /** A rail row: a workspace, or in the things view a thing listed at a level. */
   type RailRow =
-    | { kind: "workspace"; workspace; workspaceKind; name; path; presence: ChildPresence }
-    | { kind: "thing"; workspace; thing; thingKind; name; from; letIn; fixed; hidden; path };
+    | { kind: "workspace"; workspace; workspaceKind; name; path; presence: RowPresence; access: RowAccess | undefined }
+    | { kind: "thing"; workspace; thing; thingKind; name; kindTitle?; from; letIn; fixed; hidden; path };
   export const CodingRailSections = codingPlugin.registry<readonly CodingRailSection[], readonly CodingRailSection[]>(
     "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions alike
   ```
 
-  The built-ins contribute like any plugin: the coding plugin Active, Places and the session rows' look (their status
-  mark as the icon, none while idle, its place kept empty; their last activity as the line). A place's settings are
-  no registry: they are its Settings face ("A place's Settings", below).
+  The built-ins contribute like any plugin. Coding contributes Inbox, Pinned, Places and the look of session rows.
+  Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
+  The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
+  ("A place's Settings", below).
 - **The rail** shows, at its top, "+ New" at the root where its `makes` offers the reader anything (`rail-new.tsx`): a
   press opens the start screen at the root (the add sheet there where the root makes no session); its ⋯ (a menu on a
-  desktop, the row sheet on a phone) lists "New <kind>" for each kind `Recommended` puts first at the root in the coding
-  app that the reader may make there (Pi: Session and Project, section 19), a session opening the start screen and
-  another kind the add sheet on its make step (`AddThing`'s `start`), then "New thing…", the add sheet at the root at
-  Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then the sections
-  `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the registry). The
-  coding plugin's Places (no title) is the tree from the root: per level its sessions newest first (all of them), then
-  its places by name (an icon, its name as a link, a fold; making there is its ⋯'s New…), each with its level below
-  while expanded; with things on, then its things (living here, in groups by kind as a place's Settings face groups
-  them, `groupRows` over the page's `useKindGrouping()`, given to the headless model as `RailInputs.grouping`: the
-  `override` kinds first, then the rest, by title, the kinds of an interface with a heading as one group under it,
-  "Machines", "MCP server"; a group of one thing is its row, one of more a line like a place's, its kind's or heading's
-  icon and title (no count) with a place's fold after it, opening its rows in place below it, each with its ⋯; those
-  from above behind one fold, "3 inherited" with a place's fold after it (counting things, not groups), greyed, grouped
-  the same inside it; the disabled ones behind another for a Hide holder, "2 disabled", by name, ungrouped (every fold
-  line of things drawn as a place's line); a fixed one with the lock; a session folds and lists its things); at the end
-  the root's Archive, a fold line like a group of things' (its icon, "Archive", a place's fold after it) opening in
-  place every archived place and session below the root that a restore brings back (`useArchived(root)`, section 14),
-  the newest archived first, a page at a time with More: each its name and, where it isn't right below the root, its
-  place ("Deploy fix · in p3", the place's own hold, one per distinct place among the loaded rows), drawn as a live row
-  (its kind's icon, its name, how long ago it was archived where a session's last activity shows), with a menu for a
-  Move holder at that place: Restore and Delete (its one question, `ConfirmSheet`), on ⋯ or a right click on a desktop,
-  on ⋯ as the row's sheet on a phone; on a desktop the line's own Delete too, in the time's place while the line is
-  hovered or holds the focus. An inert level is text, expanded by itself. Every row opens something: its link is its
-  target by id from the app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's
-  `Locate` and replaces with its full path: one step), a thing let in its view in the app, a thing only managed its
-  Settings face in the app (`~settings`). A row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press,
-  as the row's `RowSheet`): "Open in Coding" where it applies (below); for a place New in W…, Settings, Rename (in
-  place: the sheet's head on a phone, a rename-only `RowSheet` on a desktop), Copy link, Share…, Move…, Archive; for a
-  thing Settings, Rename, Move… (never for a thing the reader isn't let in on), Disable here or Enable here (a thing
-  from above; on an `override` kind Disable here disables every one of that kind from above, section 14); then the row
-  kind's `CodingRailRows` actions and every `CodingRailActions` item that applies (by order); Delete… last in the danger
-  colour (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the parent's Move, the level's
-  Hide), read when the menu opens; the root offers only New, Settings, Rename and Copy link; an inert row nothing. At
-  its foot: on a desktop the sidebar's collapse control (below), then the things switch, an icon toggle (layers,
-  `LayersIcon`) pressed while the tree shows things, named and tipped by what a press does ("Show things" / "Hide
-  things"), per person on this device (the coding plugin's stored page slot `pi.coding.sidebar`; it becomes the person's
+  desktop, shown as a row's is, the row sheet on a phone) lists "New <kind>" for each kind `Recommended` puts first at
+  the root in the coding app that the reader may make there (Pi: Session and Project, section 19), a session opening the
+  start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New Thing…", the add sheet
+  at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
+  the sections `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the
+  registry). A section that draws nothing takes no room.
+
+  **Inbox** sits below the toolbar even when the reader has no New action. Its row and the collapsed sidebar's
+  icon share the frame's live count and open `~inbox` in the main area. On desktop, a request opens in a sheet
+  over the list. On a phone the Inbox route takes the drawer's history entry, so Back returns to the previous screen.
+
+  **Pinned** lists the sessions the reader pinned anywhere below the root (`PinnedSessions`, "Sessions in lists"
+  below), newest activity first. More loads one page at a time. `RailRowView` draws each session at the root's depth
+  with its menu, mark, time and link. Pinned has no title in the registry. It draws its own label, "Pinned", using
+  Elanor's group label like "Global" above the root's things. With no pins it draws nothing, not even the label.
+
+  The tree leaves out exactly the sessions Pinned shows. Pinned reports their ids to the frame through a private
+  context. A pinned session on a later page stays in its level until More shows it. Pin and Unpin move a row when
+  the list changes, even if the mark arrives first. Each level keeps all its sessions while the list loads or if it
+  fails or is refused. If the list is refused, as at a guest's inert root, Pinned draws nothing and the menus offer
+  neither Pin nor Unpin.
+
+  **Places** is the tree from the root and has no title. Each level lists its remaining sessions newest first.
+  A session row has no lead. It starts with the name and ends with the status mark or, if there is none, the time.
+  Right after a place's or a session's name, small and muted as "Opens in", its **access mark** (`rail-access.tsx`),
+  from its row's own access (`RowAccess`): a lock while it is Private, else a people icon while it gives someone
+  besides the reader a role itself; access from above marks the place that gives it, never every place below. Its
+  tooltip counts them ("Shared with 2 people or groups", "Private · Shared with 1 person or group"). Nobody online
+  shows there, and no invite link (Share's alone). A session Pinned lists comes from a Selection, which says nothing of
+  its access: no mark there (`RailRow.access` `undefined`, as for an inert place).
+  Places follow in name order. A place's icon is its fold and its name is a link. Its ⋯ menu offers New… to make
+  something there. Expanding a place shows its level below the row.
+
+  An open place with no rows shows a quiet note where its rows would start, as does the empty Archive. The note
+  says "Nothing here yet" when the place has no sessions or places. If all its sessions show in Pinned and no rows
+  remain, the note gives the count instead: "2 sessions in Pinned". With things on, a place shows either note only
+  if it also has no things.
+
+  With things on, each level lists its things after its places, at the same indent. At Pi they appear under
+  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings, not in the rail. Layers offers the ones
+  not already open in its area.
+
+  The rail groups things that live here by kind, as the place's Settings face does. The headless model gets the
+  grouping from the page's `useKindGrouping()` through `useGrouping` on its level source. `groupRows` puts groups
+  with an `override` kind first, then the rest, by title. An interface's heading puts its kinds in one group:
+  "Machines", "MCP server"; a group of one thing is its row, one of more a fold line, its kind's or heading's icon, its
+  title, its count and a caret at its end, opening its rows below it, each with its ⋯; a thing whose name another of the
+  level's things has (any case) its kind's own title at its end (`kindTitle`, not its group's heading), before where it
+  comes from ("Anthropic · p3"); those from above that apply there behind one fold line (of an `override` kind only the
+  one in effect, `inEffectOf` as on a place's Settings face: a nearer one overrides those above), ↳ "Inherited" with
+  their count (counting things, not groups), its rows nested below it, each with the place it comes from at its end
+  where that isn't Pi (most come from Global: the fold says they are inherited), grouped the same inside it; the
+  disabled ones behind another for a Hide holder, "Disabled" with their count, by name, ungrouped; a fixed one's menu
+  starting with "Fixed: it comes with this place"; after the root's places, before its things, the root's Archive, a
+  fold line like a group of things' (its icon, "Archive", a caret) opening in place every archived place and session
+  below the root that a restore brings back (`useArchived(root)`, section 14), the newest archived first, a page at a
+  time with More: each its name and, where it isn't right below the root, its place ("Deploy fix · in p3", the place's
+  own hold, one per distinct place among the loaded rows), drawn as a live row (its kind's icon, a session's none, its
+  name, how long ago it was archived where a session's last activity shows), with a menu for a Move holder at that
+  place: Restore and Delete (its one question, `ConfirmSheet`), on ⋯ or a right click on a desktop, on ⋯ as the row's
+  sheet on a phone; on a desktop the line's own Delete too, beside ⋯ in the time's place while the line is hovered or
+  holds the focus. An inert level is text, expanded by itself. Every row opens something: its link is its target by id
+  from the app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's `Locate` and
+  replaces with its full path: one step), a thing let in its view in the app, a thing only managed its Settings face in
+  the app (`~settings`). A row's link dragged carries the row's mention (`RailModel.mentionOf`: a place's workspace, a
+  session's session, a mentionable kind's thing; section 18, "Mentions on a drag"), so dropped on a conversation's view
+  it goes in as a chip.
+
+  On a desktop, a right click or ⋯ opens a row's menu. On a focused row, Shift+F10 or the ContextMenu key opens
+  ⋯'s menu anchored at the row. Escape returns focus to the row's link. The row listens for the coding plugin's
+  `pi.coding.open-row-menu` command with `useKeyMatch` because Chromium on macOS fires no `contextmenu` for those
+  keys. On a phone only ⋯ opens the row's `RowSheet`, never a long press.
+
+  The built-in `RailRowView` offers Pin or Unpin. A replacement gets neither. The base items have these slots on
+  `RailAction.order`'s scale:
+
+  | Slot | Item | Rule |
+  | --- | --- | --- |
+  | 2 | Pin or Unpin | A present session, only when the Pinned list and the menu's `MyMarks` are ready. |
+  | 10 | Open in Coding | Where it applies (below). |
+  | 20 | New in W… | A place. |
+  | 30 | Rename | In place, in the sheet's head on a phone or a rename-only `RowSheet` on a desktop. |
+  | 40 | Move… | Never for a thing the reader isn't let in on. |
+  | 50 | Copy link | A place, once the Pi's public origin is known (`usePublicHref`, section 10). |
+  | 60 | Share… | A place. |
+  | 65 | Disable here or Enable here | A thing from above. |
+  | 90 | Settings | |
+
+  At slot 2 the reader's own mark `Pinned` decides: Unpin if the reader pinned the session, otherwise Pin
+  ("Sessions in lists" below). At slot 65, Disable here on an `override` kind disables every one of that kind from
+  above (section 14). The row kind's `CodingRailRows` actions and each applicable `CodingRailActions` item sit among
+  the base items by `order`. A tie puts the base item first, then the kind's own actions, then the rest in plugin
+  order. The usual slots are 70-89, after Share and before Settings. Last and apart (`RowMenu`'s `end`) come
+  Archive (a place or session) and Delete… in the danger colour (`ConfirmSheet`).
+  Archive is last, next to Delete…, as in every other
+  harness's menu (Pine, bb, DeepSeek, T3 Code): it takes the row out of the list at once with no undo (it comes back
+  only by Restore in the root's Archive), so it never sits where a slip on an everyday item lands. Each by the roles rules (the row's own Rename and Share, the
+  parent's Move, the level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert
+  row nothing.
+
+  When the main area shows a session or a thing in it, Archive or Delete… on that session first opens the next
+  present session at the same level. The order is by time and includes pinned sessions wherever they appear.
+  For the last session, the one above takes its place. The move adds no history step and never shows the parent
+  in between. If there is no other session or the level hasn't been read yet, the page goes up as for any target
+  gone (section 21).
+
+  When Pin or Unpin moves a row, focus follows its link in Pinned or Places, never a copy in another section.
+  If Unpin returns the row behind a fold, focus goes to the nearest visible place on the path without opening it.
+  If none is visible, the next row gets focus. Archive gives focus to the session it opens or to a neighbouring
+  row. For the session it opens, focus goes to Pinned if the session appears there, otherwise to Places.
+
+  At the rail's foot: on a desktop the sidebar's collapse control (below), then the things switch,
+  an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
+  does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot
+  `pi.coding.sidebar`; it becomes the person's
   `pi.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)), and, where Pi is
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
-  mark and never holds an agent thing or a transcript, so it never starts a worker. Rows are 32 px on a desktop and 40
-  px on a phone, one under the other. The person is the chrome's account in the title bar, as in every app; the title
-  bar holds nothing of the app's on a desktop. On a desktop (from 48rem of the viewport) it is a resizable sidebar from
-  the main area's top, below the window's title bar (18rem by default, Elanor's `Sidebar`); its collapse control
-  (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while collapsed) starts its foot, the same
-  element in both states; ⌘K's Show sidebar and Hide sidebar do the same. Collapsed, it is a narrow rail keeping the
-  open sidebar's inset: ⚙ above the expand control, which stays where it was at the foot's bottom start, each named in a tooltip at its inline end (no
-  things switch: no list to fill); the list hidden, not unmounted (the tree has no compact form; hidden, it keeps its
-  holds, folds and scroll position), so the main area takes the width; it collapses and opens at once, never animated,
-  no history step, and the focus stays on the control. When expanded its border resizes by drag or arrow keys; reopening
-  restores the width kept per person on this device (the stored page slot `pi.coding.rail-width`, set as a drag ends).
-  Collapsed or not is kept per person on this device (the stored page slot `pi.coding.sidebar-collapsed`, staying per
-  device when the things switch becomes a preference). The rail's folds are kept per person on this device too, per rail root
-  (`coding/rail-folds.ts`): each level the person opened or folded (the stored page slot `pi.coding.rail-level`), and
-  the root's Archive, a level's "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a
-  level only the address's path opened is not kept, so a page load opens the path it starts at and what the person
-  opened, never every place visited before. On a phone a
-  left drawer behind ☰ (Elanor's `Drawer`, the command menu's button at its head; ☰, the app's one `TitleBarItem`,
-  starts the title bar's row) opened through `useSheet` or a swipe from the left edge, so Back closes it first and a
-  pick inside it takes its entry.
+  mark and never holds an agent thing or a transcript, so it never starts a worker.
+
+  Rows are 32 px high on a desktop and 40 px on a phone, with a 48 px phone target for Inbox.
+  There are no gaps within a group. The gap between the last
+  row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
+  Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
+  (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as
+  Elanor's disclosure does, while hovered or focused, and always on a device without hover; a session none, its
+  name where a lead would start), its name, its end (one right-aligned cell: the words, a session's time, an
+  inherited thing's origin below Pi, a fold's count, or a session's status mark in its time's place while it has
+  one, working, unread or failed
+  (the time then read by assistive technology alone); no box is kept for a mark a row hasn't, so the marks and the
+  times of a column of rows all end at its edge, as T3 Code's and bb's rows do; on a desktop ⋯ in the same cell in
+  place of either, shown while the row is hovered, holds the focus or its menu is open, nothing moving; on a phone ⋯
+  after the cell, 48 px wide). Only a failed mark is above the row's link (its reason its tooltip, where no ⋯ covers
+  it: a phone); the working and unread marks pass a click to the link. A desktop's hover puts ⋯ over a failed mark, so
+  the row's link has its failure as its description and its menu starts with it ("Failed: <reason>", the mark's
+  words), as a fixed thing's starts with saying so. A level nests one icon and its gap (28 px), so a place's rows line
+  up under its name. At the root, session names, place icons and the Pinned and Global labels start 22 px from the
+  rail's edge: 8 px for Elanor's sidebar inset and 14 px for the row's padding. A row's end (the mark, the time or
+  ⋯'s glyph) sits 16 px from the other edge. The foot's controls use the same columns. No lines divide the rail.
+  The "Inherited" and "Disabled" folds and every row below them are a step quieter than a row living here (a local
+  mix of Elanor's secondary text toward the canvas, still
+  4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
+  bar, as in every app; the title bar holds nothing of the app's on a desktop. On a desktop (from 48rem of the viewport)
+  it is a resizable sidebar from the main area's top, below the window's title bar (18rem by default, Elanor's
+  `Sidebar`); its collapse control (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while
+  collapsed) starts its foot, the same element in both states; ⌘K's Show sidebar and Hide sidebar do the same.
+  Collapsed, it is a narrow rail keeping the open sidebar's inset. Inbox sits above Settings and the expand control,
+  which stays at the foot's bottom start, each named in a tooltip at its inline end (no things switch: no list to fill); the list
+  hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds, folds and scroll position), so the
+  main area takes the width; it collapses and opens at once, never animated, no history step, and the focus stays on the
+  control. When expanded its border resizes by drag or arrow keys; reopening restores the width kept per person on this
+  device (the stored page slot `pi.coding.rail-width`, set as a drag ends). Collapsed or not is kept per person on this
+  device (the stored page slot `pi.coding.sidebar-collapsed`, staying per device when the things switch becomes a
+  preference). The rail's folds are kept per person on this device too, per rail root (`coding/rail-folds.ts`): each
+  level the person opened or folded (the stored page slot `pi.coding.rail-level`), and the root's Archive, a level's
+  "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a level only the address's path
+  opened is not kept, so a page load opens the path it starts at and what the person opened, never every place visited
+  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, the command menu's button at its head; ☰, the app's one
+  `TitleBarItem`, starts the title bar's row) opened through `useSheet` or a swipe from the left edge, so Back closes it
+  first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
   Opens with names a registered app links there; everything else in the rail (a place below it without its own, a
   session, a thing) stays in the coding app. Example: the game lab's row opens the lab in Game lab; the lab's robot
@@ -6215,38 +7485,42 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   something else) it is drawn alone by the view order.
 - **The first-login ask** is the sessions plugin's `FirstLogin` (a component token, `/v1/web/sessions`): where a session is about
   to be made (the start screen, a project's view, Home) and `useSessionModels(workspace, "new")` there is
-  empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV4`,
+  empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV5`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
   an owner of this Pi signs in to one."). It goes once a provider reaches the reader. On the start composer (the start
   screen, a project's view) it shows only once a send finds no model, as a card above the composer: the person types
   first, the message stays in the field ("Choose a model first."), sent again after signing in.
-- **The session frame:** in the coding app no header (the window's title bar names no screen and the rail selects the
-  session; showing it holds the session's presence, `SessionPresence`, so the reader is here); a frame another app
+- **The session frame:** in the coding app no header (the rail selects the session; while the rail is out of view, a
+  phone or a collapsed sidebar, the window's title bar names it with `TitleBarTitle`: its status mark and name, the
+  place it is in under it, none at Global; a hosted focus likewise by its kind's icon and name; showing it holds the session's presence, `SessionPresence`, so the reader is here); a frame another app
   places, `SessionFrame`, has a header row at its own top (`TitleRow`: the session's status mark from its `activity`,
-  read by the mark alone, and its name from its `info`; then, in this order, **who else is here**, **Things · N** (on a
-  phone the last chip of the area's strip, also in the coding app), the header items of `SessionParts`; no side entries
+  read by the mark alone, and its name from its `info`; then, in this order, **Things · N**,
+  the header items of `SessionParts`; no side entries
   (the area's "+" menus open them, below) and no gear, a session's Settings being its rail row's ⋯ Settings); then the
   session's area: the transcript and the composer (its footer has `ModelPicker`, section 18) beside every view opened
-  there (below). The frame is bound to one of the session's conversations: the main one, or a subagent's after
-  `~c/<conversation>` (section 9, "Subagents"), whose breadcrumb (`SubagentTitle`) takes the title's place, whose
-  location the line shows, whose area, transcript and composer it draws; every header item and side entry gets that
-  conversation. Only a reader with Send on the conversation gets the composer, whichever implementation `Components` has
+  there (below). The frame shows the session's main conversation; every header item and side entry gets it (a
+  subagent is a tab of the area, section 9, "Subagents"). Only a reader with Send on the conversation gets the composer, whichever implementation `Components` has
   (the session's own view, too), and the transcript's `onQuote`, which quotes an answer into it through its handle
   (`ref`). Archived or gone for the reader, the frame is "Not available" in place, and its stored area is dropped. The
   transcript and the composer are the `Transcript` and `SessionComposer` tokens: a plugin replaces either everywhere
   (the coding app, the session's own view, a hosted view) with `componentOf(Transcript, TerseTranscript, { replaces:
-  true })`; with a preference of its own, it contributes a watchable holding that entry only while on. **Who else is
-  here** (section 9, "Who is here"; a placed frame's header): right after the title, the other people with the session
-  open now (`SessionPresence`, which the indicator holds: the reader is here as long as it shows; its count and first
-  four, never the list). On a desktop up to three overlapping initials of others (`PersonInitial`, the chrome's token)
-  and "+N", two and "+N" while the session's frame is narrow (beside other panes: a container query on the frame, under
-  40rem); on a phone one compact element, a people icon and the count of others. Named "Anna, Leo, and 1 more are here"
-  (label and tooltip: two names at most, then how many more); nothing while the reader is the only one here, however
-  many tabs they have. Either form's press opens the Share sheet (a sheet on both widths, `useSheet`): the session's
-  `Share` given who is here (`here`, from `SessionHere`, one whole list held while it shows; a refused list says so
-  above Share; the sheet stays open when the last other person leaves, only the indicator going), one list: the people
-  here first, marked "here now", the reader's row "(you)", then everyone else by role and name; the actions (Add people,
-  Invite link, Private) above it. **Things · N** counts the things living in the session but its fixed parts, of any
+  true })`; with a preference of its own, it contributes a watchable holding that entry only while on. **Who is in
+  the session** (section 9, "Who is here"): a chip in the conversation's dock, on the line above the composer, at its
+  end (the subagents' summary at its start), so every reader sees it, one without Send (no composer) too, and it stays
+  while a phone's keyboard hides the composer's footer; in the coding app and a placed frame alike. Its parts: a lock
+  while the session is Private; the others with it open now (`SessionPresence`, which the frame holds: the reader is
+  here as long as it shows), Share's live dot and two names at most, then "+N more" ("Ann, Kim +2 more"); the people
+  and groups the session itself gives a role, a count only, a people icon and "3 with access" (its own access: rows set
+  at the session, owners, agents and the reader left out, read from its Share's list; access from above shows on the
+  place that gives it, the rail's mark). Each part only while it counts someone; nothing while the reader is alone and
+  the session gives nobody a role. Its label and tooltip say it in a sentence ("Ann and Kim are here · Shared with 3
+  people or groups"); where the line is narrow the names give way first (an ellipsis), the dot, "+N more" and the count
+  never. Its press opens the Share sheet (a sheet on both widths, `useSheet`): the session's `Share` given who is here
+  (`here`, from `SessionHere`, one whole list held while it shows; a refused list says so above Share; the sheet stays
+  open when the chip goes), one list: the people here first, marked "here now", the reader's row "(you)", then everyone
+  else by role and name. **Add access** opens
+  the single-recipient step in that sheet. The other sharing options sit below the list. **Things · N** counts the
+  things living in the session but its fixed parts, of any
   kind (its own agent thing among them; none: no button), and groups them as the session's Settings face does
   (`HereRows`: by kind or interface group, a group with more than one a row with their count folding open in place), a
   popover on a desktop and a sheet on a phone; a row's tap opens the thing in the session's area
@@ -6277,7 +7551,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   there lets them in, else seen from the session where its `Locate` does (a guest of the session, a thing from above;
   a hidden row never counts: it says what a Hide holder would get were it shown), by the view order as a tab
   resolves it (its kind's view, else its Settings face), "Not available", naming nothing, while the reader may not see
-  it, until closed (the agent's `open`, a card's Open, Things · N). `useSessionSide()` opens them (section 18).
+  it, until closed (the agent's `open`, a card's Open, Layers, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
   - **Where a view opens:** a view open already stays where it is; a side entry the person picks from a pane's "+" menu
     opens from that pane by its placement: placed `below` (Terminals) in a pane split under it, which keeps 65 % of the
     height; placed `beside` (Files, the default) as a tab of the pane directly right of it, else in a pane split off to
@@ -6287,29 +7561,32 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     beside the transcript's; else a tab in the first pane without the transcript; else (the first time) a pane split off
     to the transcript's right, the transcript keeping 60 %. A view opened `{ pending: true }` is its pane's pending tab
     (the grid's, below): the next pending open into that pane takes its tab, in place while it is shown, until the person
-    keeps it (a double-click on its tab, a double tap on its chip) or it is opened without `pending`. With the focus (the default) it becomes the focused view; without it (the agent's open)
+    keeps it (a double-click or double tap on its tab) or it is opened without `pending`. With the focus (the default) it becomes the focused view; without it (the agent's open)
     neither the focus nor the address moves: the new tab is active only in a pane other than the focused one, and the
-    view is unseen (a dot on its tab or chip) until first shown.
+    view is unseen (a dot on its tab) until first shown.
   - **Desktop** (from 48rem of the viewport): the layout plugin's pane grid (`PaneLayout`, section 21): the transcript
     alone at first under its one tab (Chat), the band of tabs always there; the person drags tabs and panes anywhere in
     the area to split, move or tab them, and resizes by the dividers; a pane of one view shows its one tab. Each tab
     has its view's icon (the transcript's, a side entry's; none for a thing) and title. Right after each pane's tabs a
     "+" opens a menu of the side entries `opens: "menu"` (the Files pane, Terminals), each by its icon and title: an
     entry with one tab only while it isn't open anywhere in the area (a pick never closes one), one with a tab per piece
-    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to offer, no "+". Closing the last view gives the
-    transcript the whole area. The window's title bar, the rail, the bands of tabs and the views are on the page's
-    canvas, parted by hairlines: under the title bar, at the rail's edge, at each band's foot, between panes.
-  - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
-    start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways, followed by
-    a "+" chip always in sight (the desktop's menu, a pick placed by the rule above) (no
-    scrollbar, momentum, fading edges), each chip readable however many there are (its name cut at about twelve
-    characters, at least 5.5rem wide, its dot while unseen and its × inside); the shown chip scrolls into view when it
-    changes, and a view opened unseen scrolls its chip into view so its dot is seen. No strip while there is only Chat
-    and neither a "+" nor anything to end it with. The transcript stays mounted while a view shows, and so does a thing's view declaring
+    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to
+    offer, no "+". Beside the "+" a button (layers icon, its tip counting them: "2 things not shown") brings a thing
+    back: a menu of the things living in the session but its fixed parts (as Things · N lists them), each by its kind's
+    icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
+    pane, focused. Nothing to offer, no button. Closing the last view gives the
+    transcript the whole area. The window's title bar, the rail and the views are on the page's canvas, the bands of
+    tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
+    between panes.
+  - **Phone:** no grid: one view full screen under a flat strip of tabs. Chat (the transcript) stays at the start,
+    "+" and Layers at the end. Each button offers the same choices as on desktop, directly in its own bottom sheet;
+    nothing to offer, no button. Back dismisses a sheet. Between them the open views scroll sideways, each with a
+    readable name and a dot while unseen. Only the shown view has a ×, and only while its whole tab is in sight.
+    Changing views scrolls the new tab into view; a view opened unseen scrolls into view so its dot is seen.
+    No strip while there is only Chat and neither button. The transcript stays mounted while a view shows, and so does a thing's view declaring
     `keepMounted` (section 5) once it drew. The same stored area, read flat in the area's order.
   - **The address:** the focused view and its own piece are the app's piece: none (the transcript),
-    `~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>` (section 21), each after `~c/<conversation>` in a
-    subagent's area (section 9 "Subagents": `~c/7`, `~c/7/~side/pi.files.pane/…`), so a link, a reload or Back lands
+    `~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>` (section 21), so a link, a reload or Back lands
     on them; an address naming a view the area doesn't hold opens it by the rule above. Every other view keeps its last
     piece in the stored area. A part the registry doesn't have falls back to the transcript in place; a stored view
     of an entry whose plugin went stays stored, not shown, and shows again when its plugin is back. `~side` or
@@ -6356,7 +7633,7 @@ global app Pi opens with; one workspace kind (Project) in its plugin, with sessi
 ```
 Pi                      opens with the coding app; coding tools, Defaults (seeded); logins, base instructions, skills
 ├ webshop (Project)     defaults (folder /home/anna/webshop), project rules
-│ ├ Deploy fix (SessionWorkspace)   the agent thing (fixed); notes and terminals made while working
+│ ├ Deploy fix (SessionWorkspace)   the agent thing (fixed); documents and terminals made while working
 │ └ ERNDL-1193 (SessionWorkspace)
 └ pi-mono (Project)
   └ Hello world (SessionWorkspace)
@@ -6463,10 +7740,18 @@ const { onShown, error } = useMarkRead(session);
 doesn't exist; a value below the stored one is refused at the write's turn. Marks are private: only their person's
 views read them, on every device.
 
-**Pins are an app's own mark:** the coding app declares `codingPlugin.mark("pinned", bool(), false)` and reads its pins
-in a Selection whose `where` is `marked(Pinned, true)`, paged like any, whatever their age; a
-third-party sidebar declares its own. Only an app's arrangement (order, collapsed groups, time windows) is its
-preference.
+**Pins are an app's own mark.** The coding app declares `codingPlugin.mark("pinned", bool(), false)`. The rail's
+Pinned section reads a Selection whose `where` is `marked(Pinned, true)`. It pages like any other Selection and
+includes pins of any age. A third-party sidebar declares its own mark. Only the app's arrangement (order, collapsed
+groups, time windows) is a preference.
+
+A session row's menu offers Pin or Unpin. For the session shown, ⌘K offers Pin session or Unpin session. In both
+cases the reader must be present in the session. Both `MyMarks` and the rail's Pinned list must be ready. Pinned
+reports readiness through the frame's private context even with the sidebar collapsed or the phone drawer closed.
+
+The session frame handles only the command that matches the reader's mark on the session row. It reads the mark in
+the parent's `children`, even behind a fold. Which pages Pinned shows makes no difference. A `SessionFrame` placed
+by another app has no coding rail and offers neither command.
 
 **Status marks** come from the sessions web contract (`/v1/web/sessions`): `markOf(row)` answers, in this priority, `failed` (red
 dot; the summary's reason, as given, its accessible name and its tooltip on hover), `working` (pulsing dots: while a
@@ -6492,29 +7777,41 @@ level.held.data.children.rows.map(
 );
 ```
 
-**The rail's lists are Selections the app registers by name** on the server, beside the levels' whole lists; the page
-names one and gets the generic list (a page never sends a spec). The coding app registers one, Active:
+**How long ago** is the sessions web contract's `TimeAgo` (`/v1/web/sessions`, `<TimeAgo at={touchedAt} />` with a
+span's props): under a minute the reader's word for now (the sessions plugin's message `now`: "now", "jetzt"), never
+"0m"; else its largest whole unit, narrow in the reader's locale ("2m", "1h", "3d"); nothing for `NO_TIME`. One
+minute clock keeps every shown time current, its timer running only while one is shown.
+
+**The app registers the rail's Selections by name** on the server, alongside the levels' whole lists. The page
+asks for a Selection by name and gets the generic list. It never sends a spec. The coding app registers one
+Selection, `PinnedSessions`, alongside its mark `Pinned`:
 
 ```ts
-// coding/views.ts: shared by the server (registers it) and the page (names it)
-export const ActiveSessions = codingPlugin.selection("active-sessions", {
-  kinds: [SessionWorkspace], depth: "below",
-  where: anyOf(attention("working", "failed"), unread(ReadAt, SessionSummary.field("answeredAt"))),
+// The server and page share coding/pins.ts. The server serves both the mark and the Selection.
+// The page sets the mark and names the Selection.
+// Neither is in the plugin's contract. A third-party sidebar declares its own.
+export const Pinned = codingPlugin.mark("pinned", bool(), false);   // "pi.coding.pinned"
+export const PinnedSessions = codingPlugin.selection("pinned-sessions", {
+  kinds: [SessionWorkspace], depth: "below", where: marked(Pinned, true),
   sort: [{ by: "touchedAt", dir: "desc" }],
 });
-serveSelections(host, [ActiveSessions]);                          // coding/server.ts
+serveMarks(host, [Pinned]);                                        // coding/server.ts
+serveSelections(host, [PinnedSessions]);
 
-// a rail section (it stays mounted for the app's life) on the app's own screen, so one list serves the app's whole life
-const active = useSelection(ActiveSessions, { workspace: root, screen: codingPlugin.id("app") });
-// the mark's token per row: a token reads the registry in its first render
-if (active.kind === "ready") active.rows.map((row) => <SessionMark reason={reasonOf(row)} status={markOf(row)} />);
+// Pinned stays mounted for the app's life. Using the app's screen keeps one list across moves.
+const pinned = useSelection(PinnedSessions, { workspace: root, screen: CodingApp });
+// Each rail row is present and keeps the Selection row's facts and marks.
+// The Selection row names only the parent and the session, so the rail row's path has just those two ids.
+if (pinned.kind === "ready") pinned.rows.map((row) => <RailRowView model={model} row={railRowOf(row)} />);
+// For Pin and Unpin, the session row's menu holds the reader's `MyMarks` while open.
+const marks = useHeld(MyMarks, canPin ? {} : undefined, NO_READ);
+if (marks.kind === "ready") {
+  await marks.held.plain.set({ workspace: session, row: session, mark: Pinned.name, value: !isPinned }, ctx);
+}
 ```
 
-More groups are planned as their own items: pins (an app's own mark, `codingPlugin.mark("pinned", bool(), false)`, read
-in a Selection whose `where` is `marked(Pinned, true)`:
-[ERNDL-1449 The rail: pins](https://linear.app/earendil/issue/ERNDL-1449)),
-a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unread sessions at the top
-([ERNDL-1447](https://linear.app/earendil/issue/ERNDL-1447)), the Archive fold
+More groups are planned as their own items: a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)),
+unread sessions at the top ([ERNDL-1447](https://linear.app/earendil/issue/ERNDL-1447)), the Archive fold
 ([ERNDL-1450](https://linear.app/earendil/issue/ERNDL-1450)), the rest of the rail's polish
 ([ERNDL-1446](https://linear.app/earendil/issue/ERNDL-1446); its swipe-open drawer and its collapsible sidebar are
 built: "The rail" above), and the arrangement as the person's preference
@@ -6543,21 +7840,31 @@ its Where preset to the root, with no title and no gear (the place is its Where 
 screen shows: the row of the place the session will be made at, none at Global; Pi's Settings is the rail foot's ⚙, a
 place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it, in the
 title bar. Under its
-question one sentence says where: "Start a session in <Where>, working in <folder on machine>", the location picker in
-its `"phrase"` look; Where's list ends with New project… where the person may make one at the rail's root (the add
-sheet's project form there; the project made is Where at once). Files
+question one sentence says where. With no project (Where is Global) one pill, Where's trigger: "Work without a
+project" while the session gets a scratch folder (an implementation detail to the person: it starts empty and keeps
+nothing), "on 🖥 <machine>" added off This device where the person can work on more than one machine; "Work in <folder
+on machine>" for a folder, in the location picker's `"phrase"` words. At a project or another place, always both pills:
+"Work on <Where> in <folder on machine>", Where's pill and the location picker in its `"phrase"` look, the machine
+named only where the person can work on more than one. A × follows once Where or the location differs from where the
+screen starts over (the rail's root, its Defaults' location) and puts both back. Where's pill opens the command menu
+on its place page, as the folder pill opens the location page: Global as "No project", the places at and below the
+rail's root where the person may make a session, found by the menu's words, then New project… where the person may
+make one at the rail's root (the add sheet's project form there once the menu closed; the project made is Where at
+once); with no project it ends with Choose a folder…, going on to the location page (`LocationPage`, the sessions
+plugin's), a folder without a project. Files
 attach there before the first send (ERNDL-1810: Attach, a paste, a drop on the field or anywhere on the block) as
 pending chips, nothing uploaded while Where and the location may still change; the send makes the session where they
-say then, uploads the files into the new session's uploads folder (`~/.pi/p4/uploads/<session>/`) on the machine it
+say then, uploads the files into the new session's uploads folder (`<uploads>/<session>/`) on the machine it
 works on (the composer's `FilesAtSend`, section 18), and sends the first message once they landed, the waiting said
 above the field. Their upload failing fails the first message as any failure after the make: the message and its files
 come back, and the next send goes into the session already made; while it is kept for that, the location shows that
 session's, read only, and a state above the field says the next send goes there (its files too); a session made in
 its stead (it went away during the retry) works there too, and one known gone before the retry is let go (the picker
-back, the state gone). The send waits while that location loads, and is refused while its read fails. The send owns its
-attempt from the press: the start screen closing before the message is out gives it back to the draft with why (a
-session made meanwhile kept for the retry); once the message is out, its own answer decides, and the session opens only
-while the screen still shows. A rail row is a link to the row's target by id, resolved on arrival to its full path in
+back, the state gone). The send waits while that location loads, and is refused while its read fails. Once the session is
+made, the page sends the message (a page hold renders its sender and the parts its files upload through): the person
+may leave the start screen meanwhile and the message still goes; a failure gives it back to the start screen's draft
+with why (the session kept for the retry). Leaving before the session is made gives the message back, nothing made.
+The session opens only while the screen still shows. A rail row is a link to the row's target by id, resolved on arrival to its full path in
 the app its tap opens ("The rail's links", above), one step, so Back steps through the sessions clicked inside the app.
 "+ New"'s sheet (`useSheet`) opens what it made while it is open, whose entry takes the entry of the open sheets
 (section 21), so Back from the new session lands where the person was.
@@ -6578,7 +7885,7 @@ if (focus.kind === "workspace" && sessionFocus)     // the frame reads its area'
   return <RoutedSessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
-// coding/rail-new.tsx: "+ New"'s ⋯ New thing…, the add sheet at the root (a kind's entry: on its make step, `start`); a
+// coding/rail-new.tsx: "+ New"'s ⋯ New Thing…, the add sheet at the root (a kind's entry: on its make step, `start`); a
 // session's pick opens the start screen at the place (`instead`); what it made opens in the app while its sheet is open
 {adding ? <AddThing instead={newSession} opens start={start} workspace={root} onAdded={done} onClose={done} /> : null}
 
@@ -6608,10 +7915,11 @@ and their CSS, never the models.
 
 ```ts
 // sessions/contract.ts: what a new session starts with, the whole nearest thing (`override`)
-// opensWith: the view a new session opens with (null: its workspace kind's default view)
-export const SessionDefaults = obj({ model: ModelChoiceOrNull, location: LocationOrNull, shared: bool(), opensWith: ViewOrNull });
+// opensWith: the view a new session opens with (null: its workspace kind's default view); location: a folder or a
+// scratch folder made for each session (`LocationChoice`; null: a scratch folder on This device, the first choice)
+export const SessionDefaults = obj({ model: ModelChoiceOrNull, location: LocationChoiceOrNull, shared: bool(), opensWith: ViewOrNull });
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
-  version: 1,
+  version: 2,                                                     // 2: the location a choice
   make: { atLeast: { people: editor, agents: admin } },          // Override here: a setup agent too, not a session's own
   override: true,
   appliesOnlyBelow: true,                                         // read when a session is made below: never in a session
@@ -6636,7 +7944,10 @@ the app's piece `-/~settings`, the face naming its target in its own head with i
 the rail's root, a place below it, a session. A thing's row on a place's face opens the thing's Settings face the same
 way. A thing's face in the coding app has Rename (starting its head's name's edit in place), Move… and Delete in its
 Manage (`codingManage`: a thing has a rail row only with things shown, so its face keeps them). One screen, in order:
-1. **Things:** one list of the things living at the place and those inherited from above (read only). Of an `override`
+1. **You** (at Pi, for a person): their account rows (Profile with their name, Preferences), each opening
+   their own modal route at that section over the face (section 21, "Modal routes"). The ⚙ that opens Pi's Settings
+   is so the way to a person's own settings too; a place below Pi has none, its face being about the place.
+2. **Things:** one list of the things living at the place and those inherited from above (read only). Of an `override`
    kind only the one in effect shows (the nearest: one here hides those above). A small, muted `(from <place>)` follows
    each inherited thing's name, including inside a group, never the group name. The things group by kind, the kinds
    implementing an interface whose owner gives a heading (`interfaceHeading`, section 7) as one group under it, as the
@@ -6651,19 +7962,21 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
    Disable here, its note saying what hiding does: for an `override` kind in the kind's words, `thingPage`'s
    `hiddenLine`, since it hides the kind from above there and below). A row the reader isn't let in on opens the
    thing's Settings face too (its head, the 🔒 line of a fixed one, Share and Manage where they apply); its ⋯ shows only
-   where its sheet holds an action for the reader (Delete, Override here, Disable here), so Global's Subagents, which
-   only agents are let in on, has none. **+ New here** ends the list, then
+   where its sheet holds an action for the reader (Delete, Override here, Disable here), so a fixed thing only
+   agents are let in on has none. At Pi, owners see the `PiSettings` rows with `section: "things"` after the
+   thing rows, including Vault. **+ New here** ends the list, then
    **Inherit things**, then **Disabled here** with a count: each thing disabled from above, with Enable for a Hide
    holder. The face reads the place's management listing whole
    (`useManagedThings(place)`, section 14), as the rail reads it, and groups, counts and filters those rows on the
    page; if a place's things ever need paging, that is a things-layer item of its own.
-2. **This Pi** (at Pi, for its owners): the install's own settings, not things: Start app (`DefaultApp`), then the rows
-   plugins contribute (`PiSettings`, `/v1/web`: `{ key, order, Row }`; the chrome's Plugins, opening the Plugins page),
+3. **This Pi** (at Pi, for its owners): the settings rows
+   plugins contribute without a section (`PiSettings`, `/v1/web`: `{ key, order, component, section? }`; the chrome's
+   Plugins, opening the Plugins page),
    then All people, All groups and All invite links, each a list in a sheet (section 10).
-3. **Share** as rows (section 18), where the workspace kind's face shows it (section 8, `face`; every built-in kind's
+4. **Share** as rows (section 18), where the workspace kind's face shows it (section 8, `face`; every built-in kind's
    does): the parties with their roles (past a handful, one row with their count opening their list, searched by
    name), Add people, Invite link, the open links, Private (not at Pi).
-4. **Manage**, each row where the workspace kind's face and the app offer it: Opens with (its views and the listed
+5. **Manage**, each row where the workspace kind's face and the app offer it: Opens with (its views and the listed
    apps); Move…, Archive and Delete… (Move on the parent) only where the app offers them. The coding app's place faces
    pass `manage={["opensWith", "inheritThings"]}` (`codingManage`): a place's Move, Archive and Delete live on its rail
    row's ⋯. At Pi one 🔒 line instead, no heading over it alone.
@@ -6680,7 +7993,7 @@ face like any other; the coding app keeps no settings registry of its own.
 // coding/coding-app.tsx: a place's or a thing's Settings face in the main area, naming its target in its own head
 <Settings manage={codingManage(target)} target={target} />
 // a plugin's row in Pi's This Pi group (the chrome's Plugins)
-self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
+self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
 ```
 
 `~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
@@ -6696,8 +8009,8 @@ end); the rail is in its drawer.
 | this device | Pi | the execution environment |
 | subagents | Pi | `subagent` (direct) |
 | base instructions, project rules | Pi, webshop | prompt sections |
-| notes (acting: never held) | anywhere the agents reach | `pi__notes__notes` namespace: `make`, `read`, `add`, `edit`, `remove`, `order` (code mode) |
-| what it may make | each kind's `make` at its rung (Editor of its session) | each kind's `make` tool: `pi__notes__notes__make`, `pi__sessions__session__make`, ... (code mode) |
+| documents (acting: never held) | anywhere the agents reach | `pi__markdown_documents__document` namespace: `make`, `read`, `write`, `edit` (code mode) |
+| what it may make | each kind's `make` at its rung (Editor of its session) | each kind's `make` tool: `pi__markdown_documents__document__make`, `pi__sessions__session__make`, ... (code mode) |
 | the things layer (the harness's things tools) | always | `pi__things__workspace__things`, `__workspaces`, `__open`, `__rename`, `__remove`, the `where` section (code mode); `__request` planned (ERNDL-1280) |
 
 ---
@@ -6729,8 +8042,8 @@ thing's view gets its thing, section 5); a person's view `PersonViewProps<P>`, `
 among the place's people, or a group at its home; never the person's or group's own object, which most readers may
 not hold; placed nowhere among the place's people, "Not available"). **The host keys every registered and hosted view by its target** (the page's own view, `HostedView`,
 `thingPage`'s views and Settings parts): another target is another mount, so a view's state (a draft
-typed into notebook A) never reaches the next target, and a view does nothing for it. App frames are not keyed by their
-focus: an app keeps its own parts across focuses and keys what it shows per target itself. **View ids** are made by `<plugin>Plugin.view(name)`, `<plugin>.<name>` (`pi.notes.notes`,
+typed into document A) never reaches the next target, and a view does nothing for it. App frames are not keyed by their
+focus: an app keeps its own parts across focuses and keys what it shows per target itself. **View ids** are made by `<plugin>Plugin.view(name)`, `<plugin>.<name>` (`pi.markdown-documents.document`,
 `pi.transcript.session`), unique among one target's views, of a plugin name's characters, which never hold `/` or `~`
 (`VIEW_ID_PATTERN`; they appear in addresses: section 2 "Names"). `nests: false` means the view never runs inside a host
 (another view showing it, below): resolution inside a host skips it at every step, and a host's choices leave it
@@ -6745,7 +8058,7 @@ shows the focus's Settings face in the app (the coding app's `~settings`); with 
 in the app asks (`useLinks()`'s `{ kind: "settings" }`) stays in it (without it, a game lab's ⚙ would open a page no app
 draws); without it the base's full-page face shows, no app. A `/settings` address is always the base's face, whatever
 app its path picks. An app draws the main area to its edges below the title bar and insets what it draws itself ("The
-chrome"). **`frame`** says how the page's frame goes with the app. **`frame: "app"`**: the app decides whether the
+chrome"). **`chrome`** says who decides whether the chrome shows with the app. **`chrome: "app"`**: the app decides whether the
 chrome shows around it (the bar with its statuses and account, the corner button): it calls `useChrome(visible)`
 (`/v1/web/chrome`) while it renders, and the frame follows each call at once; until the first call the chrome stays
 hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the robot alone, `useChrome(editor
@@ -6911,7 +8224,9 @@ agree.
 same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
 the next address shows before it is decided. An app is kept only while its plugin registers it, its registration and
 the registry read anew from the live registry by its id (one reloaded draws its new registration, one removed
-nothing, the chrome staying around it with what it holds, an open sheet too). A page only still drawn never corrects the next address's entry: a replace of its piece, at any level of it
+nothing, the chrome staying around it with what it holds, an open sheet too). An apply never leaves a retired
+generation's code drawn however long the next address loads: the reload's end mounts the page anew (section 21, "Plugins"), dropping the page kept: the page shows as at its
+first address until the next one is decided. A page only still drawn never corrects the next address's entry: a replace of its piece, at any level of it
 (a view it hosts too, through its host's `replace`), changes the address only from the page decided for it
 (`PageView`'s `current`), and a correction it needs is made when it is drawn for its own address again, mounted or
 anew (each hosted route asks again as the page turns current, `PageCurrent`); its pushes (a click in it) go as any
@@ -7066,7 +8381,7 @@ The pieces of the built-in views:
 
 | View or app | Its segments | Then |
 |---|---|---|
-| the coding app (`pi.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); `~plugins`: the owner's Plugins page; in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or `~plugins`); after `~side/<part>` or `~thing/<thing>`, that view's piece |
+| the coding app (`pi.coding.app`) | `~inbox` opens the Inbox list and `~inbox/<request>` opens a request (section 13). `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or the Inbox list or detail); after `~side/<part>` or `~thing/<thing>`, that view's piece |
 | a session's view (`pi.transcript.session`) | its focused pane: none (the transcript), or a thing's id ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned) | that pane's view's piece |
 
 **A session's panes** ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned; today
@@ -7089,7 +8404,9 @@ without that app or view (not installed, not let in) falls back by the order.
 | Shown | Address |
 |---|---|
 | home, its app (the coding app), nothing focused | `/?app=pi.coding.app` |
-| home, the owner's Plugins page in the coding app | `/-/~plugins?app=pi.coding.app` |
+| home, the owner's Plugins app (the chrome's, unlisted) | `/?app=pi.chrome.plugins` |
+| the Plugins app's Policy page | `/-/policy?app=pi.chrome.plugins` |
+| the Plugins app, the view of plugin `acme.polls`, then its topic `getting-started` | `/-/plugin/acme.polls?app=pi.chrome.plugins`, `/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins` |
 | the coding app on Deploy fix, its checklist focused in its area | `/w/<pi>/<webshop>/<deploy-fix>/-/~thing/<checklist>?app=pi.coding.app` |
 | the coding app on Deploy fix, Files focused in its area at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/home/anna/webshop/src/app.ts?app=pi.coding.app` |
 | the same on a Windows machine, at `C:\Users\anna\webshop\src\app.ts` (its drive a segment of its own) | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/C:/Users/anna/webshop/src/app.ts?app=pi.coding.app` |
@@ -7183,10 +8500,13 @@ export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `
   sheet), its piece kept, what it drew inside (an open sheet, its scroll) lost.
 - **The person's own modal route** (`MeModalRoute`, `/v1/web/chrome`): its head is the person (their initial, their name
   as the dialog's title); its sections, in groups under small headings: You (`profile`: their name, typed in place in a
-  field of its row, their role and their groups), Your preferences (`preferences`: every `preferenceView`'s row, by its
-  group, then each plugin's `preferenceSection`, the keys editor's Keyboard shortcuts among them, section 16) and
+  field of its row, their role and their groups, then each plugin's `profileRow` (`ProfileRows`: a row it draws with
+  `ProfileValueRow` where it has something to say of the person, the Radius plugin's while they are linked to Radius,
+  its end a link to their account's settings there)), Your preferences (`preferences`: every `preferenceView`'s row, by its
+  group, with Start app under This Pi for its owners, then each plugin's `preferenceSection`, the keys editor's
+  Keyboard shortcuts among them, section 16) and
   Sign-ins and security (`sign-ins`), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and
-  its act is in the danger colour, section 10). Every row of its sections is one of its own on Elanor's grid of four
+  its act is in the danger colour, section 10; none where the page's host keeps its sign-in, `HostKeepsSignIn`). Every row of its sections is one of its own on Elanor's grid of four
   columns: a label (its line under it) over two, a column of room, the control or the value at the end (a sign-in's row
   its name and facts over three, its Sign out at the end); where the grid is narrower than 40rem (a phone) a control
   stacks under its label, a value and a row's act stay beside it. The name's field saves as it
@@ -7256,12 +8576,12 @@ address, desktop and phone alike:
   it) is told by
   `navigation.activation`, which needs Chrome 123; on Chrome 102 to 122 the page goes to the entry under the stack, as
   after a reload. The one limit: the page sees only its own site's entries (`navigation.entries()`), so Forward past a
-  stack's entry reaches only a page of p4's own origin; another site's page after it is reached through the browser's
-  history menu (Forward goes to the entry under the stack, since a stack's entry that is truly the last must not stay).
-  An address replaced or a state updated in place on the open stack's entry keeps the stack. A callback (an opener's
-  `ended`, the sheets' subscribers) never runs while the operation that produced it is mid-update: it is called once
-  that operation has written its state and asked its moves (also when it threw), so what it asks comes after them, and
-  each on its own: a throw is reported, the next is still called.
+  stack's entry reaches only a page of the Pi's own origin; another site's page after it is reached through the
+  browser's history menu (Forward goes to the entry under the stack, since a stack's entry that is truly the last must
+  not stay). An address replaced or a state updated in place on the open stack's entry keeps the stack. A callback (an
+  opener's `ended`, the sheets' subscribers) never runs while the operation that produced it is mid-update: it is called
+  once that operation has written its state and asked its moves (also when it threw), so what it asks comes after them,
+  and each on its own: a throw is reported, the next is still called.
 - **One owner moves the history** (`page-history.ts`), **and only it touches navigation**: page code never calls the
   History or Navigation API's moves itself and never cancels or intercepts a navigation (no `navigate` listener
   calling `preventDefault()` or `intercept()`), so every traversal the owner starts commits unless the person's own
@@ -7280,8 +8600,8 @@ address, desktop and phone alike:
   `usePopup()` (section 18): Base UI's menus close on an item, a click outside or Escape, and with it also when the
   page traverses, so an open menu never follows Back onto another page. The page moves through the browser's
   Navigation API (`navigation.traverseTo` an entry by its key, its `navigate` event telling the person's traversals
-  apart from the owner's), which p4 requires: Chrome 102, Safari 26.2, Firefox 147 or newer; a browser without it gets
-  the page's message that it is too old. A traversal the browser tells by `popstate` alone (WebKit's Back in a
+  apart from the owner's), which Pi Roam requires: Chrome 102, Safari 26.2, Firefox 147 or newer; a browser without it
+  gets the page's message that it is too old. A traversal the browser tells by `popstate` alone (WebKit's Back in a
   cross-origin frame, as the Radius shell frames the page, fires no `currententrychange`) reaches the route, the sheets
   and the menus all the same, once. A write the browser refuses (it throws: past its rate limit, past its state's
   size) is reported, nothing more (a first sheet whose push it refuses ends, its opener told); one it silently ignores
@@ -7294,14 +8614,14 @@ address, desktop and phone alike:
   `click` listener on the document (`followLinks`), which moves the page in place (`navigate`, a step) at a plain click
   on a link to an address the page can show: on its own origin (the path and query), or under the link base (what
   follows the base at a segment boundary, the base itself `/`), either way an http(s) URL and one local path the router
-  reads (`//host/…`, `/x/<plugin>/…`, `/_p4/…`, `/fonts/…` never are), or a modal route over the page shown, whatever
-  that page is (an unknown address too: no service's address is ever the page shown). Every other click stays the
-  browser's: one it can't cancel, one a handler before it prevented, another button, a modifier key (Ctrl, Cmd, Shift,
-  Alt), a link with `download` or a `target` other than its own (`_self` in any case; `_blank`: Markdown's links to the
-  Pi, which open a new tab), an edited one, a fragment of this page, a link elsewhere. It never asks whether the click
-  is trusted (Base UI clicks a menu item for a key) or whether the link is still in the document (a menu closing on the
-  click removes it first), and reads the link base at each click. Whether a click is a step is `navigate`'s, from the
-  address: a link naming the modal route open over the same page (another section) moves in place ("Modal routes").
+  reads (`//host/…`, `/x/<plugin>/…`, `/_pi-roam/…`, `/fonts/…` never are), or a modal route over the page shown,
+  whatever that page is (an unknown address too: no service's address is ever the page shown). Every other click stays
+  the browser's: one it can't cancel, one a handler before it prevented, another button, a modifier key (Ctrl, Cmd,
+  Shift, Alt), a link with `download` or a `target` other than its own (`_self` in any case; `_blank`: Markdown's links
+  to the Pi, which open a new tab), an edited one, a fragment of this page, a link elsewhere. It never asks whether the
+  click is trusted (Base UI clicks a menu item for a key) or whether the link is still in the document (a menu closing
+  on the click removes it first), and reads the link base at each click. Whether a click is a step is `navigate`'s, from
+  the address: a link naming the modal route open over the same page (another section) moves in place ("Modal routes").
   A link marked `data-p4-reactivate=""` can start a fresh visit to the screen shown, without another Back step. With
   no modal route on either address, the link must name the same address or an arrival with the same target, explicit
   app or view, and piece. The page renews the screen on its entry, after any sheet stack closes. A control that goes
@@ -7328,61 +8648,38 @@ show yet, and `/` stays as it is.
 **The install's default** is an owner's setting for everyone on this Pi: one row of the things store (`pi.things.home`),
 read through `DefaultApp` (`/v1`), which every person holds: `app`, the id (`null`: none set). Its tick `set`, granted
 to owners only (live with the owner flag), gives `setApp({ app })`, an id of a view id's characters. A session's agent
-and the server hold none. An owner sets it on Pi's Settings face (This Pi's Start app: a sheet of the listed apps, the
-default ✓; section 20, "A place's Settings"). A plugin's
+and the server hold none. In Preferences, the current Pi's owners see Start app under This Pi. Its dropdown shows
+the listed apps, with the current default checked when it is listed. A plugin's
 server code may offer its app as the default (`Things.offerDefaultApp({ app })`, `/v1/server`): one write that sets it
 only while none is set; a default once set never goes back to none, so an owner's choice is never replaced.
 
 **The home app** (the home plugin, `apps/p4/plugins/home/`) is an app, `appView(self, { id: HomeApp, title, icon,
 component: HomeAppView })`, and a fresh Pi's home: at its server's start the plugin offers it as the install's default
-(`offerDefaultApp`, above). It draws a launcher in one centred column: the reader's initial and "Welcome, <name>"; then
-"Set up this Pi", the setup cards below, each compact in a bordered box that pads it (the cards draw no padding of their
-own), each card's buttons one row ending with its primary at the right; a part that draws nothing hides, a box with its
-last, the group once none draws; then "Apps", every listed app as a list, the chrome's `AppTiles` (every listed app,
-new apps showing up by themselves, in plugin order; each row the app's icon, title and Launch,
-a link to the shown place in that app; a search above it past six apps; at home, home's own app has none, nor has
-the app drawing the page). "Apps" comes after the setup only for an owner while no model provider reaches a new session
-in Pi (the list the intro reads, below: nothing in the apps would answer yet), and for an owner it waits until that list
-answers, so it never jumps; else it comes first, the setup under it. The setup's cards in order: Models, Radius,
-restore, machines. For Pi's owner (anyone else gets nothing), the Radius plugin's `RadiusSetup` (`/v1/web/radius`),
-signing this Pi in to Radius one step at a time over the Radius thing in Pi (section 15, "The Pi's sign-in to Radius"),
-each step a card headed "Radius" with at most one line of words and its buttons: signed out, headed "Connect your Radius
-account" instead, three short points of what it brings (this Pi linked and opened from anywhere, the Radius subscription
-and model providers, the owner's machines and backups), the same OAuth `SignInForm` as Settings → Radius, and before it
-Not now, a tertiary button, which puts the step off to one line on this device (the radius plugin's stored page slot
-`pi.radius.later`, per person) that opens it again; signed in with remote access off, who it is and Turn on remote
-access, an explicit choice (Not now the same way); signed in with remote access on, one line with the Pi's page at
-Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why and offers the sign-in form and
-Settings → Radius. Without the Radius plugin a static About Radius card shows under the tiles instead. Before it, first,
-while no model provider reaches a new session in Pi (`SessionModels` of a new session's agents at Pi complete and
-listing none: the card reads that list, never a provider's models, which the picker's hooks follow), the sessions
-plugin's `FirstLogin` at Pi (section 20): a reader whose `makes` in Pi offers a model provider kind gets "Models", one
-line ("Sign in with ChatGPT, Claude, Copilot or an API key to start a session."; where an import is passed in, "Sign in
-with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.") and its
-ways in as one row of buttons, right-aligned: first what the drawer passes in (Home and the coding app's start), the
-login import's tertiary "Use existing API keys", which opens the import in a sheet (it finds the API keys other tools
-use on this machine, in the login shell's environment and the terminal pi's `auth.json`, never subscriptions, so those
-tools keep working), then a muted "or", then Sign in, the primary, last, which opens `AddThing` over `ModelProviderV4`
-in Pi (none passed in: Sign in alone); once a provider reaches the owner where the ask showed, "Models" and the import
-stay until the page leaves, so an import under way keeps its sheet. Home keeps the box (`FirstLogin`'s `keep`): once a
-provider reaches the owner it lists them, each a row with its name and Disconnect (a tertiary button: "Disconnect
-<name>?", "Pi stops using this provider's models. You can sign in again any time.", then the provider thing is deleted,
-as Settings' Delete does), then the same row of ways in, to add more; only there a thin line sits over the row of ways
-in, a card's footer (the coding app's start shows the ask bare, no line); Home keeps every card to a short heading, at
-most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below, gets no card) a
-line that the owner signs in; it goes once a provider reaches the reader (such as Radius's models). The owner's restore
-of a new Pi (the backup plugin's `RestoreBackup`) has its own box (it needs no Radius: a backup in a folder restores
-too): one line, "Restore a Pi from its backup", with small secondary buttons at its right (a folder; Radius, only once
-the Pi is signed in to it), then the old Pi's recovery key typed there, optional, before Restore. While the Pi is new,
-the home plugin's Machines card, in its own box too, lists where the owner's agents work, with Add machine. Before all
-of this, a new Pi's first start opens with the Pi Roam intro (`intro.tsx`): when home opens for a reader present in Pi
-while that same list is complete and lists no provider (the first-use flow will show), about three seconds of pi.dev's
-block logo built from the corners into "Pi", which takes the Pi symbol's colors and moves left as "ROAM" appears beside
-it, set as the Pi logo's lockup sets "PI" (the brand's lettering, outlines drawn from path data in the logo tokens'
-colors, no font), fading out as the launcher's sections rise in; a click or a key skips to the fade; reduced motion
-shows the last frame alone. It plays once per person and device: its end is kept in the home plugin's stored page slot
-`pi.home.intro-seen`, so a reload or coming back to home skips it. Not yet: the app and plugin builder, tiles for
-providers, people and groups, a tour of the tiles.
+(`offerDefaultApp`, above). For Pi's owner while no model provider reaches a new session in Pi (`SessionModels` of a new
+session's agents at Pi complete and listing none) it draws the first run, one screen with the choice open: the lockup,
+the app tiles (Coding, Craft an app; Coding asks until the other is pressed), Global's things around an empty slot and
+the model provider choice beside them, each provider a card that is Auth's `SignInPress`; a signed-in provider's mark
+flies into the slot and Session defaults takes the model new
+sessions start with. While the Pi is new it offers the owner a restore from a backup (the backup plugin's
+`RestoreBackup` with its `entry`, drawn only then). Anyone else, and the owner once a provider reaches a new session,
+gets the returning Home, laid out as the first run (nothing they share moves between them): "Welcome, <name>", the two
+app tiles, and Models (the providers with Disconnect, Session defaults, Sign in, the Radius plugin's rows). Its look is
+component tokens other plugins draw (`/v1/web/home`), and other plugins add to it through `HomeParts` (`homePart(self,
+part)`: a chip under the welcome, `welcome`; where Craft an app's next tap goes, `craft`), so Home names none of them:
+the onboarding plugin adds Show me around and its craft track there. Before all of this, a new Pi's first start opens
+with the Pi Roam intro (`intro.tsx`):
+when home opens for Pi's owner present in Pi while that same list is complete and lists no provider (the first run will
+show), pi.dev's block logo is built from the corners into "Pi" at its old size and place (about 2.2 seconds), takes the
+Pi symbol's colors, then glides and shrinks onto the first run's hero symbol (750 ms), where the hero's own symbol takes
+over; "ROAM" appears a letter at a time as the hero's own wordmark (the brand's lettering, outlines drawn from path data
+in the logo tokens' colors, no font), and the first run's entrance follows (the hero waits in the middle of the view
+under the intro: its tagline, then the finished lockup moves up into its place, then the tiles, floor, choice and
+restore offer): nothing fades out and the lockup is not drawn twice. Home is drawn under the intro, inert. A click
+or a key (not Tab or a shortcut) skips to the whole lockup
+and the entrance; with reduced motion the hero's symbol fades in where it lives, then its wordmark. It plays once per
+person and device: its end is kept in the home plugin's stored page slot `pi.home.intro-seen`, so a reload or coming
+back to home skips it.
+Not yet: the app and plugin builder, tiles for people and groups.
 
 Start in (section 16) redirects only a page load that starts at `/`; navigating to `/` inside the page (⌘K's
 Home, closing the last tab at home, Back to a home entry) shows home, resolved as above.
@@ -7406,9 +8703,12 @@ rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab k
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
-where it closes; the tab in use stands on its content, the band's foot hairline tracing its edge, and only in the group
-holding the focused pane also has Elanor's subtle selected fill and its title at full strength (no other mark of the
-focus). The person focuses a pane by its tab
+where it closes. Tabs are flat and square. Each tab has a grey hairline at its end, even when inactive or alone. This
+separates adjacent tabs and the last tab from the controls without doubling the group divider at the start. Each
+group's tab in use takes its content's fill. Only the focused group's tab in use has a selected-blue top hairline
+and its title at full strength. Where a pointer
+hovers, a tab's × shows on the tab in use without a dot and on hover or focus, and its dot (below) takes the ×'s place
+otherwise. The person focuses a pane by its tab
 (on a phone its chip or a swipe to it) or by a press inside it with the primary button (a middle or right press moves
 no focus), its header or its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
@@ -7422,11 +8722,12 @@ the view shown before: an open control is a link or a button. A press in a grid 
 out: the inner grid tells its host first, then the outer one, so the outer host replaces once, with the piece the inner
 pane has then; a nested grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a
 nested drag or resize moves nothing). A pane has a header row (`Pane.header`) and may be new to the person
-(`Pane.unseen`: a dot on its tab or chip). **A group may have one pending tab** (`PaneGroup.pending`, in the tree, so
-any host has it): a preview, its title in italics as a code editor's preview tab. `openPending(tree, pane, group)`
-opens a pane as a group's pending tab, in the place of the one pending there (closed: the answer's `replaced`, which the
-host drops), else as its last tab; `markPending(tree, pane)` makes a pane a host placed by its own rule (a new group)
-pending; a double-click on the tab or a double tap on its chip keeps it, which the grid hands its host as an edit
+(`Pane.unseen`: a dot on its tab or chip, "New" in its name for those who listen). **A group may have one pending tab**
+(`PaneGroup.pending`, in the tree, so any host has it): a preview, its title in italics as a code editor's preview tab.
+`openPending(tree, pane, group)` opens a pane as a group's pending tab, in the place of the one pending there (closed:
+the answer's `replaced`, which the host drops), else as its last tab; `markPending(tree, pane)` makes a pane a host
+placed by its own rule (a new group) pending; a double-click or double tap on its tab keeps it, which the
+grid hands its host as an edit
 (`keep`), as a close or a move of it ends it; a pending tab moved or split off into a group without one stays pending
 there. Tabs close by ×, middle click, a tab's context menu or the band's ⋯ (the tab
 in use: Close, and with more tabs Close others, to the right, all); an overflowing band shows "+n"; a host may show
@@ -7485,7 +8786,8 @@ tab index of its own) focuses the pane's body (no tab stop, `focus({ preventScro
 command scope too), so the keys and the scrolling keys act on the pane pressed; a field, the composer and a terminal
 keep the focus they take. The other way round, the page's focus follows the host's: once the host focuses another pane
 (a person's open from the menu, Back to another pane) while the page's focus is on nothing or in another pane's body of
-the grid, the new pane's body takes it, so the keys act where the person now looks; a focus elsewhere (a tab, the rail,
+the grid, the new pane's body takes it, so the keys act where the person now looks (a terminal's pane hands it on to the
+terminal's field, but on a touch screen); a focus elsewhere (a tab, the rail,
 a field of the pane focused) stays, and an open without the focus (an agent's) moves nothing. The grid's commands
 (section 21, "Commands and keys", "The pane grid's commands": focus,
 split, close, zoom, tabs, move) act on the innermost grid around the focus through the same props: the host's
@@ -7504,90 +8806,202 @@ eviction bounds the rest (a session never opened again).
 
 ### Plugins
 
-The owner's Plugins page (`PluginsPage`, the chrome's component; the coding app hosts it under its own header at
-`~plugins`, opened by the Plugins chip and Pi's Settings, "This Pi → Plugins"): one row per plugin by its title (its
-`pluginTitle`; one without a title its folder's name in words), its state at the end only when it isn't simply running
-(needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), each
-opening its sheet: its state, its facets, its folder (its root's path and its own, a `PluginPath`), and each failure's
-lines on each host that runs it as Chord gives them (`file:line:column: text` where the build located it). Above the
+The owner's Plugins page, the chrome's own Plugins app (`PluginsApp`, `pi.chrome.plugins`, unlisted: no Switch app, tile
+or Opens with offers it; `/?app=pi.chrome.plugins`; opened by the Plugins chip, Pi's Settings ("This Pi → Plugins"),
+⌘K's Plugins, and, for an owner, Plugins in the corner button's menu and the phone's apps sheet, and "Open Plugins" on
+home with nothing to show; "‹ Home" at its top goes up to home, as an app on a phone's home screen has no Back of its
+own; it shows no target: an address focusing one in it, as ⌘K's Go to from it makes, goes in place to where the
+target's defaults show it): the rows grouped by where they come from (Earendil, Installed, Yours), one row per plugin
+by its manifest's title (in the reader's language through `PluginTexts`, `usePluginWords`; a folder without a manifest
+its name in words), failed first, then by title. A plugin with a switch shows it with a muted line (its state when it
+isn't simply on or off, else what locks it, how many of its requirements are off, or its description) and a ⋯ apart
+opening its view ("On and off" below); a required plugin's row, and a refused or shadowed folder's with its state at the
+end (needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), is a
+link to **the plugin's view** at its own address (`plugins/chrome/plugins-route.ts`; one push, Back to the list): `-/plugin/<name>`
+for a plugin holding its name, `-/folder/<path>` for a folder holding none (refused, or shadowed by a copy of its name in
+a folder of another name; its Chord name one segment, `acme-suite%2Fpolls`), `-/shadowed/<path>` for the copy Chord
+shadowed under the same Chord name, each followed by `topic/<topic>` for one of its topics
+(`/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins`). `-/policy` is **the owner's Policy page**
+(`plugins/chrome/policy-page.tsx`), opened by Pi's Settings ("This Pi → Policy", saying how many of the files' entries
+aren't applied): per layer (device policy, then this Pi's pi.json) its file and how it was read, its problems, each
+entry's fields and lock as the things store reports them (`PolicyValuesView`; a value only as shown there, a key the
+kind doesn't have unnamed) and its restrictions (`PolicyReportView`); read only, each layer naming the file to edit;
+nothing for anyone but an owner. The view, the same page at both widths: "‹
+Plugins" (a topic's "‹ <plugin>") up a step; its icon, title and description; its switch with what locks it or why it
+is required, in full (`PluginSwitchFacts`, `plugins/chrome/plugin-switch.tsx`: the list's switch, turned the same way;
+none for a refused or shadowed folder); its state, version and origin; why it
+is refused, or what shadows it (a link to that copy's view where it is a row); its warnings, what it needs that is off,
+what it requires and what requires it (`details`); each failure's lines on each host that runs it as Chord gives them
+(`file:line:column: text` where the build located it); its folder (its root's path and its own); then its README
+rendered, its Changelog and its topics, each a link to its own address (paged with `topics`' `more`). Texts render with
+Elanor's `Markdown` (raw HTML as text, only web and mail addresses as links); one not shown says why ("Too large to
+show here (1.4 MB)", "Not text", "Not a file", "Outside the plugin's folder", "Can't be read"). They are read
+(`details`, `file`, `topics`) when the view shows and again whenever its row changes, never for the list; an answer
+counts only for the row (root and Chord name) and topic shown and when it is the latest asked; a failed read shows its
+words with Retry. A view's plugin not among the rows loaded loads the next ones until it is; one no longer there says
+"This plugin isn't here any more" with a link to the list; a folder whose row holds a name now moves to the name's
+address in place (no history step). Under its state, **Check again** (not on a shadowed copy: the Pi's own copy is
+the one to check): `ControlPlugins.recheck({ plugin, root })`, `ServerRuntime.plugins.recheck` at its turn among
+the changes, a targeted apply (`ApplyRecord.scope` `recheck`) of the folder and the folders claiming its name (the
+name's scope on the rows judged now, `PluginRows.scopeOf`, else the folder alone, `folderScope`), so a fixed manifest
+loads without shipping another plugin's pending edit; the scope's capture goes in the apply's context to the
+selection's hook (`src/captured-identity.ts`, as a switch's does), which refuses the discovery, nothing built, where the scope
+judges otherwise there. Answered `RecheckAnswer`: `applied` (its record's number; the view reads its texts again, as a
+docs-only edit leaves the row as it was) or `refused` with why (`moved`, `ambiguous`: in words with Apply, which
+delivers them; `shadowed`, `gone`). Above the
 list, Apply while there is something to apply, and "Restart needed" with the files while base code changed (section 2;
 the marks show what the last apply compared, so a code edit after a comment-only edit of a file shows there once
 applied; while a file of the page's base is among them, an apply publishes no page scripts: its page step fails "base
 code changed: restart first", then those files), with a **Restart** button under it where a supervisor runs the server
-(`supervised`: `p4 start`; a server in the foreground, `p4 server`, would only stop, so it offers none). Restart asks
-first in the one confirm (`ConfirmSheet`: "Restart the server?", Cancel, Restart), then calls `restart()`: the server
-answers, closes and exits `RESTART_EXIT`, its supervisor starts it again at once; the button says "Restarting…" until
-the page is back on the new server (a page whose base changed reloads, Chord's rule; otherwise its link reconnects and
-the row is gone with the changed files).
-Session workers resume through Durable. A session's agents holding Work on This device apply and restart the same way
-through their tools (section 6, "The control plugin's tools"). After it, discovery's problems and the last apply's
-outcome per host (the server, each worker, the page build). Anyone but an owner sees nothing there and never holds
-`pi.control.plugins`. A failed build keeps the old code, so every view keeps its last good code; the owner sees the
-error on the page and in the title bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
-only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ... in `/v1`); the control plugin only
-shows it to the owner. The data is the owner's remote object `pi.control.plugins`
-(the control plugin's contract, admitted for the owner only with `admitOwner`, section 10): `plugins` and `problems`
-(followed only while followed: the page's hold names both, the chip neither, so it never gets them), `marks` (`dirty`,
-`install`, `set`, and `base`, the changed base files; the base starts recording its bases when the owner first holds it,
-so a base edit is named before any apply), `failures` (each running host's current failures: an entry for every host
-that runs, by a tagged identity (`RunningHost`: the server, the page once its first set is published or an owner's page
-reported a plugin failing to load, or a session's worker, so a session named `server` is a session), holding what that
-host last reported. Each report is the host's complete list of plugins failing there against the set it was told to run:
-its start's, and each apply step's (the server's reload, the page's publication, a worker's reload, or a worker's skip
-because it already runs the set, with nothing failing), so the latest one replaces the entry. The page's entry also
-holds what the owner's pages report failing to load there (a web facet that built but throws in the browser, its first
-line `failed to load in a page: …`; `pi.page-plugins`, the base's, owners only, a report of anyone else refused), for
-the plugins the pages are served (a report of a plugin removed meanwhile is dropped): kept per plugin, a page's latest
-lines winning, until an apply's page step publishes another script of that plugin, which the pages then load and report
-again if it fails; while the plugin's rebuild fails (the pages keep its last script) its build's failure shows alone and
-the load failure is kept for when a build stands. The server's log tells each such failure once, and the next apply's
-record lists those it kept in its page step. A plugin taken out of the set is in no later report; a host started after a
-step keeps its own start's report; a worker's exit removes its entry. Each worker report names its worker's number: the
-server's monotonic clock when the runner (or a wrap, in its `start` on the server) started it; a session runs one worker
-at a time, so its next worker's number is higher. Reports of two workers of a session may arrive in any order (a wrap's
-channels): a report of a lower number than the entry's (a late one of a worker that crashed or was replaced, its start's
-included) is dropped, and only the current number's exit removes the entry, the number with it; a dead worker's late
-start report after its successor exited shows it again only until its own exit, which follows it. The list is published
-only when it changed: a host came or went, an entry moved, or an entry's list changed (compared plugin by plugin and
-line by line); a session's next worker with its predecessor's list, its entry last already, only raises the kept
-number), `lastApply` (history: each host's outcome with its failures' lines, the step that
-stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path, which `apply()`, `p4 apply` and an
-agent's shell share, in the data directory, so it outlives its requester and a restart; a requester gone after the
-rollout's first step leaves the rollout to run to its end, recorded), `apply()` (answering the record's `seq`) and, from
-the contract's version 2, `supervised` and `restart()` (refused `unavailable` where no supervisor runs the server, and
-where the server would not start on the checkout as it is now, below; else it answers and restarts the server once the
-answer is out; version 1 is served too, so a page from before a restart binds until it reloads). The chip and the page read a plugin's state with one rule: `failingPlugins(failures)` (every
-running host's current failures; the record is never read) and `pluginState(plugin, marks, failing)` (needs install,
-failed with `changedSince`, changed, loaded).
+(`supervised`: `pi-roam start`; a server in the foreground, `pi-roam server`, would only stop, so it offers none).
+Restart asks first in the one confirm (`ConfirmSheet`: "Restart the server?", Cancel, Restart), then calls `restart()`:
+the server answers, closes and exits `RESTART_EXIT`, its supervisor starts it again at once; the button says
+"Restarting…" until the page is back on the new server (a page whose base changed reloads, Chord's rule; otherwise its
+link reconnects and the row is gone with the changed files). Session workers resume through Durable. A session's agents
+holding Work on This device apply and restart the same way through their tools (section 6, "The control plugin's
+tools"). After it, discovery's problems and the last apply's outcome per host (the server, each worker, the page build).
+Anyone but an owner is told it isn't available ("Not available") and never holds `pi.control.plugins`. A failed build
+keeps the old code, so every view keeps its last good code; the owner sees the error on the page and in the title bar's
+chip ("1 plugin failed"). **Each client reload of plugin scripts mounts the page's UI anew**, at once, at its end (one
+whose setup fails too; never at its start; an apply that leaves the page's scripts as they were, a server-only edit or a
+failed build, moves nothing): the root under the page's host is keyed by the reloads that ended, so every component,
+memo and render closure made before it goes, and with them whatever code of a replaced generation they kept. A restarted
+object whose successor goes live only after the reload ended (a slow open) is still drawn at the remount, so its old
+generation can stay until the next client reload: a bound, never growth. The address, the held objects (a reference
+ready before is taken again in the remount's commit: no loading, nothing sent for it; what a replaced facet holds anew
+goes as at any mount), page slots, page state and the scroll positions the chrome keeps per entry come back; the focus
+and caret, an open menu, popover or sheet stack, a text selection, an IME composition, a drag, a component's own state
+and a page still drawn while the next address loads (the page shows as at its first address until the next page is
+decided) are lost, an HTML widget's iframe loads again and a terminal draws again ([page.md](page.md), "A plugin apply:
+the page mounted anew"). The state is the base's (`ServerRuntime.plugins`, read only for server code; its shapes
+`ApplyRecord`, `HostFailures`, `PluginRow`, ... in `/v1`); the control plugin only shows it to the owner. The data is
+the owner's remote object `pi.control.plugins` (the control plugin's contract, version 8, admitted for the owner only
+with `admitOwner`, section 10): `plugins` (each plugin folder the selection judged as a `PluginEntry`: its Chord name
+and root, origin, its manifest's display fields, how many warnings, how many of its requirements are off, its state by
+`entryState`, the one rule (`/v1/server/control`: refused, refused but still running, shadowed, off, off or on while a
+switch still owes it, else needs install, failed, changed, loaded) and its switch; 200 at first, `more()` loading the
+next) and `problems` (followed only while followed: the page's hold names both, the chip neither, so it never gets
+them); one plugin's `details(key)` (its warnings, `requires`, who requires it, its folder), `file(key, file)` (its
+README, CHANGELOG or a topic, read now through the base's reader) and `topics(key, after)` (500 at a time); `marks`
+(`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the owner first
+holds it, so a base edit is named before any apply), `failing` (each plugin failing now on each running host, with its
+lines, from the base's `failures`: an entry for every host that runs, by a tagged identity (`RunningHost`: the server,
+the page once its first set is published or an owner's page reported a plugin failing to load, or a session's worker, so
+a session named `server` is a session), holding what that host last reported. Each report is the host's complete list of
+plugins failing there against the set it was told to run: its start's, and each apply step's (the server's reload, the
+page's publication, a worker's reload, or a worker's skip because it already runs the set, with nothing failing), so the
+latest one replaces the entry. The page's entry also holds what the owner's pages report failing to load there (a web
+facet that built but throws in the browser, its first line `failed to load in a page: …`; `pi.page-plugins`, the base's,
+owners only, a report of anyone else refused), for the plugins the pages are served (a report of a plugin removed
+meanwhile is dropped): kept per plugin, a page's latest lines winning, until an apply's page step publishes another
+script of that plugin, which the pages then load and report again if it fails; while the plugin's rebuild fails (the
+pages keep its last script) its build's failure shows alone and the load failure is kept for when a build stands. The
+server's log tells each such failure once, and the next apply's record lists those it kept in its page step. A plugin
+taken out of the set is in no later report; a host started after a step keeps its own start's report; a worker's exit
+removes its entry. Each worker report names its worker's number: the server's monotonic clock when the runner (or a
+wrap, in its `start` on the server) started it; a session runs one worker at a time, so its next worker's number is
+higher. Reports of two workers of a session may arrive in any order (a wrap's channels): a report of a lower number than
+the entry's (a late one of a worker that crashed or was replaced, its start's included) is dropped, and only the current
+number's exit removes the entry, the number with it; a dead worker's late start report after its successor exited shows
+it again only until its own exit, which follows it. The list is published only when it changed: a host came or went, an
+entry moved, or an entry's list changed (compared plugin by plugin and line by line); a session's next worker with its
+predecessor's list, its entry last already, only raises the kept number), `lastApply` (history: each host's outcome with
+its failures' lines, the step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path,
+which `apply()`, `pi-roam apply` and an agent's shell share, in the data directory, so it outlives its requester and a
+restart; a requester gone after the rollout's first step leaves the rollout to run to its end, recorded), `apply()`
+(answering the record's `seq`) and, from the contract's version 2, `supervised` and `restart()` (refused `unavailable`
+where no supervisor runs the server, and where the server would not start on the checkout as it is now, below; else it
+answers and restarts the server once the answer is out), and from version 5 `policy` (`PluginsPolicy`,
+`ServerRuntime.plugins.policy`: whether the owner's plugin roots load, and what the device policy's files would change
+at the next start, section 28). The Plugins page says the owner's folders aren't loaded and the file that says so; lists
+a change of the device policy apart from base files in its "Restart needed" row (Restart offered where a supervisor runs
+the server); and, for a problem the next start would refuse, says so with each problem and offers no Restart (a confirm
+open then is withdrawn with its history entry; the commands offer Restart server only where the page does). The chip and
+the rows read a plugin's state with one rule, `entryState` (above): what fails now is every running host's current
+failures (the record is never read); a chosen plugin's state is needs install, failed with `changedSince`, changed or
+loaded. The page counts Apply's changes over the whole marks and what fails over the whole `failing`, never over the
+rows loaded so far.
 
-**A plugin in its own repository** (ERNDL-1667, planned; the guide is `docs/writing-plugins.md`): `p4 plugin new
-<folder> --name <name> --description <text> [--title <text>] [--p4 <release folder>]` writes the repository the agents'
-`pi__control__plugins__new` writes (section 6, "The control plugin's tools": through the running Pi, or in its own
-process when none runs, saying to install it after a start; `--p4` takes a local release's tarballs as the dependency,
-before p4 is on npm); `p4 plugin check [<folder>] [--json]` reads a repository's files only and lists what breaks the
-rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer range and dependencies, the
-README's title), exit 1 on an error (built: `checkPluginRepository`, `src/plugin-kit/check.ts`, behind the command's
-`p4 plugin <verb>` dispatch, `pluginCommand` in `src/bin.ts`). The
+**A plugin in its own repository** (the guide is `docs/writing-plugins.md`): `pi-roam plugin new <folder> --name <name>
+--description <text> [--title <text>] [--p4 <release folder>]` writes the repository the agents'
+`pi__control__plugins__new` writes (section 6, "The control plugin's tools"). It checks the folder as typed, makes it
+absolute and checks the target against the selected Pi's and every other Pi's plugin roots first; then, by the
+server's status, asks the running Pi (`plugin-new`: made, installed and rolled out, `made <folder>` and the install's
+lines, exit 1 when it failed; a reply lost after the request says the folder may have been made and writes nothing
+here), or makes it in its own process when none runs, saying to `pi-roam plugin install` it after a start; `--p4` always
+makes it here against a local release's tarballs (its `install/package.json`: Pi Roam's spec and its workspace packages'
+as `overrides`), before Pi Roam is on npm; `pi-roam plugin check [<folder>] [--json]` reads a repository's files only
+and lists what breaks the rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer
+range and dependencies, the README's title), exit 1 on an error (built: `checkPluginRepository`,
+`src/plugin-kit/check.ts`, behind the command's `pi-roam plugin <verb>` dispatch, `pluginCommand` in `src/bin.ts`). The
 example `examples/hello` is the scaffold's output, kept equal and tested.
 
 **A restart never starts a checkout that would not start.** A checkout's server restarts on the files on disk now: an
 agent that checks out a newer commit without `npm ci` and `npm run build`, then restarts, would start a base importing
 a built file that isn't there, and the server would die before it served. So every restart for a base change (the
-owner's `restart()`, the agents' tool, `p4 restart`) first asks `ServerRuntime.startCheck(ctx)`: `{ kind: "ready" }`,
-or `{ kind: "unbuilt", problems }`, each problem saying what to run; refused, the server keeps running. It checks, in a
-few seconds, that the packages are installed as `package-lock.json` says (against npm's `node_modules/.package-lock.json`;
-a package optional on another system aside), that no built file of a workspace package the server's or the workers'
-base loads is older than its source (each package's build rewrites all its outputs), and that the server's command
-(`--version`) and the workers' entry load in a child process with a start's Node and flags. A release is always ready:
-its code changes only by an upgrade. What the check can't see (a start step failing: a store, a migration, a port) the
-supervisor meets: a start that dies before it serves (it told its supervisor it listens), once an earlier start of that
-supervisor served, is started again after 1, 2, 4, 8 and 16 s, then the supervisor gives up; a first start that never
-served still ends it at once (a busy port, another server). The same command line: the supervisor holds no older copy
-of the code, and a checkout's files are what is on disk. The start that serves gets the failed ones
-(`ServerRuntime.failedStarts`, with `log`): `p4 status` lists them, and the agents' restart says them.
+owner's `restart()`, the agents' tool, `pi-roam restart`) first asks `ServerRuntime.startCheck(ctx)`: `{ kind: "ready"
+}`, `{ kind: "unbuilt", problems }`, each problem saying what to run, or `{ kind: "policy", problems }` while the device
+policy's file has a problem the start would refuse (each with its file, place and reason, as the Plugins page says them;
+`pi-roam restart` reads and compiles the config itself, as a start does); refused, the server keeps running. It checks,
+in a few seconds, that the packages are installed as `package-lock.json` says (against npm's
+`node_modules/.package-lock.json`; a package optional on another system aside), that no built file of a workspace
+package the server's or the workers' base loads is older than its source (each package's build rewrites all its
+outputs), and that the server's command (`--version`) and the workers' entry load in a child process with a start's Node
+and flags. A release is always ready: its code changes only by an upgrade. What the check can't see (a start step
+failing: a store, a migration, a port) the supervisor meets: a start that dies before it serves (it told its supervisor
+it listens), once an earlier start of that supervisor served, is started again after 1, 2, 4, 8 and 16 s, then the
+supervisor gives up; a first start that never served still ends it at once (a busy port, another server). The same
+command line: the supervisor holds no older copy of the code, and a checkout's files are what is on disk. The start that
+serves gets the failed ones (`ServerRuntime.failedStarts`, with `log`): `pi-roam status` lists them, and the agents'
+restart says them.
 
-**On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666),
-planned). Any plugin that isn't required can be turned off and on again, without a restart.
+**The manifest's judgement.** At each discovery the base reads every folder's `plugin.json` and maker through its one
+reader of a plugin's files (`readPluginFile`, `/v1/server`: by what the file is, never a path; its real path inside the
+plugin's folder; read within its bound) and judges them all at once by the rules of `plugins.md` §1, "The manifest". The
+judgement is made by the selection's hook before Chord installs the discovery, and the rows are the installed
+discovery's judgement, taken whenever the installed discovery changed (after each call, before each rollout step, at
+each read of the rows). A discovery whose files can't be read (out of descriptors) is refused: the start fails
+("pi-roam: the plugins could not be read: …"); an apply fails with it, nothing installed, the last rows kept, Chord
+keeps the change, and the next apply ships it. The folders' last claims (rule 5) are the installed judgement's. Chord
+builds a kind's first set (the first page, the first session's worker) from the files as they are, so that take
+discovers first and the set is recorded under that judgement, or not at all while it fails.
+`ServerRuntime.plugins.discovery` follows the rows (`PluginRow`: every folder, chosen, refused or shadowed, with its
+manifest, warnings, verdict and switch); `plugins.rows()` looks them up synchronously (`PluginRows`: by name, by Chord
+name and root, who requires a name, where a plugin's files are, and what a by-name action may take: `scopeOf`, refused
+`moved`, `ambiguous` or `shadowed`, so no scoped action moves a name to another folder); `plugins.applied` follows which
+folder each host kind runs under each Chord name (`AppliedIdentity`: each kind's first set, then what each rollout
+delivered there). Every signed-in person reads one chosen plugin's manifest fields by name (`PluginInfo`, the things
+layer's) and the names of the plugins that are off (`OffPlugins`). A list showing plugins holds the info of the ones its
+rows name, once for the list (`usePluginInfo(names)`, `/v1/web/kit`): a map by name of each one's info, title and
+description in the reader's language (`PluginTexts`) and icon (`ShownPlugin`), `undefined` until every hold answered, so
+a list sorted or grouped by the titles draws once they are known and no row moves under a pointer; a name with no chosen
+plugin, or whose hold failed, has no entry. Refused and shadowed folders still load (but for a folder claiming a name
+turned off, which never runs) until the manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin
+manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2; Chord's hook is [ERNDL-1839 Chord: load a
+selection](https://linear.app/earendil/issue/ERNDL-1839)).
+
+**Required plugins** (`src/required-plugins.ts`). Only the plugins Pi can't run without stop a start; any other
+plugin that fails is reported (the Plugins page, the server's log) and the Pi starts without it. The base's own
+(`BASE_REQUIRED`): `pi.sign-in` (authenticates every link, makes the owner link), `pi.chrome` (fills the page's root),
+`pi.things` (draws the base's page components), `pi.host-bridge` (uncovers the page in an app's window), `pi.control`
+(the owner's plugin state, apply, restart, stop), `pi.runner` (starts every session's worker), each with the facets its
+job needs. Then the device policy's `required` (supplied only by Pi Roam's shipped plugins or an admin's source, never
+an owner's copy), every plugin of an admin's source, a test's own plugins, and what each of them `requires`,
+transitively, promoted over a switch or `pi.json`'s `off` but never over a `deny` (a row says why: `RequiredWhy`, flat:
+`base`, `admin`, `admin_source`, `required_by { parent, seed }`). One verdict in the selection's hook at every
+discovery, before any plugin is evaluated, refuses the discovery (`RequiredRefused`: the start fails with code
+`plugins`, an apply ships nothing and the old set keeps running) for a required name nobody holds (a refused folder's
+reason when one claims it), a required plugin the device policy denies (with its chain: "acme.tools (required by
+/etc/pi/pi.json) requires pi.files, which /etc/pi/pi.json denies"), a base plugin without a facet its job needs
+("pi.runner has no server facet"), an admin source's refused folder, discovery problem or link that leads nowhere, the
+shipped root listing none of Pi's plugins, and a targeted apply (a switch's, a source's rollout) that would change which
+plugins are required outside what it takes ("needs Apply: pi.files is now required by acme.tools"). A required plugin
+whose server facet fails at the start stops it, named by its manifest ("pi.chrome failed to start, and Pi can't run
+without it"; what it threw is the log's); one whose worker facet fails fails that worker's start (every session's, until
+fixed and applied). The device policy may not deny a base plugin.
+
+**On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)).
+Any plugin that isn't required can be turned off and on again, without a restart.
 
 - **Which plugins load:** for each plugin that passed the manifest's rules, the strongest source that says something
   wins: required (the base's set, the device policy's `required` and its sources, and their requirements: no switch,
@@ -7596,10 +9010,10 @@ planned). Any plugin that isn't required can be turned off and on again, without
   a disabled switch: switched off, nothing would trim its stores' outboxes); the Pi's `pi.json` `plugins.off` /
   `plugins.on` (a disabled switch, "Set in pi.json"; a change of the file applies live); the app's switch; the
   manifest's `"default"` (`"on"` when absent). One pure rule, `selectionOf` (`src/plugin-switches.ts`), runs in the
-  discovery's `select` hook and answers the rows, `p4 plugin list`, the agents' rows and a switch's check. The device
-  policy's file has no on/off of its own: `deny` and `required` say it.
+  discovery's `select` hook and answers the rows, `pi-roam plugin list`, the agents' rows and a switch's check. The
+  device policy's file has no on/off of its own: `deny` and `required` say it.
 - **`requires` prompts, it never excludes:** turning a plugin off asks to turn off the selected plugins that need it
-  (one confirm, "Also turn off Coding and Notes (they need it)", checked; unchecked switches the named plugin alone,
+  (one confirm, "Also turn off Coding and Documents (they need it)", checked; unchecked switches the named plugin alone,
   `others: "leave"`); turning one on offers what it needs. A plugin whose requirement is off runs without it (its holds
   wait `not_served`), its row "Needs 1 plugin". A requirement denied, locked or missing, or a dependent required or
   locked, refuses the switch with why. A switch is checked whole and is all-or-nothing.
@@ -7613,7 +9027,31 @@ planned). Any plugin that isn't required can be turned off and on again, without
   and every host's outcome). The caller's context bounds only its wait: a committed switch is always delivered or stays
   owed. The answer (`ChangeAnswer`) is `refused` (nothing written), `delivered`, or `owed` (written, not removed or
   running everywhere yet: "Off · not removed everywhere yet", "On · not running everywhere yet", which Apply or the same
-  switch again retries).
+  switch again retries). Built so far: the queue with Apply, switches and source publications in it
+  (`ServerRuntime.plugins.change`, `{ kind: "switch", request }` and `{ kind: "source", … }`), each rolled out by a
+  targeted apply of what is owed (`ApplyRecord.scope`; base.md, "One ordering point for what runs"); what is owed
+  (`ServerRuntime.plugins.owed`: plugins and repositories); the switch projection each surface shows
+  (`ServerRuntime.plugins.projection`, published at each commit and installed discovery); `ChangeAnswer` `refused`,
+  `delivered` or `owed` (each named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
+  `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the
+  stored switches, the identity a change's targeted apply was made for checked in the hook before anything is built
+  (`src/captured-identity.ts`), the Pi's `pi.json` live (each generation a turn of the queue: the newest taken, its
+  entries reported as `pi.plugin-state`, an empty report included, then what it changed rolled out;
+  `src/plugin-state-report.ts`) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
+  reporter (the names from the installed discovery's rows, `excludedNames`, at each report) and each worker's (the
+  runner sends them with its start and, when a rollout finds them changed, apart from any reload:
+  `ServerRuntime.excluded()`) and the page's (`src/web/quiet-reports.ts`: the names from `OffPlugins`, the two
+  reports held until its first value after the start and after each loss of the link); `ControlPlugins.switch`
+  (version 6; version 8 answers each switched plugin's state too), `pi-roam plugin off|on <names…> [--only]` and
+  `pi-roam plugin list [--json]` (the control plugin's commands `plugin-switch` and `plugin-list`); the agents'
+  `pi__control__plugins__list` and `pi__control__plugins__switch` (section 6); the Plugins page's groups and switches
+  (`plugins/chrome/plugins-page.tsx`: a free switch turning at once while its call is out, a required row without one, a
+  locked one disabled with what locks it, the one confirm for the plugins a switch needs, a refusal's words in the row's
+  line, each switch's ⋯ apart through `SwitchRow`'s `more`, opening the plugin's view); each switched plugin's state
+  after a switch (`SwitchedAnswer`, the control plugin's: `ControlPlugins.switch`, the agents' tool and `pi-roam plugin
+  on|off` answer the base's `ChangeAnswer` with `states` by the page's one rule, `judgedRows`); Apply's count
+  (`ControlPlugins.toApply`, `toApplyOf` over every row: the plugins changed or needing install, each plugin owed, each
+  owed repository's plugins or the repository itself with none; the chip's "changed" count is the same).
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).
@@ -7621,8 +9059,10 @@ planned). Any plugin that isn't required can be turned off and on again, without
   name of a plugin excluded on purpose (`aboutExcluded`), read from the choices of the discovery Chord installed; the
   page gets the names from `OffPlugins`. Connected pages converge at the page step; a page cached offline runs its
   cached set until it reconnects.
-- **The command:** `p4 plugin on|off <names…> [--only]` and `p4 plugin list [--json]` ask the running server (a
-  stopped Pi: start it, or set `plugins.off` in its `pi.json`).
+- **The command:** `pi-roam plugin on|off <names…> [--only]` and `pi-roam plugin list [--json]` ask the running server
+  (a stopped Pi: start it, or set `plugins.off` in its `pi.json`). The list's lines show each plugin's origin, name,
+  position, its plugin source's label (none for a plugin of no source) and its version, then how it stands; `--json`
+  carries the rows without them.
 
 ### Plugin sources
 
@@ -7634,7 +9074,7 @@ an agent):
 | Written | Kind | Pinned | Key (`PluginSourceKey`) |
 | --- | --- | --- | --- |
 | `npm:@acme/polls@1.2.0` | npm, exact version | yes | `npm:@acme/polls` |
-| `npm:@acme/polls@^1.2`, `@1.x` | npm, range | follows the newest match this p4 runs | same |
+| `npm:@acme/polls@^1.2`, `@1.x` | npm, range | follows the newest match this Pi runs | same |
 | `npm:@acme/polls@next`; `npm:@acme/polls` | npm, dist-tag (`latest` when none is written) | follows the tag | same |
 | `git:github.com/acme/suite@v3`; `…@<40 hex>` | git, a tag; a commit | yes | `git:github.com/acme/suite` |
 | `git:github.com/acme/suite@main`; no ref | git, a branch; the remote's `HEAD` | follows it | same |
@@ -7658,28 +9098,111 @@ named `npm-polls-5x2kq7c4ma3ft` or `git-suite-…/polls` in Chord; people see ea
 reserved: a top folder so named in any other root is left out. A source holds repositories only: a folder of several
 (`folderKind`) is refused for the owner ("add each repository, or put them in your plugin folder").
 
-Versions are the base's (`semver`): a plugin package declares the p4 it runs on as the peer range of
-`@earendil-works/p4` (a range that doesn't admit the running p4, prereleases included, refuses the install; none is a
-warning). In `/v1`: `PluginSourceKey`, `SourceLayer` (`admin`, `file`, `app`), `Artifact` (what a source resolved to:
-an npm version, a git commit with the ref it came from, a folder) and `shownVersion` (an npm version, a git tag, or a
-short commit), `UpdateCheck` (`current`, `available` with a newer one this p4 can't run beside it, `blocked`, `failed`),
-`SourceOutcome` and `Rollout` (what a change did to each source, and how its batch rolled out), and `changelogSince`
-(What's new: a CHANGELOG's entries above a version's `## [x.y.z]` heading).
+Versions are the base's (`semver`): a plugin package declares the versions of Pi Roam it runs on as the peer range of
+`@earendil-works/p4` (a range that doesn't admit the running Pi's version, prereleases included, refuses the install;
+none is a warning). In `/v1`: `PluginSourceKey`, `SOURCE_TEXT_MAX` (4,096 characters: a source's text where it crosses a
+wire), `SourceLayer` (`admin`, `file`, `app`), `Artifact` (what a source resolved to: an npm version, a git commit with
+the ref it came from, a folder) and `shownVersion` (an npm version, a git tag, or a short commit), `UpdateCheck`
+(`current`, `available` with a newer one this Pi can't run beside it, `blocked`, `failed`), `SourceOutcome` and
+`Rollout` (what a change did to each source, and how its batch rolled out), and `changelogSince` (What's new: a
+CHANGELOG's entries above a version's `## [x.y.z]` heading).
 
-(ERNDL-1737, planned) The rest of plugin sources: the three layers of the list (the admin's file, the Pi's `pi.json`
-`plugins.sources`, the app's own list; merged by key, admin over file over app), the copies outside every root and the
-base's two tables (`sources`, `source-records`), the start's steps (exact recovery of a recorded artifact, never a
-newer one; admin sources before discovery; the startup commit), the inert preview (fetched and checked, nothing run, no
-dependency installed) and its confirm, the publication inside the plugins' one change queue, update checks (at the
-start, daily and by hand; reading only), Update, Remove and Retry, Windows' changes at the next start, the control
-plugin's `pi.control.sources`, the Plugins page's source parts and the chip's `updates`, `p4 plugin
-install|remove|update|retry|check-updates|sources`, and the agents' `pi__control__plugins__{sources,install,remove,
-update,retry,check_updates}`.
+The list has three layers, merged by key, admin over file over app: the device policy's sources, the Pi's `pi.json`
+`plugins.sources` (a relative folder from the file's folder; followed live: each generation makes the list again, and
+the base reports each entry as applied, held, waiting or not applied, never quoting a refused entry) and the app's own
+list. Each source is one link in the Pi's sources root (`<data>/plugin-sources/`, a plugin root between the shipped and
+the owner's ones), pointing at a fetched copy outside every root (`<data>/plugin-copies/<id>/package`) or at a folder
+source's folder; the base's tables `sources` (the app's list with the artifact the owner approved) and `source-records`
+(what each source resolved to, a retry's target, a pending change) are read below Chord at the start. A start links what
+the records allow to run (a lost link comes back; a recorded artifact whose copy is gone is fetched again exactly, never
+a newer one; an owner's copy never serves as the device policy's), then its first turn in the change queue commits the
+start's record changes and sweeps every copy no link points at; old copies stay until then.
+`ServerRuntime.plugins.sources` (`/v1/server` `PluginSources`): `listed` (the list, `starting` until the start's commit
+and sweep are done), `request(text)`, `stage(request)` (the inert preview: fetched and checked, nothing run, no
+dependency installed), `submit(changes)` (`add`, `update`, `remove`, `follow`: dependencies installed, then at its turn
+each change checked again, also its plugins (staged, or for a change linking what is on disk, such as Retry of a
+pending update, the plugins there) with the plugins found now by the selection's rules and the required set
+(a change whose plugin wouldn't be chosen is refused, the rest judged again without it; a batch that breaks the required
+set keeps, in order, each change with which it holds, refusing the others: never for a problem the plugins found now
+have without the batch; a batch such as Update all is judged whole, so a name
+one change gives up may be taken by another: a listed source's staging is judged only there), the passing ones committed in one transaction and their links flipped; only a changed
+link is rolled out), `discard` and `check` (an update check: reads only).
+
+The control plugin's `pi.control.sources` (`plugins/control/sources-object.ts`, live from the start) is the owner's way
+to them: its rows (each source with its plugins, its step under way and its last update check, shown only while it
+judged what is listed now), a lookup's inert preview (refused when the turn's candidate check would refuse it: a plugin
+named as one installed) held as a ticket for an hour (a newer lookup of the source or the expiry discards only a ticket
+still waiting; an install takes its ticket whole before its first wait; its `turnOn`, within the preview's `offered`
+(its requirements switched off then; a switch made since refuses the install at its turn), is a switch asked after its
+rollout, whose answer it carries as `switched`), `add` (lookup and install in one call), removal (naming the plugins
+needing its own), update (what the last check found; one source named without a check result resolved now, also one
+whose copy is lost, nothing when that is what runs or it is pinned: "nothing to update"), Retry (a `follow`), the update
+checks (sources that follow something, are admitted and run what their request asks, not a changed request's fallback,
+four at a time; stored with what they judged in `pi.control.sources-store`) and their schedule (once at a start of the
+server, then a day after the last run, and by hand; off by the app's switch or `plugins.updateChecks` in the Pi's
+`pi.json`). Two lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The
+live reconcile gives an owner's source that needs work one attempt per set of inputs (inputs that changed while an
+attempt ran get theirs once it settles; an unshadowed source follows without a fetch when its approved copy is on disk
+or can't be fetched, installed or accepted by the candidate check, so the dropped file entry's copy stops) (the base
+remembers a failure only for a source that needs
+work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running what its list
+asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins` (version 7)
+carries its rows, the schedule and its methods; the chip counts the updates. `pi-roam plugin install <source> [--yes]`
+shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is needed), a relative folder from the
+working folder; `remove <source>`, `update [<source>]`, `retry <source>` (a source by its key, its label as `sources`
+prints it, or what added it: a relative folder from the working folder), `check-updates` and `sources [--json]` (`{ v:
+1, sources }`, every source); only a running Pi installs (a stopped one says to start it or list the source in
+`pi.json`); exit 1 when a change didn't go through (refused, failed, pending, not rolled out, a host failing, its
+requirements' switch refused or owed). They are the control plugin's `ServerCommands` `plugin-look-up`,
+`plugin-install`, `plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and `plugin-sources`.
+
+The agents' tools over them are section 6's ("The control plugin's tools").
+
+On the Plugins page (`plugins/chrome/plugins-page.tsx`, `add-plugin.tsx`, `source-section.tsx`): a plugin's row says
+"Update available: 1.3.0" when its source's last check found one; a source with no plugin to show it (installing,
+failed, missing, refused, needing another version of Pi Roam) has a row of its own at the list's top, saying how it
+stands; **Update all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply);
+the list ends with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how
+each stands, the offered ones each a checkbox on by default, the trust line "Its server code runs on the server's
+machine with access to all of this Pi's data", Install; a refusal or a source added already said in the sheet; a page's
+lookup sends no `base`, so a relative folder is refused), **Check for updates** (its last run, "Checking…" while one
+runs) and the switch **Check automatically** (read only, "Set in <file>", while the Pi's `pi.json` sets it). A plugin's
+own view (`plugin-view.tsx`, after its state) and a pluginless source's own sheet show the **Source** section
+(`SourceSection`; `PluginSource { plugin, changelog }` finds a plugin's own): the label and the version running, where
+it is listed ("Added here", "Listed in <file>", "Required by device policy", "also added here" when it shadows the app's
+row), pinned or following, the other plugins of the source, "Requested 1.3.0, running 1.2.0" when they differ, how it
+stands, its last check, and its acts, each its own action: **Update to 1.3.0** (what the check found), **Retry**
+(failed, missing, pending) and **Remove** (a source added here only; `ConfirmSheet` naming the plugins that stop;
+removed from a plugin's view, the page goes back to the list). What a change couldn't do (a removal's, an update's, a
+retry's, Update all's), and the plugins needing a removed source's (`neededBy`), stay above the list and in a plugin's
+view until dismissed (the page slot `SourceNotice`), since the section and its buttons go with the source and its
+offers; a removal that didn't go through says why under its button. In a plugin's view **What's new** follows: "Updated
+from 1.2.0" (the record's `boundary` for the plugin, set by an update) and the CHANGELOG's entries above its
+`## [1.2.0]` heading (`changelogSince`, over the CHANGELOG the view read), the whole CHANGELOG with "Earlier versions
+aren't marked" when no such heading exists. Sheets are `SheetFrame`s with their own history entry: Back closes them.
+
+The device policy's own sources (npm, git, one repository's folder; a folder of repositories is a root of its own) are
+installed at the start before discovery (`SourcesBase.prepare`): each whose case needs a fetch (not installed yet, a
+changed request, a lost copy, a pending update's lost target; a pending update whose copy is whole is linked as it is)
+is staged, its dependencies installed, and linked provisionally while `pi-roam start` waits ("installing <label> (device
+policy)"); the startup commit records it as the device policy's, its copy then no longer provisional (one write per
+record: what the start installed wins over the pending update it replaced). One that can't be installed keeps the
+device policy's earlier copy serving (said in the log, and its row failed with why, so the page offers Retry; so is a
+request recorded failed, at every start); with none the start is refused (`StartFailure` `sources`, each source by its
+label and why). With provisional links made (these installs, and any source's standing pending update the start
+linked), the start discovers every root and judges it as its first discovery will (the selection's rules, the required
+set with scope `all`): a provisional link whose plugin would be refused, or every one when the required set doesn't
+hold, goes back to its earlier copy, its row failed (none: a device policy source refuses the start, an owner's links
+nothing; a pending update stays pending), judged again until it holds. When the first judgement or load fails with
+provisional copies linked (a pending update's copy the start linked too), each is marked `loadFailed` in its
+`copy.json` (a pending update's is not linked again: it stays pending): the next start doesn't try that request again
+(the mark is read from every copy, so a start stopped before its commit keeps it), serves the earlier copy, and its
+startup commit records the request as the record's `failedRequest`, never tried again at a start (only Retry or
+another request do; a Retry that installs it clears it, so a lost copy of it is recovered as any).
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
-(`pi.notes`, `pi.notes:sharing`), with its manifest's title, description and its state on this page (planned, with the
-manifest's rows: [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)).
+(`pi.markdown-documents`, `pi.markdown-documents:sharing`), with its manifest's title, description and its state on this page.
 
 ### The chrome
 
@@ -7688,19 +9211,24 @@ chip, the connection while not connected, the account; an app's items where it g
 that takes the whole page (`area: "page"`), and the area the view draws in. It asks the page host once
 what the page shows (`usePageView`), so it knows the view's
 area before the view renders, and `PageView` renders it; an unknown path is its own, and home without an app says there
-is nothing to show yet. Over whatever it shows it draws the modal route the address names (section 21, "Modal routes"),
-from the page's start, in every state of the frame (a whole-page view, an app hiding the chrome, the first load). The
-chrome knows nothing of apps beyond the routes and views above.
+is nothing to show yet (to an owner with "Open Plugins": no app is there to reach the Plugins page from). Over
+whatever it shows it draws the modal route the address names (section 21, "Modal routes"), from the page's start, in every state of the frame (a whole-page view, an app hiding the chrome, the first load). The
+chrome knows nothing of apps beyond the routes and views above. The chrome is the page's root (`PageRoot`, the base's
+one slot): when its web facet failed to build, threw in this browser or isn't installed, the base page shows a notice
+instead (no plugin named, the repair at the command line: `pi-roam status` and the server's log say what failed; fix it,
+`pi-roam apply`, reload).
 
 - **The title bar** is the window's top row, one per window, the chrome's at both widths; no app or view draws one. In
   the apps it lies in the titlebar area beside the window's controls ("In an app's window" below), in a browser and on a
-  phone it is an ordinary top row. It names nothing itself: no π, no app switcher, no app's or screen's name (an app's
-  own rail says where the page is; apps are switched from the main area, ⌘K and the host's Back and Forward, "Switching
-  apps" in apps.md). In order: the page's items, ⋯, the chrome's end items (the statuses and the account, never folded),
-  the same for every app; there is no title. An app may put items in it (`TitleBarItem`, section 18; the coding app only
-  ☰ on a phone): an item renders where it is declared, so it keeps its context, and leaves an inert marker there (a
+  phone it is an ordinary top row. It names nothing itself: no π, no app switcher, no app's name (an app's own rail says
+  where the page is; apps are switched from the main area, ⌘K and the host's Back and Forward, "Switching apps" in
+  apps.md). In order: the page's items, ⋯, the page's title where it gives one (`TitleBarTitle`, the latest mounted,
+  taking only the room the items leave: truncated, without its icon below 8rem, gone below 4rem), the chrome's end items (the statuses
+  and the account, never folded), the same for every app. An app may put items in it (`TitleBarItem`, section 18; the
+  coding app only ☰ on a phone, and its screen's title while its rail is out of view): an item renders where it is declared, so it keeps its context, and leaves an inert marker there (a
   `<template>`); the bar shows the items in tree order by their markers (an app frame's before its screen's, wherever
-  they mounted), each in a container of its own; what doesn't fit folds into ⋯ from the end, the deepest and last
+  they mounted), each in a container of its own; what doesn't fit folds into ⋯ from the end (never what is no wider than
+  ⋯, which would only take its place), the deepest and last
   declared first, the frame's last, so the frame's items keep their place from screen to screen. An item is measured
   while it shows, a folded one keeps the width it had; the bar measures again as it or the chrome's items change size,
   and in the next frame as an item does. ⋯ is a popover on a desktop and a sheet on a phone (a history entry; it closes
@@ -7729,27 +9257,30 @@ chrome knows nothing of apps beyond the routes and views above.
   view names it as it draws it, and its Settings face (`/settings`, or ⌘K) draws its own head with its way up
   ("‹ <parent> Settings"), the name renamed in place there. No other view here: the app's rail and the address are the
   map.
-- **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (a plugin failing now, by
-  the control plugin's rule), "Restart needed" (base files changed), "n plugins changed" (changed or needing install),
-  else nothing. It sits in a link to the Plugins page in the coding app (`/-/~plugins?app=pi.coding.app`, built from
-  the app's id as data, `homePath(["~plugins"], CodingApp)`; a history step; the link takes the
-  status's name); on a phone compact (its icon and "1 change" or "Restart", the full words its accessible name). A
-  person who isn't an owner never holds `pi.control.plugins`.
+- **The Plugins chip** shows the owner, as a status, the first that applies: "n plugins failed" (plugins failing now,
+  by the control plugin's rule; on a phone "Failed"), "Device policy has a problem" (the next start would refuse the device policy's
+  file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or
+  needing install), "n plugin updates" (plugin sources with an update their last check found), else nothing. It sits
+  in a link to the Plugins app (`/?app=pi.chrome.plugins`, `homePath([], PluginsApp)`; a history step; the link takes
+  the status's name); on a phone compact (its icon and "1 change" or
+  "Restart", the full words its accessible name). A person who isn't an owner never holds `pi.control.plugins`.
 - **The connection** is a chip in its colour (connecting, offline) with its word, also its accessible name as the
   Plugins chip's is, shown only while not connected, at both widths.
 - **The account**, the bar's last item for every app, is the person's name (on a phone their icon), a link opening their own modal route over the page shown
   (section 21, "Modal routes"; a history step), named by their name and what it opens ("Anna, your settings"); no menu.
   Sign out is in the modal route (section 10): at the side navigation's foot on a desktop, below the sections' rows on a
-  phone, and on this browser's row of its sign-ins, asked there first. A sign-out that fails or that the server refuses is said in the chrome's
+  phone, and on this browser's row of its sign-ins, asked there first; in an app's window or the Radius shell's frame
+  none of them (the host keeps the page's sign-in, `HostKeepsSignIn`, section 10). A sign-out that fails or that the server refuses is said in the chrome's
   words, whole, under the Sign out pressed (the modal route keeps it while it shows, at either form); the bar shows
   none. The page stays signed in and Sign out stays offered beside it.
 - **The corner button** stands in for the bar over a view that takes the whole page (`area: "page"`): it is the
   view's way to Home, the apps and the account. It sits after the view's area, which is a stacking context
   of its own: nothing a view layers (a fixed toolbar, any `z-index`) covers it; it is Elanor's secondary icon button,
   the surface behind it, so it stays visible over any view. On a desktop it opens a menu (Home, the listed apps, the
-  drawing one ✓, then the person's own modal route, "Your settings"); on a phone the apps sheet with the same rows; a
+  drawing one ✓, then the person's own modal route, "Your settings", and for an owner Plugins); on a phone the apps
+  sheet with the same rows (Plugins beside "Your settings"); a
   viewport widening with the sheet open takes the sheet and the stack's history entry with it.
-- **An app deciding on the chrome** (`appView`'s `frame: "app"`, section 21 "Views and apps") gets the whole page
+- **An app deciding on the chrome** (`appView`'s `chrome: "app"`, section 21 "Views and apps") gets the whole page
   without the bar or the corner button until it says otherwise with `useChrome(visible)`; the frame follows each call
   at once and forgets the app's word when it goes. While the page's first address loads, no chrome draws (what draws it
   isn't known yet); a later address keeps the previous page drawn.
@@ -7821,14 +9352,15 @@ chrome knows nothing of apps beyond the routes and views above.
   outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws is
   reported and renders nothing more. The chrome's own: `Me`, Pi (an app drawn at home, with no path, reads it there) and
   the owner's `pi.control.plugins`; the things layer's: `DefaultApp`, so home reads the install's default without a
-  fetch.
+  fetch. The things plugin holds `PublicOrigin` for Copy link, so every view and the coding rail share the page's
+  first-wave hold through `usePublicHref` (Copy link offered once it answered, section 10).
 - **The type:** Elanor's Niphra fonts (Sans, Serif, Mono), served by the base at `/fonts/elanor/` from the pinned
   `elanor-fonts` package. For now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to the brand's
   sans (`--primitive-font-family-sans-serif`, Niphra Sans), a deliberate override of the pi brand's serif UI token, as
   Radius does; prose keeps the serif (`--semantic-font-family-prose`, Niphra Serif), code the mono (Niphra Mono). A
   plugin's text set in the UI token, Elanor's components among it, is in Niphra Sans.
 - **Installable, and starting offline:** the base makes the page an app a phone or a desktop adds to its home screen: a
-  web manifest (`/manifest.webmanifest`: "Pi", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
+  web manifest (`/manifest.webmanifest`: "Pi Roam", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
   and iOS's touch icon, served to anyone (a home screen fetches them without the page's sign-in), named in the page's
   head with the bar's colours (the brand's canvas, light and dark). The page registers a service worker (`/sw.js`)
   that keeps the app itself, never data: the page at an app address (`/`, `/-/…`, `/w/<id>/…`, an arrival address
@@ -7850,8 +9382,8 @@ chrome knows nothing of apps beyond the routes and views above.
 
 A **command** is a named action (New terminal, Send, Bigger text) that Cmd+K and the keys editor list and a key, the
 menu or a button runs. A plugin **declares** it once on the page; a **view implements** it where it knows its target,
-with `useCommand(Command, handler)`; **which keys run which command** is the plugin's defaults, changed by the Pi's
-`keybindings.json`, then by the person (ERNDL-993, ERNDL-1024). The base's part (`/v1/web`, `src/api/v1/web/commands.ts`
+with `useCommand(Command, handler)`; **which keys run which command** is the plugin's defaults, changed by the device
+policy's `keybindings.json`, then by the Pi's, then by the person (ERNDL-993, ERNDL-1024). The base's part (`/v1/web`, `src/api/v1/web/commands.ts`
 and its siblings) is built, and so is the commands plugin (`pi.commands`: the preference `pi.commands.keys`, the Pi's
 file, the menu `pi.commands.open`, the key log `pi.commands.log-keys`, the keys editor in the person's settings;
 below). "Go to" finds what the mention types' sources answer for `purpose: "open"`; sessions and the other types come
@@ -7869,14 +9401,14 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 
 | Name (`/v1/web`) | What |
 |---|---|
-| `Command<A>` | `{ id, title, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, inKeptViews? }`); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
+| `Command<A>` | `{ id, title, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
 | `command(self, command)` | declares a command (a contract's constant) from a web facet into the base's `Commands`, a default key that doesn't parse reported |
 | `useCommand(command, handler)` | runs `handler(args)` for the command while the component is mounted, in its nearest scope; `undefined`: no handler now (the reader can't, nothing to act on). One insert at mount, one delete at unmount (a handler something still holds then, the menu's list, runs nothing); the handler is kept in a ref, so a re-render registers nothing. It answers `CommandResult`: nothing, any promise (watched, not awaited: a rejection or a page action's failed `Result` shows as the command menu's notice, `CommandMenu.failed`; any other value is dropped), or `{ page }`, which the command menu opens on (a command that asks first) |
 | `useKeyMatch(command)` | for a widget listening for a command's keys itself (the composer's Send, Queue and Stop: their meaning depends on its state): whether a press is one of the command's one-step keys now. The widget calls `preventDefault()` on it; the dispatcher then leaves it |
 | `useCommandTakes()` | for a widget taking keys itself (the terminal): whether the dispatcher would take a press from where the focus is (a command runs, or a two-step key's first step); the widget leaves such a press alone |
 | `useCommandKeys(command)` | the first key in effect on this device written for people ("⇧⌘T", "Ctrl+Shift+T"); `null` for none |
-| `CommandScope { modal?, keeps? }` | a scope: the handlers below it belong to it (a list whose Backspace deletes the selected row). `modal`: an overlay; `keeps: "ctrl"`: off a Mac, Ctrl chords inside stay with the content (below) |
-| `usePageCommands(enabled)` | the page-level scope off while mounted with `false`; the chrome's frame calls it while an app keeps the reader in (`frame: "app"` without `useChrome(true)`): no Cmd+K, no text size, no command with no view; the app's own handlers still run |
+| `CommandScope { modal?, keeps? }` | a scope: the handlers below it belong to it (a list whose Backspace deletes the selected row). `modal`: an overlay; `keeps: "control-keys"`: a key typing a control character inside is the content's (below) |
+| `usePageCommands(enabled)` | the page-level scope off while mounted with `false`; the chrome's frame calls it while an app keeps the reader in (`chrome: "app"` without `useChrome(true)`): no Cmd+K, no text size, no command with no view; the app's own handlers still run |
 | `Menu`, `ContextMenu`, `Popover` | Elanor's, their `Root` taking `usePopup` (its own, or the caller's as `popup`, whose open state is then the one the popup and its overlay follow: no `open` or `onOpenChange` beside it) and their `Popup` drawn as the popup's modal scope. A press "outside" on an element no longer in the page (a step's row the content replaced at that press) is inside: the popup stays. Plugins use these, never Elanor's own |
 
 **Decided** (owner, for this design): a command is a contract's constant, registered with `command(self, Command)`. A
@@ -7937,8 +9469,9 @@ base's page facet. Per press:
    completing nothing ends the step and goes on (typed into the field). Only someone who just pressed a first step has
    the next key taken.
 3. **Bound:** the index `first step → keys`, built once per change of the declarations or `KeyRules` (`bindingsOf`):
-   each command's keys are its defaults, then the Pi's change, then the person's (each less its `remove`, plus its
-   `add`); in the index the person's added keys first, then the Pi's, then the defaults, each in plugin order. A change
+   each command's keys are its defaults, then the device policy's change, then the Pi's, then the person's (each less
+   its `remove`, plus its `add`); in the index the person's added keys first, then the Pi's, then the device policy's,
+   then the defaults, each in plugin order. A change
    naming a command no plugin declares is kept and ignored; one holding a key that doesn't parse is skipped whole.
    Nothing bound: the key goes on (one decision made once).
 4. **The start:** the focus's scope (its nearest `[data-command-scope]`); with the focus on a scope's own element itself
@@ -7957,10 +9490,14 @@ base's page facet. Per press:
    nothing runs. Escape, a focus change (also to the body), a click or a change of the bindings ends it.
 6. **Nobody handles it:** the key goes on.
 
-**Kept keys.** Off a Mac, a press with Ctrl whose focus is inside a `keeps: "ctrl"` scope (the terminal; any view whose
-content needs Ctrl chords) is considered beyond that scope only for keys flagged `inKeptViews`; everything else is the
-content's (`{ key: "mod+shift+k", inKeptViews: true }` reaches the menu from a terminal on Windows and Linux); a second
-step holding Ctrl too. On a Mac programs never see Cmd: nothing is kept. **Args:** a key's `args` are checked against the declaration's schema at the
+**Control keys.** A first press that types a control character (Ctrl with a letter, `[`, `\`, `]`, `/` or Space and
+nothing else held: Ctrl+C, Ctrl+R; or Ctrl on a key typing `@`, `^` or `_`, Shift or not: Ctrl+Shift+- is Ctrl+_, a
+line editor's undo) whose focus is inside a `keeps: "control-keys"` scope (the terminal; any view whose
+content reads control characters) is the content's: only the handlers in that scope and inside it are asked (a
+terminal's own commands). Every other key walks on as anywhere, Ctrl+Shift+K (the menu off a Mac), Ctrl+; (the pane
+keys), Ctrl+= and Ctrl+- among them, and so does the second step of a key already started. The rule is the same on every
+device: a Mac's terminal reads Ctrl+C too, where Cmd is never a program's. No key says where it reaches: a key a
+person binds follows the same rule. **Args:** a key's `args` are checked against the declaration's schema at the
 press (a command without one takes none); a key that fails is skipped and logged. **Repeats:** a held key's repeats run
 a command that `repeats`; another's are consumed and run nothing (decided, above). **Answers:** a promise is
 watched, not awaited: a rejection (also reported) or a page action's failed `Result` (`{ kind: "failed", error }`,
@@ -7969,8 +9506,9 @@ shows it; `{ page }` goes to `CommandMenu`'s `open` (the commands plugin's contr
 value is ignored (a `() => void` handler may return one: only an object holding a `page` is a page).
 
 **What the commands plugin builds on** (`/v1/web/kit`: the base's, internal): `Commands` (every command by id,
-`DeclaredCommands`), `KeyRules` (the first contribution: the key changes in effect, `KeyRulesValue`: `pi` and `person`,
-each a `KeyChange` per command id, `add` and `remove`; none, the defaults alone), `CommandMenu` (the first
+`DeclaredCommands`), `KeyRules` (`pi.key-rules` version 2; the first contribution: the key changes in effect,
+`KeyRulesValue`: `admin`, `pi` and `person`, each a `KeyChange` per command id, `add` and `remove`; none, the defaults
+alone; a version 1 contribution has no `admin`), `CommandMenu` (the first
 contribution: `open(page)`, a handler's page), `KeyLog` (the first contribution that isn't `undefined`: told every press's
 `KeyDecision`: the key as written, the commands bound, the scopes walked by name, the handler that ran or why the key
 went on; those details, `KeyPress`, are built only while one is contributed, so a log switched off contributes a
@@ -7987,46 +9525,62 @@ its modifiers in the device's order, then its key, and the separator between the
 `useOverlayCommandScope`, `CommandScopeProvider`, `NamedCommandScope`, `useKeyedCommandScopes`,
 `useDefaultCommandScope`, `CommandScopeMark` and `useCommandScopeMark`.
 
-**The commands plugin** (`plugins/commands`). The **person's keys** are the preference `pi.commands.keys` (version 1), a
-map from command id to `{ add, remove }` (`own.ts`, `Keys`). The **Pi's** are `keybindings.json` in the Pi's config
-folder beside `pi.json`, the same map (and an optional `$schema`): read each time the server's object for it goes live
-(the first page after a start, again once no page held it, a reload of the plugin; the config watcher, ERNDL-1781, isn't
-there, so an edit counts from then, not as it is saved; "reading" until a read ends; the folder is
-`ServerRuntime.configDir` until the configuration work's `configFile` replaces it), never written. A file that reads is
-kept as the last good one (a row of the plugin's store), an entry that isn't a change or holds a key that doesn't parse
-skipped; a broken file (not JSON, not an object) keeps the last good one's changes in effect across starts; no file, no
-changes and nothing kept. Every person signed in follows the changes in effect (`PiKeys`); only owners see the path, the
-skipped entries and the error (`PiKeysFile`, `admitOwner`), which the editor shows them. The page merges both into
-`KeyRules` (a `contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its
-map). **The menu** (`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", inKeptViews: true }` for a
-terminal off a Mac) is handled by a page hold at the page level: pressed while open it closes; an app keeping the reader
-in has none. It is Elanor's `SearchDialog` (the whole screen on a phone), one sheet (Back closes it whole), its popup
-the menu's modal scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again whenever the page's scopes
-change (`useCommandsVersion`), so a menu opened before the app drew its views fills in: the commands handled on the walk
-from where the focus was as it opened (a press on its button counts the element focused before the press), the nearest
+**The commands plugin** (`plugins/commands`). The **person's keys** are the preference `pi.commands.keys` (version 2: version 1's keys
+lose their `inKeptViews`), a map from command id to `{ add, remove }`, `add` holding keys or `{ key, args? }` (`own.ts`,
+`Keys`). The **Pi's** are `keybindings.json` in the Pi's config
+folder beside `pi.json`, the same map (and an optional `$schema`), and the **device policy's** the same file in its
+folder (`/etc/pi/keybindings.json` and `keybindings.d/`), both read by the config reader (section 28): the plugin
+declares the file (`KeybindingsFile`, `own.server.ts`: `jsonc`, so comments and trailing commas read; its schema
+`map(unknown())`, every entry arriving whole) and follows it (`configFile`), live: an edit reaches every page as it is
+saved, never written. Each layer applies apart, the device policy's below the Pi's, never a deep merge of the two:
+each entry is checked on its own (`entriesOf`), one that isn't a change or holds a key that doesn't parse skipped;
+command ids aren't checked. A file that stops being an object, or doesn't parse, keeps its last good content while the
+server runs (`kept`); a layer that can't be read (a dangling link, no access) applies its last good changes since the
+start (`held`); one never good since the start, or since it was removed, applies nothing (no copy of the file is
+stored: the old `last-good` table is no longer declared, its row left unread). A device policy's file never stops a
+start. A host-lifetime object reports each generation (`pi-roam config check` waits for it): a skipped entry
+`not-applied` at its command, a layer applying its held changes `held`; `pi-roam config` shows a key by its text, never
+its `args`. Every person signed in follows the changes in effect (`PiKeys` version 2: `keys`, the Pi's, and `admin`, the
+device policy's); only owners see how each layer stands (`PiKeysFile` version 2, `admitOwner`: per layer read with its
+paths, whether a source's last good content stands in and the entries skipped, absent, or unreadable with the reader's
+problems and whether its held changes apply), which the editor shows them. The page merges them into `KeyRules` (a
+`contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its map). **The menu**
+(`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", platform: "other" }` for a terminal off a Mac) is
+handled by a page hold at the page level: pressed while open it closes; an app keeping the reader in has none. It is
+Elanor's `SearchDialog` (the whole screen on a phone), one sheet (Back closes it whole), its popup the menu's modal
+scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again whenever the page's scopes change
+(`useCommandsVersion`), so a menu opened before the app drew its views fills in: the commands handled on the walk from
+where the focus was as it opened (a press on its button counts the element focused before the press), the nearest
 handler of each, the page level's last, less the menu's own command and those whose args the schema doesn't let be left
 out (the menu has none to give), each with its first key and a ⋯ with "Change keys…" (the editor on that command, once
 the menu closed). Typing ranks them by `rankLabel`, then "Go to" lists what the mention types' sources (`purpose:
 "open"`) find at the address's workspace (Global without one), ranked and grouped as the composer's `@` list (both on
 the mentions plugin's `useReportedList`, `/v1/web/mentions`), a late answer dropped, a stale item (found for an earlier
 query, its source still searching) a disabled row that opens nothing, a failed search said in its group's place, an item
-opening a session's side pane left out (the menu has none). A pick closes the menu's sheet and, once that
-close landed, gives the focus back to where it was and runs the handler (`runCommand`), so a sheet the handler opens or
-an address it writes stays the page's; an answer with `page` opens the menu again on that page above the one picked
-from, and Escape goes back up a page (from the bottom one it closes). A command that failed, from a pick or a key
+opening a session's side pane left out (the menu has none). A pick closes the menu's sheet and, once that close landed,
+gives the focus back to where it was and runs the handler (`runCommand`), so a sheet the handler opens or an address it
+writes stays the page's; an answer with `page` opens the menu again on that page above the one picked from. The field
+starts with a chip per page of the stack (the title of the row picked to open it, without its "…"), then the top page's
+own, in the order their callers are drawn (`useCommandMenuChip`: the place whose session defaults Set default model… and
+Change default location… change, then the machine a location page searches); Backspace in the empty field takes the last
+chip away (the page's last own, else the page: up one, the root page under the bottom one), a press on a chip takes it
+and those after it away. Escape, like Back, closes the menu whole. A command that failed, from a pick or a key
 (`CommandMenu.failed`: its promise rejected, or answered a page action's failed `Result`), shows as Elanor's negative
 `Notice` at the bottom of the window, above the page: its title and why ("Refresh the index didn't work: The index is
 busy."), closed by its × or on its own after 8 s, three at most. A page draws its choices with the plugin's
-`CommandGroup` and `CommandItem` (`onPick` answers as a handler does) and reads the query with `useCommandMenuQuery()`
-(`/v1/web/commands`). A handler's `{ page }` from a key (`CommandMenu`) opens the menu on that page. **Its button** is
-the token `CommandMenuButton`, placed by an app where its navigation is; the title bar holds none (the key opens the
-menu). Its tooltip names the menu and its key. The coding app places it at its phone drawer's head (its `onPress` closes
-the drawer first, as the menu's sheet would stack above it and close with it). **The key log** (`LogKeys`,
-`pi.commands.log-keys`, Cmd+K: "Log key presses") switches a line per press in the console on and off for the page (an
-attribute on the document's root holds the switch; the plugin contributes to `KeyLog` only while it is on, so the
-dispatcher builds no press's details otherwise; a press in a sensitive field, a password's or a one-time code's or one
-marked `data-sensitive`, logs only that it was one): the key, the commands bound, the scopes walked, which ran or why
-the key went on.
+`CommandGroup` and `CommandItem` (`onPick` answers as a handler does; `onContinue` goes on within the page and keeps the
+menu open: Tab on the highlighted choice runs it, and so does a pick of a choice without `onPick`), reads the query with
+`useCommandMenuQuery()` and sets it with `useCommandMenuInput().setQuery` (`/v1/web/commands`). A handler's `{ page }`
+from a key (`CommandMenu`) opens the menu on that page, untitled (the base hands no title). A control opens the menu on
+a titled page of its own with `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the
+plugin is off): the location pill opens it on its location page. **Its button** is the token `CommandMenuButton`, placed
+by an app where its navigation is; the title bar holds none (the key opens the menu). Its tooltip names the menu and its
+key. The coding app places it at its phone drawer's head (its `onPress` closes the drawer first, as the menu's sheet
+would stack above it and close with it). **The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses")
+switches a line per press in the console on and off for the page (an attribute on the document's root holds the switch;
+the plugin contributes to `KeyLog` only while it is on, so the dispatcher builds no press's details otherwise; a press
+in a sensitive field, a password's or a one-time code's or one marked `data-sensitive`, logs only that it was one): the
+key, the commands bound, the scopes walked, which ran or why the key went on.
 
 **The keys editor** (the commands plugin's, `keys-section.tsx`, `keys-editor.tsx` and its siblings): a section of its
 own in the person's settings, Keyboard shortcuts under "Your preferences" (`preferenceSection`, section 16:
@@ -8034,32 +9588,38 @@ own in the person's settings, Keyboard shortcuts under "Your preferences" (`pref
 (`?modal=pi.chrome.me/keys/<command>`, once the menu closed: one step over the page), with "Show all commands" (in
 place). Above the commands, kept at the top of the pane as they scroll: the search and the file tools' ⋯; under it what
 the person changed ("2 commands changed by you", "1 change skipped"), nothing while nothing is.
-It lists every declared command (`Commands`), with keys or without, under its plugin's title (`PluginTitles`; the groups
+It lists every declared command (`Commands`), with keys or without, under its plugin's title (its manifest's, `usePluginInfo`; the groups
 by title, the person's entries naming a command no plugin declares last), by title: its keys in effect on this device
 as key caps (one cap per key, a step's modifiers in the device's order and then its key: ⇧ ⌘ T side by side on a Mac,
-Ctrl + Shift + T elsewhere, a two-step key's steps parted by a space; `bindingsOf`: the Pi's layer from `KeyRules`, the
-person's from their preference as the editor holds it, so a write shows at once) with each one's source (Default, From
-this Pi, Yours) and the other commands it is also on ("Also on: …": information; two commands on one key are fine where
-different views handle them), the keys the person removed with Restore, a skipped change's reason, to owners how the
-Pi's file stands (`PiKeysFile`: broken, its last good content in effect or none; entries skipped, each with why), and a
+Ctrl + Shift + T elsewhere, a two-step key's steps parted by a space; `bindingsOf`: the device policy's and the Pi's
+layers from `KeyRules`, the person's from their preference as the editor holds it, so a write shows at once) with each
+one's value ("→ 3": its args, for a command whose keys hand some), its source where that isn't the plugin's default
+(From device policy, From this Pi, Yours), and the other commands it is also on ("Also on: …": information; two commands on one key are fine where
+different views handle them), the keys the person removed with Restore, a skipped change's reason, to owners how each
+layer of `keybindings.json` stands (`PiKeysFile`: one that can't be read, with its problems and whether its last good
+keys are in effect; entries skipped, each with why), and a
 row per entry naming a command no plugin declares. On
 a desktop a command is a row of four columns as a setting's (its title over the first two, its keys in the last: each
-key a line of its caps, its source and ×, the first line ending with +, so the acts stand in columns at the end, × and +
-shown on the row a pointer is over or the focus is in; a key being added takes the row's whole width); on a phone rows
+key a line of its caps, its value and source and ×, the first line ending with +, so the acts stand in columns at the end,
+× and + shown on the row a pointer is over or the focus is in; past three keys the rest under "Show all N keys"; a key
+being added takes the row's whole width); on a phone rows
 whose tap opens the command's sheet. Search by title and plugin, or
 switched to "Press keys", by a key pressed or typed by name. + records a key: a press holding `mod`, `ctrl`, `alt` or
 `super`, or a function key, is a first step, any press within a second of it the second (`mod+k s`); plain keys type, so
 a key no press can record is written by name (`escape`: Escape cancels, Enter takes the key); the field prevents the
-default of what it records, so the dispatcher, which leaves a prevented press alone, runs nothing meanwhile. The actions
+default of what it records, so the dispatcher, which leaves a prevented press alone, runs nothing meanwhile. For a
+command declaring args, + also asks for the new key's value (its args, "Value"): one of the values its default keys hand (Go to tab's 1
+to 9), or none where the schema takes none; JSON checked by the schema for a command whose defaults hand none. A key
+with args the layers below have under the same text replaces theirs (it goes into `remove` too). The actions
 are the format's, on the person's entry: + adds to `add` (or takes the key out of `remove`), × on one of theirs takes it
-out of `add`, × on a default or one from this Pi puts it in `remove`, Restore takes it out of `remove`, Reset deletes the
+out of `add`, × on a default or one from the device policy or this Pi puts it in `remove`, Restore takes it out of `remove`, Reset deletes the
 entry. Each write replaces the person's whole value (it is theirs alone): the editor's writes go one at a time, each
 applying its change to what the one before it wrote, so two quick changes both stay; two of their own tabs at once are
 the one race left. Keys are compared as the device presses them (`stepIndexKey`: off a Mac `ctrl+t` and `mod+t` are one
 press, on a Mac `super` and `mod`) for "Also on" and the search by key, and stored as written. For people who like
 files, in the ⋯ at the search's end: Edit as JSON (the entries as text, checked whole on save: an object of `{ add,
 remove }`, every key one that reads), Import (a file read and checked, the latest one picked, a read that fails said;
-then what changes per command, a key's args and flag included, before Replace), Export (a download, with `$schema`),
+then what changes per command, a key's args included, before Replace), Export (a download, with `$schema`),
 Copy as JSON.
 
 **The pane grid's commands** (`plugins/layout/pane-commands.tsx`). Every `PaneLayout` on a desktop handles them in the
@@ -8067,8 +9627,8 @@ scope around it, so of nested grids the innermost around the focus acts (a grid 
 pane's scope); on a phone, one pane at a time, none. Each acts on the host's focused pane through the grid's props
 (the history and the storage stay the host's), the DOM's focus following to the pane's body, and each is handled only
 where it applies, so the menu never offers one that would do nothing. Their keys are two steps behind `mod+;` (Cmd+; on
-a Mac, Ctrl+; elsewhere: no browser or menu key), each flagged `inKeptViews`: the grid's handlers sit outside a
-terminal's kept scope, and Ctrl+; does nothing in a shell.
+a Mac, Ctrl+; elsewhere: no browser or menu key): Ctrl+; types no control character, so they work from a terminal
+too, and it does nothing in a shell.
 
 | Command | Handled while | What it does |
 |---|---|---|
@@ -8139,7 +9699,7 @@ entry per id only while a cleanup watches it; per held object, one wrapper per m
 380 bytes for the test board's 6 methods: `bench/things.ts`, heap per held thing 17,095 against 16,712 bytes); per
 server reference, the admission's one live read of the line of the workspace it is held in, beside the thing's row;
 nothing per state read or event.
-Normally one hook run per delete; one more per round of calls beside it. The kinds (notes, checklist, canvas) keep no
+Normally one hook run per delete; one more per round of calls beside it. The kinds (documents, checklist, canvas) keep no
 gone tables of their own.
 
 **Limits.** An orphan lives until the call that wrote it ends, plus one run. Any long call on a thing held in
@@ -8203,14 +9763,15 @@ The things store's tables (names as section 2 gives them; columns as they serve 
 | Table | Key | Holds |
 |---|---|---|
 | `pi.things.roles` | `at`, `partyKey` | a role row (section 11): `at` (a workspace or a thing), `party`, `role` (a rung or `none`), `extras` (plugin role names), `source` and `sourceKey` (`manual`, the system as maker, owner or own agents, or the invite link it came through: what a cleanup takes), `by` and `byKey` (who set it: Share's "Why?", and an automated source's cleanup, which takes the rows its links wrote, the links spent or gone too); by party, by source (a cleanup, a link's people), by who set it and source, by `at`; `archivedAt` |
-| `pi.things.things` | `thing` | a thing's own row: `kind` (the kind; what it implements is the kind's current declaration, not stored), `name`, `view` (its Opens with, `""`: none), `fixed` (a fixed thing, section 8), who made it and when (`madeBy`, `madeByKey`, `madeAt`, index `by_maker`), its row facts (`touchedAt`, `attention`, `summary` with its `summaryVersion`: section 14). Workspaces are not in it (section 8) |
+| `pi.things.things` | `thing` | a thing's own row: `kind` (the kind; what it implements is the kind's current declaration, not stored), `name`, `view` (its Opens with, `""`: none), `fixed` (a fixed thing, section 8), who keeps it from which config file (`keptBy`, `""`: nobody; `keptLayer`, `keptFile`; index `by_keeper`: version 2, section 4 "Kept things"), what it runs for device policy (`runsState`: unjudged, set or changing; `runs`, the committed value when set; `runsMark`, a change's token while changing; indexes `pending_runs`, a kind's unsettled rows, and `by_kind`: version 3, section 4 "Device policy"), who made it and when (`madeBy`, `madeByKey`, `madeAt`, index `by_maker`), its row facts (`touchedAt`, `attention`, `summary` with its `summaryVersion`: section 14). Workspaces are not in it (section 8) |
 | `pi.things.workspaces` | `workspace` | the workspace's own line (it is no thing, section 8): `kind` (its workspace kind), `name`, `view` and `opensApp` (its Opens with: a view's id, or an app's with `opensApp` set; `""`: none), `private` (rows from above stop here), `madeBy`, `madeByKey`, `madeAt`, its row facts (section 14); no `path` column: the path is read from `pathText`, the one stored copy a move rewrites |
 | `archivedAt` on `pi.things.things`, `pi.things.workspaces`, `pi.things.places`, `pi.things.roles`, `pi.things.switches`, `pi.things.marks` | (a column) | 0 while the row is live, else the value of the archive that holds it out (section 8); every cache keeps the live rows only. Indexes for an archive's reads: `archived_under` (lines by path), `archived_children` (lines by parent: read by nothing since the archive list reads by path; kept until the version reset before the release, [ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)), `archived_party`, `archived_item`, `archived_row` (rows by the party, item or row they name). `archived` on `pi.things.workspaces`: whether `archivedAt` is set (a copy of `archivedAt !== 0`, kept only so the index `archived_paths` (`archived`, `pathText`, `workspace`) seeks a subtree's archived lines: a move's report asks whether any is below, the archive list seeks each one a restore brings back), written with `archivedAt` by the archive and the restore |
 | `pi.things.marks` | `person`, `row`, `mark` | a person's mark on a row (section 14, "Row facts, summaries and marks"): its value as the mark's schema says; none stored for a mark at its fallback; by row (a removed row's marks go with it) and by person and mark (a list over one person's marks) |
 | `pi.things.kind-forms` | `kind` | each kind as the store last registered it: its summary's form in use (version and fingerprint, version 0 for none) and a thing kind's table (whom each tick is for, its `atLeast`, the ticks each gives, whether it overrides), recorded at every registration, so an uninstalled kind's things are answered by its last record (section 7, things-decisions 184) |
+| `pi.things.policy-pushed` | `kind`, `field` | the file value last pushed to each field of a seeded kind's thing from the config files (section 4, "Device policy: a seeded kind's values and locks"): a field is pushed again only once the file's value differs; no generation stored (the config reader counts them per process), read whole at open; restored with the stores it describes |
 | `pi.things.archive-clock` | `clock` | the last archive's value: the next is the time, or one past the last when the clock went back (section 8) |
 | `pi.things.places` | `thing` | a thing's one place (no linking: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of an `override` kind, checked by key at make and move); `archivedAt` |
-| `pi.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
+| `pi.things.requests` | `request` | workspace, request type and version, input, `why`, asker and optional retry key, frozen rule and visibility policy, expiry, settled outcome and revision (section 13) |
 | `pi.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `pi.things.secrets` | `token` | a record a plugin binds to a thing (`ThingRecords`, version 3): the owning ordinary thing, whether the reservation is committed and the plugin owning it (`owner`; every row before version 3 the secrets plugin's); indexed by owner, committed state and thing, and by thing and owner (section 15) |
 | `pi.preferences.values` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
@@ -8240,6 +9801,9 @@ in `fixed` of `pi.things.things`, written in its workspace's make commit.
 ---
 
 ## 24. The notes plugin, end to end
+
+The notes plugin is gone, taken over by Markdown documents (`pi.markdown-documents`); this section stays as the
+walkthrough of the pattern it showed.
 
 Sections 3 to 6 show the kind, the store's members, the facets and the shape of `implement`. This section adds what
 they don't: the store's tables and a named query, `implement` with the authors' names, and one tool.
@@ -8383,7 +9947,7 @@ What is still to decide, with whom, and the problem each decision solves.
 6. **Closed: the coding app's first-login ask and a project's start folder** (sections 8, 20). A project's make
    input (folder, machine, model) becomes its fixed Defaults in the project's own make commit, so its sessions start in
    its folder. The first-login ask is the page's: the app's start screen and the new-session sheet (and the project
-   screen) offer Sign in (`AddThing` over `ModelProviderV4`) while `SessionModels` of a new session's agents there is empty.
+   screen) offer Sign in (`AddThing` over `ModelProviderV5`) while `SessionModels` of a new session's agents there is empty.
 7. **Closed: starter things that aren't fixed, and work after a workspace's make** (section 8). A workspace
    kind's `making` names the things the workspace is made with, each `fixed` or a starter thing people may change or
    remove (a place's base instructions and skills, as the apps choose), all in the workspace's own commit; work after
@@ -8397,10 +9961,10 @@ What is still to decide, with whom, and the problem each decision solves.
 |---|---|
 | `defineThing` with `settings`, `defineWorkspace` | `<plugin>Plugin.thing` without settings, with `implements` (`<plugin>Plugin.interface`); `<plugin>Plugin.workspace` declares a workspace kind, its workspaces in `pi.things.workspaces`, not `pi.things.things` |
 | `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); members a tick gives as builders |
-| `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `workspacePage`, `interfaceHeading`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
+| `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `workspacePage`, `interfaceHeading`, `personView`, `groupView`, `preferenceView`; a plugin's title and icon in its `plugin.json` |
 | `thingHarnessPart` + `ThingHarnessParts` | `thingHarness` for shaping kinds (`description`, `instructions`, `hooks` while held); `thingTools` / `workspaceTools` for acting kinds (never held, hooks with the tools) |
 | no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
-| `HarnessSession` (`session.make`, `session.things`, `session.hold`); `notes_list`/`notes_read`/`notes_write`; tool names `<noun>_<verb>`; `models_list` | `SessionObjects` (`here`, `agent`, `given`), `getThing`/`getThingWith`, `makeAsAgents`, `hold`; the notes kind's `pi__notes__notes__make`, `__read`, `__add`, `__edit`, `__remove`, `__order`; a kind's tools under its agent form, `<agent form>__<verb>`; `pi__providers__model_provider__models` (section 6) |
+| `HarnessSession` (`session.make`, `session.things`, `session.hold`); `notes_list`/`notes_read`/`notes_write`; tool names `<noun>_<verb>`; `models_list` | `SessionObjects` (`here`, `agent`, `given`), `getThing`/`getThingWith`, `makeAsAgents`, `hold`; the document kind's `pi__markdown_documents__document__make`, `__read`, `__write`, `__edit`; a kind's tools under its agent form, `<agent form>__<verb>`; `pi__providers__model_provider__models` (section 6) |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (a workspace's own `setName`, `setOpensWith`) |
 | `@open`, the Access column, `noAccessForAll` | gone: a role lets in (section 11); each kind gives people the tick that means something (machines Use, logins Manage) at the rung that expects it |
 | the coding app's New project and New session buttons and sheets; the add dialog's link part; its Next then a name | "+ New" everywhere opening the add sheet (`AddThing`: Recommended here, More; `start` and `opens`; a new session through `MakeElsewhere` to the coding app's start screen), each kind's make form with the name inside it and one Make (`MakeProps`); linking is gone; Settings' "Use inherited" (unlink) is "Use the one above again" (it deletes the one here) |
@@ -8412,7 +9976,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | worker-local `local("harness.agent")` | `pi.harness.runtime` |
 | `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `configure`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
 | a session default applied on every submit | applied when a conversation starts |
-| `harness.subagents`; queued subagent messages withdrawn when Use is withheld | `subagents.tools`; queued messages are delivered whatever happens to the subagent tools thing; losing Use only stops offering the tool |
+| `harness.subagents`; queued subagent messages withdrawn when Use is withheld | `subagents.tools`; queued messages are delivered whatever happens to the subagent tools thing; switching it off or losing Use only stops offering the tool |
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `private` and `things`; starter things on the make request |
 | `Made.workspace` (the parent, for a workspace) | `making({ workspace /* the new one */, parent })`, naming the things the workspace is made with (`things`, fixed or starter things), made in its own make commit; `made({ workspace, parent, by })` after it, no stored input; no seeds |
 | `putParty`/`removeParty`, `createInvite`, `makeGroup` spread over `ThingsStore`, `Workspace` | the page's verbs on `Workspace` and `Group` (`invite` with `role`); the server writes behind them internal to the things layer (the base) |
@@ -8436,16 +10000,16 @@ What is still to decide, with whom, and the problem each decision solves.
 | the things store's secret records, read by the secrets plugin's server code | `ThingRecords` (records any plugin binds to a thing, by `owner`) and `ThingCleanups` (each owner's step when such a thing is deleted) |
 | the sign-in plugin's sign-out hook in the things layer, End sign-ins on the things store | `PersonsRemoved` (every plugin's step for removed persons); End sign-ins is `PeopleSignIns.endSignIns` (the sign-in plugin's) |
 | a make's model requirement in the things layer | a generic `check` requirement; the sessions plugin's `modelOfferedCheck` |
-| an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `frame: "app"` (the chrome's items the same for every app); `useChrome` in `/v1/web/chrome` (its `ChromeChoice` the chrome plugin's own) |
-| the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_p4/invite/`) in `/v1`, served by the sign-in plugin |
+| an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `chrome: "app"` (the chrome's items the same for every app); `useChrome` in `/v1/web/chrome` (its `ChromeChoice` the chrome plugin's own) |
+| the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_pi-roam/invite/`) in `/v1`, served by the sign-in plugin |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`; nothing stored keyed by ticks (roles are rows of rungs) |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (after it), `makeThing`, the page part `Make` (`MakeProps`) |
-| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | linking dropped: `removeThing` (deletes), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, and moved with its subtree by `moveWorkspace({ workspace, to })`, its report held first as `MovePreview` (a workspace is no thing) |
+| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | linking dropped: `removeThing` (deletes), `hideThing`, `renameThing`, `makeThing`, and `moveThing` for things; Request gives people `raise` (section 13); a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, and moved with its subtree by `moveWorkspace({ workspace, to })`, its report held first as `MovePreview` (a workspace is no thing) |
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Move, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `pi.things.retire`, `pi.things.remove`, `pi.things.gone`, `pi.things.sign-out`, and a make's `pi.things.making` and `pi.things.made` (sections 4, 23) |
 | no requests, vault, preferences | sections 13, 15, 16 |
-| names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_p4/<plugin>/` | `<plugin>.<name>` through `plugin("<name>")` only (built-ins `pi.<plugin>`); full ids in addresses, also in a path segment (section 2, "Names"); routes under `/x/<plugin>/`; no registration check |
+| names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_pi-roam/<plugin>/` | `<plugin>.<name>` through `plugin("<name>")` only (built-ins `pi.<plugin>`); full ids in addresses, also in a path segment (section 2, "Names"); routes under `/x/<plugin>/`; no registration check |
 | a `package.json` per built-in plugin, its npm name the plugin's name | the built-ins one repository (`plugins/package.json` with `"chord": { "plugins": ["*"] }`), no `package.json` per plugin; Chord names a plugin by its folder's path, `plugin("<name>")` names what it declares (section 2) |
 | per-thing tick rows: kinds' default ticks (Everyone here, Agents, guests), maker rows, the owner route, Who may's ✓/✕ cells, Make ticks (`@make:*`), `makers`, `madeIn`, a workspace's Guests group, people switches | roles (section 11): rows of a rung per party at a place or on a thing, holding below; Private; `atLeast` on ticks; `make: { atLeast, for? }` on kinds; `seed`, `override`, `appliesOnlyBelow`; `ShareList` and `Share`; guests are persons with a role |
 
@@ -8485,3 +10049,196 @@ What is still to decide, with whom, and the problem each decision solves.
    `pi.coding.sidebar`). Until then logins keep their credentials as on main and `MeSections` stays.
 
 Export and import have no step yet (section 17).
+
+## 28. Configuration files
+
+Everything a person configures is a file or a setting in the app. Pi reads files and never writes them: no `pi.json`
+written at a start, no config folder made or `chmod`-ed (a read-only folder Nix made is fine). The base reads every
+config file for its owner, so a plugin never finds, watches or parses its own.
+
+**Places.** A file `<name>` (`<stem>` is `<name>` less `.json`) is read from two layers, strongest first:
+
+| Layer | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| `admin` (device policy) | `/etc/pi/<name>`, then `/etc/pi/<stem>.d/*.json` by name | `/Library/Application Support/Pi/<name>`, `…/<stem>.d/*.json`; for `pi.json` then managed preferences `com.earendil.pi`, key `Policy` | for `pi.json` only `HKLM\SOFTWARE\Policies\Pi`, value `Policy` (a REG_SZ), read at the start, each apply and `check` |
+| `pi` | the Pi's config folder (`~/.config/pi/server/<name>/`, `--dir`'s folder) | same | same |
+
+`organization` (Radius's document, later) sits between them in `ConfigLayer`; nothing produces it yet. Within a layer a
+later source replaces an earlier one's fields (objects merge key by key; arrays, scalars and `null` replace). No
+variable moves an admin path.
+
+**Trust.** Every file, link and folder on the way to a device policy source must be root's (macOS: also the `admin`
+group's) and written by nobody else; a sticky folder others write to (`/nix/store`) is only a way through to a root's
+entry. The Pi's own config may be the user's or root's, never writable by others, by its group only when that is the
+user's private group (a group of the user's alone: Ubuntu's umask 002 passes, macOS's `staff` doesn't). A chain is
+walked component by component and the leaf read without following a link and matched to the walk; everything walked
+is walked again after the read, and anything that moved means the observation is taken again: never half of two
+installs.
+
+**Formats.** `jsonc` (Pi Roam's own formats: `pi.json`, `keybindings.json`; pi's `models.json`) takes `//` comments and
+trailing commas; `json` (pi's `mcp.json`) is plain. A BOM is dropped, an empty file is `{}`. A problem says where
+("not valid JSON at line 3, column 17"), never a parser's text, which quotes the file.
+
+**States.** A file's state carries both layers of one observation and one generation from a process-wide sequence:
+
+```ts
+type ConfigState<T, A> = {
+  name: string; generation: ConfigGeneration;
+  layers: { admin: LayerRead<A>; pi: LayerRead<T> };
+  problems: ConfigProblem[];            // value-free: source, pointer or line and column, kind, text, what was done
+};
+type LayerRead<T> =
+  | { kind: "read"; value: T; sources: { source: ConfigSource; value: T; kept: boolean }[] }   // kept: last good bytes
+  | { kind: "absent" }                                                                     // no source, confirmed
+  | { kind: "unreadable"; problems: ConfigProblem[]; held?: { value: T; sources: … } };    // held: last read since absence
+```
+
+- **Disappearance is not intent.** A dangling link, a loop, no access, a failed listing is `unreadable` (held), never
+  `absent`. A consumer removes an entry only when it is missing from a `read` layer, or for an `absent` layer.
+- **Settle.** What may be passing (bytes that don't parse or fail the schema, an empty file, a source gone or
+  unreadable) counts only when an observation 500 ms later agrees, also at the start: an editor's truncate-then-write
+  is never taken. Bad bytes keep the source's last good value (`kept`) until fixed; a source never good is left out.
+  The limit: no reader tells intent through a gap longer than the settle; admins replace files atomically (a rename,
+  a link swap), as Nix does.
+- **Watching.** Live through Chord's file watcher (`@earendil-works/chord/files`) on the folders a file's chain goes
+  through (never an immutable store entry's); everything is read again at the start, at each apply and at `pi-roam
+  config check`, which is when what a folder watch can't see (a `chmod`, a same-bytes replacement) shows.
+
+**A plugin's own file** (`/v1/server`):
+
+```ts
+// server facet: declare it (one declaration holds a name: the plugin holding it keeps it; another's attach is refused)
+export const McpFile = defineConfigFile({
+  name: "mcp.json", format: "json",
+  schema: obj({ mcpServers: opt(map(unknown())) }),          // the owner's schema decides: raw entries arrive whole
+  display: { "/mcpServers/*": "present" },                   // what may be shown; required
+  reporters: [mcpPlugin.id("keeper")],                       // whose report `pi-roam config check` waits for
+});
+self.contribute(ConfigFiles, [McpFile]);
+
+// an object's factory
+const file = configFile(self, McpFile);                       // bound in the factory, used anywhere after
+self.on(self.follow(file.attach), ({ value: state }) => {     // the state now, then every new one
+  …
+  file.report({ generation: state.generation, reporter: mcpPlugin.id("keeper"), entries });   // every generation
+});
+// in the transaction that commits a write decided from a state:
+tx.check(() => file.current(state.generation));              // synchronous: an older state never lands
+```
+
+Third parties name their files `<plugin name>.json` or `<plugin name>.<short>.json`. A winner change (a reload, the
+holder's plugin gone) is a fresh publication with a new generation, never a transfer; the old holder's follow ends.
+
+**What may be shown.** Config files hold credentials. `pi-roam config`, `check`, the agents' config tool, problems and
+the start result show only what a declaration's `display` allows, by JSON pointer pattern (`*` one key): `"present"`
+shows `(set)`, `"value"` the value (only where the schema types it throughout: `defineConfigFile` throws otherwise), a
+function a safe label (one that throws shows "(hidden: its label failed)"). A pointer is cut back to the deepest shown
+part. Owners show values they validated through a report's `effective`, a `ShownValue` only `shownValue(value, schema)`
+makes.
+
+**Reports.** `ConfigReport` (`generation`, `reporter`, `entries`: per entry `at`, `layer?`, `status` `applied` |
+`not-applied` | `waiting` | `held` | `next-start`, `rule?`, `effective?`, `running?`, `text`) is kept beside the
+state, dropped for an old generation and at a new one. A file's reporters split its pointers without overlap.
+`ServerRuntime.config.check(ctx)` reads everything again and waits, within one deadline (30 s), until every file is
+quiet (no read or settle under way) and every reporter reported its current generation, joining a file that changes or
+a declaration that comes or goes meanwhile; what it answers is judged and projected at once, so the files are those its
+verdict is about. At the deadline it says who is pending, a file never read among them. Each layer's files merged must
+fit the file's schema too (a union's two branches don't): else the layer is unreadable, held. A drop-in folder that
+can't be listed is unreadable, its entries not taken as gone; offline, a folder that can't be listed is a problem.
+
+**`pi.json`** is the base's own file (`pi.config` reports the port and the keys it drops; `pi.plugin-sources` its
+plugin sources and `updateChecks`, from a running server only: offline they are said not checked):
+
+```jsonc
+// ~/.config/pi/server/default/pi.json: open where the base owns a section; an unknown key is dropped and reported,
+// a restriction ("make", "allow", "deny", "ownFolder", "allowSources", "required") is "only device policy may restrict"
+{ "$schema": "https://pi.dev/schemas/pi-roam.schema.json", "port": 9000,
+  "plugins": { "sources": [], "off": ["pi.ssh"], "on": [], "updateChecks": true },
+  "kinds": { "pi.tools.coding": { "value": { "disabled": ["bash"] }, "lock": true } } }
+// /etc/pi/pi.json: closed (a typo refuses the start), validated whole on every read
+{ "kinds": { "pi.mcp.server": { "allow": [{ "url": "https://mcp.acme.internal/" }, { "command": "npx", "folder": "/opt/acme" }] } } }
+```
+
+- A device policy that is malformed, unreadable (a dangling link too), not root's, or whose matchers don't validate
+  (a URL by a real parse: http(s), no query, fragment or user part; a folder full, made canonical) refuses the start
+  with the reason; a `radius` pin is refused as "not supported yet"; `port` and the Pi's own plugins keys (`on`,
+  `off`, `updateChecks`) are refused there with a hint. The other files' device policy never stops a start: a bad one
+  is held and reported.
+- **The port**, the first that applies: `--port` (this start only), `pi.json`'s `port`, the port the Pi picked at an
+  earlier start (`<data>/port.json`), else 8799 for the default Pi and a free one for others, then kept there.
+- **The start result:** a refused start says why: `pi-roam start` and `pi-roam server` print each problem's file, place
+  and reason (`StartFailure`, `base.md` "The start result"), also after the supervisor gave up (`start.json` in the
+  state folder, which the Mac app reads), and `pi-roam status` repeats it; a long start prints its steps.
+- `ServerRuntime.config` (`pi.server-runtime` since version 6, now 11): `piConfig`, `state(file)`, `attach(file)`,
+  `current(name, generation)`, `report(name, report)`, `reconcile`, `check`, `reports`.
+
+**The device policy's plugins section:** closed, compiled once before the start (`pluginPolicyOf`,
+`ServerOptions.policy`) and holding for the server's life. The start's
+plugin roots are its root set (`src/root-set.ts`): the shipped roots, the device policy's folders of repositories, the
+plugin sources' root (each plugin's source and origin by its link), a test's own roots, then the owner's two roots
+unless `ownFolder` is `false`. While the server runs each generation of `pi.json` is compiled again with the same checks:
+`ServerRuntime.plugins.policy` (`PluginsPolicy`, `/v1`: the owner's roots in force with the file that says so, and what
+the device policy's files now would change at the next start: `same`, `changed` with the fields and files, or
+`invalid` with its problems) and one complete report per generation, again after each installed discovery.
+
+```jsonc
+// /etc/pi/pi.json
+{ "plugins": {
+    "ownFolder": false,                     // neither of the owner's plugin roots loads
+    "sources": ["/opt/acme/pi-plugins", "npm:@acme/tools@2.1.0"],  // required; relative to the declaring file
+    "allowSources": [{ "npm": "@acme/*" }, { "git": "github.com/acme/*" }, { "folder": "/opt/acme" }],  // [] admits none
+    "required": ["acme.tools"],             // only a shipped or an admin source supplies it
+    "deny": ["pi.ssh"] } }                  // never loads, on any host, no switch
+```
+
+- `on`, `off` and `updateChecks` are the Pi's own: the device policy refuses them with a hint ("use deny (never
+  loads)", "use required (always loads)").
+- The start is refused (`PolicyRefused`, each problem with its pointer and file) for a name the manifest's rule
+  refuses, a source that doesn't parse (a folder in the registry's policy: files only), one key listed with two
+  requests, an admin folder that is missing, no folder, holds no repository or isn't root's alone on its whole real
+  path, a pattern that can't match as written, a name both required and denied, a denied plugin the base requires or
+  keeps always on.
+- `allowSources` matches a source's key only (`npm:<name>` by scope and name, `*` within a part; `git:<host>[:<port>]/
+  <path>` by host, port when given, then segment by segment; `dir:<real path>` at or below the folder), never its
+  version or ref; it binds the Pi's file and the app's sources, never the shipped plugins or the admin's own. A pattern
+  written twice is one. Without `allowSources`, `ownFolder: false` refuses the owner's folder sources too (they are code
+  the owner's agents may edit, as the owner's plugin folders are); with it, its patterns alone decide (`[]`: none).
+- `deny` excludes a plugin on every host, whatever the Pi's `pi.json` or the app's switch says: its row is locked off
+  with the file that denies it (`SwitchLock` `denied`). `required` names and every plugin of an admin's source are
+  required (ERNDL-1842's required set): a required name counts only from Pi Roam's shipped plugins or an admin's source,
+  a required plugin's requirements are turned on (`required_by`), and one missing, refused or denied refuses the start,
+  or an apply, which then ships nothing.
+- The owner's plugin roots the policy leaves out are neither checked, made nor discovered.
+- A folder of repositories in `sources` is a plugin root of its own; any other source (npm, git, one repository's
+  folder) the plugin sources' start installs and links before discovery (section 21, "Plugin sources"): one it can't
+  install refuses the start (`StartFailure` `sources`, by its label and why) unless an earlier copy of the device
+  policy's serves. An admin's source whose folder went is refused by name at the next apply while the set that runs
+  stays.
+- Its report (`pi.plugin-policy`) gives each field `applied` or `next-start` (`running` beside `effective`; sources by
+  their labels), a problem `not-applied` at its pointer, and a denied name matching no plugin `not-applied`.
+
+**Reading the config:**
+
+- **`pi-roam config [check] [--pi | --dir] [--json]`:** each file per layer (its sources as found, where each chain of
+  links ends, read, kept or unreadable), the parts its display lets show, its problems and each owner's entries (status,
+  rule, effective and running values, text). Online it asks the running server (the control plugin's commands `config`
+  and `config-check`, within 60 s; the check's own deadline is 30 s), else it reads itself: `pi.json` in full, every
+  other file found (in the Pi's folder, the device policy's, its drop-in folders) for its sources, ownership and syntax
+  only, saying what it couldn't check ("not checked offline: mcp.json's entries (pi.mcp): start the Pi"). A file's
+  reporters say who reports them (`ConfigReporter`: `by: "base"`, wherever the file is read, or `"server"`, a running
+  server only: every plugin's, and in `pi.json` the plugin sources' and device policy's restrictions'): offline each
+  server reporter is answered empty, so the check waits for none of them, and the parts of the file they cover are named
+  not checked ("not checked offline: pi.json's /plugins/sources (pi.plugin-sources): start the Pi"); a running server's
+  check waits for every one. `check` exits 1 for a problem, an entry not applied or held, or an owner not heard.
+  `--json`: `{ "v": 1, "files": ConfigFileReport[], "checked", "pending" }`, stable. The agents read the same through
+  `pi__control__plugins__config` (section 6).
+- **Published schemas** (`apps/p4/schemas/`, generated by `npm run generate:schemas`, shipped, served by pi.dev):
+  `pi-roam.schema.json` (a Pi's `pi.json`), `pi-roam-admin.schema.json` (the device policy's) and
+  `pi-roam-keys.schema.json` (a `keybindings.json` of either layer, the strict shape of its entries), each taking
+  `$schema`; `pi-roam-plugin.schema.json`, a plugin's `plugin.json` as written (`PluginManifestFile` in
+  `src/plugin-manifest.ts`): what the manifest's reader reads without a warning, but for what depends on where the file
+  sits (`version`, required outside the shipped plugins and left out in them; a name under `pi` or `earendil`, refused
+  outside them) and the file's size (section 21, "Plugins").
+
+**The files read so far:** `pi.json` (the base's), `keybindings.json` (the commands plugin's, section 21 "Commands and
+keys": its device policy's keys below the Pi's, each layer's entries checked one by one, a key shown by its text).

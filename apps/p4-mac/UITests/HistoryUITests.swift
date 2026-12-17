@@ -1,9 +1,13 @@
 // Back, Forward and Home as a person uses them, against a p4 from this checkout the tests start for this class
 // (`Support/P4.swift`), through XCUIAutomation: Back and Forward the bar's first item, after the window buttons and
-// before the Pi switcher; both disabled on the first page (the sign-in's document behind it is no step), Back enabled
+// before Home and the Pi switcher; both disabled on the first page (the sign-in's document behind it is no step), Back enabled
 // once the page moved, and the page goes back and forward by the bar's buttons and by the History menu's ⌘[ and ⌘],
-// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry. Run
-// with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
+// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry, and so
+// does the bar's Home, the item before the switcher. Reload,
+// by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled;
+// a held ⌘R reloads once, its repeats skipped, so none signs the covered page in again (Back still enabled).
+// Reload's test lives here as it asserts Back, and uses this class's helpers and its p4 (one p4 per class).
+// Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
 // (README "Test": it takes the screen).
 
 import XCTest
@@ -11,16 +15,20 @@ import XCTest
 @MainActor
 final class HistoryUITests: XCTestCase {
 	private var app: XCUIApplication!
+	/// The dev app's user defaults its runs write, as they were before the test.
+	private var kept: KeptDefaults?
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
+		kept = KeptDefaults()
 		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
 		app = XCUIApplication()
 		app.launchEnvironment["CFFIXED_USER_HOME"] = try XCTUnwrap(Self.p4?.root).path
-		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+		// The question whether to keep the Pi servers running stopped, as a person's answer would (PiUITests).
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-askToKeepPiRunning", "NO"]
 		app.launch()
 	}
 
@@ -35,22 +43,26 @@ final class HistoryUITests: XCTestCase {
 
 	override func tearDown() async throws {
 		app?.terminate()
+		kept?.putBack()
 	}
 
 	private var window: XCUIElement { app.windows.firstMatch }
 	private var back: XCUIElement { window.toolbars.buttons["Back"] }
 	private var forward: XCUIElement { window.toolbars.buttons["Forward"] }
+	private var home: XCUIElement { window.toolbars.buttons["Home"] }
 	private var historyMenu: XCUIElement { app.menuBars.menuBarItems["History"] }
 
 	func testBackAndForwardLeadTheBarAndTheyAndHomeMoveThePageByButtonAndByKey() throws {
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
-		// The bar's order: the window buttons, Back and Forward, the switcher.
+		// The bar's order: the window buttons, Back and Forward, Home, the switcher.
 		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
-		XCTAssertTrue(back.waitForExistence(timeout: 10) && switcher.exists)
+		XCTAssertTrue(back.waitForExistence(timeout: 10) && switcher.exists && home.exists)
 		XCTAssertLessThan(window.buttons[XCUIIdentifierCloseWindow].frame.maxX, back.frame.minX)
 		XCTAssertLessThan(back.frame.maxX, forward.frame.maxX)
-		XCTAssertLessThanOrEqual(forward.frame.maxX, switcher.frame.minX)
+		XCTAssertLessThanOrEqual(forward.frame.maxX, home.frame.minX)
+		XCTAssertLessThanOrEqual(home.frame.maxX, switcher.frame.minX)
+		XCTAssertTrue(home.isEnabled)
 		// The first page: the sign-in's document behind it is no step.
 		XCTAssertFalse(back.isEnabled)
 		XCTAssertFalse(forward.isEnabled)
@@ -58,7 +70,7 @@ final class HistoryUITests: XCTestCase {
 		XCTAssertTrue(menuItem("Home").isEnabled)
 		closeHistoryMenu()
 		// The account's settings, opened over the page: a step inside the page (its own history entry).
-		zoomToDesktopWidth()
+		zoomToDesktopWidth(window, of: app)
 		let account = window.webViews.firstMatch.links.matching(
 			NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings")
 		).firstMatch
@@ -91,6 +103,49 @@ final class HistoryUITests: XCTestCase {
 		app.typeKey("[", modifierFlags: .command)
 		wait(until: "back on the settings, home ahead") { self.back.isEnabled && self.forward.isEnabled }
 		XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings again")
+		// The bar's Home does the same: a new entry, so nothing ahead.
+		home.click()
+		wait(until: "the settings closed by the bar's Home") { !settings.exists && !self.forward.isEnabled }
+		XCTAssertTrue(back.isEnabled)
+	}
+
+	func testCommandRAndViewReloadLoadTheSettingsAgainAsANewDocumentWithBackStillEnabled() throws {
+		XCTAssertTrue(window.waitForExistence(timeout: 10))
+		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
+		// The account's settings over the page, so Back is enabled and the route is not the root; then their Keyboard
+		// shortcuts, chosen in place.
+		zoomToDesktopWidth(window, of: app)
+		let search = openKeyboardShortcuts(in: window)
+		wait(until: "Back enabled") { self.back.isEnabled }
+		reload(search) { self.app.typeKey("r", modifierFlags: .command) }
+		reload(search) { self.app.menuBars.menuBarItems["View"].menuItems["Reload"].click() }
+	}
+
+	func testAHeldCommandRReloadsOnceAndNeverSignsTheCoveredPageIn() throws {
+		try XCTSkipUnless(HeldKey.canHold, HeldKey.cannotHold)
+		// The class's first test: its window comes with a fresh Pi's first page.
+		XCTAssertTrue(window.waitForExistence(timeout: 30))
+		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
+		zoomToDesktopWidth(window, of: app)
+		let search = openKeyboardShortcuts(in: window)
+		wait(until: "Back enabled") { self.back.isEnabled }
+		// Held about a second and a half: its repeats come while the reload's document loads covered, and after it is
+		// shown. One that reloaded the covered page would sign it in, the sign-in's document behind it, where Back
+		// stops.
+		try reload(search) { try HeldKey.commandR.hold(repeats: 50) }
+	}
+
+	/// Types into the keyboard shortcuts' `search`, which only the page's state holds, has `reloading` reload, and
+	/// waits until a new document shows the same settings, its search empty, with Back still enabled.
+	private func reload(_ search: XCUIElement, by reloading: () throws -> Void) rethrows {
+		search.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+		search.typeText("reload")
+		wait(until: "the search typed") { search.value as? String == "reload" }
+		try reloading()
+		wait(until: "a new document, its search empty") {
+			search.exists && !self.window.groups["loading"].exists && (search.value as? String ?? "").isEmpty
+		}
+		XCTAssertTrue(back.isEnabled, "no sign-in: the history kept")
 	}
 
 	/// The History menu's item `title`, the menu left open.
@@ -106,19 +161,5 @@ final class HistoryUITests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		// A closed menu's items stay in the tree, not hittable.
 		wait(until: "the History menu closed") { !self.historyMenu.menuItems["Back"].isHittable }
-	}
-
-	/// Zooms a window narrower than p4's desktop layout (48rem), whose account is in the top bar.
-	private func zoomToDesktopWidth() {
-		guard window.frame.width < 800 else { return }
-		app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()
-		wait(until: "the window zoomed") { self.window.frame.width >= 800 }
-	}
-
-	/// Waits up to 10 s until `done` holds, named `what` in the failure.
-	private func wait(until what: String, _ done: @escaping () -> Bool) {
-		let expectation = expectation(for: NSPredicate { _, _ in done() }, evaluatedWith: nil)
-		expectation.expectationDescription = what
-		wait(for: [expectation], timeout: 10)
 	}
 }

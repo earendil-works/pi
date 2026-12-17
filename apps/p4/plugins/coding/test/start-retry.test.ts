@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { pickHome } from "../../../test/page-tools.ts";
 import { pasteFiles, plainFile, uploadsIn } from "../../../test/page-uploads.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -19,9 +20,9 @@ import {
 	count,
 	FIELD,
 	LOCATION,
-	leaveAndReturn,
 	locationOf,
 	madeSince,
+	PICK_FOLDER,
 	q,
 	SEND,
 	SENT,
@@ -64,14 +65,18 @@ describe("a retry into the kept session", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const before = await children(w, w.p3);
 			await uploadsIn(browser, "fail");
-			await browser.click(LOCATION);
-			await browser.click("[data-sessions-location-home]");
+			await pickHome(browser, PICK_FOLDER);
 			await browser.wait(`${q(LOCATION)}?.textContent.includes("p3") === false`);
 			await browser.settled(FIELD);
 			await browser.click(SEND);
 			await browser.wait(`${count(chip("failed"))} === 1`);
 			const kept = await madeSince(w, before);
-			await leaveAndReturn(w);
+			// The picker's menu took its own history entry, Forward's with it: the screen is left by Pi's Settings link.
+			await browser.click('[data-coding-pi-settings="off"]');
+			await browser.wait(`${q("[data-coding-place-settings]")} !== null`);
+			await browser.back();
+			await browser.wait(`${q(FIELD)} !== null`);
+			await browser.settled(FIELD);
 			// The picker's own state is the project's folder again; the screen shows the kept session's Home.
 			await browser.wait(`${q(`${BLOCK} [data-sessions-location-words]`)}?.textContent.includes("p3") === false`);
 			await browser.evaluate(`window.uploadMode = "hold"`);
@@ -108,7 +113,7 @@ describe("a retry into the kept session", { skip: BROWSER_SKIP }, () => {
 			const kept = await madeSince(w, before);
 			await browser.wait(`${q("[data-composer-state]")} !== null`);
 			await w.store((store, ctx) => store.removeWorkspace({ workspace: kept }, ctx));
-			await browser.wait(`${q(LOCATION)} !== null && ${q("[data-composer-state]")} === null`);
+			await browser.wait(`${q(PICK_FOLDER)} !== null && ${q("[data-composer-state]")} === null`);
 			await browser.settled(FIELD);
 			await browser.evaluate(`window.uploadMode = "pass"`);
 			await browser.click("[data-upload-retry]");

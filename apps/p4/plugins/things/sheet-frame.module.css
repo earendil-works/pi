@@ -35,10 +35,18 @@
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
 
+/* The close button at the top, centred on the title's first line however many lines the title takes: `1lh` is a line
+ * of the title's font. */
+.close {
+	font: var(--semantic-typography-heading-app-4);
+	margin-block-start: calc((1lh - var(--semantic-dimension-size-small)) / 2);
+}
+
 /* The close button on a phone: a full touch target (48 px, Elanor's x-large size), the icon at its own size inside. */
 @media (width < 48rem) {
 	.close {
 		min-block-size: var(--semantic-dimension-size-x-large);
 		min-inline-size: var(--semantic-dimension-size-x-large);
+		margin-block-start: calc((1lh - var(--semantic-dimension-size-x-large)) / 2);
 	}
 }

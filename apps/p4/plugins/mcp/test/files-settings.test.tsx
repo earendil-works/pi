@@ -5,6 +5,7 @@
 // Edit, Sign in while it asks for one, Sign in again and Sign out (of its key) while one is kept; a server a Settings
 // server replaces says so. At a project it shows only the note and the switches, no servers
 // (`files-page.test.ts` moved it, ERNDL-1768). The part in a browser on the real server: `files-page.test.ts`.
+// The session's Settings overview reads the same array of names while the report stays the same.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -15,7 +16,9 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { useLocate, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useLayoutEffect } from "react";
 import type { McpTool } from "../contract.ts";
+import { useSessionFileServerNames } from "../contract.web.ts";
 import { type FileStatus, McpFileStatus } from "../file-status.ts";
 import { McpFilesKind } from "../files-kind.ts";
 import { McpFilesSettings } from "../files-settings.tsx";
@@ -36,7 +39,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 function Part() {
 	const hold = useThing(McpFilesKind, session, files, []);
 	return hold.kind === "ready" ? (
-		<McpFilesSettings held={hold.held} readOnly route={NO_ROUTE} thing={files} workspace={session} />
+		<McpFilesSettings held={hold.held} kept={null} readOnly route={NO_ROUTE} thing={files} workspace={session} />
 	) : null;
 }
 
@@ -199,6 +202,28 @@ describe("the MCP files' servers on the page", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
+	it("keeps the names array across renders and updates it with the session's report", async () => {
+		const reported = standInValue<FileStatus>(placed(["a", "b"]));
+		page = await opened(reported);
+		let names: readonly string[] | undefined;
+		function Names({ step }: { readonly step: number }) {
+			const current = useSessionFileServerNames(session);
+			useLayoutEffect(() => {
+				names = current;
+			});
+			return <output>{step}</output>;
+		}
+		page.render(<Names step={1} />);
+		await waitFor(() => assert.deepEqual(names, ["a", "b"]));
+		const first = names;
+		page.render(<Names step={2} />);
+		await page.screen.findByText("2");
+		assert.equal(names, first, "the same names array while the status stays");
+		reported.set(placed(["b"]));
+		await waitFor(() => assert.deepEqual(names, ["b"]));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("renders only the server that changed, and in its sheet only the tool that changed", async () => {
 		const reported = standInValue<FileStatus>(status("connected", "Reads a file"));
 		page = await pageStandIns(
@@ -260,7 +285,14 @@ describe("the MCP files' servers on the page", () => {
 function EditablePart() {
 	const hold = useThing(McpFilesKind, session, files, []);
 	return hold.kind === "ready" ? (
-		<McpFilesSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={files} workspace={session} />
+		<McpFilesSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={files}
+			workspace={session}
+		/>
 	) : null;
 }
 
@@ -400,7 +432,14 @@ function AtProject() {
 		<>
 			<output data-at="">{located.kind === "ready" ? located.path.at(-1)?.kind : ""}</output>
 			{hold.kind === "ready" ? (
-				<McpFilesSettings held={hold.held} readOnly route={NO_ROUTE} thing={files} workspace={project} />
+				<McpFilesSettings
+					held={hold.held}
+					kept={null}
+					readOnly
+					route={NO_ROUTE}
+					thing={files}
+					workspace={project}
+				/>
 			) : null}
 		</>
 	);

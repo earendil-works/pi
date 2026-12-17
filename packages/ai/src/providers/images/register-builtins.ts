@@ -1,5 +1,6 @@
 import type { generateImages as generateChatImagesOpenRouterFunction } from "../../api/openrouter-chat-images.ts";
 import type { generateImages as generateImagesOpenRouterFunction } from "../../api/openrouter-images.ts";
+import { piImageApi } from "../../api/pi-image.lazy.ts";
 import { registerImagesApiProvider } from "../../images-api-registry.ts";
 import type {
 	AssistantImages,
@@ -82,6 +83,7 @@ export function registerBuiltInImagesApiProviders(): void {
 		api: "openrouter-images",
 		generateImages: generateImagesOpenRouter,
 	});
+	registerImagesApiProvider({ api: "pi-image", generateImages: piImageApi().generateImages });
 }
 
 registerBuiltInImagesApiProviders();

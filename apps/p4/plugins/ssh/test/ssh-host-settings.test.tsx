@@ -32,7 +32,7 @@ const box = ids.thing("box", SshHost);
 function Settings({ readOnly = false }: { readonly readOnly?: boolean }) {
 	const hold = useThing(SshHost, pi, box, []);
 	return hold.kind === "ready" ? (
-		<SshHostSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={box} workspace={pi} />
+		<SshHostSettings held={hold.held} readOnly={readOnly} kept={null} route={NO_ROUTE} thing={box} workspace={pi} />
 	) : null;
 }
 

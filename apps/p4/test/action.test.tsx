@@ -240,7 +240,7 @@ describe("useAction on page stand-ins", () => {
 		assert.equal(p.warnings.length, 1, "one busy report for the visit");
 		assert.match(
 			p.warnings[0]!,
-			/p4: ring \(.*action\.test\.tsx:\d+:\d+\): run answered busy: a call of this visit was still out\. A call meant to overlap uses action\.overlap\./,
+			/pi-roam: ring \(.*action\.test\.tsx:\d+:\d+\): run answered busy: a call of this visit was still out\. A call meant to overlap uses action\.overlap\./,
 			"the busy run reported where it was called",
 		);
 		first.resolve(1);

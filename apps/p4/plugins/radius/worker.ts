@@ -11,6 +11,7 @@ import {
 	loadProvider,
 	openProcess,
 	RemoteExecutionEnv,
+	remoteUploadsDir,
 } from "@earendil-works/p4/v1/worker";
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
@@ -50,6 +51,8 @@ export default defineFacet((host, self) => {
 					connections.value.process(machine as RadiusMachineId, workspace, location, options, context),
 				fetch: (machine, workspace, input, init, context) =>
 					connections.value.fetch(machine as RadiusMachineId, workspace, input, init, context),
+				uploads: async (machine, workspace, context) =>
+					remoteUploadsDir(await connections.value.info(machine as RadiusMachineId, workspace, context)),
 			},
 		]);
 	});

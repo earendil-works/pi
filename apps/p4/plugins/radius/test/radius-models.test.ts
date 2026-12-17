@@ -1,7 +1,7 @@
 // Radius's models in Pi (`radius-models.ts`) as the gateway lists them, on the real server against the stand-in
 // Radius (a gateway other than Radius's own, where pi-ai ships no Radius models): the list `/v1/config` answers for
 // the sign-in is offered after sign-in, its summaries and definitions with the gateway's base URL, and when it was
-// fetched; a Refresh shows a model the organization turned on and drops one it turned off; a failed Refresh answers
+// fetched, its image and classifier models apart from the rows (`ModelDefinitions`' `typed`), each defined; a Refresh shows a model the organization turned on and drops one it turned off; a failed Refresh answers
 // its error and keeps the list; a model p4 can't use or an id listed again is left out of the list saved and shown, the
 // rest kept; a list none of whose models is usable is a failed check, as is a gateway that doesn't answer within its
 // deadline (a Refresh answers it, a background check reports it); the object's end
@@ -25,19 +25,22 @@ import { thingIdFor } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { ids, type TestServer, within } from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { deadlines, eventually } from "../../../test/until.ts";
 import { RadiusAccountSignIn } from "../account-sign-in.ts";
 import { RadiusModels } from "../contract.ts";
 import { GATEWAY_MS } from "../gateway-models.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
 import { type GatewayModel, gatewayModel } from "./radius.ts";
-import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
+import { RADIUS_BUILT_INS, type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
+// Each case gets its own Pi: the sign-in and the models it keeps are shared by the whole server.
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RadiusWorld;
 let next: TestServer | undefined;
 
 beforeEach(async () => {
-	w = await radiusWorld();
+	w = await radiusWorld({ leaveOut });
 });
 
 afterEach(async () => {
@@ -115,6 +118,29 @@ describe("the gateway's list", () => {
 				{ id: definition.id, baseUrl: definition.baseUrl, provider: definition.provider },
 				{ id: "org-alpha", baseUrl: w.radius.baseUrl, provider: "radius" },
 			);
+		});
+	});
+
+	it("offers its image and classifier models apart from the rows, each with its definition", async () => {
+		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+		w.radius.models = [gatewayModel("org-alpha")];
+		w.radius.typed = {
+			images: [{ id: "org-draw", name: "Draw", input: ["text"], output: ["image"], cost }],
+			decision: [{ id: "org-judge", name: "Judge", input: ["text"], cost, contextWindow: 1000 }],
+		};
+		await w.signIn();
+		await w.holdingModels(async (ref, ctx) => {
+			await lists(ref, ["org-alpha"], ctx);
+			const definitions = (await w.t.host.registry(ModelDefinitions, ctx)).value.get(RadiusModels.name)!.value;
+			assert.deepEqual(
+				(await definitions.typed!(provider(), ctx)).map(({ type, model }) => ({ type, model })),
+				[
+					{ type: "classifier", model: "org-judge" },
+					{ type: "image", model: "org-draw" },
+				],
+			);
+			const draw = (await definitions.definition(provider(), ids.model("org-draw"), ctx)) as { type: string };
+			assert.equal(draw.type, "image");
 		});
 	});
 
@@ -282,11 +308,11 @@ function errorsOf(server: TestServer): string[] {
 	return server.errors.map((error) => (error.kind === "host" ? error.error.kind : error.kind));
 }
 
-/** Passes the newest deadline the gateway's check armed (its 30 s): its request aborts as a timeout's. */
+/** Lets 30 s elapse for the gateway check, even if a concurrent roster request armed a later deadline. */
 function passGatewayDeadline(armed: readonly { readonly ms: number; pass(): void }[]): void {
-	const deadline = armed.findLast(({ ms }) => ms === GATEWAY_MS);
-	assert.ok(deadline !== undefined, "the check armed its deadline");
-	deadline.pass();
+	const elapsed = armed.filter(({ ms }) => ms === GATEWAY_MS);
+	assert.ok(elapsed.length > 0, "the check armed its deadline");
+	for (const deadline of elapsed) deadline.pass();
 }
 
 describe("without a usable sign-in", () => {

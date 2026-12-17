@@ -1,7 +1,7 @@
-// The reader's place in a document across versions: when the version shown changes (someone wrote while it was read),
-// the block that was at the top of the scroller, known by its tag and text, stays where it was; if that block changed,
-// the heading above it does; if neither is there any more, the scroll position stays. So text written above what the
-// reader sees doesn't move it. The scroller is the nearest one around the document (the main area, a pane's body).
+// The reader's place in a document as its live text changes (someone writes while it is read): the block that was at
+// the top of the scroller, known by its tag and text, stays where it was; if that block changed, the heading above it
+// does; if neither is there any more, the scroll position stays. So text written above what the reader sees doesn't
+// move it. The scroller is the nearest one around the document (the main area, a pane's body).
 //
 // The blocks are the rendered Markdown's own top-level elements (Elanor's root's children: a heading, a paragraph, a
 // code block's or a table's frame, a formula, a diagram), a list's items each a block of its own, so a long list isn't
@@ -22,28 +22,28 @@ type BlockPlace = { readonly key: string; readonly index: number; readonly offse
 type ReadingPlace = { readonly scrollTop: number; readonly top?: BlockPlace; readonly heading?: BlockPlace };
 
 /**
- * Keeps the reader's place in `content`'s scroller when `version`, the version drawn, changes: noted as the next
- * version starts loading (`reading`, the old one still drawn), put back once the read ended with another version laid
- * out. A read that ended otherwise (failed, or the same version read again) drops what it noted.
+ * Keeps the reader's place in `content`'s scroller when `drawn`, the Markdown drawn, changes: noted while the next text
+ * waits to be drawn (`reading`, the old one still drawn), put back once another is laid out. One that ended otherwise
+ * (the same text drawn again) drops what it noted.
  */
 export function useReadingPlace(
 	content: RefObject<HTMLElement | null>,
-	version: number | undefined,
+	drawn: string | undefined,
 	reading: boolean,
 ): void {
-	const place = useRef<{ readonly at: ReadingPlace; readonly version: number | undefined } | undefined>(undefined);
-	// After the drawn version's blocks are laid out and before the browser paints them.
+	const place = useRef<{ readonly at: ReadingPlace; readonly drawn: string | undefined } | undefined>(undefined);
+	// After the drawn text's blocks are laid out and before the browser paints them.
 	useLayoutEffect(() => {
 		const element = content.current;
 		const scroller = element && scrollerOf(element);
 		if (reading) {
-			if (element && scroller) place.current = { at: readingPlace(element, scroller), version };
+			if (element && scroller) place.current = { at: readingPlace(element, scroller), drawn };
 			return;
 		}
 		const before = place.current;
 		place.current = undefined;
-		if (!element || !scroller || before === undefined || before.version === version) return;
-		// A scroll while the version loaded counts: the wanted offsets are relative to the position then.
+		if (!element || !scroller || before === undefined || before.drawn === drawn) return;
+		// A scroll since it was noted counts: the wanted offsets are relative to the position then.
 		const scrolled = scroller.scrollTop - before.at.scrollTop;
 		const top = scroller.getBoundingClientRect().top;
 		const moved = [before.at.top, before.at.heading].flatMap((wanted) => {
@@ -52,7 +52,7 @@ export function useReadingPlace(
 			return [found.getBoundingClientRect().top - top - (wanted.offset - scrolled)];
 		})[0];
 		if (moved !== undefined && Math.abs(moved) >= 1) scroller.scrollTop += moved;
-	}, [content, version, reading]);
+	}, [content, drawn, reading]);
 }
 
 /** The nearest element around `element` that scrolls vertically, if any. */

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "p4-test-home",
+	"version": "0.0.0",
+	"title": "Test home",
+	"description": "A test plugin of p4's suite: test home."
+}

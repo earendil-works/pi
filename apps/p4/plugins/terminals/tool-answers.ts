@@ -1,7 +1,7 @@
 // The agents' terminal tools' answers as scripts get them: the contract's shapes with each field described for the
 // model (code mode shows the text beside the field's type in what `api("terminal")` answers).
 
-import { arr, bool, described, int, obj, oneOf, opt, str } from "@earendil-works/p4/v1";
+import { arr, bool, described, int, lit, obj, oneOf, opt, str } from "@earendil-works/p4/v1";
 import { Location } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { Waited } from "./own.ts";
@@ -17,7 +17,18 @@ const WINDOW_FIELDS = {
 	window: WINDOW,
 	terminal: TERMINAL,
 	running: described(bool(), "Whether its shell still runs (false once it ended)."),
-	foreground: opt(described(str(), "The program in front of its shell, running now; absent at the prompt.")),
+	foreground: opt(
+		described(
+			str(),
+			"The program in front of its shell, running now; absent at the prompt and where the machine can't tell (see foregroundUnknown).",
+		),
+	),
+	foregroundUnknown: opt(
+		described(
+			lit(true),
+			"Present when the machine can't tell what is in front of its shell (Windows): a program may be running.",
+		),
+	),
 	exitCode: opt(described(int(), "Its shell's exit code, once it ended.")),
 };
 

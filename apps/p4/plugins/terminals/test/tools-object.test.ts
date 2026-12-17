@@ -4,26 +4,37 @@
 // halfway (a worker's restart), and a rerun reads again; a read or a send reads from a given offset (`cursor`'s); a call names a terminal by window or by id; reads answer the output since the last read, after a wait for quiet, a match (case ignored when asked), the
 // program's end, or a timeout (no error); tmux keys reach the program in its modes (C-c stops a job); a new terminal
 // opens only on a machine one of the session's conversations works on, with Work there; the agents' running terminals
-// are bounded.
+// are bounded. Its declaration changes only with its version.
+//
+// One server for the file's cases: each case works in a session, project and folder of its own (its terminals, keys,
+// roles and bound are the session's), and none changes what they share (Pi, This device, the server's plugins).
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, refused, type TestServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { TerminalTools } from "../own.ts";
-import { keptOf } from "./kept-terminals.ts";
-import { asAgents, done, type World, world } from "./server-world.ts";
+import { asAgents, closeServer, keptIn, leave, sessionOn, terminalsServer, type World } from "./server-world.ts";
 
+let server: TestServer;
 let w: World;
 
-beforeEach(async () => {
-	w = await world();
+before(async () => {
+	server = await terminalsServer();
 });
 
-afterEach(() => done(w));
+after(async () => {
+	if (server !== undefined) await closeServer(server);
+});
+
+beforeEach(async () => {
+	w = await sessionOn(server);
+});
+
+afterEach(() => leave(w));
 
 /** Window 1 as the model names it. */
 const W1 = { kind: "window", window: 1 } as const;
@@ -83,7 +94,7 @@ describe("opening", () => {
 		const first = await open("same");
 		const again = await open("same");
 		assert.equal(again.terminal, first.terminal);
-		assert.equal((await keptOf(w.pi)).length, 1);
+		assert.equal((await keptIn(w)).length, 1);
 	});
 
 	it("finishes an open whose caller gave up, and a rerun with its key reads it", async () => {
@@ -100,7 +111,7 @@ describe("opening", () => {
 			),
 		);
 		await eventually(
-			() => keptOf(w.pi),
+			() => keptIn(w),
 			(kept) => kept.length === 1,
 		);
 		gaveUp.abort();
@@ -278,6 +289,14 @@ describe("closing", () => {
 		const first = await close();
 		assert.equal(first.window, 1);
 		assert.deepEqual(await close(), first);
-		assert.deepEqual(await keptOf(w.pi), []);
+		assert.deepEqual(await keptIn(w), []);
+	});
+});
+
+describe("the declaration", () => {
+	it("changes only with its version: 3 tells a machine that can't tell what is in front of a shell", () => {
+		// Version 2 took `foregroundUnknown` without a bump: its fingerprint changed, its version not.
+		const { name, version, fingerprint } = TerminalTools;
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminal-tools", 3, "bca4cea3a5789df6"]);
 	});
 });

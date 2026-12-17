@@ -132,7 +132,7 @@ describe("this machine's daemon", () => {
 			for (const system of [LINUX, undefined]) {
 				assert.throws(
 					() => daemonsOf({ named, checkout: undefined, installed: undefined, system }),
-					/P4_PI_ENV_DAEMONS names no directory/,
+					/PI_ROAM_PI_ENV_DAEMONS names no directory/,
 					"a variable naming no directory throws",
 				);
 			}

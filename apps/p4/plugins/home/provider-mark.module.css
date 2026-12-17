@@ -1,0 +1,14 @@
+/* Home's mark while the providers plugin's is absent (provider-mark.tsx): the name's first letter in the mark's box
+ * (`--provider-mark-size`, else the icon size), at about two thirds of it, in the UI type. Elanor's tokens. */
+
+.letter {
+	--size: var(--provider-mark-size, var(--semantic-dimension-size-icon));
+	display: grid;
+	place-items: center;
+	inline-size: var(--size);
+	block-size: var(--size);
+	font-family: var(--semantic-font-family-ui);
+	font-size: calc(var(--size) * 0.65);
+	font-weight: 600;
+	line-height: 1;
+}

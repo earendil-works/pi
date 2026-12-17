@@ -10,27 +10,32 @@ import { REGISTER } from "../surfaces/index.ts";
 /**
  * What the page's bootstrap left: the base bundle's hash, the stylesheet of each plugin's script in the combined file
  * (by plugin), how each stylesheet's load ended so far (by `href`) and the listener recording it, and the scripts the
- * combined file registered.
+ * combined file registered (the page's start takes them out: the bootstrap stays on `globalThis`).
  */
 export type PageBootstrap = {
 	readonly base: string;
 	readonly styles: Readonly<Record<string, string>>;
 	readonly links: Readonly<Record<string, "load" | "error">>;
 	readonly watching: (event: Event) => void;
-	readonly queued: readonly (readonly [string, string, FacetFunction])[];
+	readonly queued: (readonly [string, string, FacetFunction])[];
 };
 
-/** The page's plugin scripts: those the page started with, and fetches of later ones. */
+/**
+ * Takes the scripts the combined file registered out of `bootstrap`, once, after `PageScripts` took registration over
+ * (nothing queues after it): the client evaluates them, and nothing of the page keeps them, so a replaced plugin's
+ * first script goes with its generation.
+ */
+export function takeQueued(bootstrap: PageBootstrap): RegisteredScript[] {
+	return bootstrap.queued.splice(0).map(([plugin, digest, run]) => ({ plugin, digest, run }));
+}
+
+/** The page's plugin scripts: fetches of those after the ones it started with. */
 export class PageScripts {
 	/** Fetches waiting for their script to register, by plugin and digest. */
 	readonly #waiting = new Map<string, (script: RegisteredScript) => void>();
-	readonly initial: readonly RegisteredScript[];
-	readonly base: string;
 
-	constructor(bootstrap: PageBootstrap) {
-		this.base = bootstrap.base;
-		this.initial = bootstrap.queued.map(([plugin, digest, run]) => ({ plugin, digest, run }));
-		// From now on a script that registers resolves its fetch.
+	/** Takes over registration from the bootstrap: from now on a script that registers resolves its fetch. */
+	constructor() {
 		(globalThis as Record<string, unknown>)[REGISTER] = (plugin: string, digest: string, run: FacetFunction) => {
 			this.#waiting.get(`${plugin}\0${digest}`)?.({ plugin, digest, run });
 		};

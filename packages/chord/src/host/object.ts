@@ -17,7 +17,16 @@ import { awaitWithContext, type Context } from "../context/index.ts";
 import type { Contract, ParamsOf } from "../contracts/index.ts";
 import { type ContractShape, grantedAt, NO_GRANTS } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
-import { asChordError, binds, invalid, type Provider, sameCause, stackless } from "../data/internal.ts";
+import {
+	asChordError,
+	binds,
+	invalid,
+	keptCause,
+	keptError,
+	type Provider,
+	sameCause,
+	stackless,
+} from "../data/internal.ts";
 import { Documents, type DocumentsOwner, type KeyedSlot, type TransactionCancelled } from "../documents/internal.ts";
 import type { JobDefinition } from "../jobs/index.ts";
 import { JobRecords } from "../jobs/internal.ts";
@@ -35,6 +44,7 @@ import { type AdmitSelf, type AdmittedValue, type Allowed, revoked, type Verdict
 import { Attempt, type PinnedKey, type Self } from "./attempt.ts";
 import type { ResolvedCached } from "./cached-member.ts";
 import { CALL_CHAIN } from "./call-chain.ts";
+import { CreatorContext } from "./creator-context.ts";
 import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
@@ -45,7 +55,7 @@ import type { CloseFailed, NativeCloseReason } from "./native.ts";
 import { OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
 import { Readiness } from "./readiness.ts";
-import { type Ended, type Failed, LIVE, LOADING, type RefState } from "./ref-state.ts";
+import { type Ended, type Failed, keptState, LIVE, LOADING, type RefState } from "./ref-state.ts";
 import {
 	type Binding,
 	type CheckedParams,
@@ -363,8 +373,11 @@ export class ChordObject implements Target {
 	readonly chain: readonly string[];
 	/** Its documents and line, across its attempts. */
 	readonly documents: Documents;
-	/** The context of every attempt: its creator's, without the creator's cancellation. */
-	readonly #context: Context;
+	/**
+	 * The context of every attempt: its creator's, without the creator's cancellation, until its first activation ended
+	 * or it ended; then only the creator's telemetry (`CreatorContext`).
+	 */
+	readonly #context: CreatorContext;
 	/**
 	 * What its next attempt's activation span links to: its first trigger (the span that created it, a hold's carrier),
 	 * then the last attempt's span (a retry's trigger).
@@ -435,9 +448,9 @@ export class ChordObject implements Target {
 		this.label = key === "" ? served.contract.name : [served.contract.name, "(", key, ")"].join("");
 		this.chain = chain;
 		this.#trigger = trigger;
-		this.#context = context;
+		this.#context = new CreatorContext(context);
 		this.#allowed = served.kind !== "remote" || served.admission === undefined;
-		this.documents = new Documents(new ObjectDocuments(this, context));
+		this.documents = new Documents(new ObjectDocuments(this, this.#context));
 	}
 
 	/** A document of the live object the code cannot read fails it `broken` (slice 6a §1.4); ignored when not live. */
@@ -1053,14 +1066,16 @@ export class ChordObject implements Target {
 	failLive(attempt: Attempt, cause: FailureCause): void {
 		const state = this.#state;
 		if (state.kind !== "live" || state.attempt !== attempt) return;
-		const { error } = cause;
 		if (cause.kind === "transient") this.host.backoff.failed(this.identity);
 		else this.host.backoff.delete(this.identity);
-		const failure: Failed = { kind: "failed", cause, retryAt: this.host.backoff.until(this.identity) };
+		// Kept as its state as an inert copy; `onError`, its calls and its contexts get the original.
+		const kept = keptCause(cause);
+		const failure: Failed = { kind: "failed", cause: kept, retryAt: this.host.backoff.until(this.identity) };
 		this.#state = { kind: "failed", failure };
-		this.#lastFailure = error;
+		this.#lastFailure = kept.error;
 		this.#withdraw(attempt);
-		attempt.seal(error);
+		// Its calls and contexts get the error itself now; its stores the one copy.
+		attempt.seal(cause.error, "restart", kept.error);
 		// Its references follow every member on until the commits admitted before the seal adopted and published once
 		// (frames included), then stop. A retry's factory and hydration wait for both (its ending), so no old commit
 		// lands in a new attempt.
@@ -1280,12 +1295,13 @@ export class ChordObject implements Target {
 	 * of its failure, and presence lists its holders no more. Its caller tells the holders (`#cut`).
 	 */
 	#showDenied(denial: ChordError): void {
-		const shown: Failed = { kind: "failed", cause: { kind: "denied", error: denial }, retryAt: undefined };
+		const error = keptError(denial);
+		const shown: Failed = { kind: "failed", cause: { kind: "denied", error }, retryAt: undefined };
 		const state = this.#state;
 		if (state.kind === "activating") this.#state = { kind: "activating", attempt: state.attempt, shown };
 		else if (state.kind === "failed") this.#state = { kind: "failed", failure: shown };
 		else return;
-		this.#lastFailure = denial;
+		this.#lastFailure = error;
 		this.#disallow();
 	}
 
@@ -1338,12 +1354,13 @@ export class ChordObject implements Target {
 		const state = this.#state;
 		if (state.kind !== "activating" || state.attempt !== attempt) return;
 		if (!sameState(state.shown, shown)) {
-			this.#state = { kind: "activating", attempt, shown };
-			if (shown.kind === "failed") {
-				this.#lastFailure = shown.cause.error;
+			const kept = keptState(shown);
+			this.#state = { kind: "activating", attempt, shown: kept };
+			if (kept.kind === "failed") {
+				this.#lastFailure = kept.cause.error;
 				// A restart's successor parked on a failure: the old attempt's kept contributions leave (F-c).
 				this.#dropKept();
-				if (shown.cause.kind === "denied") this.#disallow();
+				if (kept.cause.kind === "denied") this.#disallow();
 			}
 			this.#notify();
 		}
@@ -1616,8 +1633,9 @@ export class ChordObject implements Target {
 		if (this.#extras?.showsReadiness !== attempt || state.kind !== "activating" || state.attempt !== attempt) return;
 		const shown: RefState = cause === undefined ? LOADING : { kind: "failed", cause, retryAt: undefined };
 		if (sameState(state.shown, shown)) return;
-		this.#state = { kind: "activating", attempt, shown };
-		if (cause !== undefined) this.#lastFailure = cause.error;
+		const kept = keptState(shown);
+		this.#state = { kind: "activating", attempt, shown: kept };
+		if (kept.kind === "failed") this.#lastFailure = kept.cause.error;
 		this.#notify();
 		this.host.reloadCycles.recheck();
 	}
@@ -1724,6 +1742,8 @@ export class ChordObject implements Target {
 	/** Runs `attempt`'s activation once `ending` (its predecessors' teardowns, if any) finished; takes its outcome. */
 	async #run(attempt: Attempt, ending: Promise<void> | undefined): Promise<void> {
 		const outcome = await attempt.activate(ending);
+		// Its first activation was its creator's work; nothing after it is (§8): it keeps no more of its creator.
+		this.#context.cut();
 		this.#trigger = attempt.activationSpan ?? this.#trigger;
 		// The object may have ended after the activation's last step.
 		if (this.#state.kind !== "activating" || this.#state.attempt !== attempt) {
@@ -1874,9 +1894,11 @@ export class ChordObject implements Target {
 		if (this.#extras?.wakes !== undefined) this.#extras.wakes.during = undefined;
 		if (cause.kind === "transient") this.host.backoff.failed(this.identity);
 		else this.host.backoff.delete(this.identity);
-		const failure: Failed = { kind: "failed", cause, retryAt: this.host.backoff.until(this.identity) };
+		// Kept as its state as an inert copy; `onError` gets the original.
+		const kept = keptCause(cause);
+		const failure: Failed = { kind: "failed", cause: kept, retryAt: this.host.backoff.until(this.identity) };
 		this.#state = { kind: "failed", failure };
-		this.#lastFailure = cause.error;
+		this.#lastFailure = kept.error;
 		attempt.seal(this.ended());
 		const closing = attempt.close(END).then((failures) => {
 			attempt.detach();
@@ -1977,11 +1999,13 @@ export class ChordObject implements Target {
 		const { error } = ending;
 		const state = this.#state;
 		if (state.kind === "ended") return { kind: "none" };
+		// Kept for its holders and late callers, its attempts' abandonment and their jobs' seal: one inert copy.
+		const kept = keptError(error);
 		// A restart's teardown (its old attempt's end) finishes before this one (they share its documents).
 		const previous = this.host.endingOf(this.identity);
 		// Its ending rejects the callers of a restart's old attempt too, at once, and of calls a readmission spared; that
 		// attempt's end closes it.
-		this.#extras?.old?.attempt.seal(error);
+		this.#extras?.old?.attempt.seal(error, "restart", kept);
 		this.#endSpared(error);
 		this.#dropKept();
 		this.#extras?.readiness?.release();
@@ -1991,7 +2015,8 @@ export class ChordObject implements Target {
 		if (this.#extras !== undefined) this.#extras.readiness = undefined;
 		if (this.#extras !== undefined) this.#extras.showsReadiness = undefined;
 		if (this.#extras !== undefined) this.#extras.startSuccessor = undefined;
-		this.#state = { kind: "ended", ended: { kind: "ended", error } };
+		this.#state = { kind: "ended", ended: { kind: "ended", error: kept } };
+		this.#context.cut();
 		this.#wakeGate();
 		for (const records of this.#extras?.jobs?.values() ?? NO_JOBS) records.end(error);
 		const flush = this.#extras?.flush;
@@ -2008,7 +2033,8 @@ export class ChordObject implements Target {
 		// Its attempt's contexts abort before its references end: a call's context links both, and a transaction its
 		// end cancels then finds the attempt's end as what aborted it, not its caller's (ERNDL-1190). The seal below
 		// finishes the attempt's end.
-		if (state.kind === "activating" || state.kind === "live") state.attempt.abandon({ kind: "ended", error });
+		if (state.kind === "activating" || state.kind === "live")
+			state.attempt.abandon({ kind: "ended", error }, { kind: "ended", error: kept });
 		const holders = this.#holders.snapshot();
 		this.#holders.clear();
 		this.host.unreferenced(this, holders, this.#context);
@@ -2026,7 +2052,7 @@ export class ChordObject implements Target {
 		// A failed attempt is closed (or closing) since it failed.
 		if (state.kind === "waiting" || state.kind === "failed") return { kind: "end", previous };
 		if (state.kind === "live") this.#withdraw(state.attempt);
-		state.attempt.seal(error);
+		state.attempt.seal(error, "restart", kept);
 		return { kind: "close", attempt: state.attempt, previous };
 	}
 

@@ -12,12 +12,16 @@
 // works there and an environment opens in its folder; a setup cancelled midway closes its store and removes its
 // directory; a worker facet that throws at load, a server without the test model provider and a plugin the server
 // doesn't load are refused, leaving nothing.
+//
+// The part's cases share one server: each has a harness of its own (its session, workspace and worker) and makes its
+// own counters and workspaces; none edits, applies or stops the server or changes its owner (a mock of its runtime's
+// `workerScripts` ends with its case). A case that stops the server or needs other plugins has a server of its own.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -122,13 +126,22 @@ describe("a part with its plugin's server", () => {
 	let h: TestHarness;
 	let owner: PagePerson;
 
-	beforeEach(async () => {
+	before(async () => {
 		t = await testServer({ plugins: [TEST_PLACES, PROBE, TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
+	});
+
+	after(async () => {
+		await t?.close(context);
+	});
+
+	beforeEach(async () => {
 		h = await testHarness(t, { plugins: [PROBE] }, context);
 	});
 
-	afterEach(() => closeBoth(h, t));
+	afterEach(async () => {
+		await h?.close(context);
+	});
 
 	/** The counter `counter` as the owner holds it in the agent's workspace: its value and last counter, once `done`. */
 	const counterAs = (counter: CounterId, done: (value: number) => boolean) =>
@@ -230,18 +243,22 @@ describe("a part with its plugin's server", () => {
 		assert.equal(withheld.granted.has("count"), false, "held answers the entry its predicate waited for");
 		h.respond([
 			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
-			scripted("return await tools.p4_test_harness_probe__counter__list({});"),
+			scripted(`return {
+				peek: "counter__peek" in tools,
+				counters: await tools.p4_test_harness_probe__counter__list({}),
+			};`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: [^.]*\bp4_test_harness_probe__counter__list, counter__peek\b/,
+			/tools\.p4_test_harness_probe__counter__add does not exist\./,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);
-		assert.match(list!.text, /"count":0,"add":false/);
+		assert.match(list!.text, /"peek":true/, "the direct read tool stays available");
+		assert.match(list!.text, /"count":0,"add":false/, "the list tool still runs");
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
@@ -357,6 +374,18 @@ describe("a part with its plugin's server", () => {
 		await h.close(context);
 		assert.deepEqual(await openBelow(dir), [], "the one next worker's store is closed");
 	});
+});
+
+describe("a failed restart", () => {
+	let t: TestServer;
+	let h: TestHarness;
+
+	beforeEach(async () => {
+		t = await testServer({ plugins: [TEST_PLACES, PROBE, TEST_MODEL_PROVIDER] }, context);
+		h = await testHarness(t, { plugins: [PROBE] }, context);
+	});
+
+	afterEach(() => closeBoth(h, t));
 
 	it("releases what a failed restart acquired: its store closes", FDS, async () => {
 		const dir = await dirOf(h);
@@ -435,6 +464,10 @@ describe("a repository of several plugins", () => {
 			await writeFile(join(repo, "package.json"), JSON.stringify({ chord: { plugins: ["a", "b"] } }));
 			for (const plugin of ["a", "b"]) {
 				await mkdir(join(repo, plugin));
+				await writeFile(
+					join(repo, plugin, "plugin.json"),
+					JSON.stringify({ name: `test.suite-${plugin}`, version: "1.0.0", title: plugin, description: "x" }),
+				);
 				await writeFile(
 					join(repo, plugin, "worker.ts"),
 					[

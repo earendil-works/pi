@@ -47,17 +47,6 @@ export type ShellRead =
 	| { readonly kind: "registry"; readonly values: ReadonlyMap<string, string> }
 	| { readonly kind: "skipped"; readonly shell: string };
 
-/**
- * The values of `names` set in the login shell `setup` describes now (Windows: its registry; none from a shell that is
- * not read), the shell untraced.
- */
-export async function shellValues(names: ReadonlySet<string>, setup: ShellSetup): Promise<ReadonlyMap<string, string>> {
-	if (setup.platform === "win32") return readRegistry(names, setup);
-	const kind = shellKind(setup.shell);
-	if (kind === "nu") return new Map();
-	return (await runLoginShell(setup, UNTRACED, names)).values;
-}
-
 /** Reads `names` from the login shell `setup` describes (Windows: its registry), with the files to watch. */
 export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSetup): Promise<ShellRead> {
 	if (setup.platform === "win32") return { kind: "registry", values: await readRegistry(names, setup) };

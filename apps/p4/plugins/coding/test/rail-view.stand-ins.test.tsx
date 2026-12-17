@@ -1,32 +1,40 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in the coding app on
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
-// one step; a project's + with Session opening the start screen there, Back returning; search and then + New (no rail
-// menu), no headings, each session once, sessions then places then things (on by the rail foot's things switch);
-// + New opens the add sheet at once (Recommended first), Back closes it; a place opening with another app: its icon
-// labelled, a click on it leaves the coding app for that app in one step, Back returns, a session below it stays in the
-// coding app with no "Open in" in its ⋯, its link by id at once and its mark once its own facts are in; a level's
-// sessions all shown, newest first; a plugin's
-// section, its rows open and have their menus, a row menu's Settings opens the Settings face and Back returns; a
-// plugin's thing rows and sessions below a folded place have their menus, Hide on a shown override thing with things
-// off; a plugin's thing in a folded session linked as the rail knows it; a folded session renamed from its menu; a
-// redesign replacing `RailView` with `replaces`. The rest in a browser on the real server: `rail-view.test.ts`
-// (ERNDL-1768).
+// one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
+// known, the page's own while it isn't, the drag never held back); a project's + with Session
+// opening the start screen there, Back returning; + New and Search, then Inbox, no headings, each session once,
+// sessions then places then things (on by the rail foot's things switch); + New opens the add sheet at once
+// (Recommended first), Back closes it; a place opening with another app: its icon labelled, a click on it leaves the
+// coding app for that app in one step, Back returns, a session below it stays in the coding app with no "Open in" in
+// its ⋯, its link by id at once and its mark once its own facts are in; a level's sessions all shown, newest first; Pin
+// moves a session to the Pinned section on top, out of its level, Unpin moves it back, and without pins the section
+// draws nothing; More's rows stay across navigation; Unpin needs no answer from Locate; failed lists and marks
+// say so without hiding sessions or the other menu items;
+// archiving the shown session opens the one below it in place; a plugin's section, its rows open and
+// have their menus, a row menu's Settings opens the Settings face and Back returns; a plugin's thing rows and sessions
+// below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
+// session linked as the rail knows it; a folded session renamed from its menu; a redesign replacing `RailView` with
+// `replaces`. The rest in a browser on the real server: `rail-view.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicOrigin, SelectionList } from "@earendil-works/p4/v1";
+import { mentionPart, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
+import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { waitFor } from "@testing-library/dom";
+import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { agentOf } from "../../../test/agent-stand-in.ts";
-import { at, codingStandIns, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
+import { dragData } from "../../../test/drag-data.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingDeepPins from "../../../test/plugins/coding-deep-pins/web.tsx";
 import codingPins from "../../../test/plugins/coding-pins/web.tsx";
 import codingRailReplaced from "../../../test/plugins/coding-rail-replaced/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
+import { Pinned, PinnedSessions } from "../pins.ts";
 
 let page: PageStandIns | undefined;
 
@@ -60,6 +68,57 @@ describe("the rail", () => {
 			],
 			"Settings opens in one step: its arrival address pushed, then replaced by the full address",
 		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a place's row as its workspace mention, a session's as its session mention, with the row's address (desktop)", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, builtIns: ["sessions"] }, context);
+		const dragged = async (selector: string) => {
+			const data = dragData();
+			fireEvent.dragStart(await present(selector), { dataTransfer: data });
+			return { data, dropped: droppedMentions(data as DataTransfer) };
+		};
+		const place = await dragged(`[data-coding-row='${P3}']`);
+		assert.deepEqual(place.dropped, {
+			from: P3,
+			mentions: [mentionPart(WorkspaceMention, { workspace: P3 }, "p3")],
+		});
+		const address = new URL(document.querySelector<HTMLAnchorElement>(`[data-coding-row='${P3}']`)!.href).href;
+		assert.equal(place.data.getData("text/uri-list"), address);
+		assert.equal(place.data.getData("text/plain"), address);
+		const session = await dragged(`[data-coding-row='${LOOSE}']`);
+		assert.deepEqual(session.dropped?.mentions, [mentionPart(SessionMention, { session: LOOSE }, "Loose ends")]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a row with its address at the Pi's public origin (desktop)", async () => {
+		const origin = "https://pi.relay.test";
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicOrigin: origin }, context);
+		const row = await present(`[data-coding-row='${P3}']`);
+		const own = new URL((row as HTMLAnchorElement).href);
+		const address = `${origin}${own.pathname}${own.search}`;
+		// The origin's answer comes after the rail drew: the drag carries it once it is in.
+		await waitFor(() => {
+			const data = dragData();
+			fireEvent.dragStart(row, { dataTransfer: data });
+			assert.equal(data.getData("text/uri-list"), address);
+			assert.equal(data.getData("text/plain"), address);
+		});
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a row with the page's own address while the public origin isn't known (desktop)", async () => {
+		page = await codingStandIns(
+			{ address: at([PI]), viewport: DESKTOP, publicOrigin: "https://pi.relay.test", failHolds: [PublicOrigin] },
+			context,
+		);
+		const row = await present(`[data-coding-row='${P3}']`);
+		const data = dragData();
+		fireEvent.dragStart(row, { dataTransfer: data });
+		const address = new URL((row as HTMLAnchorElement).href).href;
+		assert.ok(address.startsWith(`${location.origin}/`), address);
+		assert.equal(data.getData("text/uri-list"), address, "the drag not held back: the page's own address");
+		assert.equal(data.getData("text/plain"), address);
 		assert.deepEqual(page.errors, []);
 	});
 });
@@ -110,7 +169,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws search above + New and its ⋯, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws Inbox below New and Search, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -125,15 +184,28 @@ for (const viewport of [DESKTOP, PHONE]) {
 				? "[data-coding-drawer] [data-coding-rail]"
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
-			await present(`${rail} input[aria-label="Search messages"]`);
-			// With search blank, + New and its ⋯ share one row above the sections.
-			const top = document.querySelector(`${rail} [data-coding-browse]`)!;
-			assert.deepEqual(
-				[...top.children].map((e) => e.tagName + ((e as HTMLElement).dataset.codingSection ?? "")),
-				["DIV", "SECTIONpi.coding.places"],
+			const toolbar = `${rail} [data-coding-rail-actions]`;
+			const search = await present(`${toolbar} [data-coding-search-toggle]`);
+			assert.equal(search.textContent, "");
+			const more = await present(
+				`${toolbar} [data-coding-new] + [data-coding-search-toggle] + [data-coding-new-more]`,
 			);
-			assert.ok(document.querySelector(`${rail} > div [data-coding-new]`) !== null, "+ New on top");
-			assert.equal(top.firstElementChild?.children.length, 2, "+ New and its ⋯ alone");
+			const sections = document.querySelectorAll<HTMLElement>(
+				`${rail} [data-coding-browse] > [data-coding-section]`,
+			);
+			assert.deepEqual(
+				Array.from(sections, (section) => section.dataset.codingSection),
+				["pi.coding.inbox", "pi.coding.pinned-section", "pi.coding.places"],
+			);
+			const inbox = await present(
+				`${rail} [data-coding-section="pi.coding.inbox"] > button[data-coding-inbox-entry]`,
+			);
+			assert.equal(inbox.textContent, "Inbox");
+			more.focus();
+			await page.user.keyboard("{Tab}");
+			assert.ok(document.activeElement === inbox, "Inbox is the next tab stop after the toolbar");
+			assert.ok(document.querySelector(`${rail} [data-coding-search]`) === null);
+			assert.ok(document.querySelector(`${rail} [data-coding-pinned-label]`) === null, "no label without pins");
 			assert.ok(document.querySelector(`${rail} h3`) === null, "no headings");
 			// The session once (no Active repeating it), before the place.
 			assert.equal(document.querySelectorAll(`${rail} [data-coding-row='${LOOSE}']`).length, 1);
@@ -164,13 +236,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.deepEqual(page.errors, []);
 		});
 
-		it(`lists the recommended kinds and New thing… in + New's ⋯; New thing… opens the add sheet, Back closes it (${form})`, async () => {
+		it(`lists the recommended kinds and New Thing… in + New's ⋯; New Thing… opens the add sheet, Back closes it (${form})`, async () => {
 			const start = at([PI]);
 			page = await codingStandIns({ address: start, viewport }, context);
 			await openRail(page, viewport);
 			await page.user.click(await present(`[data-coding-rail='${PI}'] > div [data-coding-new-more]`));
 			await present("[data-coding-new-menu] [data-coding-new-entry='any']");
-			// Recommended at Pi in the coding app, as the reader may make them, then New thing… last.
+			// Recommended at Pi in the coding app, as the reader may make them, then New Thing… last.
 			assert.deepEqual(
 				[...document.querySelectorAll<HTMLElement>("[data-coding-new-menu] [data-coding-new-entry]")].map(
 					(e) => e.dataset.codingNewEntry,
@@ -242,7 +314,7 @@ describe("a place opening with another app in the rail", () => {
 		assert.equal(page.log.moves[before]?.kind, "push", "one step");
 		page.back();
 		await waitFor(() => assert.equal(page!.history.url, start));
-		await page.user.click(await present(`[data-coding-row='${below}'] ~ [data-coding-more]`));
+		await page.user.click(await present(`[data-coding-item='${below}'] [data-coding-more]`));
 		await present("[data-coding-action='pi.coding.rename']");
 		assert.ok(document.querySelector("[data-coding-action='pi.coding.open-in']") === null, "no Open in");
 		assert.deepEqual(page.errors, []);
@@ -258,6 +330,257 @@ const linesAtPi = () =>
 		.filter((e) => e.parentElement?.closest<HTMLElement>("[data-coding-level]")?.dataset.codingLevel === PI)
 		.map((e) => e.dataset.codingItem);
 
+/** Every mark the page wrote, in order. */
+function markWrites(on: PageStandIns) {
+	return on.log.calls.flatMap(({ contract, method, args }) =>
+		contract === MyMarks.name && method === "set" ? [args] : [],
+	);
+}
+
+describe("the rail's Pinned section", () => {
+	it("shows the failed list under Pinned and leaves every session in its level", async () => {
+		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
+		page.behavior.failHolds(SelectionList, "Pinned list down.");
+		page.behavior.setMark(LOOSE, Pinned.name, true);
+		page.behavior.setMark(DEPLOY_FIX, Pinned.name, true);
+		page.behavior.setRows(PinnedSessions, PI, [LOOSE, DEPLOY_FIX]);
+		const error = await present("[data-coding-pinned] [data-error-line]");
+		assert.match(error.textContent, /Pinned list down\./, "the failed list says why");
+		assert.equal((await present("[data-coding-pinned-label]")).textContent, "Pinned");
+		await present(`[data-coding-item='${DEPLOY_FIX}']`);
+		assert.deepEqual(itemsAt(PI), [LOOSE, P3], "the root keeps its sessions");
+		assert.deepEqual(itemsAt(P3), [DEPLOY_FIX], "the project keeps its sessions");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows failed marks in the menu without losing its other actions", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP }, context);
+		page.behavior.failHolds(MyMarks, "Marks down.");
+		await page.user.click(await present(`[data-coding-item='${LOOSE}'] [data-coding-more]`));
+		const error = await present("[data-coding-menu] [data-error-line]");
+		assert.match(error.textContent, /Marks down\./, "failed marks say why in the menu");
+		await present("[data-coding-menu] [data-coding-action='pi.coding.rename']");
+		assert.ok(document.querySelector("[data-coding-action='pi.coding.pin']") === null, "no Pin without marks");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers Unpin even when Locate fails and focuses the known parent", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP }, context);
+		await present(`[data-coding-row='${P3}']`);
+		page.behavior.failHolds(Locate, "Locate down.");
+		page.behavior.setMark(DEPLOY_FIX, Pinned.name, true);
+		page.behavior.setRows(PinnedSessions, PI, [DEPLOY_FIX]);
+		await page.user.click(await present("[data-coding-pinned] [data-coding-more]"));
+		const action = await present("[data-coding-menu] :is([data-coding-action='pi.coding.unpin'], [data-error-line])");
+		assert.equal(action.dataset.codingAction, "pi.coding.unpin", "Locate failure does not replace Unpin");
+		await page.user.click(action);
+		page.behavior.setRows(PinnedSessions, PI, []);
+		await waitFor(() => assert.ok(document.querySelector(`[data-coding-pinned-item='${DEPLOY_FIX}']`) === null));
+		assert.equal(document.activeElement?.getAttribute("data-coding-row"), P3, "focus the nearest visible place");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("runs Unpin while Locate is still pending", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP }, context);
+		page.behavior.setMark(LOOSE, Pinned.name, true);
+		page.behavior.setRows(PinnedSessions, PI, [LOOSE]);
+		const more = await present("[data-coding-pinned] [data-coding-more]");
+		const { frames } = page;
+		frames.gate(Locate.name);
+		try {
+			await page.user.click(more);
+			await waitFor(() => assert.ok(frames.held().some((f) => f.kind === "hold" && f.contract === Locate.name)));
+			await present("[data-coding-menu] [data-coding-action='pi.coding.rename']");
+			const unpin = document.querySelector<HTMLElement>("[data-coding-menu] [data-coding-action='pi.coding.unpin']");
+			assert.ok(unpin, "Unpin available before Locate answers");
+			// The gate holds every later frame too. The call must be queued before we let Locate answer.
+			const before = frames.held().length;
+			await page.user.click(unpin);
+			await waitFor(() => assert.ok(frames.held().some((f, i) => i >= before && f.kind === "call")));
+		} finally {
+			frames.release();
+		}
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") === null, "the menu closed"));
+		assert.deepEqual(markWrites(page), [{ workspace: LOOSE, row: LOOSE, mark: Pinned.name, value: false }]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers neither Pin nor Unpin on marked or unmarked sessions when the root refuses the list", async () => {
+		const marked = ids.session("marked");
+		page = await codingStandIns(
+			{ address: at([PI, LOOSE]), viewport: DESKTOP, inPi: [sessionPlace(marked, "Marked")] },
+			context,
+		);
+		page.behavior.setMark(marked, Pinned.name, true);
+		page.behavior.setRows(PinnedSessions, PI, [marked]);
+		await present(`[data-coding-pinned-item='${marked}']`);
+		page.behavior.setTicks(LOOSE, ["rename"]);
+		page.behavior.setTicks(marked, ["rename"]);
+		page.behavior.setTicks(PI, "inert");
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-pinned]") === null, "list refused"));
+		for (const session of [LOOSE, marked]) {
+			await page.user.click(await present(`[data-coding-item='${session}'] [data-coding-more]`));
+			await present("[data-coding-menu] [data-coding-action='pi.coding.rename']");
+			assert.ok(document.querySelector("[data-coding-action='pi.coding.pin']") === null, "no Pin at an inert root");
+			assert.ok(
+				document.querySelector("[data-coding-action='pi.coding.unpin']") === null,
+				"no Unpin at an inert root",
+			);
+			await page.user.keyboard("{Escape}");
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") === null));
+		}
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("opens a pinned session without unfolding its project (phone)", async () => {
+		page = await codingStandIns({ address: at([PI, LOOSE]), viewport: PHONE }, context);
+		page.behavior.setMark(DEPLOY_FIX, Pinned.name, true);
+		page.behavior.setRows(PinnedSessions, PI, [DEPLOY_FIX]);
+		await openRail(page, PHONE);
+		const fold = `[data-coding-fold='${P3}']`;
+		await present(`${fold}[aria-expanded=false]`);
+		await page.user.click(await present(`[data-coding-pinned] [data-coding-row='${DEPLOY_FIX}']`));
+		await present(`[data-coding-session='${DEPLOY_FIX}']`);
+		await openRail(page, PHONE);
+		assert.equal((await present(fold)).getAttribute("aria-expanded"), "false", "Pinned opens no level of its path");
+		await page.user.click(await present("[data-coding-pinned] [data-coding-more]"));
+		await present("[data-coding-menu-sheet] [data-coding-action='pi.coding.unpin']");
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const nested of [false, true]) {
+		it(`Unpin focuses the folded ${nested ? "ancestor" : "parent"} without opening it (desktop)`, async () => {
+			const deep = ids.session("deep");
+			const session = nested ? deep : DEPLOY_FIX;
+			const inP3 = [
+				{
+					workspace: ids.workspace("folder"),
+					name: "Folder",
+					kind: Place.name,
+					children: [sessionPlace(deep, "Deep")],
+				},
+			];
+			page = await codingStandIns({ address: at([PI, LOOSE]), viewport: DESKTOP, inP3 }, context);
+			page.behavior.setMark(session, Pinned.name, true);
+			page.behavior.setRows(PinnedSessions, PI, [session]);
+			if (!nested) {
+				await page.user.click(await present(`[data-coding-pinned] [data-coding-row='${session}']`));
+				await present(`[data-coding-session='${session}']`);
+			}
+			await page.user.click(await present("[data-coding-pinned] [data-coding-more]"));
+			await page.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.unpin']"));
+			page.behavior.setRows(PinnedSessions, PI, []);
+			await waitFor(() => assert.ok(document.querySelector(`[data-coding-pinned-item='${session}']`) === null));
+			assert.equal(
+				document.activeElement?.getAttribute("data-coding-row") ?? document.activeElement?.tagName,
+				P3,
+				"focus the nearest visible place",
+			);
+			assert.equal((await present(`[data-coding-fold='${P3}']`)).getAttribute("aria-expanded"), "false");
+			assert.deepEqual(page.errors, []);
+		});
+	}
+
+	it("keeps a pin in its level until More draws it, then in Pinned across navigation", async () => {
+		const pins = Array.from({ length: 50 }, (_, i) => ids.session(`pin-${i}`));
+		const inP3 = pins.map((session) => sessionPlace(session, session));
+		page = await codingStandIns({ address: at([PI, LOOSE]), viewport: DESKTOP, inP3 }, context);
+		page.behavior.setMark(LOOSE, Pinned.name, true);
+		page.behavior.setRows(PinnedSessions, PI, [...pins, LOOSE]);
+		const more = await present("[data-coding-pinned] button:not([data-coding-more])");
+		assert.deepEqual(itemsAt(PI), [LOOSE, P3], "an unlisted pin stays in its level");
+		await page.user.click(more);
+		await present(`[data-coding-pinned-item='${LOOSE}']`);
+		assert.deepEqual(itemsAt(PI), [P3], "only a listed pin leaves its level");
+		const { frames } = page;
+		const lists = () =>
+			frames
+				.holds()
+				.filter(
+					({ contract, params }) =>
+						contract === SelectionList.name && JSON.parse(params).selection === PinnedSessions.name,
+				).length;
+		const before = lists();
+		assert.equal(before, 1);
+		await page.user.click(await present(`[data-coding-pinned] [data-coding-row='${pins[0]}']`));
+		await present(`[data-coding-session='${pins[0]}']`);
+		assert.ok(document.querySelector(`[data-coding-pinned-item='${LOOSE}']`) !== null, "More's row stays in Pinned");
+		assert.deepEqual(itemsAt(PI), [P3], "the extra pin stays out of its level");
+		assert.equal(lists(), before, "navigation opens no new Pinned list");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("moves one row and its focus between its level and Pinned (desktop)", async () => {
+		page = await codingStandIns({ address: at([PI, LOOSE]), viewport: DESKTOP }, context);
+		const pinned = "[data-coding-sidebar] [data-coding-pinned]";
+		const item = `${pinned} [data-coding-pinned-item='${LOOSE}']`;
+		const mark = { workspace: LOOSE, row: LOOSE, mark: Pinned.name };
+		const pick = async (row: string, action: string) => {
+			await page!.user.click(await present(`${row} [data-coding-more]`));
+			await present(`[data-coding-menu] [data-coding-action='${action}']`);
+			const first = await present("[data-coding-menu] [data-coding-action]");
+			assert.equal(first.dataset.codingAction, action, `${action} first in the menu`);
+			await page!.user.click(first);
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") === null, "the menu closed"));
+		};
+		await pick(`[data-coding-places] [data-coding-item='${LOOSE}']`, "pi.coding.pin");
+		assert.deepEqual(markWrites(page), [{ ...mark, value: true }]);
+		assert.deepEqual(itemsAt(PI), [LOOSE, P3], "still in its level until the Selection lists it");
+		// The server's Selection lists it once pinned.
+		page.behavior.setRows(PinnedSessions, PI, [LOOSE]);
+		await present(item);
+		assert.equal(document.querySelector(`${pinned} [data-coding-pinned-label]`)?.textContent, "Pinned");
+		const first = document.querySelector("[data-coding-sidebar] :is([data-coding-pinned], [data-coding-places])");
+		assert.ok(first?.matches("[data-coding-pinned]"), "Pinned on top, above the tree");
+		await waitFor(() => assert.deepEqual(itemsAt(PI), [P3], "a pinned session isn't repeated in its level"));
+		assert.equal(
+			document.querySelectorAll(`[data-coding-sidebar] [data-coding-row='${LOOSE}'][data-active]`).length,
+			1,
+			"the shown session selected in its one row",
+		);
+		assert.ok(document.activeElement?.matches(`${item} [data-coding-row]`), "Pin focuses the moved row");
+		await pick(item, "pi.coding.unpin");
+		assert.deepEqual(markWrites(page), [
+			{ ...mark, value: true },
+			{ ...mark, value: false },
+		]);
+		assert.deepEqual(itemsAt(PI), [P3], "the mark alone never puts the row in both sections");
+		page.behavior.setRows(PinnedSessions, PI, []);
+		await waitFor(() => assert.deepEqual(itemsAt(PI), [LOOSE, P3], "unpinned: back in its level"));
+		assert.ok(
+			document.activeElement?.matches(`[data-coding-places] [data-coding-row='${LOOSE}']`),
+			"Unpin focuses the row in its level",
+		);
+		await waitFor(() => assert.ok(document.querySelector(item) === null, "unpinned: its row gone"));
+		assert.ok(document.querySelector(pinned) === null, "the Pinned section draws nothing without pins");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a place whose sessions all show in Pinned", () => {
+	it("says how many show there, in its empty note's place; unpinned, its session is back (desktop)", async () => {
+		page = await codingStandIns({ address: at([PI, P3]), viewport: DESKTOP }, context);
+		const level = `[data-coding-sidebar] [data-coding-level='${P3}']`;
+		await page.user.click(await present(`${level} [data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
+		await page.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.pin']"));
+		page.behavior.setRows(PinnedSessions, PI, [DEPLOY_FIX]);
+		await present(`[data-coding-pinned-item='${DEPLOY_FIX}']`);
+		await waitFor(() => assert.ok(document.querySelector(`${level} [data-coding-item]`) === null, "left to Pinned"));
+		assert.equal(
+			document.querySelector(`${level} [data-coding-pinned-note]`)?.textContent,
+			"1 session in Pinned",
+			"a level whose sessions all show in Pinned says so",
+		);
+		assert.ok(document.querySelector(`${level} [data-coding-empty-note]`) === null, "not Nothing here yet");
+		await page.user.click(await present(`[data-coding-pinned-item='${DEPLOY_FIX}'] [data-coding-more]`));
+		await page.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.unpin']"));
+		page.behavior.setRows(PinnedSessions, PI, []);
+		await present(`${level} [data-coding-item='${DEPLOY_FIX}']`);
+		assert.ok(document.querySelector(`${level} [data-coding-pinned-note]`) === null, "back: no note");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("a level's sessions", () => {
 	it("show every one, newest first, then the level's places: none folded away (desktop)", async () => {
 		const inPi = NEWER.map((session, i) => ({
@@ -267,6 +590,53 @@ describe("a level's sessions", () => {
 		page = await codingStandIns({ address: at([PI, NEWER[0]!]), viewport: DESKTOP, inPi }, context);
 		await present(`[data-coding-item='${LOOSE}']`);
 		assert.deepEqual(linesAtPi(), [...NEWER, LOOSE, P3]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("archiving the shown one opens the one below it in its place; another's archive moves nothing (desktop)", async () => {
+		const inPi = NEWER.map((session, i) => ({
+			...sessionPlace(session, `S${i + 1}`),
+			facts: { touchedAt: ids.epochMs(100 - i) },
+		}));
+		page = await codingStandIns(
+			{
+				address: at([PI, NEWER[1]!]),
+				viewport: DESKTOP,
+				inPi,
+				answers: (call) => (call.method === "archiveWorkspace" ? { archived: true } : undefined),
+			},
+			context,
+		);
+		const archive = async (session: string) => {
+			await page!.user.click(await present(`[data-coding-item='${session}'] [data-coding-more]`));
+			await page!.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.archive']"));
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") === null, "the menu closed"));
+		};
+		const before = page.log.moves.length;
+		await archive(NEWER[4]!);
+		page.behavior.removeChild(NEWER[4]!);
+		await waitFor(() =>
+			assert.equal(
+				document.activeElement?.getAttribute("data-coding-row"),
+				NEWER[5],
+				"Archive focuses the neighbour",
+			),
+		);
+		assert.equal(page.log.moves.length, before, "not the shown one: no move");
+		await archive(NEWER[1]!);
+		await waitFor(() => assert.equal(page!.history.url, at([PI, NEWER[2]!])));
+		page.behavior.removeChild(NEWER[1]!);
+		await waitFor(() =>
+			assert.equal(
+				document.activeElement?.getAttribute("data-coding-row"),
+				NEWER[2],
+				"Archive focuses the session it opens",
+			),
+		);
+		assert.ok(
+			page.log.moves.slice(before).every((move) => move.kind === "replace"),
+			"in place: Back never returns to it",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });
@@ -303,6 +673,35 @@ describe("a rail link before the place's own facts are in", () => {
 
 // Astra, 4b round 1: apps.md's redesign recipe lost to the built-in rail without `replaces`.
 describe("a redesigned rail", () => {
+	it("focuses Pinned and Places, not a plugin's copy of the session (desktop)", async () => {
+		page = await codingStandIns(
+			{
+				address: at([PI]),
+				viewport: DESKTOP,
+				facets: [
+					{ name: "coding-rail-replaced", facet: codingRailReplaced },
+					{ name: "coding-pins", facet: codingPins },
+				],
+			},
+			context,
+		);
+		const session = `[data-coding-row='${LOOSE}']`;
+		const tree = `[data-test-my-rail] [data-coding-places]`;
+		const pinned = "[data-test-my-rail] [data-coding-pinned]";
+		await present(`[data-test-root-sessions] ${session}`);
+		await page.user.click(await present(`${tree} [data-coding-item='${LOOSE}'] [data-coding-more]`));
+		await page.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.pin']"));
+		page.behavior.setRows(PinnedSessions, PI, [LOOSE]);
+		await present(`${pinned} ${session}`);
+		assert.ok(document.activeElement?.matches(`${pinned} ${session}`), "Pin focuses Pinned in a replacement");
+		await page.user.click(await present(`${pinned} [data-coding-more]`));
+		await page.user.click(await present("[data-coding-menu] [data-coding-action='pi.coding.unpin']"));
+		page.behavior.setRows(PinnedSessions, PI, []);
+		await present(`${tree} ${session}`);
+		assert.ok(document.activeElement?.matches(`${tree} ${session}`), "Unpin skips the plugin's copy");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("replaces RailView through Components with replaces, the sections drawn over the model (desktop)", async () => {
 		page = await codingStandIns(
 			{
@@ -330,13 +729,15 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const rail = viewport.phone ? "[data-coding-drawer]" : "[data-coding-sidebar]";
 			// The rail stays mounted (the phone's drawer keeps it while closed): the section holds with the drawer never
 			// opened.
-			await waitFor(() => assert.ok((window as { pinnedHeld?: number }).pinnedHeld !== undefined, "held"));
+			await waitFor(() =>
+				assert.ok((window as { rootSessionsHeld?: number }).rootSessionsHeld !== undefined, "held"),
+			);
 			await openRail(page, viewport);
-			await page.user.click(await present(`${rail} [data-test-pinned] [data-coding-row='${LOOSE}']`));
+			await page.user.click(await present(`${rail} [data-test-root-sessions] [data-coding-row='${LOOSE}']`));
 			await present(`[data-coding-session='${LOOSE}']`);
 			// The plugin's row has the row menu.
 			await openRail(page, viewport);
-			await page.user.click(await present(`${rail} [data-test-pinned] [data-coding-more]`));
+			await page.user.click(await present(`${rail} [data-test-root-sessions] [data-coding-more]`));
 			await present("[data-coding-action='pi.coding.rename']");
 			// Closed again: Escape on a desktop's menu; on a phone Back closes its sheet and the drawer (one entry for the
 			// stack of sheets).
@@ -348,7 +749,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			// Its row menu's Settings opens its Settings face; Back returns.
 			const here = page.history.url;
 			await openRail(page, viewport);
-			await page.user.click(await present(`${rail} [data-test-pinned] [data-coding-more]`));
+			await page.user.click(await present(`${rail} [data-test-root-sessions] [data-coding-more]`));
 			await page.user.click(await present("[data-coding-action='pi.coding.settings']"));
 			await present('[data-things-settings="workspace"]');
 			page.back();

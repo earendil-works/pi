@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { afterEach, vi } from "vitest";
+import { vi } from "vitest";
+import { afterEachTest } from "../../../../../vitest.support-hooks.ts";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { type Address, hostKind, int, method, remote, str, unknown } from "../../../src/contracts/index.ts";
 import type { Principal } from "../../../src/data/index.ts";
@@ -56,7 +57,7 @@ export const WORKER_ENTRY = fileURLToPath(new URL("../fixtures/app/worker.ts", i
 
 const made: string[] = [];
 
-afterEach(async () => {
+afterEachTest(async () => {
 	for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 

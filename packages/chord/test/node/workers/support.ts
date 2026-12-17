@@ -1,8 +1,9 @@
 // Test support for the workers component (slice 10 §3, §4): a server routing `Session` to forked fixture workers, the
 // fixture plugins copied into a temporary root, each address's start data (its behaviour) chosen by the test, and the
 // helpers the workers test files share (the grace shortened, gate directories, a state entry, a rollout's hosts). Every
-// fleet of a test file forks from the worker base its first one built (the process's build memo, decision "A build memo
-// for test harnesses"): tests never edit the checkout, and the file fails at its end when a kept base's input changed.
+// fleet of a process forks from the worker base its first one built (the process's build memo, decision "A build memo
+// for test harnesses"; test files sharing a worker share it): tests never edit the checkout, and a file fails at its end
+// when a kept base's input changed.
 
 import { realpathSync } from "node:fs";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { afterAll, afterEach, expect, onTestFinished, vi } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
+import { afterEachFile, afterEachTest } from "../../../../../vitest.support-hooks.ts";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { remote, str } from "../../../src/contracts/index.ts";
 import { createHost, type Host, type HostError, type PluginFacet } from "../../../src/host/index.ts";
@@ -51,17 +53,17 @@ const PLUGINS = fileURLToPath(new URL("../fixtures/workers/plugins/", import.met
 /** The checkout's real path. */
 export const CHECKOUT = realpathSync(fileURLToPath(new URL("../../../../../", import.meta.url)));
 
-/** The test file's build memo over the checkout: one worker base per entry and conditions. */
+/** The process's build memo over the checkout: one worker base per entry and conditions. */
 const MEMO = new BuildMemo({ under: [CHECKOUT] });
 
 // The memo's contract: a kept base's input that changed during the file (a person's edit of the checkout) fails it.
-afterAll(() => {
+afterEachFile(() => {
 	expect(MEMO.changedInputs()).toEqual([]);
 });
 
 const made: { readonly root: string; readonly close: () => Promise<void> }[] = [];
 
-afterEach(async () => {
+afterEachTest(async () => {
 	for (const { root, close } of made.splice(0)) {
 		await close();
 		await rm(root, { recursive: true, force: true });

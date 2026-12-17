@@ -1,10 +1,11 @@
 // The agents' `open` tool's card (target §18, "Tool cards"): an item card (Elanor's `FileCard`, as the Files panel's).
 // The thing is named and drawn by the reader's own view of it, so a reader not let in on it sees "Showed something",
 // "Not available" and no Open. Without a session area, the name and Open are links, so it opens as the person likes.
-// On `arrived` every transcript that saw the call end opens the thing, without taking the focus.
+// The opening on every page viewing the session is the session area's (`ShownThings`); the card only draws the call.
 //
-// A call's details (the thing) exist only while it is live; once its script settled, only its arguments. Either way the thing is located as the reader: where it lives, and from the session
-// only where that refuses (a guest of the session sees a thing coming down to it).
+// A call's details (the thing) exist only while it is live; once its script settled, only its arguments. Either way
+// the thing is located as the reader: where it lives, and from the session only where that refuses (a guest of the
+// session sees a thing coming down to it).
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
 import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -23,7 +24,7 @@ import {
 import { type CardCall, type ToolCard, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 import styles from "./open-card.module.css";
-import { detailsOf, openForViewers, thingArgument } from "./open-shown.ts";
+import { detailsOf, thingArgument } from "./open-shown.ts";
 
 /** The `open` tool's card. */
 export const OPEN_CARD: ToolCard = {
@@ -34,7 +35,6 @@ export const OPEN_CARD: ToolCard = {
 	result: ({ call }) => <Shown call={call} details={call.details} />,
 	callDetail: ({ call }) => <Shown call={call} details={call.details} />,
 	standalone: true,
-	arrived: openForViewers,
 };
 
 /** A call's line: the thing as the reader sees it, and Open. */

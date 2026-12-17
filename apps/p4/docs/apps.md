@@ -43,7 +43,7 @@ An app nobody should pick registers with `listed: false`: Switch app, the corner
 leave it out (Opens with still shows it where it is the choice already), and it is never home's first app; it draws
 wherever the address names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
-An app that decides on the chrome itself (a child's game lab) registers with `frame: "app"` and calls
+An app that decides on the chrome itself (a child's game lab) registers with `chrome: "app"` and calls
 `useChrome(visible)` (`/v1/web/chrome`) while it renders: the frame (`chrome/frame.tsx`, through the chrome's own
 `ChromeChoice`, no export) keeps the chrome hidden until the first call, so it never flashes, then shows or hides it as
 the app says, live; unmounted, the app's choice is forgotten. While the page's first address loads, no chrome draws for
@@ -84,7 +84,7 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered,
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
-which sets the default only while none is set, so an owner's choice (This Pi's Start app on Pi's Settings face) is
+which sets the default only while none is set, so an owner's choice (Start app under This Pi in Preferences) is
 never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`: the page's apps,
 `chrome/switcher.ts`, `entriesOf`); the tiles leave out the app drawing the page.
 
@@ -132,27 +132,62 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
   sidebar's control (`Sidebar.Trigger`), at the start of the rail's foot, collapses it to a narrow rail and opens it
-  again (its name and tooltip say what it will do, its expanded state says what is shown): the rail keeps that control
-  and ⚙ one above the other, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
+  again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
+  Inbox, ⚙ and Expand, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
   wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
-  expanded sidebar, New takes the rail's top row and follows the session rows: plus and status mark share a centre; the
-  labels start together. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening
-  restores that width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag ends; a
-  width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The collapse
-  choice is kept per person on the device (a stored page slot of its own beside the things switch: a window's width is
-  the device's). A phone has no collapse: the drawer is already out of the way, behind ☰, the coding app's one title bar
-  item (a `TitleBarItem`, starting the bar's row).
-- **The rail's foot** (`coding/rail-foot.tsx`; on a phone the drawer's): on a desktop the sidebar's control, then the
-  things switch, then ⚙. The person is the chrome's account in the title bar, as in every app.
+  expanded sidebar, New takes the rail's top row, its "+" where the root's rows start, its label where a place's name
+  does. Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
+  without hover, a session none, starting with its name; its name; its end: one right-aligned cell holding a time, an
+  origin or a count, or a session's status mark in its time's place while it has one, ⋯ shown in that cell in place of
+  either while the row is hovered, focused or its menu is open, no box kept for a mark a row hasn't, so the marks and the
+  times all end at the rows' edge; on a phone ⋯ after the cell; a failed session's menu starts with its failure, as ⋯
+  covers its mark on a hover), a level nesting one icon and its gap (28 px), so a
+  place's sessions, folders and things start under its name, its lead 22 px and its end 16 px from the rail's edges
+  (Elanor's sidebar inset and a row's padding, wider at its start). No lines divide the rail. The gap between Pinned
+  and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
+
+  An open place with no rows shows a note, as does the empty Archive. A place with no sessions or places says
+  "Nothing here yet". With things on, the note appears only if there are no things either. The tree leaves out
+  sessions while Pinned shows them. If that leaves the place with no rows, the note gives the count instead:
+  "1 session in Pinned".
+  A session's things appear in its header, not the rail. Inherited and disabled things are muted a step,
+  and an inherited one names where it comes from only below Global. When expanded, the border is a splitter: drag it or
+  use the arrow keys to resize. Reopening restores that width, kept per person on the device (`coding/rail-width.ts`, a
+  stored page slot set as a drag ends; a width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact
+  rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
+  things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
+  behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row).
+- **The rail's foot** (`coding/rail-foot.tsx`) shows Collapse, Things and Settings on an expanded desktop and
+  Things and Settings in the phone drawer. The person is the chrome's account in the title bar, as in every app.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
+- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row below the toolbar, before Pinned and Places. It remains
+  available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
+  `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
+  The accessible name gives the exact count.
+  Inbox opens in the main area at `~inbox`. Back returns to the previous Coding screen. On desktop, selecting
+  a request opens a sheet over the list. Closing it returns focus to the row or, if it disappeared, the Inbox
+  heading. On a phone the list takes the drawer's history entry and a request opens at `~inbox/<request>`.
+  **Waiting for me** groups loaded requests by workspace. The workspace with the newest request comes first.
+  A shared heading replaces the inline path when a workspace has multiple requests. Rows lead with the plugin's summary
+  and show the reason, requester and age. Group decisions also show how many recipients have responded.
+  The list checks for one closed request and hides **History** when there are none. Opening History continues
+  from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
+  since closure. Only waiting requests contribute to the badge.
+  Each tab keeps its loaded pages across tab switches and phone details until the Inbox changes.
+  The list and detail show agent requesters as Agent with a robot icon.
+  Both views show workspace paths from the first named place below Global, such as Studio › Personal. The detail
+  shows the request's status and context above its answer form. Reopening a resolved Question shows your own
+  saved answer when it is available.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view
-  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
-  Back from a view landing on Chat (target §20, "The session's area"). The area hands the grid its whole stored tree
+  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of tabs,
+  Back from a view landing on Chat (target §20, "The session's area"). Chat stays pinned as the open views scroll;
+  "+" and Layers offer the same choices as on desktop, each in its own bottom sheet, only while it has something
+  to offer. The area hands the grid its whole stored tree
   (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
   (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
   while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order
@@ -190,13 +225,18 @@ it until one reaches a workspace that opens with another app. Home is ⌘K's Hom
 The chrome draws the window's one title bar above every app ([page.md "Phone and desktop"](page.md#phone-and-desktop)),
 holding its own items at the bar's end, the same for every app, never folded: the owner's Plugins chip, the connection
 while not connected, the account. It names no app and no screen. An app may put a control there that must stay in
-reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a phone, its drawer behind it); the bar has no
-title. It shows the items at its start in tree order (the app frame's first, then the screen's) and folds what doesn't
-fit into ⋯ from the end, the same rule at both widths.
+reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a phone, its drawer behind it), and name its
+screen with a `TitleBarTitle` where nothing else on screen does. The coding app gives a title only while its rail is
+out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`): the session (its status mark, its
+name or a subagent's breadcrumb) or the focus (its kind's icon and name), the place it is in under it (none at Global,
+where every path starts); beside the
+expanded rail, which selects what shows, the bar names nothing. Settings faces, the start screen and the Plugins page
+name themselves in their content. The bar shows the items at its start in tree order (the app frame's first, then the
+screen's) and folds what doesn't fit into ⋯ from the end, the same rule at both widths.
 
 An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
 app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
-`appView`'s `frame: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
+`appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests).
@@ -219,9 +259,10 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 ### Settings screens
 
-In the coding app the rail foot's gear opens Global settings; pressed again while Global settings is open, it closes
-them, back to the view where the reader entered Settings (even after changing levels; with no previous view the
-target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
+In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
+leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
+it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view
+the target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
 row's ⋯ Settings, and ⌘K's Open settings for the place or thing shown; the title bar has no gear. The face names its
 target in its own head (the kind's icon, the name renamed in place) with its way up, "‹ <parent> Settings"; Back undoes
 one move. A thing's Settings has Rename in its Manage, which starts the head's name's edit in place, and Move… and
@@ -231,6 +272,10 @@ A host that names the target itself (a session's pane, by its tab) draws `<Setti
 no head, so no Rename row either.
 A thing's row on a place's face and New here open the thing's Settings; the row's ⋯ opens its sheet, where Open is a
 separate action for its content.
+
+On desktop, Global Settings opens a thing's Settings face to the right of the Things list. Each pane scrolls
+independently, and the list keeps its open groups. On phones and in narrow windows, the thing's Settings face
+fills the available area. Both layouts use the same address and way up.
 
 A place's **Things** list groups local and inherited things together by kind or interface, then sorts the rows
 alphabetically by displayed name. Only individual inherited things show a small, muted origin, e.g. `Session defaults
@@ -246,7 +291,8 @@ coding app's place faces, `codingManage`: every place has its rail row's ⋯, a 
 thing's face keeps Move and Delete), so the face doesn't repeat them; an app with no other way to archive or delete (a game
 lab, a page no app draws) passes nothing and gets every row the kind's face allows (target §5 `face`, §8). Never a
 choice of what makes sense for a kind: that is the kind's `face`. An app that draws a settings screen of its own applies the face's rules below through
-the things layer's rule set, `overrideStateOf` (`/v1/web`; the add sheet's offers use it):
+the things layer's rule set, `overrideStateOf` (`/v1/web`; the add sheet's offers use it; `inEffectOf` for the one in
+effect alone, as the coding rail lists things):
 1. **Read the effective value:** one whole management listing of the level (nearest last); per `override` kind
    (`ThingKindsView`), the last row the reader is let in on and not hidden there applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
@@ -269,31 +315,42 @@ Disabled here); it then applies, and Override here starts from it.
 
 **The coding app's settings are extended through kinds, not sections.** A plugin's setting is a thing kind with a
 Settings part: it shows on a place's face like any other (recipes.md, "I want my plugin's settings on a place's
-Settings face"); an install-wide setting of Pi's own is a `PiSettings` row in This Pi.
+Settings face"). Install-wide settings use `PiSettings` in This Pi, or in Pi's Things section with `section: "things"`.
 
 ### Built so the look can change
 
 The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
 redesign changes views and CSS only, never the rules, the data or a plugin's contribution:
-- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding plugin's),
-  pure functions of plain inputs (the composed registries, the frame's state: the things switch and which levels are
-  open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it. What it
-  shows of each level comes from its level source (`model.source`, a `LevelSource`): hooks a view calls where it draws,
-  each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's; `usePathLevel`
-  for a place its row holds that the address opened, its children read; `useRowLevel` for one the person opened, its
-  children watched; `useFacts` for a place row's own facts and an open menu's levels; `useThings`, `useGrouping` with
-  things on), each answering its hold's states (`LevelAnswer`: loading, unavailable, failed, ready), so a level refused
-  or failed says so and only one on its way draws as loading; an open level reads only what it draws (`HeldLevel`:
-  its path, whether the reader is present there, its children). The rail is plain recursion: a component per open
-  level, a fold unmounting it. What the main area shows (`RailSelection`: a workspace, or a thing at the place it is
-  shown in) and how each level stands (page slots per root and level, `coding/rail-folds.ts`: the person's own folds
-  and expansions stored per person on the device, a level the address's path opened page state alone) is the
-  model's `state` (`RailState`), hooks each row reads on its own, so a click or a fold renders only the rows whose
-  answer changed. The
-  model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its
-  things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the app a place opens in
-  (`opensIn(row, facts)`), `newIn`, `settingsOf`, and the menus (`model.menus`: `levelsOf(row)` names what an open
-  menu holds, `menu(row, levels)` its items, each call the granted tick's own, a move to a target a link item).
+- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding
+  plugin's), pure functions of plain inputs (the composed registries, the frame's state: the things switch and which
+  levels are open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it.
+  What it shows of each level comes from its level source (`model.source`, a `LevelSource`): hooks a view calls where it
+  draws, each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's;
+  `usePathLevel` for a place its row holds that the address opened, its children read; `useRowLevel` for one the person
+  opened, its children watched; `useFacts` for a place row's own facts and an open menu's levels; `useName` for an
+  inherited thing's origin, its name alone; `useThings`, `useGrouping` with things on), each answering its hold's states
+  (`LevelAnswer`: loading, unavailable, failed, ready), so a level refused or failed says so and only one on its way
+  draws as loading; an open level reads only what it draws (`HeldLevel`: its path, whether the reader is present there,
+  its children). The rail is plain recursion: a component per open level, a fold unmounting it.
+
+  The model's `state` (`RailState`) holds the selection and how each level stands. The selection (`RailSelection`)
+  names what the main area shows: a workspace or a thing at the place where it appears. Each row reads its own
+  answers, so a click or a fold renders only the rows whose answers changed.
+
+  A level opens when the address first reaches it, unless the person folded it. Opening a session shown in Pinned
+  leaves the whole path alone because its row is already visible. Page slots per root and level (`coding/rail-folds.ts`)
+  store folds and expansions per person on the device. If only the address opened a level, the page alone keeps
+  that state.
+
+  The model gives the view the sections in order, all the rows of a level (`level(held)`), its things (`things(...)`)
+  and the rows' looks. `linkOf` gives the link to the row's target by id (`useLinks().href`). Dragging the link
+  carries the mention `mentionOf` returns, and as its text the full address `addressOf` makes of the link (at the
+  Pi's public origin once the page knows it, `usePublicHref`; the page's own meanwhile). The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
+  `opensIn(row, facts)` names the app a place opens in. The model also supplies `settingsOf` and `model.menus`.
+
+  For a menu, `levelsOf(row)` names the levels it holds while open. Those levels give the calls each tick grants.
+  `menu(row, levels)` gives the items. A move to a target is a link item. The built-in `RailRowView` offers Pin or
+  Unpin. A replacement gets neither.
 - **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
@@ -304,50 +361,104 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
 - **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
-  (`freshPi`, `empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`,
-  `thingsLoading`, `pluginSection`, `noSections`). The model's tests read them; the fixture page
-  (`coding/test/fixture-page.tsx`) draws the rail over one state (`/?view=rail&fixture=things`), putting the
-  registered sections in place of the fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin
+  (`freshPi`, `empty`, `emptyPlace`, `loading`, `denied`, `levelFailed`, `tree`, `pinned`, `manyRows`, `longNames`,
+  `inert`, `things`, `overridden`, `sameNames`, `managedRow`, `keptRow`, `thingsLoading`, `pluginSection`,
+  `noSections`). The built-in sections also use the fixture's level source for their private reads. It supplies the
+  pinned Selection rows and the menu's pin call from the same state as the tree. The model's tests read the fixtures.
+  The fixture page (`coding/test/fixture-page.tsx`) draws the rail over one state (`/?view=rail&fixture=things`),
+  using the registered sections instead of stand-ins. `coding/test/fixture-world.ts` runs it as a page plugin
   beside a copy of the built-ins, so it reads the model and fixtures by path as the built-ins import each other
   (testing.md's copies). To check a redesign against every state at both widths, with no Pi running:
-  `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… node --conditions=source --test --test-name-pattern="draws every state"
-  plugins/coding/test/rail-view.test.ts`.
+  `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test -- plugins/coding/test/rail-view.test.ts --name "draws every state"` (in
+  `apps/p4`).
 
-### Searching messages from the rail
+### Searching sessions and messages from the rail
 
-The default Coding rail offers **Search messages** in the sidebar and the phone drawer. Search covers the Pi's
-readable indexed transcripts. The results keep their server order and show the session title, a permitted location
-when available, the message age and a snippet. Older messages may be missing. Clearing the field brings back the
-same rail folds.
+Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
+and its close button take the row's place. The rail keeps showing its list until you enter a query. Deleting the query
+restores the list, including its scroll position and folds. The × beside the field or Escape brings back **+ New**.
+Clicking outside a blank field also closes search. A query stays open when you click elsewhere.
 
-A live result follows an ordinary link to the current session path by ID. The Coding app piece
+Matching titles of live sessions the reader can browse appear first. Each query word matches the start of a title word,
+and picking a title opens the session. Session results show the last-active time when available. Message results follow
+in server order and show the session title, a permitted location when available, the message age and a snippet with
+matching text in bold. Older messages may be missing.
+
+A message result follows an ordinary link to the current session path by ID. The Coding app piece
 `~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
-conversation changes or the session itself is Coding's app root. The transcript keeps the reader's place when that
-conversation stays on screen.
+conversation changes or the session itself is Coding's app root: a message of the main conversation is revealed in the
+transcript, which keeps the reader's place while it stays on screen; one of another conversation (a subagent's) opens
+that conversation's tab without changing the address. Copying or reloading the address therefore still opens the exact
+message, not just the tab.
 On a phone a new destination takes the drawer's history entry, so Back returns in one step.
 Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
 The transcript opens with ordinary Read admission and says when a message cannot be reached.
 
+### Opening the conversation from the Inbox
+
+A request with a committed card and transcript Read offers **Open conversation**. It follows the exact
+entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. From a desktop
+detail sheet, Back returns to the Inbox list. From the phone's Inbox route, Back returns to the selected
+request, then to the list. On a Question card, an eligible recipient can type a reply or select a choice and
+press **Submit**. **Decline** closes the question for everyone without
+sending an answer. A recipient without transcript Read can still answer in the Inbox.
+
+The [request form](target-api.md#13-requests-and-the-inbox) registered by the type's plugin appears in both
+places. The card and sheet use the type's `waiting` text for the open status chip, falling back to the
+translated default when the text is missing or blank. A card can open the full sheet for a decision that
+needs more information. **Give role…** opens the workspace and role choices. The Inbox detail, transcript
+card and its approval sheet show who would receive the role, for example **Role recipient: Juniper's agent**.
+Without transcript Read the session's name and link stay hidden; the role recipient is shown as an agent
+whose session name is unavailable. **Make…** opens the chosen kind's Make form. Its request title uses the
+kind's display name or the interface owner's heading. If neither is available, the title is **Make a thing**.
+Opening either sheet leaves the request pending. Requests raised by an agent from a tool place a card in
+the asking conversation, including types declared by plugins.
+
+While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
+continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**
+starts with the requested workspace and role, even if you previously picked a broader grant.
+
 ### The rail's extension points
 
-- **A group of your own:** `CodingRailSections`, `{ id, title?, order, section }`; Active is 10, Places 50. Its
-  `section` gets `{ root, model }`, holds what it draws (the rail stays mounted for the app's life, a phone's drawer
-  keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
-- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, line?, actions? }` (the first in plugin order wins
-  a kind).
-- **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (50-89 sit
-  between the base items), or a kind's own in its `CodingRailRows` entry. `run(row, ctx, links)` calls, or moves through
-  `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
+- **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin
+  gives Inbox (`pi.coding.inbox`) order 4, Pinned (`pi.coding.pinned-section`) order 10 and Places
+  (`pi.coding.places`) order 50. Order 2 is reserved for Search. Your `section` gets
+  `{ root, model }` and holds what it draws. The rail stays mounted for the app's life, so the holds stay even with
+  the phone drawer closed. Draw rows through `RailRowView` so they open and have the menu.
+
+  The rail draws a `title` above the section even if the section draws nothing. Without a `title`, an empty section
+  takes no room. Pinned omits `title` and draws its own label when the reader has pins. It uses Elanor's group
+  label, like "Global" above the root's things.
+
+  Pinned lists sessions below the root by the reader's own mark (`pi.coding.pinned`). It reports the ids on the
+  pages it shows to the frame through a private context. The tree leaves out exactly those sessions. A pinned
+  session on a later page stays in its level until More shows it. A mark that arrives before the list changes
+  moves no row. If the list is refused, Pinned draws nothing.
+
+  Pin or Unpin comes first in a present session's menu, and only when the list is ready. In the coding app's
+  session frame, ⌘K offers the same action as **Pin session** or **Unpin session**, even with the sidebar
+  collapsed or the phone drawer closed. A `SessionFrame` placed by another app offers neither.
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
+  wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
+  the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
+  place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
+- **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any
+  kind. Put a kind's own items in its `CodingRailRows` entry. `order` places items among the base items, from
+  Pin or Unpin at 2 to Settings at 90. Slots 70-89 fall between Share and Settings. Archive and Delete… always
+  end the menu, apart from the other items because neither can be undone.
+  `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`).
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
   as the coding app's start screen does, with `onStarted` getting the session its first message made while it still
   shows (left out, the session opens in its app; `test/plugins/coding-start-probe`). It is the session composer's
   equal: its parts, the attachments among them (held until the first send, then uploaded into the session it makes),
-  and a drop zone from its mark to its field.
+  and a drop zone from its mark to its field. It stands in the conversation's column (the transcript's
+  `TranscriptColumn`), so it fills its place's width; it stands where a session's composer does where its place is as
+  wide as a session's view and adds no side inset.
 - **The session frame** is a token too, `SessionFrame` (`/v1/web/coding`, `{ session }`): another app places a whole
-  session in its pane as the coding app shows it (area with its side views, subagents' bar, composer), with a header of
-  its own at the frame's top (the session's mark and name, who else is here, Things · N, the `SessionParts` header
+  session in its pane as the coding app shows it (area with its side views, subagents' bar, who else is here, composer), with a header of
+  its own at the frame's top (the session's mark and name, Things · N, the `SessionParts` header
   items), which the coding app's own session screen has not (its rail says which session shows; it still holds the
   session's presence). Its focused view and conversation are its
   own state, never the address (no history step: Back is the placing app's); its layout is the session's stored area,
@@ -357,10 +468,14 @@ The transcript opens with ordinary Read admission and says when a message cannot
 ## Latency and cost
 
 - **Holds name what they read** ([page.md](page.md)). The rail holds one `Workspace` per open level and per present
-  place row shown, none per session row; a folded level's children stop (its row watches them only while it is open),
-  and a fold within the linger reopens at once.
-- **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
-  codingPlugin.id("app") })` is one list for the app's life; without `screen` it belongs to the history entry.
+  place row shown, none per session row. A level's row watches `children` only while open. The pin commands for the
+  session shown watch `children` on its parent's hold even behind a fold. They need the reader's mark on the session
+  row and share the transcript's `MyMarks`.
+
+  A session's menu holds `MyMarks` to set the pin. For Unpin it also holds `Locate` to find the nearest visible
+  place. Both menu holds end when the popup or sheet closes, even if a dialog it opened stays open.
+- **Paged lists in chrome take the app's screen:** `useSelection(PinnedSessions, { workspace: root, screen:
+  CodingApp })` keeps one list for the app's life. Without `screen`, the list belongs to the history entry.
 - **Page-wide holds belong in the first wave.** A page hold that walks levels adds a wave per level to every reload;
   the app tiles read only the `Apps` registry, Pi and `DefaultApp`.
 

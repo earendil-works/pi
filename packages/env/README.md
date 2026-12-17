@@ -48,8 +48,8 @@ const listing = await env.listFiles(".", { exclude: ["node_modules"] }, context)
 ```
 
 The deployed daemon goes to the remote's Tools folder, where its system keeps such files
-([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android (pi-env
-follows no `XDG_*` variable), `%LOCALAPPDATA%\Pi\Tools` on Windows. `remoteToolsDir(remote)` names
+([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/tools` on macOS, `~/.local/share/pi/tools` on Linux and Android (pi-env
+follows no `XDG_*` variable), `%LOCALAPPDATA%\Pi\tools` on Windows. `remoteToolsDir(remote)` names
 it for a detected system; `envPathsOn(platform, env, home)` gives pi-env's folders (data, state, Tools) on any
 platform, and `pi-env paths` prints them on a machine.
 
@@ -58,8 +58,11 @@ as `process.platform` and `process.arch` spell them.
 
 `openTerminal(connection, options)` runs a program, by default the user's login shell, in a pseudo-terminal of the
 daemon: raw output, input, resizing and its exit code, for interactive terminals. `localDaemon()` is the daemon for this
-machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). Terminals are not supported on
-Windows yet.
+machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). On Windows the terminal is a
+pseudo-console of Microsoft's console host, which the daemon bundles (docs/protocol.md), and the default shell is
+OpenSSH's `DefaultShell` if set, else PowerShell. `terminal.foreground()` answers what is in front: the program (a
+shell at its prompt), a job it started, or, on Windows, which has no process groups, `unknown`: a program may be
+running there, so ask before killing it. A Windows daemon released before it fails the open with `not_supported` (`hello.features` lacks `pty`).
 
 With `keep: { scope, tag? }`, the program outlives the connection, as under `dtach`: a holder process on the machine
 keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,
@@ -67,7 +70,9 @@ keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` li
 gets each chunk's offset), `terminal.detach()` ends an attachment and `closeTerminal` (or `terminal.close()`) kills the
 program. When discarding a scope, stop opening terminals in it, then use `await closeTerminal(connection, scope, id)`
 for each listed terminal, including ended ones. Closing the connection only detaches. A daemon released before kept
-terminals, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
+terminals (on Windows, before Windows' kept terminals) reports `not_supported` (`hello.features` lacks `keptPty`). On
+Windows the holder is reached through a named pipe; a daemon started in a job that forbids leaving it (an SSH server's,
+say) keeps its holders in that job, which may end them with the connection.
 
 ```ts
 const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "p4" }, onData });
@@ -139,3 +144,8 @@ the released daemons only in the published package, so `localDaemon()` falls bac
 the binary named by `PI_ENV_DAEMON` (CI tests the release builds this way). They run Durable's env conformance suite
 against `RemoteExecutionEnv` and compare random operation sequences and Durable's tools against `NodeExecutionEnv` on
 the same machine. `test/ssh-external.test.ts` runs the suite over a real SSH server when `PI_ENV_SSH_HOST` is set.
+
+A Windows build of the daemon downloads Microsoft's console host (the NuGet package
+`Microsoft.Windows.Console.ConPTY`, pinned by version and SHA-256 in `daemon/build.rs`) with `curl` and embeds it.
+Without network access, set `PI_ENV_CONPTY_PACKAGE` to a copy of the `.nupkg`; it is checked all the same. Its license
+is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

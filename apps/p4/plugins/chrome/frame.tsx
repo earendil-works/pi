@@ -10,10 +10,11 @@
 // of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route opened, changed or
 // closed renders nothing of the frame or the page.
 
-import { EmptyState, Layout } from "@earendil-works/elanor-react";
+import { ButtonLink, EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
 	Components,
 	PageView,
+	useLinkHref,
 	useMessages,
 	useNarrowViewport,
 	usePageCommands,
@@ -38,7 +39,7 @@ import { HoldBoundary } from "./hold-boundary.tsx";
 import { messages } from "./messages.ts";
 import { ModalRouteHost } from "./modal-route-host.tsx";
 import { PhoneBarActions } from "./phone-bar.tsx";
-import { usePluginsChip } from "./plugins-chip.tsx";
+import { PLUGINS_PAGE, useOwner, usePluginsChip } from "./plugins-chip.tsx";
 import { ShownPage } from "./shown-page.ts";
 import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
 import { TopBarActions } from "./top-bar.tsx";
@@ -72,6 +73,9 @@ function Chrome() {
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const main = useRef<HTMLElement>(null);
+	// The entry scroll's leave (`useEntryScroll`), run as the main area's element goes: before the views in it are taken
+	// apart, a portal's too.
+	const leaving = useRef<(() => void) | undefined>(undefined);
 	// What an app deciding on the chrome said last: none until it says (hidden), forgotten when it goes. While the
 	// first address loads, nothing is known of what draws it: no chrome yet either, so an app keeping a reader in never
 	// shows it for a moment (a later address keeps the page drawn before it, chrome and all, until it is decided).
@@ -81,7 +85,7 @@ function Chrome() {
 	// stays.
 	const [decided, setDecided] = useState(false);
 	if (!decided && page.kind !== "loading") setDecided(true);
-	const keptIn = page.kind === "app" && page.app.frame === "app" && said !== true;
+	const keptIn = page.kind === "app" && page.app.chrome === "app" && said !== true;
 	const bare = (page.kind === "loading" && !decided) || keptIn;
 	// An app keeping the reader in (no chrome) gets no page-level commands either: no Cmd+K, no text size.
 	usePageCommands(!keptIn);
@@ -94,6 +98,7 @@ function Chrome() {
 			main.current = element;
 			const unmark = mainScope.ref(element);
 			return () => {
+				leaving.current?.();
 				if (main.current === element) main.current = null;
 				unmark?.();
 			};
@@ -136,7 +141,11 @@ function Chrome() {
 					</CommandScopeProvider>
 				</Layout.Main>
 				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
-				<EntryScroll main={main} shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"} />
+				<EntryScroll
+					main={main}
+					shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"}
+					leaving={leaving}
+				/>
 			</Layout.Root>
 			<ModalRouteHost main={main} />
 		</ShownPage.Provider>
@@ -147,8 +156,16 @@ function Chrome() {
  * The main area's position and focus per history entry (`useEntryScroll`), apart from the frame: a step between
  * entries renders it alone. After the main area in the tree, so its effects find the main area there.
  */
-function EntryScroll({ main, shows }: { readonly main: RefObject<HTMLElement | null>; readonly shows: MainShows }) {
-	useEntryScroll(main, shows);
+function EntryScroll({
+	main,
+	shows,
+	leaving,
+}: {
+	readonly main: RefObject<HTMLElement | null>;
+	readonly shows: MainShows;
+	readonly leaving: RefObject<(() => void) | undefined>;
+}) {
+	useEntryScroll(main, shows, leaving);
 	return null;
 }
 
@@ -174,15 +191,27 @@ function codeOf(page: PageShown): unknown {
 	return page.content.kind === "view" ? page.content.shown.entry : undefined;
 }
 
-/** A sentence the chrome says in the main area. */
+/**
+ * A sentence the chrome says in the main area; with nothing to show, an owner's way to the Plugins page too (no app is
+ * there to reach it from).
+ */
 function Note({ text }: { readonly text: "notFound" | "nothingToShow" }) {
 	const { t } = useMessages(messages);
+	const owner = useOwner();
+	const linkHref = useLinkHref();
 	return (
 		<EmptyState.Root data-note={text}>
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{t(text)}</EmptyState.Title>
 				</EmptyState.Copy>
+				{owner && text === "nothingToShow" ? (
+					<EmptyState.Actions>
+						<ButtonLink data-open-plugins="" hierarchy="secondary" href={linkHref(PLUGINS_PAGE)}>
+							{t("openPlugins")}
+						</ButtonLink>
+					</EmptyState.Actions>
+				) : null}
 			</EmptyState.Body>
 		</EmptyState.Root>
 	);

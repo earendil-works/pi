@@ -2,11 +2,12 @@
 // keeps unchanged elements identical so a derive's diff stays cheap.
 
 import type { Context } from "../context/index.ts";
+import { handedOut, keptError } from "../data/internal.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { Batch } from "./batch.ts";
 import { NativeSource } from "./native-source.ts";
-import { type Constant, type Dependent, handedOut, Source, type WatchStart } from "./watchable.ts";
+import { type Constant, type Dependent, Source, type WatchStart } from "./watchable.ts";
 
 /** A JSON watchable as Chord follows it (a state member, a JSON derive source): a source, or a constant. */
 export type DeriveSource = Source | Constant;
@@ -95,9 +96,11 @@ export class Derive extends Source implements Dependent {
 	start(): WatchStart {
 		try {
 			void this.value;
-		} catch (error) {
+		} catch (thrown) {
 			const state = this.#state;
 			if (state.kind === "none") return state;
+			// Its stored failure (an inert copy), never the error the read threw: whoever starts from it keeps it.
+			const error = state.kind === "failed" || state.kind === "detached" ? state.error : keptError(thrown);
 			const last = state.kind === "failed" && this.#good !== NO_VALUE ? this.#good : undefined;
 			return { kind: "failed", error, last };
 		}
@@ -133,7 +136,7 @@ export class Derive extends Source implements Dependent {
 		}
 		this.#sources = NO_SOURCES;
 		this.#declared = undefined;
-		this.#state = { kind: "detached", error };
+		this.#state = { kind: "detached", error: keptError(error) };
 		this.#framed = undefined;
 		this.endWatches();
 	}
@@ -207,15 +210,19 @@ export class Derive extends Source implements Dependent {
 		let after: JsonValue;
 		try {
 			after = this.value;
-		} catch (error) {
+		} catch {
 			// A failure its watches were not told yet, also a first one of a derive that never had a value (its
 			// subscribers wait for its first outcome); none: nothing to tell. Told one with no last value, a last good
 			// value it gained in the batch (a value read mid-batch, then a failure) tells a watch waiting to open that it
 			// can (ERNDL-1797).
-			if (this.#state.kind !== "failed") return;
+			const state = this.#state;
+			if (state.kind !== "failed") return;
 			if (before === TOLD_NO_LAST) {
 				if (this.#good !== NO_VALUE) this.tellRecheck();
-			} else if (before !== TOLD) this.failWatches(error, context);
+			} else if (before !== TOLD) {
+				// Its watches are told its stored failure (an inert copy), never the error the read threw.
+				this.failWatches(state.error, context);
+			}
 			return;
 		}
 		this.#retired = false;
@@ -239,7 +246,9 @@ export class Derive extends Source implements Dependent {
 				values = this.#sources.map((source) => source.value);
 			} catch (error) {
 				// A source with no value (nothing follows it yet, ERNDL-1242) leaves this derive without one: no failure.
-				this.#state = this.#sourceless() ? { kind: "none", error } : { kind: "failed", error };
+				// Kept as its state: an inert copy (the reader gets the error itself, now).
+				const kept = keptError(error);
+				this.#state = this.#sourceless() ? { kind: "none", error: kept } : { kind: "failed", error: kept };
 				throw error;
 			}
 			let value: JsonValue;
@@ -248,7 +257,8 @@ export class Derive extends Source implements Dependent {
 			} catch (error) {
 				if (!this.#failing) this.#report?.(handedOut(error));
 				this.#failing = true;
-				this.#state = { kind: "failed", error };
+				// Kept as its state, every failure of the episode: an inert copy (its compute is plugin code).
+				this.#state = { kind: "failed", error: keptError(error) };
 				throw error;
 			}
 			this.#failing = false;

@@ -17,6 +17,7 @@ import {
 	ordered,
 	type P4Principal,
 	type PluginFacet,
+	RequestInbox,
 	type SessionId,
 	sessionOf,
 	type ThingId,
@@ -24,13 +25,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { CodingApp, Project } from "@earendil-works/p4/v1/coding";
-import {
-	ControlPlugins,
-	FailingOrder,
-	ListedPluginOrder,
-	type PluginsStatus,
-	ProblemOrder,
-} from "@earendil-works/p4/v1/control";
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import { SessionPresence, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -52,6 +47,7 @@ import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcrip
 import { waitFor } from "@testing-library/dom";
 import { type AgentsStandIn, agentRow, agentsStandIn } from "./agent-stand-in.ts";
 import type { ConversationStandIn } from "./conversation-stand-in.ts";
+import { ownerPluginsStandIn } from "./owner-plugins-stand-in.ts";
 import { pathTo } from "./page-tools.ts";
 
 export const PI = ids.workspace("pi");
@@ -87,7 +83,7 @@ function tree(more: Extras): StandInPlace {
 		ticks: EDITOR,
 		// Anna's own role: an owner's Admin at Pi (`RolePlaces`: Pi and every place below).
 		role: "admin",
-		makes: [SessionWorkspace.name, Project.name],
+		makes: more.piMakes ?? [SessionWorkspace.name, Project.name],
 		things: more.thingsInPi ?? [],
 		children: [
 			{
@@ -128,6 +124,8 @@ export type Extras = {
 	readonly thingsInDeployFix?: readonly StandInThing[];
 	/** What p3 opens with (by default nothing of its own: the coding app, from Pi). */
 	readonly p3OpensWith?: OpensWith;
+	/** The kinds Pi offers to make, by default sessions and projects. */
+	readonly piMakes?: StandInPlace["makes"];
 	/** The kinds p3 makes besides sessions. */
 	readonly p3Makes?: readonly KindName[];
 	/** What Pi opens with (by default the coding app; `null`: nothing). */
@@ -154,43 +152,35 @@ function thingPlaces(tree: StandInPlace): StandIn {
 
 /**
  * What the coding app's frame holds of other plugins' servers, served quiet, so a hold never waits unbound (reported
- * once a case outlasts five seconds): who is here in a session (no one), and the owner's plugins (`status`, by default
- * nothing changed; no plugins, problems or failures listed).
+ * once a case outlasts five seconds): who is here in a session (no one), and the owner's plugins
+ * (`ownerPluginsStandIn`: `status`, nothing listed).
  */
 function quiet(status: StandInValue<PluginsStatus>): readonly StandIn[] {
-	const plugins = standInRows("plugins", ListedPluginOrder, []);
-	const problems = standInRows("problems", ProblemOrder, []);
-	const failing = standInRows("failing", FailingOrder, []);
 	return [
-		plugins,
-		problems,
-		failing,
+		...ownerPluginsStandIn(status),
 		{
-			serve: (host, calls) => {
+			serve: (host) => {
 				host.serve(SessionPresence, () => ({ count: constant(0), first: constant([]) }), {
 					admit: () => constant(allow({})),
 				});
-				host.serve(
-					ControlPlugins,
-					(params, _principal, _admitted, self) => ({
-						status: status.watch(self),
-						plugins: plugins.list(self, "plugins").value,
-						problems: problems.list(self, "problems").value,
-						failing: failing.list(self, "failing").value,
-						marks: constant({ dirty: [], install: [], set: true, base: [] }),
-						lastApply: constant(null),
-						supervised: constant(false),
-						apply: (args, ctx) =>
-							calls.answer({ contract: ControlPlugins.name, params, method: "apply", args }, ctx),
-						restart: (args, ctx) =>
-							calls.answer({ contract: ControlPlugins.name, params, method: "restart", args }, ctx),
-					}),
-					{ admit: () => constant(allow({})) },
-				);
 			},
 		},
 	];
 }
+
+const EMPTY_INBOX: StandIn = {
+	serve: (host) =>
+		host.serve(
+			RequestInbox,
+			() => ({
+				revision: constant(""),
+				count: async () => 0,
+				page: async () => ({ rows: [] }),
+				actionablePage: async () => ({ rows: [] }),
+			}),
+			{ admit: () => constant(allow({})) },
+		),
+};
 
 /** The address of `path` (Pi down to its workspace) in the coding app. */
 export function at(path: readonly (typeof PI | SessionId)[]): string {
@@ -243,10 +233,16 @@ export async function codingStandIns(
 		 * and of those `conversations` names (by default each with its main conversation alone).
 		 */
 		readonly agents?: AgentsStandIn;
-		/** More built-in plugins' real page facets (a thing kind's views: `["notes"]`). */
+		/** More built-in plugins' real page facets (a thing kind's views: `["markdown-documents"]`). */
 		readonly builtIns?: readonly string[];
 		/** What the owner's plugins say (`ControlPlugins.status`): by default nothing changed. */
 		readonly pluginsStatus?: StandInValue<PluginsStatus>;
+		/** The Inbox's own server object, empty unless the case supplies it. */
+		readonly requestInbox?: StandIn;
+		/** The Pi's public origin (`PublicOrigin`; by default none: links at the page's own). */
+		readonly publicOrigin?: string;
+		/** The contracts whose holds fail from the page's first render (`behavior.failHolds`), with the test's words. */
+		readonly failHolds?: readonly { readonly name: string }[];
 	},
 	context: Context,
 ): Promise<PageStandIns> {
@@ -259,6 +255,7 @@ export async function codingStandIns(
 				...(options.agents ?? agentsStandIn(agentSessions(world, options.conversations ?? []))).standIns,
 				thingPlaces(world),
 				...quiet(options.pluginsStatus ?? standInValue<PluginsStatus>({ kind: "none" })),
+				options.requestInbox ?? EMPTY_INBOX,
 				...(options.conversations ?? []).map(({ standIn }) => standIn),
 				...(options.serve ?? []),
 			],
@@ -285,9 +282,11 @@ export async function codingStandIns(
 			...(options.storage === undefined ? {} : { storage: options.storage }),
 			...(options.viewport === undefined ? {} : { viewport: options.viewport }),
 			...(options.allowWarnings === undefined ? {} : { allowWarnings: options.allowWarnings }),
+			...(options.publicOrigin === undefined ? {} : { publicOrigin: options.publicOrigin }),
 		},
 		context,
 	);
+	for (const Type of options.failHolds ?? []) page.behavior.failHolds(Type, "test: this hold fails");
 	page.render(<Root />);
 	return page;
 }
@@ -310,6 +309,7 @@ export function sessionModels(providers: StandInValue<ProviderId[]> = standInVal
 					definition: (args, ctx) =>
 						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
 					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+					typed: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "typed", args }, ctx),
 				}),
 				{ admit: () => constant(allow({})) },
 			);

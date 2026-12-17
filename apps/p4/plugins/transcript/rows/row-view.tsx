@@ -5,7 +5,7 @@
 import { memo } from "react";
 import type { AnyRow } from "../rows.ts";
 import { ActivityRow, NO_STEPS } from "./activity-row.tsx";
-import { AnswerRow, StreamingRow } from "./answer-row.tsx";
+import { AnswerRow } from "./answer-row.tsx";
 import { CallRow } from "./call-row.tsx";
 import { EdgeRow, GapRow } from "./edge-row.tsx";
 import { EntryRow } from "./entry-row.tsx";
@@ -33,7 +33,8 @@ export const RowView = memo(function RowView({
 		case "user":
 			return <UserRow entry={row.entry} expand={expand} />;
 		case "answer":
-			return <AnswerRow entry={row.entry} final={row.final} alone={row.alone} />;
+		case "streaming":
+			return <AnswerRow row={row} />;
 		case "activity":
 			return (
 				<ActivityRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />
@@ -59,15 +60,13 @@ export const RowView = memo(function RowView({
 		case "entry":
 			return <EntryRow entry={row.entry} expand={expand} />;
 		case "marker":
-			return <MarkerRow marks={row.marks} active={false} text={row.handoffText} />;
+			return <MarkerRow marks={row.marks} running={undefined} text={row.handoffText} />;
 		case "failed":
 			return <FailedRow entry={row.entry} />;
-		case "streaming":
-			return <StreamingRow id={row.key} alone={row.alone} />;
 		case "queued":
 			return <QueuedRow item={row.item} />;
 		case "compacting":
-			return <MarkerRow marks="compacted" active />;
+			return <MarkerRow marks="compacted" running={row.task} />;
 		case "run-failed":
 			return <RunFailedRow />;
 	}

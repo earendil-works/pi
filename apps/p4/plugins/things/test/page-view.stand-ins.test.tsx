@@ -329,7 +329,7 @@ describe("an arrival address", () => {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),
 					name: "Root",
-					things: [{ thing, kind: ids.kind("pi.notes.notes"), name: "Plans", ticks: ["read"] }],
+					things: [{ thing, kind: ids.kind("pi.markdown-documents.document"), name: "Plans", ticks: ["read"] }],
 				},
 				builtIns: ["things"],
 				address: `/at/w/${pi}/t/${thing}/settings`,

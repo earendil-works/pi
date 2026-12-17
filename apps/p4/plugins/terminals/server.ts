@@ -2,7 +2,9 @@
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
+import { serveToolSwitches } from "@earendil-works/p4/v1/server/harness";
 import { serveAttach } from "./attach.ts";
+import { TERMINAL_SWITCHES, TerminalToolsKind } from "./contract.ts";
 import { serveHost } from "./host.ts";
 import { serveMachineTerminals } from "./machine-terminals.ts";
 import { terminalsPlugin } from "./plugin.ts";
@@ -17,7 +19,9 @@ import { serveTerminalTools } from "./tools-object.ts";
  */
 const WASM_CSP: Readonly<Record<string, readonly string[]>> = { "script-src": ["'wasm-unsafe-eval'"] };
 
+// The terminal tools kind's switches are the harness's (`serveToolSwitches`).
 export default defineFacet((host) => {
+	serveToolSwitches(host, TerminalToolsKind, TERMINAL_SWITCHES);
 	serveStore(host);
 	serveHost(host);
 	serveTerminals(host);

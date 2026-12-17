@@ -40,6 +40,7 @@ import {
 	grantedOf,
 	instancesOf,
 	memoryStore,
+	patchMethod,
 	rejection,
 	Server,
 	settledHeap,
@@ -60,11 +61,15 @@ const tracked = {
 
 /** The contract each remote object was first held for: the object keeps only its version's data, not a contract. */
 const heldFor = new WeakMap<RemoteObject, Contract>();
-const hold = RemoteObject.prototype.hold;
-RemoteObject.prototype.hold = function (this: RemoteObject, binding: Binding) {
-	if (!heldFor.has(this)) heldFor.set(this, binding.contract);
-	hold.call(this, binding);
-};
+patchMethod(
+	RemoteObject.prototype,
+	"hold",
+	(hold) =>
+		function (this: RemoteObject, binding: Binding) {
+			if (!heldFor.has(this)) heldFor.set(this, binding.contract);
+			hold.call(this, binding);
+		},
+);
 
 const Rows = defineTable("ret.rows", {
 	version: 1,

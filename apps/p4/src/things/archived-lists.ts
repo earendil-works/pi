@@ -1,4 +1,5 @@
-// The archive list of a workspace W (target §14, "Archive list"; `useArchived`), read from the store.
+// The archive list of a workspace W (target §14, "Archive list"; `useArchived`), and one archived workspace's place
+// (`ArchivedPlace`), read from the store.
 // An archived workspace is no row of the World's (the caches keep live rows), so the list reads the store, judged by
 // the same rule as every list (`roleAt`), and what a restore would give as the restore decides it. A row is shown to
 // whom a restore would give a role there and who is present or inert at its parent now (that parent's name is theirs
@@ -10,6 +11,8 @@
 // path order, a few at a time; in path order a line's subtree is one range right after it, so once an archived (or
 // removed) line is met, the next seek starts past its subtree. The lines read are the rows and at most one seek's worth
 // per archived or removed subtree, however much each holds. Read only while the list is open (`list-watches.ts`).
+// One archived workspace's place is the same rule over one line read by key: it is found exactly where an archive list
+// at or above its parent would show it, so a caller who knows only its id learns its parent and nothing more.
 import {
 	and,
 	eq,
@@ -30,10 +33,17 @@ import type { ListReads } from "./list-rows.ts";
 import type { ArchivedRow } from "./lists.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import { type RoleRowView, roleAt } from "./role-at.ts";
-import { pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
+import { NOT_ARCHIVED, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
 
-/** Which archive list: a workspace's (`""`: Pi's), as a person or a session's agents. */
-export type ArchivedSource = { readonly workspace: WorkspaceId; readonly caller: PathAsker };
+/**
+ * What is read, as a person or a session's agents: the archive list of a workspace (`below`; `""`: Pi's), or one
+ * archived workspace by its id (`one`: its row where an archive list would show it, else none).
+ */
+export type ArchivedSource = {
+	readonly kind: "below" | "one";
+	readonly workspace: WorkspaceId;
+	readonly caller: PathAsker;
+};
 
 /** An archive list as it is read: its workspace resolved, and whether a workspace is on its reader's paths now. */
 export type ArchivedRead = ArchivedSource & { readonly onPath: (workspace: WorkspaceId) => boolean };
@@ -44,18 +54,44 @@ export type ArchivedRead = ArchivedSource & { readonly onPath: (workspace: Works
  */
 export type ArchivedFound = { readonly rows: ArchivedRow[]; readonly depends: ReadonlySet<ThingOrWorkspaceId> };
 
-/** The rows of archive list `source` now (see the file's head), read in `tx` (`t`'s tables), judged over `reads`. */
-export async function archivedRows(
+/** The rows `source` reads now (see the file's head), read in `tx` (`t`'s tables), judged over `reads`. */
+export async function archivedRows(tx: Tx, t: Tables, reads: ListReads, source: ArchivedRead): Promise<ArchivedFound> {
+	const found =
+		source.kind === "below"
+			? await archivedBelow(tx, t, reads, source.workspace)
+			: await archivedLine(tx, t, reads, source.workspace);
+	return judged(tx, t, reads, source, found);
+}
+
+/** The archived lines below live workspace `workspace` whose parent is live (`archivedTops`); none for another. */
+async function archivedBelow(tx: Tx, t: Tables, reads: ListReads, workspace: WorkspaceId): Promise<ArchivedLine[]> {
+	const line = reads.c.workspaces.get({ workspace });
+	// No such live workspace, or one below a removed line: nothing below it counts.
+	if (line === undefined || reads.rules.walkOf(workspace) === undefined) return [];
+	return archivedTops(tx, t, reads, line.pathText);
+}
+
+/** Workspace `workspace`'s line, read by key, when it is archived and its parent is live; else none. */
+async function archivedLine(tx: Tx, t: Tables, reads: ListReads, workspace: WorkspaceId): Promise<ArchivedLine[]> {
+	const line = await tx.get(t.workspaces, { workspace });
+	if (line === undefined || line.archivedAt === NOT_ARCHIVED) return [];
+	// Its parent live and on no removed line's subtree, as an archive list's seek finds its rows.
+	const live = reads.c.workspaces.get({ workspace: line.parent }) !== undefined;
+	return live && reads.rules.walkOf(line.parent) !== undefined ? [line] : [];
+}
+
+/**
+ * Of `found` (archived lines whose parent is live), the rows shown to `source`'s reader: present or inert at the
+ * parent, and given a role there by a restore.
+ */
+async function judged(
 	tx: Tx,
 	t: Tables,
 	reads: ListReads,
-	{ workspace, caller, onPath }: ArchivedRead,
+	{ caller, onPath }: ArchivedRead,
+	found: readonly ArchivedLine[],
 ): Promise<ArchivedFound> {
-	const line = reads.c.workspaces.get({ workspace });
-	// No such live workspace, or one below a removed line: nothing below it counts.
-	if (line === undefined || reads.rules.walkOf(workspace) === undefined) return NOTHING;
 	const who = reads.rules.who(caller);
-	const found = await archivedTops(tx, t, reads, line.pathText);
 	// Where the reader stands at its parent: present, or inert there.
 	const lines = found.filter(({ parent }) => onPath(parent) || reads.rules.presentAt(parent, who));
 	if (lines.length === 0) return NOTHING;
@@ -73,7 +109,7 @@ export async function archivedRows(
 		.filter((line) => {
 			const steps = [
 				{ at: line.workspace, private: line.private || closed.has(line.workspace) },
-				// The parent is live, and so is every line above it (the seek checked those below W, the start W's walk).
+				// The parent is live, and so is every line above it (checked where the line was found).
 				...reads.rules.walkOf(line.parent)!,
 			];
 			const rowOf = (at: string, key: string) =>

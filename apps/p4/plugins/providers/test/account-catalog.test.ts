@@ -2,7 +2,7 @@
 // `/models/user` over its provider's catalog, with the key's prices) once fetched; a sign-in again fetches again with
 // the new key; a failed fetch keeps the last list, and a Refresh says why; a model it can't use is left out. A Radius
 // login shows its gateway's models. The stand-ins (OpenRouter's address, its requests sent there through a mocked
-// `fetch`; the Radius gateway, by `P4_RADIUS_GATEWAY`) are one loopback server: no case reaches the internet.
+// `fetch`; the Radius gateway, by `PI_ROAM_RADIUS_GATEWAY`) are one loopback server: no case reaches the internet.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock, type TestContext } from "node:test";
@@ -55,7 +55,7 @@ afterEach(async () => {
 	s = undefined;
 	mock.restoreAll();
 	await stand.close();
-	delete process.env.P4_RADIUS_GATEWAY;
+	delete process.env.PI_ROAM_RADIUS_GATEWAY;
 });
 
 /** Starts the server (`options`: its catalogs' origin), and answers the first three of OpenRouter's chat models' ids. */
@@ -120,10 +120,10 @@ async function signedInAgainDuringFetch(t: TestContext, ids: readonly string[], 
 	});
 }
 
-/** A new login of model provider `provider` at `providerType` with API key `key`, following `variable` when given. */
-async function signIn(provider: ProviderId, providerType: string, key: string, variable?: string) {
+/** A new login of model provider `provider` at `providerType` with API key `key`. */
+async function signIn(provider: ProviderId, providerType: string, key: string) {
 	const store = await s!.host.get(ModelProviderStore, {}, context);
-	await store.create(await held(provider, providerType, key, variable), context);
+	await store.create(await held(provider, providerType, key), context);
 }
 
 /** Model provider `provider` at `providerType` signs in again, with API key `key`. */
@@ -132,8 +132,8 @@ async function signInAgain(provider: ProviderId, providerType: string, key: stri
 	await store.replace(await held(provider, providerType, key), context);
 }
 
-/** A finished sign-in of model provider `provider` at `providerType` with API key `key` (following `variable`). */
-function held(provider: ProviderId, providerType: string, key: string, variable?: string) {
+/** A finished sign-in of model provider `provider` at `providerType` with API key `key`. */
+function held(provider: ProviderId, providerType: string, key: string) {
 	return holdProviderSignIn(
 		s!.host,
 		{
@@ -141,7 +141,6 @@ function held(provider: ProviderId, providerType: string, key: string, variable?
 			providerType: own.providerType(providerType),
 			flow: flowOf(builtInKindOf(providerType)!),
 			credential: { type: "api_key", key },
-			...(variable === undefined ? {} : { source: { kind: "env" as const, variable } }),
 		},
 		context,
 	);
@@ -246,7 +245,7 @@ describe("an OpenRouter login", () => {
 
 describe("a Radius login", () => {
 	it("shows its gateway's models", async () => {
-		process.env.P4_RADIUS_GATEWAY = stand.origin;
+		process.env.PI_ROAM_RADIUS_GATEWAY = stand.origin;
 		stand.answer = (request) =>
 			request.url.pathname === "/v1/config"
 				? { status: 200, body: { baseUrl: `${stand.origin}/v1`, models: [gatewayModel("org-chat")] } }
@@ -262,21 +261,6 @@ describe("a Radius login", () => {
 });
 
 describe("when a login's list is fetched again", () => {
-	it("fetches at once with a followed variable's new key", async () => {
-		const ids = await started();
-		stand.answer = byKey(ids);
-		const thing = await s!.thing();
-		await signIn(thing, "openrouter", "k", "OPENROUTER_API_KEY");
-		await accountModelsOf(s!, thing, "openrouter", (rows) => rows.length === 2);
-		const store = await s!.host.get(ModelProviderStore, {}, context);
-		assert.deepEqual(await store.keyChanged({ variable: "OPENROUTER_API_KEY", key: "k2" }, context), {
-			changed: true,
-			failed: false,
-		});
-		const rows = await accountModelsOf(s!, thing, "openrouter", (rows) => rows.length === 1);
-		assert.deepEqual(idsOf(rows), [ids[2]]);
-	});
-
 	it("fetches at once when OpenRouter's pi.dev catalog is another than the one its list was built from", async () => {
 		const ids = await started({ modelCatalogOrigin: stand.origin });
 		const fresh = { ...(await definitionOf(ids[0]!)), id: "x/new", name: "x/new" };
@@ -490,7 +474,7 @@ describe("a login that must sign in again", () => {
 
 describe("a Radius login's failed fetch", () => {
 	it("says why with no part of its key, also when the gateway's answer echoed it cut off", async () => {
-		process.env.P4_RADIUS_GATEWAY = stand.origin;
+		process.env.PI_ROAM_RADIUS_GATEWAY = stand.origin;
 		// Long enough that pi-ai cuts the echoed body (512 characters) inside it.
 		const key = `radius-sentinel-${"x".repeat(600)}`;
 		stand.answer = (request) => ({
@@ -516,7 +500,7 @@ describe("a Radius login's list of another gateway", () => {
 			request.url.pathname === "/v1/config"
 				? { status: 200, body: { baseUrl: `${stand.origin}/v1`, models: [gatewayModel(id)] } }
 				: { status: 404 };
-		process.env.P4_RADIUS_GATEWAY = stand.origin;
+		process.env.PI_ROAM_RADIUS_GATEWAY = stand.origin;
 		stand.answer = gateway("org-chat");
 		s = await providersServer([], [accountModels]);
 		const thing = await s.thing();
@@ -525,7 +509,7 @@ describe("a Radius login's list of another gateway", () => {
 		const other = await catalogStandIn();
 		try {
 			other.answer = () => ({ status: 503 });
-			process.env.P4_RADIUS_GATEWAY = other.origin;
+			process.env.PI_ROAM_RADIUS_GATEWAY = other.origin;
 			s = await s.restart();
 			// Held while the other gateway is asked (and fails): its first list is still the one of the gateway before.
 			await holdingAccount(thing, "radius", async () => {
@@ -562,3 +546,76 @@ function gatewayModel(id: string) {
 		maxTokens: 8_000,
 	};
 }
+
+describe("an own list's key source", () => {
+	// A reviewer's reproduction: a proxy's key was sent to OpenRouter's own address for the key's list.
+	it("fetches at the configured address, never the default one, with a proxy's key", async () => {
+		const ids = await started();
+		const targets: string[] = [];
+		mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+			targets.push(input instanceof Request ? input.url : String(input));
+			return Response.json({ data: [{ id: ids[0] }] });
+		});
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const config = await store.setConnection(
+			{ provider, owner: true, patch: { baseUrl: `${stand.origin}/proxy` } },
+			context,
+		);
+		await store.signInAt(
+			{ signIn: await held(provider, "openrouter", "test-proxy"), revision: config.revision },
+			context,
+		);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+			assert.deepEqual(targets, [`${stand.origin}/proxy/models/user`]);
+		});
+	});
+
+	// A reviewer's reproduction: owners' key values have no secret token, so one's list stayed shown for the next.
+	it("drops the list of an owner's former key value and fetches again", async () => {
+		const ids = await started();
+		stand.answer = byKey(ids);
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const config = await store.setKeyValue({ provider, keyValue: "!echo k", revision: own.revision("") }, context);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+			const before = account.refreshedAt.value;
+			await store.setKeyValue({ provider, keyValue: "!echo k2", revision: config.revision }, ctx);
+			const rows = await accountModelsOf(s!, provider, "openrouter");
+			assert.notDeepEqual(sorted(idsOf(rows)), sorted(ids.slice(0, 2)), "not the former key's list");
+			await until(
+				account.refreshedAt,
+				(now) => now.kind === "refreshed" && now !== before,
+				within("the new key's list", ctx),
+			);
+		});
+	});
+});
+
+describe("an own list of an owner's key value", () => {
+	// A reviewer's reproduction: the store's opening cleanup compared the list's key source with a Secrets token.
+	it("is kept across a restart while that is still the key, and across a change elsewhere in the configuration", async () => {
+		const ids = await started();
+		stand.answer = byKey(ids);
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const keyed = await store.setKeyValue({ provider, keyValue: "!echo k", revision: own.revision("") }, context);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+		});
+		const old = (await store.catalogs.one.page({ provider }, 1, context)).items[0]!;
+		assert.equal(old.catalog.models.length, 2);
+		await store.setHeader({ provider, owner: true, name: "X-Plain", value: "p" }, context);
+		assert.equal((await store.catalogAuth({ provider }, context)).keySource, old.token, "a header: the same key");
+		assert.notEqual(keyed.revision, "");
+		s = await s!.restart();
+		const now = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal((await now.catalogAuth({ provider }, context)).keySource, old.token);
+		assert.equal((await now.catalogs.one.page({ provider }, 1, context)).items[0]?.catalog.models.length, 2);
+	});
+});

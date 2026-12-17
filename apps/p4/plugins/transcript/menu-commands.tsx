@@ -5,14 +5,20 @@
 // listened for by the field alone; Stop run has no default key, since Escape everywhere else belongs to sheets, menus
 // and popups (one bound here would stop a run where a person meant to close something); a person may add one. Detail
 // level…: handled at the page level by the plugin's page hold (`DetailCommandHold`), a page of the four detail levels,
-// the current one checked, a pick writing the person's `DetailLevel`.
+// the current one checked, a pick writing the person's `DetailLevel`. Compact context…: as Stop run, the composer's
+// while the reader has Configure on its conversation, a page whose query is the instructions (pi's `/compact
+// [instructions]`): its one item compacts, with what is typed as the instructions, through the composer's action on the
+// feed, which keeps the feed held while the compaction is out (10-60 s), so leaving the session meanwhile cuts nothing.
 
 import type { Context, FacetSelf } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import type { Compact } from "@earendil-works/p4/v1/sessions";
 import {
 	CheckIcon,
 	type Command,
+	CompressIcon,
 	command,
+	type Result,
 	StopCircleIcon,
 	useAction,
 	useCommand,
@@ -39,10 +45,18 @@ export const ChangeDetail: Command = {
 	icon: VisibilityIcon,
 };
 
+/** Compact context…: a page whose query is what the summary should keep. */
+export const CompactContext: Command = {
+	id: transcriptPlugin.id("compact"),
+	title: messages.message("compactCommand"),
+	icon: CompressIcon,
+};
+
 /** Declares the transcript's menu commands from its web facet. */
 export function menuCommands(self: FacetSelf): void {
 	command(self, StopRun);
 	command(self, ChangeDetail);
+	command(self, CompactContext);
 }
 
 /**
@@ -52,6 +66,52 @@ export function menuCommands(self: FacetSelf): void {
 export function useStopRun(stop: ((context: Context) => Promise<unknown>) | undefined): void {
 	const action = useAction();
 	useCommand(StopRun, stop === undefined ? undefined : () => action.run(stop));
+}
+
+/**
+ * A compaction run through its holder's action on the feed (`useAction(feed.can.configure).overlap`), which keeps the
+ * feed held while the call is out: its result.
+ */
+export type Compacting = (args: Compact) => Promise<Result<unknown>>;
+
+/**
+ * Compact context…'s handler for a composer: mounted with `compact` while the reader has Configure; none otherwise. A
+ * refusal ("Nothing to compact yet") goes to `refused`, for the composer to say: the menu is closed by then. Every pick
+ * calls `compact`, a second one while one is out too (the worker refuses it: "A compaction is already running"), so
+ * `compact` runs through `overlap`, never `run`, which would drop it unsaid.
+ */
+export function useCompactContext(compact: Compacting | undefined, refused: (error: string) => void): void {
+	useCommand(
+		CompactContext,
+		compact === undefined
+			? undefined
+			: () => ({
+					page: (
+						<CompactPage
+							compact={(args) =>
+								void compact(args).then((result) => {
+									if (result.kind === "failed") refused(result.error);
+								})
+							}
+						/>
+					),
+				}),
+	);
+}
+
+/** Compact context…'s page: one item, compacting with the query as the instructions (none typed: none). */
+function CompactPage({ compact }: { readonly compact: (args: Compact) => void }) {
+	const { t } = useMessages(messages);
+	const instructions = useCommandMenuQuery().trim();
+	return (
+		<CommandGroup title={messages.message("compactTitle")}>
+			<CommandItem
+				icon={CompressIcon}
+				onPick={() => compact(instructions === "" ? {} : { instructions })}
+				title={instructions === "" ? t("compactNow") : t("compactWith", instructions)}
+			/>
+		</CommandGroup>
+	);
 }
 
 /** The page hold: Detail level…'s handler, for the page's life. */

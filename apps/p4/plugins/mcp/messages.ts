@@ -5,12 +5,11 @@ import { mcpPlugin } from "./plugin.ts";
 /** The mcp plugin's texts, by key. */
 export const messages = mcpPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "MCP servers",
 		kindTitle: "MCP server",
 		tickRead: "See its status and tools",
 		tickUse: "Use its tools",
-		tickEdit: "Change and reconnect it",
+		tickEdit: "Change it, reconnect it and sign in",
+		tickConfigure: "Change and reconnect it",
 		connectsThrough: "Connects through",
 		http: "Web address",
 		stdio: "Program on This device",
@@ -57,13 +56,22 @@ export const messages = mcpPlugin.messages({
 		signInAction: "Sign in",
 		signInAgainAction: "Sign in again",
 		signOut: "Sign out",
+		// The agents' ask for a sign-in (`sign-in-form.tsx`).
+		signInRequestTitle: (name: string) => (name === "" ? "Sign in to an MCP server" : `Sign in to ${name}`),
+		signInRequestFinish: "Done",
+		signInRequestDecline: "Decline",
+		signInRequestUnavailable: "You can't sign in to this server here.",
+		signInRequestFailed: "Your reply didn't go through. Try again.",
 		addressChanged: "The server's address changed while you were signing in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
+		movingToSource: "Moving to the address its sign-in moved to.",
 		sourceFixed:
 			"This server's address and how Pi signs in to it come from another part of Pi, and can't be changed here.",
 		sourceGoneLabel: "an account no longer here",
 		sourceGoneProblem: "The account Pi signs in to this server with is no longer in Pi.",
+		// A change of the address of a server kept from an mcp.json file (this Pi's or its administrator's), refused.
+		keptField: (file: string) => `Its address is set in ${file} and can't be changed here.`,
 		signedInThrough: (label: string) => `Signed in through ${label}`,
 		filesTitle: "mcp.json",
 		filesTickRead: "See which files' servers run",

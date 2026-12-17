@@ -34,7 +34,7 @@ afterEach(async () => {
 
 describe("a channel's pipe", () => {
 	it("is named by its socket path whatever the letters' case, one name per channel", () => {
-		const server = "C:\\Users\\ann\\AppData\\Local\\Pi\\Pis\\default\\server.sock";
+		const server = "C:\\Users\\ann\\AppData\\Local\\Pi\\pis\\default\\server.sock";
 		assert.match(pipeOf(server), /^\\\\\.\\pipe\\p4-[0-9a-f]{32}$/);
 		assert.equal(pipeOf(server), pipeOf(server.toUpperCase()), "Windows names a file whatever its case");
 		assert.notEqual(pipeOf(server), pipeOf(server.replace("server.sock", "supervisor.sock")));

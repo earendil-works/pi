@@ -46,17 +46,19 @@ const ScopeContext = createContext<Scope | undefined>(undefined);
 
 /**
  * A scope: the handlers below it belong to it. `modal`: an overlay (the walk from inside goes on to the page-level
- * scope, not to the view under it). `keeps: "ctrl"`: off a Mac, Ctrl chords inside stay with the content, but for the
- * handlers inside it and keys flagged `inKeptViews` (a terminal, a code editor).
+ * scope, not to the view under it). `keeps: "control-keys"`: a key that types a control character (Ctrl+C, Ctrl+_)
+ * pressed inside is the content's, but for the handlers inside it (a terminal's program gets it); every other key
+ * reaches the page's commands as anywhere.
  */
 export function CommandScope(props: {
 	readonly modal?: true;
-	readonly keeps?: "ctrl";
+	readonly keeps?: "control-keys";
 	readonly children: ReactNode;
 }): ReactNode {
 	const kind = props.modal === true ? "overlay" : "part";
-	const name = kind === "overlay" ? "overlay" : props.keeps === "ctrl" ? "kept" : "scope";
-	return createElement(BoxScope, { kind, name, keeps: props.keeps === "ctrl" }, props.children);
+	const keeps = props.keeps === "control-keys";
+	const name = kind === "overlay" ? "overlay" : keeps ? "kept" : "scope";
+	return createElement(BoxScope, { kind, name, keeps }, props.children);
 }
 
 /**

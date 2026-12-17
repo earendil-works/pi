@@ -93,16 +93,22 @@ function mentionPart({ type, subject, label }: MentionChip): MentionPart {
 
 /** The message as text: what is copied and what a reverted mention becomes; a mention is its `@<label>`. */
 export function toText(value: Message): string {
-	return toParts(value)
-		.map((part) => (typeof part === "string" ? part : `@${part.label}`))
-		.join("");
+	return saidText(toParts(value));
+}
+
+/** The said text `parts` make, as the worker makes it: words, and each mention as `@<label>`. */
+export function saidText(parts: readonly SendPart[]): string {
+	return parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
 }
 
 /**
  * What a sent message said as a composer value again (a queued message taken back to edit): its words, and each mention
  * whose stored place still holds its words (`@<label>`) as a new chip there; any other stays words.
  */
-export function saidValue(text: string, mentions: readonly SentMention[]): Message {
+export function saidValue(
+	text: string,
+	mentions: readonly Pick<SentMention, "type" | "subject" | "label" | "at" | "end">[],
+): Message {
 	const value: (string | MessageChip)[] = [];
 	let from = 0;
 	for (const { type, subject, label, at, end } of mentions) {

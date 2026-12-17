@@ -58,6 +58,7 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import harnessWorker from "../../../../plugins/harness/worker.ts";
 import { serveHolding } from "../../../../plugins/sessions/holding.ts";
+import { sessionMentionWorker } from "../../../../plugins/sessions/session-expansion.ts";
 import { serveSettings } from "../../../../plugins/sessions/settings.ts";
 import { AgentStore } from "../../../../plugins/sessions/store.ts";
 import { sessionTools } from "../../../../plugins/sessions/tools.ts";
@@ -66,8 +67,10 @@ import { openPrivateStore, privateDirectory } from "../../../files.ts";
 import { IDLE_MS } from "../../../server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
+import { scripted } from "./faux-model-provider/worker.ts";
 import { owner } from "./identities.ts";
 import type { PagePerson } from "./open-page.ts";
+import { builtInPlugin } from "./plugin-facet.ts";
 import { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 import type { TestServer } from "./test-server.ts";
 
@@ -171,6 +174,7 @@ export async function testHarness(
 	const provided = await realpath(TEST_MODEL_PROVIDER);
 	const first = await shippedScripts(runtime.value, dirs, provided, context);
 	if (!first.provided) throw new Error("testHarness: the test server has no TEST_MODEL_PROVIDER among its plugins");
+	const mentions = await realpath(builtInPlugin("mentions"));
 	const by = await owner(server, context);
 	const location = options.location ?? null;
 	const place = await agentPlace(server, by, location, context);
@@ -193,7 +197,9 @@ export async function testHarness(
 		session: place.session,
 		dir,
 		errors,
-		fixture: fixtureFacet(model, followed ? "followed" : settings),
+		fixture: fixtureFacet(model, followed ? "followed" : settings, {
+			mentions: first.scripts.some(({ plugin }) => plugin.dir === mentions),
+		}),
 	};
 	// The directory is the setup's until it succeeds: a failure (a cancellation too) leaves nothing behind.
 	let started: Worker | undefined;
@@ -277,8 +283,8 @@ async function abandon(worker: Worker | undefined, dir: string, error: unknown, 
 
 /**
  * Makes the agent's place on `server`: a session right below Pi, made by `by` (the machine's owner) with no model of
- * its own (the fixture's settings choose the faux model) and `location` as its start location; its workspace and its
- * id.
+ * its own (the fixture's settings choose the faux model) and `location` as its start folder (`null`: a scratch folder on
+ * This device, as a session's make takes it); its workspace and its id.
  */
 function agentPlace(
 	server: Pick<TestServer, "host">,
@@ -293,7 +299,12 @@ function agentPlace(
 		const { workspace } = await makeWorkspace(
 			things,
 			SessionWorkspace,
-			{ workspace: pi, name: "Agent", input: { model: null, location }, by: author },
+			{
+				workspace: pi,
+				name: "Agent",
+				input: { model: null, location: location === null ? null : { kind: "folder", location } },
+				by: author,
+			},
 			ctx,
 		);
 		const session = sessionOf(workspace);
@@ -327,8 +338,9 @@ async function shippedScripts(
 }
 
 /**
- * The faux model under the test model provider thing's id (the harness's provider name), and the main conversation's
- * latest request as the model received it: only the latest is kept (it carries the whole context), and only once the
+ * The faux model under the test model provider thing's id (the harness's provider name), with the test model
+ * provider's fixed image and classifier answers (`scripted`'s), and the main conversation's latest request as the model
+ * received it: only the latest is kept (it carries the whole context), and only once the
  * main conversation's provider session (`main`) is known.
  */
 type RecordingModel = {
@@ -346,6 +358,7 @@ function recordingModel(thing: ProviderId): RecordingModel {
 		// The definitions are plain JSON, so their `input` is text to TypeScript: the two kinds pi-ai's models take.
 		models: FAUX_MODELS.map(({ id, reasoning, input }) => ({ id, reasoning, input: input as ("text" | "image")[] })),
 	});
+	const { generateImages, classify } = scripted();
 	const model: RecordingModel = {
 		faux,
 		thing,
@@ -353,6 +366,8 @@ function recordingModel(thing: ProviderId): RecordingModel {
 		last: [],
 		provider: {
 			...faux.provider,
+			generateImages,
+			classify,
 			streamSimple: (request, context, options) => {
 				if (options?.sessionId !== undefined && options.sessionId === model.main) model.last = context.messages;
 				return faux.provider.streamSimple(request, context, options);
@@ -412,7 +427,7 @@ function heldOf(holding: Holding | undefined | null, thing: ThingId): HeldThing 
 }
 
 /** Chooses `model` for session `session` on its agent thing, as the server's store writes a choice. */
-async function agentModel(
+export async function agentModel(
 	server: Pick<TestServer, "host">,
 	session: SessionId,
 	model: NonNullable<KnownSettings["model"]>,
@@ -424,16 +439,24 @@ async function agentModel(
 }
 
 /**
- * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), the session's
- * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model
- * provider's part giving the faux provider while its thing is held.
+ * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), its tools, its
+ * mention type when the worker loads the mentions plugin (`beside.mentions`), the session's settings (the fixture's, or
+ * followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the
+ * faux provider while its thing is held.
  */
-function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
+function fixtureFacet(
+	model: RecordingModel,
+	settings: SessionSettings | "followed",
+	beside: { readonly mentions: boolean },
+): Facet<P4Principal> {
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
-		// The sessions plugin's kinds' tools, as its worker facet gives them (the fixture stands in for that facet).
+		// The sessions plugin's kinds' tools and its mention type, as its worker facet gives them (the fixture stands in
+		// for that facet). In a Pi the mentions plugin always runs beside it; here only when the test loads it: a
+		// contribution to a registry nothing serves is reported (`registry_undeclared`) as the worker's error.
 		sessionTools(host);
+		if (beside.mentions) sessionMentionWorker(self);
 		if (settings === "followed") serveSettings(host);
 		else self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>

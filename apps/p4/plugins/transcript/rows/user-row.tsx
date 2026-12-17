@@ -5,12 +5,12 @@
 
 import { IconButton, Message } from "@earendil-works/elanor-react";
 import type { EpochMs } from "@earendil-works/p4/v1";
-import type { SentMention } from "@earendil-works/p4/v1/harness";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
+import { ChatEntry } from "@earendil-works/p4/v1/sessions";
 import { type EntryRecord, Menu, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
-import { imagesOf, saidOf, sentAtOf, textOf } from "../content.ts";
+import { imagesOf, type ShownMention, saidOf, sentAtOf, textOf } from "../content.ts";
 import { SenderLine } from "../contract.web.ts";
 import { MentionChipView } from "../mention-chip.tsx";
 import { useMessageLabels } from "../message-labels.ts";
@@ -21,14 +21,19 @@ import { TranscriptContext } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 
-/** A user entry's message: an input entry's by its author, a `pi.user` as Durable's own. */
+/**
+ * A user entry's message: an input entry's by its author, a `pi.user` as Durable's own, a chat message (chat mode) by its
+ * person, marked as said to the people here.
+ */
 export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readonly expand?: object | undefined }) {
 	const senders = use(SendersContext);
+	const labels = useMessageLabels();
 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
 	const sender = senderOf(author, senders);
 	return (
 		<UserMessage
 			expand={expand}
+			footer={entry.kind === ChatEntry.kind ? labels.chat : undefined}
 			sender={sender}
 			text={textOf(content)}
 			mentions={mentions}
@@ -62,7 +67,7 @@ export function UserMessage(props: {
 	readonly sender: Sender;
 	readonly text: string;
 	/** Its mentions, at their places in `text` (none by default). */
-	readonly mentions?: readonly SentMention[] | undefined;
+	readonly mentions?: readonly ShownMention[] | undefined;
 	readonly images?: ReactNode;
 	readonly sentAt?: EpochMs | undefined;
 	readonly pending?: boolean;
@@ -219,7 +224,7 @@ function BubbleMenu(props: { readonly actions: readonly MessageAction[]; readonl
 	);
 }
 
-const NO_MENTIONS: readonly SentMention[] = [];
+const NO_MENTIONS: readonly ShownMention[] = [];
 
 /** Another agent's output as Markdown, an answer's look and mentions. */
 function AgentText({ text }: { readonly text: string }) {
@@ -233,7 +238,7 @@ function AgentText({ text }: { readonly text: string }) {
  * keeps them whole. Every run is cut from the said text by place, so the chips' words, as copied and read aloud, are
  * the said text's (`@<label>`).
  */
-function SaidText({ text, mentions }: { readonly text: string; readonly mentions: readonly SentMention[] }) {
+function SaidText({ text, mentions }: { readonly text: string; readonly mentions: readonly ShownMention[] }) {
 	const shared = use(TranscriptContext);
 	const parts = useMemo(() => messageParts(text), [text]);
 	const where = useMemo<MentionWhere | undefined>(
@@ -275,7 +280,7 @@ function SaidText({ text, mentions }: { readonly text: string; readonly mentions
 }
 
 /** Whether `mention`'s place lies in one of a quote's `lines`. */
-function inQuote(mention: SentMention, lines: readonly QuotedLine[]): boolean {
+function inQuote(mention: ShownMention, lines: readonly QuotedLine[]): boolean {
 	return lines.some((line) => mention.at >= line.at && mention.end <= line.at + line.text.length);
 }
 
@@ -286,7 +291,7 @@ function inQuote(mention: SentMention, lines: readonly QuotedLine[]): boolean {
 function WithMentions(props: {
 	readonly text: string;
 	readonly at: number;
-	readonly mentions: readonly SentMention[];
+	readonly mentions: readonly ShownMention[];
 	readonly where: MentionWhere;
 }) {
 	const { text, at, mentions, where } = props;

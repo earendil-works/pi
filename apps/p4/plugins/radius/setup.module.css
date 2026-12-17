@@ -1,9 +1,0 @@
-/*
- * Home's Radius card (`setup-card.tsx`). Elanor's tokens only.
- */
-
-/* Why the account must sign in again: its words select. */
-.notice {
-	-webkit-user-select: text;
-	user-select: text;
-}

@@ -5,7 +5,7 @@
 
 import { type Context, withAbortSignal } from "../context/index.ts";
 import type { FailureCause } from "../data/index.ts";
-import { asChordError, checkParams, waitingFor } from "../data/internal.ts";
+import { asChordError, checkParams, keptCause, keptError, waitingFor } from "../data/internal.ts";
 import type { Caller } from "./ctx.ts";
 import type { AnyHost } from "./host.ts";
 import type { Binding } from "./reference.ts";
@@ -67,7 +67,8 @@ export class Readiness {
 				this.#host.bind(binding, contract, checkParams(contract, params, this.#context), this.#context);
 			} catch (error) {
 				// Refused for good (an authority, a host address): the successor's factory meets the same refusal.
-				this.#refused ??= { kind: "broken", error: asChordError(error, contract.name) };
+				// Kept (and in the reload's report): an inert copy (a host address's throw keeps its plugin's code).
+				this.#refused ??= { kind: "broken", error: keptError(asChordError(error, contract.name)) };
 				continue;
 			}
 			// Checked at every change of the binding until the release (never done): the failure shown follows it.
@@ -108,7 +109,10 @@ export class Readiness {
 		const before = this.cause;
 		const failed = this.#firstFailed();
 		if (failed?.cause !== this.#failed?.from) {
-			this.#failed = failed && { from: failed.cause, waiting: waitingFor(failed.label, failed.cause.error) };
+			this.#failed = failed && {
+				from: failed.cause,
+				waiting: keptCause(waitingFor(failed.label, failed.cause.error)),
+			};
 		}
 		const cause = this.cause;
 		if (cause !== before) this.#shows(cause);

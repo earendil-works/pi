@@ -1,23 +1,28 @@
 // The coding tools kind's declaration as the things layer reads it (target §3, §18): its state (`disabled`, the tool
-// names switched off) and method (`switchTool`, one switch: no whole-list setter); its ticks: Read (for all, Viewer:
-// `disabled`), Use (the agents', Viewer: Read, having the tools at all) and Edit (for all: Read and `switchTool`, a
-// person's at Editor, the agents' at Admin); made by people at Editor and agents at Admin (Override here), overriding,
-// seeded in Pi with every tool on; and its switches named as Durable's coding tools. What these settings do (who is let
-// in, hiding, stacking, seeding) is the things layer's, tested there.
+// names switched off; `maxLines` and `maxBytes`, the most output read and bash return) and methods (`switchTool`, one
+// switch: no whole-list setter; `configure`, the values given); its ticks: Read (for all, Viewer: the state), Use (the
+// agents', Viewer: Read, having the tools at all) and Edit (for all: Read, `switchTool` and `configure`, a person's at
+// Editor, the agents' at Admin); made by people at Editor and agents at Admin (Override here), overriding, seeded in Pi
+// with every tool on; one of the agent tools (`AgentToolsV1`), which leaves version 1's contract as it was; and its
+// switches named as Durable's coding tools. What these settings do (who is let in, hiding, stacking, seeding) is the
+// things layer's, tested there.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memberNames, ticksOf } from "@earendil-works/p4/v1";
+import { admin, arr, bool, editor, memberNames, method, obj, ticksOf, viewer } from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { createCodingTools } from "@earendil-works/p4/v1/worker";
-import { CODING_TOOLS, CodingToolsKind } from "../contract.ts";
+import { CODING_TOOLS, CodingTool, CodingToolsKind, CodingToolsKindV1 } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { toolsPlugin } from "../plugin.ts";
 
 describe("the coding tools kind", () => {
-	it("declares the switched-off tools as state and switchTool, beside the name every thing has", () => {
-		assert.deepEqual(memberNames(CodingToolsKind.contract), {
-			state: ["disabled", "name"],
-			methods: ["switchTool"],
-			events: [],
-		});
+	it("declares the switched-off tools and the output limits as state, switchTool and configure, beside the name", () => {
+		const names = memberNames(CodingToolsKind.contract);
+		assert.deepEqual(
+			{ state: [...names.state].sort(), methods: [...names.methods].sort(), events: names.events },
+			{ state: ["disabled", "maxBytes", "maxLines", "name"], methods: ["configure", "switchTool"], events: [] },
+		);
 	});
 
 	it("declares Read (all), Use (agents) and Edit (all), with what each gives and its lowest rung per party", () => {
@@ -33,8 +38,8 @@ describe("the coding tools kind", () => {
 				])
 				.sort(([a], [b]) => String(a).localeCompare(String(b))),
 			[
-				["edit", "all", ["read", "switchTool"], "editor", "admin"],
-				["read", "all", ["disabled"], "viewer", "viewer"],
+				["edit", "all", ["configure", "read", "switchTool"], "editor", "admin"],
+				["read", "all", ["disabled", "maxBytes", "maxLines"], "viewer", "viewer"],
 				["use", "agents", ["read"], "viewer", "viewer"],
 			],
 		);
@@ -50,6 +55,30 @@ describe("the coding tools kind", () => {
 				{ name: "Coding tools", input: { disabled: [] } },
 			],
 		);
+	});
+
+	it("is one of the agent tools, and implementing them leaves version 1's contract as it was", () => {
+		assert.equal(CodingToolsKind.info.interface?.name, AgentToolsV1.name);
+		// Version 1 as it was declared before it implemented the agent tools: stored kind forms keep its fingerprint.
+		const before = toolsPlugin.thing("coding", {
+			version: 1,
+			make: { atLeast: { people: editor, agents: admin } },
+			override: true,
+			state: { disabled: arr(CodingTool) },
+			methods: { switchTool: method(obj({ tool: CodingTool, on: bool() }), arr(CodingTool)) },
+			ticks: {
+				read: { label: messages.message("tickRead"), gives: ["disabled"], atLeast: viewer },
+				use: { label: messages.message("tickUse"), for: "agents", gives: ["read"], atLeast: viewer },
+				edit: {
+					label: messages.message("tickEdit"),
+					gives: ["read", "switchTool"],
+					atLeast: { people: editor, agents: admin },
+				},
+			},
+			input: obj({ disabled: arr(CodingTool) }),
+			seed: { name: "Coding tools", input: { disabled: [] } },
+		});
+		assert.equal(CodingToolsKindV1.contract.fingerprint, before.contract.fingerprint);
 	});
 
 	it("names its switches as Durable's coding tools, in Durable's order", () => {

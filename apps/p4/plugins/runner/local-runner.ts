@@ -22,6 +22,7 @@ import {
 	ChordError,
 	type Context,
 	invalid,
+	type PluginName,
 	reportError,
 	Session,
 	type SessionId,
@@ -183,7 +184,10 @@ export class LocalRunner implements WorkerRunner {
 			this.#runtime().sessions.recover(Session({ session }));
 		}
 		const scripts = await this.#runtime().workerScripts(context);
-		const entries = await Promise.all([...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts)));
+		const excluded = this.#runtime().excluded();
+		const entries = await Promise.all(
+			[...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts, excluded)),
+		);
 		return { hosts: entries.filter((entry) => entry !== undefined) };
 	}
 
@@ -224,14 +228,15 @@ export class LocalRunner implements WorkerRunner {
 		const scripts = await runtime.workerScripts(context);
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
-		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts } as const;
+		const excluded = runtime.excluded();
+		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts, excluded } as const;
 		const worker = new WorkerProcess(runtime, start, START_MS, context);
 		queue.worker = worker;
 		void worker.gone.then((exit) => {
 			if (queue.worker === worker) queue.worker = undefined;
 			if (exit.kind === "crash") {
 				queue.failed = exit.reason;
-				reportError(`p4 runner: ${session}: worker`, exit.reason, context);
+				reportError(`pi-roam runner: ${session}: worker`, exit.reason, context);
 			} else if (exit.kind === "lost") this.#lost(queue, exit.reason, context);
 			this.#forget(queue);
 		});
@@ -250,7 +255,7 @@ export class LocalRunner implements WorkerRunner {
 		const now = performance.now();
 		if (queue.recovered !== undefined && now - queue.recovered.at < RECOVERY_MS) {
 			queue.failed = `${lost} again within ${RECOVERY_MS / 1000} s of the last`;
-			reportError(`p4 runner: ${queue.session}: worker`, queue.failed, context);
+			reportError(`pi-roam runner: ${queue.session}: worker`, queue.failed, context);
 			return;
 		}
 		clearTimeout(queue.recovered?.clear);
@@ -261,7 +266,7 @@ export class LocalRunner implements WorkerRunner {
 		// It keeps nothing alive: a closing server does not wait for it.
 		clear.unref();
 		queue.recovered = { at: now, clear };
-		reportError(`p4 runner: ${queue.session}: worker`, `${lost}; its next start forks again`, context);
+		reportError(`pi-roam runner: ${queue.session}: worker`, `${lost}; its next start forks again`, context);
 	}
 
 	/**
@@ -285,12 +290,17 @@ export class LocalRunner implements WorkerRunner {
 
 	/**
 	 * Ships `scripts` to `queue`'s worker unless it stops: once a start under way forked (it may have read the scripts
-	 * before this rollout), and after the worker's earlier reloads. No result when it runs them already.
+	 * before this rollout), and after the worker's earlier reloads; the plugins `excluded` first, when they changed. No
+	 * result when it runs them already.
 	 */
-	async #reloadOf(queue: WorkerQueue, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
+	async #reloadOf(
+		queue: WorkerQueue,
+		scripts: readonly PluginScript[],
+		excluded: readonly PluginName[],
+	): Promise<RolloutHost | undefined> {
 		const worker = queue.worker ?? (await queue.forking);
 		if (worker === undefined || worker.status === "stopping") return undefined;
-		return worker.reload(scripts);
+		return worker.reload(scripts, excluded);
 	}
 
 	/** Where the sessions' workers keep what they keep, one directory per session. */

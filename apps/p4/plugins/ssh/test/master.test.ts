@@ -33,7 +33,7 @@ function target(configFile?: string) {
 	return {
 		host: "box",
 		knownHostsFile: join(dir, "known_hosts"),
-		hostKeyAlias: "p4-ssh-test",
+		hostKeyAlias: "pi-roam-ssh-test",
 		...(configFile === undefined ? {} : { configFile }),
 	};
 }

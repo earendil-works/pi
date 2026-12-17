@@ -5,13 +5,17 @@ import { sessionsPlugin } from "./plugin.ts";
 /** The sessions plugin's texts, by key. */
 export const messages = sessionsPlugin.messages({
 	en: {
-		plugin: "Sessions",
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
+		// A session defaults value from the config files left out (`defaults-policy.ts`).
+		defaultsFolderNotPlaced: "The folder couldn't be found on its machine.",
 		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
 		defaultsHidden:
 			"Disabled here: new sessions here start from the built-in defaults (no model chosen, your home folder, shared).",
 		sessionTitle: "Session",
+		// The session mention type's group in the `@` list and what a screen reader says its chip is.
+		sessionsTitle: "Sessions",
+		sessionMention: "session",
 		fixedLine: "Part of this session: it can't be removed or moved.",
 		tickRead: "Read",
 		tickSend: "Send",
@@ -25,51 +29,54 @@ export const messages = sessionsPlugin.messages({
 		agentNameTaken: (name: string) => `A subagent named ${name} exists already.`,
 		noConversation: "This conversation is not one of this session's.",
 		tooManyMentions: (max: number) => `A message can mention at most ${max} people and things.`,
+		// A compaction asked by hand that made no summary: the conversation is short or compacted just now, or a plugin's
+		// hook declined it; no reason given, as it may be either.
+		nothingToCompact: "Nothing to compact yet.",
+		// Name the command: Durable's error already says what failed ("Summarization failed: …").
+		compactionFailed: (error: string) => `Compact context: ${error}`,
+		compactionRunning: "A compaction is already running.",
 		modelNotOffered: "This model is not offered to this session.",
 		modelNotOfferedHere: "This could not be made: its model is not offered here any more. Choose another.",
 		notFullPath: "The folder must be a full path.",
+		scratchNoMachine: "That machine isn't here, so no scratch folder can be made on it.",
 		workEnded: "This session's work ended: it was archived or removed.",
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "Sign in with ChatGPT, Claude, Copilot or an API key to start a session.",
-		noModelYetImport:
-			"Sign in with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.",
 		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
-		/** Between the first-login ask's secondary way in and Sign in. */
-		orSeparator: "or",
-		loginTitle: "Models",
-		disconnect: "Disconnect",
-		disconnectTitle: (name: string) => `Disconnect ${name}?`,
-		disconnectNote: "Pi stops using this provider's models. You can sign in again any time.",
 		save: "Save",
 		noModel: "No model",
 		defaultsNote: "What new sessions here start with.",
 		folderRow: "Folder",
-		// The folder picker (`location-picker.tsx`, `location-sheet.tsx`, `location-words.tsx`).
+		// The folder picker and the location page (`location-picker.tsx`, `location-page.tsx`, `location-words.tsx`).
 		whereItWorks: "Where it works",
 		thisDevice: "This device",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
-		/** A location in a sentence: "~/webshop on build-box". */
-		// The phrase look's words before the machine, the computer icon and the machine's name following.
-		folderOn: (folder: string) => `${folder} on`,
+		/** A location in a sentence: "~/code/pi at build-box", the word between the folder and the machine. */
+		atJoiner: "at",
 		machineHeading: "Machine",
+		otherMachines: "Other machines",
 		folderOnMachine: (machine: string) => `Folder on ${machine}`,
 		machineOffline: "offline",
 		machineGone: "a machine no longer here",
 		home: "Home",
 		connecting: "Connecting…",
-		homeUnknown: "can't be read",
+		current: "Current",
 		noMachine: "No machine you may work on here is online.",
-		machineUnusable: "This machine can't be used now. Go back to choose another.",
 		browse: "Browse…",
-		back: "Back",
+		// A scratch folder (`location-words.tsx`, `location-page.tsx`): a new empty folder made for each session.
+		scratchFolder: "Scratch folder",
+		/** The location page's group of a place's own folder, the way back to it. */
+		placeFolder: (name: string) => `${name}'s folder`,
+		/** A scratch folder in a sentence: "Work on Pi in a scratch folder at build-box". */
+		aScratchFolder: "a scratch folder",
+		scratchNote: "A new empty folder, made for each session",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
-		fromNextRun: "from the next run",
 		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.
 		cardMoving: "Moving to",
-		cardMoved: "From the next run in",
+		cardMoved: "Moved to",
 		cardEditing: "Changing",
 		cardEdited: "Changed",
 		cardEditedTimes: (count: number) => `Changed the session ${count} times`,
@@ -115,7 +122,10 @@ export const messages = sessionsPlugin.messages({
 		defaultModel: "Set default model…",
 		defaultLocation: "Change default location…",
 		defaultForNew: "Default for new sessions here",
+		defaultsWhere: "Set the defaults of",
 		/** A failure's words as they came, the heading of a page that couldn't list. */
 		errorText: (text: string) => `${text}`,
+		// How long ago (`time-ago.ts`) for under a minute, where a count would read "0m".
+		underAMinute: "now",
 	},
 });

@@ -1,6 +1,6 @@
 // `FileLinks`' implementation: the links to a session's files it gives what it holds (`FileLinking`, read through
-// `useFileLink`). A path is placed as `FilePreview` places it (`fullPath`: full, or in the session's location's folder,
-// on its start machine), then asked of the machine once while this `FileLinks` holds it (`Files.info`, as the reader:
+// `useFileLink`). A path is placed on the session's start machine (`fullPath`: full, or in the session's location's
+// folder), then asked of the machine once while this `FileLinks` holds it (`Files.info`, as the reader:
 // without Use there no `Files` is held and nothing links), so a path links only once the machine says it names a file
 // (a folder or nothing: no link). The machine's answer that it names nothing (`namesNothing`) is kept; any other
 // failure keeps nothing, so the next follower asks again. A link opens the file the machine named (its spelling) in

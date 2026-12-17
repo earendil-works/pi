@@ -1,4 +1,5 @@
-// A search for files by name below a folder on a machine (`Files.search`, the `file` mention type's source).
+// A search for files by name below a folder on a machine (`Files.search`, the `file` mention type's source), or for
+// folders alone (`only: "folders"`, a location's search).
 // The fallback where the machine's daemon has no search (`file-index.ts`): no cache, each query lists again, whole
 // within bounds (`SEARCH_BOUNDS`: entries and one deadline for the whole listing); a cut says so (`partial`). Both
 // searches score on the same scale (`orderedScores`), so the page can order the finds of several places together.
@@ -16,17 +17,25 @@ export const SEARCH_BOUNDS = { entries: 20_000, ms: 2_000 } as const;
 /** How many files one search answers at most: a source's top 20. */
 export const SEARCH_MAX = 20;
 
-/** The best `SEARCH_MAX` entries below `folder` (resolved) on `at` for `query`, and whether the listing was cut. */
+/** What a search answers: every entry, or folders alone (`Files.search`'s `only`). */
+export type SearchOnly = "folders" | undefined;
+
+/**
+ * The best `SEARCH_MAX` entries below `folder` (resolved) on `at` for `query` (folders alone for `only: "folders"`),
+ * and whether the listing was cut.
+ */
 export async function searchFiles(
 	at: MachineHost,
 	folder: string,
 	query: string,
 	context: Context,
+	only: SearchOnly = undefined,
 ): Promise<FilesFound> {
 	const listing = await listed(at, folder, context);
 	const last = !dotted(query);
 	const ranked: Ranked[] = [];
 	for (const { path, kind } of listing.entries) {
+		if (only === "folders" && kind !== "directory") continue;
 		const score = rankLabel(query, path);
 		// A link is offered as a file: what it names is the reader's to resolve.
 		if (score > 0)

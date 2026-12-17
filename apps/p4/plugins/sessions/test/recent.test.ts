@@ -1,7 +1,7 @@
 // A person's recent folders (`recent.ts`, `RecentFolders { machine }`, the folder picker's Recent): the folders of the
 // sessions the person made on a machine, newest first, live while held (a new make shows once its commit stands, a
 // refused one never; each make its own use, at its own time, whatever moved the session before its `made` ran or ran it
-// again), theirs only (another person's makes never show), per machine; for a person only, never an agent or the
+// again), theirs only (another person's makes never show), per machine; a make in a scratch folder never shows; for a person only, never an agent or the
 // server; a reload of the plugin keeps a held object. The store's rules (five kept, a move counts) are
 // `store.test.ts`'s.
 
@@ -47,7 +47,10 @@ const make = async (person: Person, folder: string, more: object = {}) =>
 			kind: SessionWorkspace.name,
 			workspace: s.n.pi,
 			name: folder,
-			input: { location: { machine: device, folder: await s.folder(folder) }, ...more },
+			input: {
+				location: { kind: "folder", location: { machine: device, folder: await s.folder(folder) } },
+				...more,
+			},
 			by: { kind: "person", person: person.person },
 		},
 		context,
@@ -90,6 +93,23 @@ describe("a person's recent folders", () => {
 		await recent(ann, ids.thing("box", MachineV1), async (held, ctx) =>
 			assert.deepEqual(names(await shown(held, ctx)), []),
 		);
+	});
+
+	it("leave a make in a scratch folder out: it serves that session alone", async () => {
+		const ann = await s.n.person("Ann");
+		await make(ann, "/a");
+		const scratch = sessionOf(await make(ann, "/scratch", { location: { kind: "scratch", machine: device } }));
+		const agent = await s.agentOf(scratch);
+		await until(
+			s.n.things.madePending,
+			(pending) => !pending.some(({ thing }) => thing === agent),
+			within("the scratch make's made", context),
+		);
+		await make(ann, "/b");
+		await recent(ann, device, async (held, ctx) => {
+			await until(held.folders, (folders) => names(folders.rows)[0] === "/b", within("the last make", ctx));
+			assert.deepEqual(names(await shown(held, ctx)), ["/b", "/a"], "no scratch folder among them");
+		});
 	});
 
 	// Astra, round 1: a refused make wrote its folder in the make's preparation, evicting a real one.

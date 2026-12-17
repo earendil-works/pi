@@ -6,10 +6,11 @@ import {
 	withContextValue,
 	withTelemetry,
 } from "../../src/context/index.ts";
-import { hostKind, int, method, remote, str } from "../../src/contracts/index.ts";
+import { hostKind, int, local, method, remote, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, type Host, type Reference } from "../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
+import { constant } from "../../src/state/index.ts";
 import {
 	addNote,
 	bindHold,
@@ -32,6 +33,7 @@ import {
 	type TestPrincipal,
 	transported,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 /**
  * `resolved` whose `refused` and whose link's close by this host are told to `seen`, in order; `closed` runs right after
@@ -1430,5 +1432,79 @@ describe('routes and references sharing one wire hold (decision "References shar
 		await transported();
 		expect(next.kinds().filter((kind) => kind === "release")).toEqual(["release", "release"]);
 		await server.close(context);
+	});
+});
+
+describe("what a route keeps of a failure (hot swap)", () => {
+	const Worker = hostKind("gc.worker");
+	const Resolver = local("gc.resolver", { version: 1, params: {}, members: { prepare: method(undefined, int()) } });
+	const Routed = remote("gc.routed", { version: 1, hostAddress: () => Worker(), params: {}, state: { n: int() } });
+	const policy = (hostAddress: () => ReturnType<typeof Server>) =>
+		remote("gc.policy", { version: 1, hostAddress, params: {}, state: { n: int() } });
+
+	/**
+	 * `@gc/route`'s generation `generation`: a resolver method and a policy whose placement both throw an error of the
+	 * plugin's own class at generation 0; a weak reference to that generation's code.
+	 */
+	function plugin(generation: number) {
+		const code = { generation };
+		class NotReady extends Error {
+			get generation(): number {
+				return code.generation;
+			}
+		}
+		const check = (): void => {
+			if (code.generation === 0) throw new NotReady("not ready");
+		};
+		const facet = defineFacet((h) => {
+			h.serve(Resolver, () => ({
+				prepare: async () => {
+					check();
+					return code.generation;
+				},
+			}));
+			h.serve(
+				policy(() => {
+					check();
+					return Server();
+				}),
+				() => ({ n: constant(1) }),
+			);
+		});
+		return { plugins: [{ name: "@gc/route", facet }], code: new WeakRef(code) };
+	}
+
+	it("a resolve that failed by a plugin's throw: its holders wait on a copy, the plugin's code is collected", async () => {
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		host.route(
+			Worker,
+			{
+				authorize: () => true,
+				resolve: async () => {
+					const resolver = await host.get(Resolver, {}, context);
+					try {
+						await resolver.prepare(context);
+					} finally {
+						resolver.release();
+					}
+					throw new Error("the resolver failed before this");
+				},
+			},
+			context,
+		);
+		const code = await (async () => {
+			const { plugins, code } = plugin(0);
+			await host.load(plugins, context);
+			return code;
+		})();
+		const ref = host.hold(Routed, {}, context);
+		await waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed" }));
+		await host.reload(plugin(1).plugins, context);
+		const resolver = await host.get(Resolver, {}, context);
+		expect(await resolver.prepare(context)).toBe(1);
+		resolver.release();
+		await expectCollected(code);
+		ref.release();
+		await host.close(context);
 	});
 });

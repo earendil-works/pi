@@ -2,3 +2,5 @@ build/
 .build/
 .swiftpm/
 xcuserdata/
+*.profraw
+Config/UITests.local.xcconfig

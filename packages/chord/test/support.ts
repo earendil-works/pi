@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { InMemoryTelemetryContext, type TelemetryContext } from "@earendil-works/pi-telemetry";
-import { afterEach, beforeAll, beforeEach, describe, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, vi } from "vitest";
 import { BACKGROUND_CONTEXT, type Context, withCancel, withTelemetry } from "../src/context/index.ts";
 import {
 	type Address,
@@ -1113,21 +1113,66 @@ export function bindHold(peer: RawPeer, hold: number, notes: { text: string }[] 
 }
 
 /**
- * Records weakly every instance of a class that calls `method` from now on, for GC tests of objects a test cannot
- * reach (holds, remote objects). Patches the prototype for the rest of the test file.
+ * Records weakly every instance of a class that calls `method` while the test or the suite it is called in runs
+ * (`patchMethod`), for GC tests of objects a test cannot reach (holds, remote objects).
  */
 export function instancesOf<T extends object>(
 	Class: { readonly prototype: T },
 	method: keyof T & string,
 ): WeakRef<T>[] {
 	const instances: WeakRef<T>[] = [];
+	// The method's own type is unknown here: any method of any class.
 	const prototype = Class.prototype as Record<string, (...args: unknown[]) => unknown>;
-	const original = prototype[method]!;
-	prototype[method] = function (this: T, ...args: unknown[]) {
-		instances.push(new WeakRef(this));
-		return original.apply(this, args);
-	};
+	patchMethod(
+		prototype,
+		method,
+		(original) =>
+			function (this: T, ...args: unknown[]) {
+				instances.push(new WeakRef(this));
+				return original.apply(this, args);
+			},
+	);
 	return instances;
+}
+
+/**
+ * Replaces `prototype[method]` with what `wrap` makes of it while the test it is called in runs, or the suite it is
+ * called in (a test file's or a describe's top level): test files sharing a worker share Chord's classes, and a patch
+ * left in place would stay for every file after it, each file wrapping the method once more and each wrapper recording
+ * for good. A suite's patch starts with the suite's run, not at the call (vitest collects every describe before it runs
+ * any), so the patches of nested suites nest.
+ */
+export function patchMethod<T extends object, K extends keyof T>(
+	prototype: T,
+	method: K,
+	wrap: (original: T[K]) => T[K],
+): void {
+	const original = prototype[method];
+	try {
+		onTestFinished(() => {
+			prototype[method] = original;
+		});
+	} catch {
+		// Not in a test: vitest's onTestFinished throws outside one, and this call collects a suite.
+		patchSuiteMethod(prototype, method, wrap);
+		return;
+	}
+	prototype[method] = wrap(original);
+}
+
+function patchSuiteMethod<T extends object, K extends keyof T>(
+	prototype: T,
+	method: K,
+	wrap: (original: T[K]) => T[K],
+): void {
+	let original: T[K];
+	beforeAll(() => {
+		original = prototype[method];
+		prototype[method] = wrap(original);
+	});
+	afterAll(() => {
+		prototype[method] = original;
+	});
 }
 
 /** What a route's `resolve` returns in the relay tests. */

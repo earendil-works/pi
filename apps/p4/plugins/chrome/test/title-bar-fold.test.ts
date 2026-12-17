@@ -1,4 +1,5 @@
-// The title bar's fold (`title-bar-fold.ts`): how many items show in a room (`shownCount`, no browser), and in a
+// The title bar's fold (`title-bar-fold.ts`): how many items show in a room (`shownCount`, no browser; nothing folds
+// where ⋯ would only take its place), and in a
 // browser with the test app's global app at its piece `bar` (seven items 200 px wide, one deeper, one mounted later
 // though declared first): at both widths the items that show are the first in tree order, the rest folded into ⋯,
 // which shows only then; the shown items end before the chrome's end items; an item mounted later shows before those
@@ -22,6 +23,12 @@ describe("how many items show in a room", () => {
 		assert.equal(shownCount([40, 40, 40], 135, 8, 32), 2);
 		assert.equal(shownCount([40, 40, 40], 127, 8, 32), 1, "one shows with ⋯ after it");
 		assert.equal(shownCount([40, 40, 40], 10, 8, 32), 0);
+	});
+
+	it("folds nothing where what would fold is no wider than ⋯: ⋯ would take its place and free nothing", () => {
+		assert.equal(shownCount([32], 30, 8, 32), 1, "one item as wide as ⋯ stays");
+		assert.equal(shownCount([24], 20, 8, 32), 1, "one item narrower than ⋯ stays");
+		assert.equal(shownCount([40, 40], 70, 8, 32), 0, "an item wider than ⋯ folds, ⋯ alone showing");
 	});
 
 	it("counts an empty item no room and no gap", () => {

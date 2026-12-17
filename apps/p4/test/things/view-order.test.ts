@@ -1,7 +1,7 @@
 // The view order (`view-order.ts`), which decides when no app draws: a workspace at the page level takes each step over
 // the ones after it (the address's view, Opens with, its kind's own views, the all-workspace views offered on its kind,
 // those offered on every kind, Settings); an asked id counts only where it is offered (a view offered on other kinds
-// is not); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
+// is not, also where the kind names it among its own); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
 // first, Settings. A person or group: asked, the first, else none. The view choices (Opens
 // with's list): each id once, in the order's order.
 
@@ -16,6 +16,7 @@ import {
 	orderParty,
 	orderThing,
 	orderWorkspace,
+	ownViews,
 	type WorkspaceFacts,
 	workspaceChoices,
 } from "../../src/things/view-order.ts";
@@ -93,6 +94,22 @@ describe("the order of a workspace at the page level", () => {
 	});
 });
 
+describe("a workspace kind's own views", () => {
+	it("keep its own and the all-workspace views it names that are offered on it, never one narrowed to other kinds", () => {
+		const wide = wideOf([WIDE, FOR_KIND, ELSEWHERE, workspaceEntry("test.none", [])]);
+		const named = ["test.wide", "test.for-kind", "test.elsewhere", "test.none", "test.gone"].map((id) => ({
+			kind: "named" as const,
+			id: ids.view(id),
+		}));
+		const own = ownViews([{ kind: "own", entry: OWN }, ...named], wide.byId, ids.kind("test.kind"));
+		assert.deepEqual(
+			own.map(({ id }) => id),
+			["test.own", "test.wide", "test.for-kind"],
+			"a view with `kinds` is offered on those kinds only, whoever names it",
+		);
+	});
+});
+
 describe("a workspace opening with an app", () => {
 	it("chooses no view of its own: the order falls back as with none chosen", () => {
 		const app = openedView({ kind: "app", app: ids.view("test.app") });
@@ -128,14 +145,17 @@ describe("the view choices", () => {
 });
 
 describe("the order of a thing", () => {
-	const own = entry<HostedThingProps>("pi.notes.notes");
-	const other = entry<HostedThingProps>("notes.full");
+	const own = entry<HostedThingProps>("pi.markdown-documents.document");
+	const other = entry<HostedThingProps>("documents.full");
 
 	it("takes asked, Opens with, its kind's first, Settings", () => {
-		const thing = { asked: "notes.full", opensWith: "pi.notes.notes", own: [own, other] };
-		assert.equal(picked(orderThing(thing)), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: "notes.full" })), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "pi.notes.notes");
+		const thing = { asked: "documents.full", opensWith: "pi.markdown-documents.document", own: [own, other] };
+		assert.equal(picked(orderThing(thing)), "documents.full");
+		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: "documents.full" })), "documents.full");
+		assert.equal(
+			picked(orderThing({ ...thing, asked: undefined, opensWith: null })),
+			"pi.markdown-documents.document",
+		);
 		assert.equal(picked(orderThing({ asked: "machines.status", opensWith: null, own: [] })), "settings");
 		assert.equal(picked(orderThing({ asked: undefined, opensWith: null, own: [] })), "settings");
 	});

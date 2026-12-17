@@ -1,11 +1,17 @@
 // The base's docs agents read (`pi:<topic>`, the docs plugin's): the overview, the plugin author's guides, the guides
 // they link and the API reference, shipped in p4's package (`package.json` `files`), read through the plugin-file
 // reader at p4's own folder. A topic not in the list is refused before any file is touched.
+//
+// A doc read whole is answered whole, so it keeps a plugin text's bound (`PLUGIN_TEXT_MAX`, one method answer). A
+// section-only doc is never answered whole: the server reads it whole at each call and answers one section or part, so
+// it is read as large as it is (the API reference is past 1 MiB), and what bounds the answer is its largest section,
+// which `plugins/docs/test/doc-text.test.ts` holds under `PLUGIN_TEXT_MAX`; `test/shipped-docs.test.ts` holds every
+// whole doc under it.
 
 import type { Context } from "@earendil-works/chord/context";
 import type { PluginText } from "./api/v1/shared/plugin-manifest.ts";
-import { ROOT } from "./install.ts";
-import { type FileStat, folderLocation, type PluginLocation, readPluginFile, statPluginFile } from "./plugin-files.ts";
+import { REAL_ROOT } from "./install.ts";
+import { type FileStat, folderLocation, readOwnFile, readPluginFile, statPluginFile } from "./plugin-files.ts";
 
 /** A shipped doc: its topic, its file in p4's package, whether it may be read whole (else by section only). */
 export type ShippedDoc = { readonly topic: string; readonly file: string; readonly whole: boolean };
@@ -30,28 +36,28 @@ export const SHIPPED_DOCS: readonly ShippedDoc[] = [
 	{ topic: "target-api", file: "docs/target-api.md", whole: false },
 ];
 
-/** p4's package folder as the reader's location (`docs/t.md` is topic `t`), its real path resolved at the first read. */
-let packageLocation: Promise<PluginLocation> | undefined;
+/** p4's package folder (its real path, resolved at the start) as the reader's location: a topic `t` is its `docs/t.md`. */
+const PACKAGE = folderLocation(REAL_ROOT);
 
 /** The answer for a topic not in the list. */
 const NONE = { kind: "none" } as const;
 
 /** Shipped doc `topic`'s metadata (`none` for a topic not in `SHIPPED_DOCS`). */
 export function statShippedDoc(topic: string, context: Context): Promise<FileStat> {
-	if (!shipped(topic)) return Promise.resolve(NONE);
-	return packageFolder().then((location) => statPluginFile(location, { kind: "topic", topic }, context));
+	return shipped(topic) ? statPluginFile(PACKAGE, { kind: "topic", topic }, context) : Promise.resolve(NONE);
 }
 
-/** Shipped doc `topic`'s text, whole or its first `head` bytes (`none` for a topic not in `SHIPPED_DOCS`). */
+/**
+ * Shipped doc `topic`'s text, whole (a section-only doc as large as it is) or its first `head` bytes (`none` for a
+ * topic not in `SHIPPED_DOCS`).
+ */
 export function readShippedDoc(topic: string, context: Context, head?: number): Promise<PluginText> {
-	if (!shipped(topic)) return Promise.resolve(NONE);
-	return packageFolder().then((location) => readPluginFile(location, { kind: "topic", topic }, context, head));
-}
-
-/** p4's package folder as the reader's location, made once. */
-function packageFolder(): Promise<PluginLocation> {
-	packageLocation ??= folderLocation(ROOT);
-	return packageLocation;
+	const doc = SHIPPED_DOCS.find((shipped) => shipped.topic === topic);
+	if (doc === undefined) return Promise.resolve(NONE);
+	const file = { kind: "topic", topic } as const;
+	return head !== undefined || doc.whole
+		? readPluginFile(PACKAGE, file, context, head)
+		: readOwnFile(PACKAGE, file, context);
 }
 
 /** Whether `topic` is one of `SHIPPED_DOCS`. */

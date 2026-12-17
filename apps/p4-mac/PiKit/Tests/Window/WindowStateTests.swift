@@ -64,6 +64,14 @@ import Testing
 	}
 
 	@Test(arguments: facts)
+	func `each state's Reload: in place on a page shown, a sign-in under the cover, at once while waiting for the Pi`(
+		_ row: Facts
+	) {
+		// Nothing while signed out or signing in: a browser's Reload never signs in.
+		#expect(row.state.reload == row.reload)
+	}
+
+	@Test(arguments: facts)
 	func `each state trusts the origin it names once signed in and allows its navigations`(_ row: Facts) {
 		#expect(row.state.trustedOrigin == (row.trusted ? origin : nil))
 		#expect(row.state.navigations == row.navigations)
@@ -137,6 +145,8 @@ extension WindowStateTests {
 		var state: WindowState
 		/// The debug line the cover shows.
 		var line: String
+		/// What the person's Reload does: given in every row, none included (a `let` has no default).
+		let reload: WindowState.Reload?
 		/// Whether the cover shows a loading indicator.
 		var spinner = false
 		/// Whether it takes the page's answers about the pointer with the values numbered 5.
@@ -680,80 +690,90 @@ extension WindowStateTests {
 
 	/// What each state shows, offers and trusts.
 	static let facts: [Facts] = [
-		Facts(state: .connecting, line: "connecting", spinner: true, trusted: false, navigations: .none),
-		Facts(state: .waitingForPi, line: "waiting for Pi", trusted: false, navigations: .none),
+		Facts(state: .connecting, line: "connecting", reload: nil, spinner: true, trusted: false, navigations: .none),
+		Facts(state: .waitingForPi, line: "waiting for Pi", reload: .askAgain, trusted: false, navigations: .none),
 		Facts(
-			state: .opening(origin: origin, document: false), line: "opening the sign-in", spinner: true,
+			state: .opening(origin: origin, document: false), line: "opening the sign-in", reload: nil, spinner: true,
 			trusted: false, navigations: .signInDocument(origin: origin)),
 		Facts(
-			state: .opening(origin: origin, document: true), line: "opening the sign-in", spinner: true,
+			state: .opening(origin: origin, document: true), line: "opening the sign-in", reload: nil, spinner: true,
 			trusted: false, navigations: .signInDocument(origin: origin)),
 		Facts(
-			state: .checking(origin: origin), line: "checking the sign-in", spinner: true, trusted: false,
+			state: .checking(origin: origin), line: "checking the sign-in", reload: nil, spinner: true, trusted: false,
 			navigations: .none),
 		Facts(
-			state: .redeeming(origin: origin, refusedOnce: false), line: "redeeming an owner link", spinner: true,
-			trusted: false, navigations: .none),
+			state: .redeeming(origin: origin, refusedOnce: false), line: "redeeming an owner link", reload: nil,
+			spinner: true, trusted: false, navigations: .none),
 		Facts(
-			state: .redeeming(origin: origin, refusedOnce: true), line: "redeeming an owner link", spinner: true,
-			trusted: false, navigations: .none),
-		Facts(state: .signedOut(origin: origin), line: "signed out", speaks: false),
-		Facts(state: .measuring(origin: origin), line: "measuring the window", spinner: true),
-		Facts(state: .measuring(origin: origin, helloOwed: true), line: "measuring the window", spinner: true),
-		Facts(state: loading(document: false), line: "loading: no document", spinner: true),
+			state: .redeeming(origin: origin, refusedOnce: true), line: "redeeming an owner link", reload: nil,
+			spinner: true, trusted: false, navigations: .none),
+		Facts(state: .signedOut(origin: origin), line: "signed out", reload: nil, speaks: false),
+		Facts(state: .measuring(origin: origin), line: "measuring the window", reload: .signIn, spinner: true),
+		Facts(
+			state: .measuring(origin: origin, helloOwed: true), line: "measuring the window", reload: .signIn,
+			spinner: true),
+		Facts(state: loading(document: false), line: "loading: no document", reload: .signIn, spinner: true),
 		Facts(
 			state: loading(document: false, navigating: true), line: "loading: no document, navigating",
+			reload: .signIn, spinner: true),
+		Facts(
+			state: loading(.asking(5), document: false), line: "loading: no document, asked 5", reload: .signIn,
 			spinner: true),
-		Facts(state: loading(.asking(5), document: false), line: "loading: no document, asked 5", spinner: true),
-		Facts(state: loading(), line: "loading: document", spinner: true),
+		Facts(state: loading(), line: "loading: document", reload: .signIn, spinner: true),
 		// The latest `hello`'s number, awaited no more: answers with it do not count.
-		Facts(state: loading(.speaking(latestHello: 5)), line: "loading: document", spinner: true),
-		Facts(state: loading(.asking(5)), line: "loading: document, asked 5", spinner: true, answers: true),
-		Facts(state: loading(.asking(6)), line: "loading: document, asked 6", spinner: true),
+		Facts(state: loading(.speaking(latestHello: 5)), line: "loading: document", reload: .signIn, spinner: true),
 		Facts(
-			state: loading(.asking(5), navigating: true), line: "loading: document, asked 5, navigating", spinner: true,
+			state: loading(.asking(5)), line: "loading: document, asked 5", reload: .signIn, spinner: true,
 			answers: true),
+		Facts(state: loading(.asking(6)), line: "loading: document, asked 6", reload: .signIn, spinner: true),
 		Facts(
-			state: loading(.asking(5), cutOff: true), line: "loading: document, cut off, asked 5", spinner: true,
-			answers: true, lostThePi: true),
+			state: loading(.asking(5), navigating: true), line: "loading: document, asked 5, navigating",
+			reload: .signIn, spinner: true, answers: true),
+		Facts(
+			state: loading(.asking(5), cutOff: true), line: "loading: document, cut off, asked 5", reload: .signIn,
+			spinner: true, answers: true, lostThePi: true),
 		Facts(
 			state: loading(.asking(5), cutOff: true, navigating: true),
-			line: "loading: document, cut off, asked 5, navigating", spinner: true, answers: true),
+			line: "loading: document, cut off, asked 5, navigating", reload: .signIn, spinner: true, answers: true),
 		Facts(
 			state: loading(.answered(5), navigating: true),
-			line: "loading: document, asked 5, navigating, ready meanwhile", spinner: true, answers: true),
+			line: "loading: document, asked 5, navigating, ready meanwhile", reload: .signIn, spinner: true,
+			answers: true),
 		Facts(
 			state: loadingHeard, line: "loading: document, asked 4, navigating, ready meanwhile, signed out meanwhile",
-			spinner: true, answers: true),
-		Facts(state: loading(.silent), line: "loading: document", spinner: true, speaks: false),
+			reload: .signIn, spinner: true, answers: true),
+		Facts(state: loading(.silent), line: "loading: document", reload: .signIn, spinner: true, speaks: false),
 		Facts(
-			state: loading(.asking(4), slow: true), line: "loading: document, asked 4, slow", spinner: true,
-			answers: true, trouble: .notReady, offersShowAnyway: true),
-		Facts(
-			state: loading(.asking(5), retry: .owed, slow: true), line: "loading: document, asked 5, slow",
+			state: loading(.asking(4), slow: true), line: "loading: document, asked 4, slow", reload: .signIn,
 			spinner: true, answers: true, trouble: .notReady, offersShowAnyway: true),
 		Facts(
+			state: loading(.asking(5), retry: .owed, slow: true), line: "loading: document, asked 5, slow",
+			reload: .signIn, spinner: true, answers: true, trouble: .notReady, offersShowAnyway: true),
+		Facts(
 			state: loading(document: false, retry: .asking, slow: true), line: "loading: no document, slow",
-			spinner: true, trouble: .notReady),
-		Facts(state: shown(.asked(5)), line: "shown", answers: true),
-		Facts(state: shown(.asked(4), navigating: true), line: "shown, navigating", answers: true),
-		Facts(state: shown(.asked(6)), line: "shown"),
-		Facts(state: shown(.silent(latestHello: nil)), line: "shown", speaks: false),
-		Facts(state: shown(.silent(latestHello: 5)), line: "shown", speaks: false),
-		Facts(state: shown(.asked(5), retry: .asking), line: "shown", answers: true),
-		Facts(state: shownHeard, line: "shown, navigating", answers: true),
-		Facts(state: fallback(.crashed), line: "fallback: crashed", trouble: .crashed),
+			reload: .signIn, spinner: true, trouble: .notReady),
+		Facts(state: shown(.asked(5)), line: "shown", reload: .inPlace, answers: true),
+		Facts(state: shown(.asked(4), navigating: true), line: "shown, navigating", reload: .inPlace, answers: true),
+		Facts(state: shown(.asked(6)), line: "shown", reload: .inPlace),
+		Facts(state: shown(.silent(latestHello: nil)), line: "shown", reload: .inPlace, speaks: false),
+		Facts(state: shown(.silent(latestHello: 5)), line: "shown", reload: .inPlace, speaks: false),
+		Facts(state: shown(.asked(5), retry: .asking), line: "shown", reload: .inPlace, answers: true),
+		Facts(state: shownHeard, line: "shown, navigating", reload: .inPlace, answers: true),
+		Facts(state: fallback(.crashed), line: "fallback: crashed", reload: .signIn, trouble: .crashed),
 		Facts(
-			state: fallback(.unreachable, document: true), line: "fallback: unreachable", trouble: .unreachable,
-			offersShowAnyway: true),
-		Facts(state: lostWithARetryOwed, line: "fallback: unreachable", trouble: .unreachable, offersShowAnyway: true),
-		Facts(state: fallback(.signInRefused), line: "fallback: signInRefused", trouble: .signInRefused),
+			state: fallback(.unreachable, document: true), line: "fallback: unreachable", reload: .signIn,
+			trouble: .unreachable, offersShowAnyway: true),
 		Facts(
-			state: fallback(.notReady, document: true), line: "fallback: notReady", trouble: .notReady,
+			state: lostWithARetryOwed, line: "fallback: unreachable", reload: .signIn, trouble: .unreachable,
 			offersShowAnyway: true),
 		Facts(
-			state: fallback(.notReady, document: true, latestHello: 5), line: "fallback: notReady", trouble: .notReady,
+			state: fallback(.signInRefused), line: "fallback: signInRefused", reload: .signIn, trouble: .signInRefused),
+		Facts(
+			state: fallback(.notReady, document: true), line: "fallback: notReady", reload: .signIn, trouble: .notReady,
 			offersShowAnyway: true),
+		Facts(
+			state: fallback(.notReady, document: true, latestHello: 5), line: "fallback: notReady", reload: .signIn,
+			trouble: .notReady, offersShowAnyway: true),
 	]
 }
 

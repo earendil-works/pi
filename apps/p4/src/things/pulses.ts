@@ -107,8 +107,11 @@ export class Pulses {
 		for (const pulse of this.#moves.keys()) this.#tell(pulse);
 	}
 
-	/** The kinds changed (what a thing's kind overrides, its agents' ticks): every move's report may differ. */
-	kindsChanged(): void {
+	/**
+	 * A change any move's report may read: the kinds (what a thing's kind overrides, its agents' ticks), or what device
+	 * policy gives things (a thing judged again).
+	 */
+	askAll(): void {
 		for (const pulse of this.#moves.keys()) this.#tell(pulse);
 	}
 

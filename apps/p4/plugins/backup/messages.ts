@@ -12,10 +12,11 @@ const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 /** The backup plugin's messages, by key. */
 export const messages = backupPlugin.messages({
 	en: {
-		plugin: "Backup",
 		kindTitle: "Backup",
 		tickManage: "Manage",
 		enabled: "Back up this Pi",
+		// Under the switch while backups are off: they can't be turned on yet.
+		enabledSoon: "Coming soon: backups can't be turned on yet.",
 		where: "Where backups go",
 		saveRecoveryKey: "Save your recovery key somewhere safe; you'll need it to restore your logins.",
 		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
@@ -40,10 +41,14 @@ export const messages = backupPlugin.messages({
 		noSession: "This session does not exist any more.",
 		// A pick of where backups go that a newer one overtook (the newer one is saved).
 		targetSuperseded: "A newer choice of where backups go was saved.",
+		// A backup value from the config files not pushed (`backup-policy.ts`), value-free.
+		policyWaitsForTarget: "Waits for a valid target.",
+		policyNameOrganization: "Name the organization: a Radius target in a file must say whose account it is.",
+		policyTargetFailed: "The target didn't open.",
+		policyMachineByKey: 'Name the folder\'s machine by key: { "thing": "<kind>:<key>" }.',
 		folder: "A folder",
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
-		restoreTitle: "Restore a Pi",
 		restoreWhy: "Restore a Pi from its backup",
 		restoreFolder: "A folder",
 		restoreOnMachine:
@@ -108,7 +113,7 @@ export const messages = backupPlugin.messages({
 		restoreElsewhere: "Changes made elsewhere during the restore are not kept.",
 		restoreCancel: "Cancel",
 		notSupervised:
-			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
+			"Nothing would start this Pi again after the restore: it runs in the foreground (pi-roam server). Start it with pi-roam start, then restore.",
 	},
 });
 

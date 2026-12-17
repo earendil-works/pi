@@ -36,6 +36,7 @@ import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
+import { pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
@@ -193,7 +194,7 @@ function PersonSheetFrame({
 							? t("personView")
 							: t("personSheetLine", t("signInsLine", signIns.count, signIns.lastUsedAt))
 			}
-			note={shown.owner ? undefined : t("removeFromPiNote")}
+			note={shown.owner || shown.roster !== undefined ? undefined : t("removeFromPiNote")}
 			onClose={onClose}
 			title={shown.name}
 		>
@@ -235,9 +236,22 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 		() => (listed.kind === "ready" ? [...listed.rows].sort((a, b) => a.name.localeCompare(b.name)) : undefined),
 		[listed],
 	);
+	const texts = usePeopleTexts(
+		useMemo(
+			() =>
+				pluginsNamedBy(
+					(rows ?? []).map(({ managedBy }) => managedBy),
+					[],
+				),
+			[rows],
+		),
+	);
 	if (!open) return null;
-	const manager = (row: PiGroupRow) =>
-		row.managedBy.kind === "workspace" ? placeAt(row.managedBy.workspace, row.place) : t("managedByOwnersShort");
+	const manager = (row: PiGroupRow) => {
+		const { managedBy } = row;
+		if (managedBy.kind === "workspace") return placeAt(managedBy.workspace, row.place);
+		return managedBy.kind === "people" ? t("managedByOwnersShort") : texts.manager(managedBy, undefined);
+	};
 	const at = (row: PiGroupRow): WorkspaceId => (row.managedBy.kind === "workspace" ? row.managedBy.workspace : pi);
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>

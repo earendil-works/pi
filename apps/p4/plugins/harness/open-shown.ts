@@ -2,7 +2,6 @@
 // Browser-safe.
 
 import { agentTool, type JsonObject, type JsonValue, type ThingId, Workspace } from "@earendil-works/p4/v1";
-import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web/transcript";
 
 /** The `open` tool's installed name (`pi__things__workspace__open`), the name its calls carry. */
 export const OPEN_TOOL = agentTool(Workspace.name, "open");
@@ -13,17 +12,6 @@ export const OPEN_TOOL = agentTool(Workspace.name, "open");
  * reader can't open.
  */
 export type OpenDetails = { readonly thing: ThingId };
-
-/**
- * Opens the thing a call showed in the session area around every transcript that saw the call end (everyone viewing
- * the session then), without taking the focus (`ToolCard.arrived`): the thing from its details, else (a call that ended
- * with its script, its details never seen) from its argument.
- */
-export function openForViewers(call: ArrivedCall, { side }: { readonly side: SessionSide | undefined }): void {
-	const thing = detailsOf(call.details)?.thing ?? thingArgument(call.args);
-	if (side === undefined || thing === undefined) return;
-	side.open(thing, { focus: false });
-}
 
 /** The thing a call's arguments name (a model's: a trust boundary), if it is text. */
 export function thingArgument(args: JsonObject): ThingId | undefined {

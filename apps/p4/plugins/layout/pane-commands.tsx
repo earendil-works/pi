@@ -10,9 +10,8 @@
 // to the right or down (`split`), only while it shares its group (alone, nothing would be left there); moved to the
 // neighbouring group (`move`); closed (`onClose`), only where it may close; its group zoomed or not (`zoom`). The DOM's
 // focus follows to the pane's body, so the next key and the scrolling keys act there. Their keys are two steps behind
-// `mod+;` (arrows, `\` and `-`, `w`, `z`, `[` and `]`, `1` to `9`, shift+arrows), each flagged `inKeptViews`: the
-// layout's handlers sit outside a terminal's kept scope, and off a Mac only such a key holding Ctrl leaves a terminal,
-// while Ctrl+; itself does nothing in a shell. Select all: each pane (`SelectAllCommand`, in its scope) takes `mod+a`
+// `mod+;` (arrows, `\` and `-`, `w`, `z`, `[` and `]`, `1` to `9`, shift+arrows): Ctrl+; types no control character,
+// so off a Mac it reaches them from a terminal too, and does nothing in a shell. Select all: each pane (`SelectAllCommand`, in its scope) takes `mod+a`
 // for its selectable region (`data-selectable`) while it holds one, followed as its content changes; a pane without one
 // handles nothing, and the browser selects as it does. With the focus in a text field no pane handles it (the focus
 // followed, `useFocusInTextField`): `mod+a` selects the field's text.
@@ -48,9 +47,9 @@ import {
 	zoomedGroup,
 } from "./tree.ts";
 
-/** A two-step key behind `mod+;`, reaching out of a view that keeps its Ctrl chords (see the file's head). */
+/** A two-step key behind `mod+;` (see the file's head). */
 function behindPrefix(second: string, args?: number): KeyBinding {
-	return { key: `mod+; ${second}`, inKeptViews: true, ...(args === undefined ? {} : { args }) };
+	return args === undefined ? `mod+; ${second}` : { key: `mod+; ${second}`, args };
 }
 
 /** Focus the pane in a direction, by direction. */
@@ -194,6 +193,9 @@ function useFocusInTextField(): boolean {
 		const moved = () => setInField(isTextField(document.activeElement));
 		document.addEventListener("focusin", moved);
 		document.addEventListener("focusout", moved);
+		// Read again now that the listeners are there: the pane's content mounts first, and a field it focused in its own
+		// effect (the composer) did so after the first read and before these listeners.
+		moved();
 		return () => {
 			document.removeEventListener("focusin", moved);
 			document.removeEventListener("focusout", moved);

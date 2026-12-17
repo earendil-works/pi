@@ -89,6 +89,7 @@ function served(
 					definition: (args, ctx) =>
 						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
 					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+					typed: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "typed", args }, ctx),
 				}),
 				{ admit: () => constant(allow({})) },
 			);
@@ -97,6 +98,7 @@ function served(
 				({ provider }, _principal, _admitted, self) => ({
 					providerName: constant(`${provider} name`),
 					refreshedAt: constant({ kind: "none" as const }),
+					defined: constant(""),
 					models:
 						provider === delta
 							? self.list("models", self.get(DeltaRows, {}).rows).value

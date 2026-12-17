@@ -7,8 +7,13 @@
 // passed, its teardown failed or it timed out. Each fixture of `test/timed-out/` runs under a `node --test` of its own,
 // cases that depend on each other within one fixture, so each case here also runs alone (`--test-name-pattern`).
 // A page stand-in case that timed out names the Testing Library waits it still waits for (one that answered is not
-// named), by their lines and their source, and what its page reported (a first render that threw, a rendered element
-// logged, shown in one line), also for a page opened before each case; a case after it runs.
+// named), by their lines and their source, and what its page reported (a rendered element logged, shown in one line: a
+// `console.error` is no crash); a case after it runs. A page stand-in's wait fails at once once React reported an error
+// on its page (a first render that threw, a render that threw while it waited), also for a page opened before each
+// case, unless the page expects errors (`expectErrors`); a case after it runs. In a grouped run (the files in one
+// process, `--test-isolation=none`, as the runner groups stand-ins) a case that timed out names its waits too, and no
+// wait of a case goes on past its case's end: not one it stopped in, not one its code begins after its timeout, not one
+// it didn't await; so nothing of it runs on in the next file's cases.
 // The browser's cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -18,11 +23,12 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 
 /**
- * Runs the fixture `name` of `test/timed-out/` under `node --test` (with `args` before it) to its natural end (nothing
- * may keep it alive), killed when `signal` aborts (this case timed out): whether it passed, and what it printed.
+ * Runs the fixture `name` (or the fixtures, in order) of `test/timed-out/` under `node --test` (with `args` before it)
+ * to its natural end (nothing may keep it alive), killed when `signal` aborts (this case timed out): whether it passed,
+ * and what it printed.
  */
 function run(
-	name: string,
+	name: string | readonly string[],
 	signal: AbortSignal,
 	args: readonly string[] = [],
 ): Promise<{ readonly passed: boolean; readonly output: string }> {
@@ -34,7 +40,7 @@ function run(
 				"--disable-warning=ExperimentalWarning",
 				...args,
 				"--test",
-				join(import.meta.dirname, "timed-out", name),
+				...[name].flat().map((each) => join(import.meta.dirname, "timed-out", each)),
 			],
 			// A run of its own: not a test file reporting to this file's runner.
 			{ env: { ...process.env, NODE_TEST_CONTEXT: undefined }, signal },
@@ -65,7 +71,7 @@ describe("a case that timed out, its teardown failing", () => {
 			assert.equal(passed, false, output);
 			assert.match(
 				output,
-				/stops in a wait: stopped waiting in the browser for:\n {2}document\.querySelector\("\[data-never\]"\) !== null \(at \/_p4\/signed-in, screenshot /,
+				/stops in a wait: stopped waiting in the browser for:\n {2}document\.querySelector\("\[data-never\]"\) !== null \(at \/_pi-roam\/signed-in, screenshot /,
 			);
 		},
 	);
@@ -73,7 +79,7 @@ describe("a case that timed out, its teardown failing", () => {
 
 describe("a page stand-in case that timed out", () => {
 	it("names the Testing Library waits it began by line and source (a helper's with its caller's), and its page's errors", async (t) => {
-		// A Testing Library wait can't be stopped: the run ends with the file (as `npm run test:page` runs one).
+		// Run as `npm run test:page` runs a file: forced to exit at its end.
 		const { passed, output } = await run("page-wait.tsx", t.signal, [
 			"--import",
 			"@earendil-works/p4/v1/testing/page",
@@ -94,7 +100,7 @@ describe("a page stand-in case that timed out", () => {
 		);
 		assert.ok(
 			output.includes(
-				'stops in a wait after one that answered: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:31: await waitFor(() => assert.ok(document.querySelector("[data-later]") !== null, "the later wait"));\n',
+				'stops in a wait after one that answered: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:24: await waitFor(() => assert.ok(document.querySelector("[data-later]") !== null, "the later wait"));\n',
 			),
 			output,
 		);
@@ -108,18 +114,68 @@ describe("a page stand-in case that timed out", () => {
 		assert.match(output, /✔ runs after a case whose page reported a rendered element/);
 		assert.ok(
 			output.includes(
-				'stops in a wait after the render it asked threw: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    Error: the render threw\n  at test/timed-out/page-wait.tsx:56: await page.screen.findByText("never drawn");',
-			),
-			output,
-		);
-		assert.ok(
-			output.includes(
-				"stops in a wait after its page's first render threw: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    Error: the render threw\n",
+				"stops in a wait on a page that reported nothing: the waits it began, the last where it stopped:\n  pageStandIns: the page reported no error\n  at test/timed-out/page-wait.tsx:",
 			),
 			output,
 		);
 	});
 });
+
+describe("a page stand-in whose view crashed", () => {
+	it("fails each wait at once, naming the error, unless the page expects errors; a case after it runs", async (t) => {
+		const { passed, output } = await run("page-error.tsx", t.signal, [
+			"--import",
+			"@earendil-works/p4/v1/testing/page",
+			"--test-force-exit",
+		]);
+		assert.equal(passed, false, output);
+		assert.doesNotMatch(output, /timed out|the waits it began/, output);
+		for (const [name, error] of [
+			["fails its wait at once after its page's first render threw", "Error: the render threw"],
+			["fails its wait at once when its page reports an error while it waits", "Error: the later render threw"],
+			["fails its wait at once after the render it asked threw", "Error: the render threw"],
+		] as const) {
+			assert.match(output, new RegExp(`✖ ${escaped(name)} \\(\\d`), output);
+			assert.ok(
+				output.includes(
+					`pageStandIns: a view crashed (React reported an error), so the wait fails at once: ${error}`,
+				),
+				output,
+			);
+		}
+		assert.ok(
+			output.includes("at test/timed-out/page-error.tsx:20: await waitFor(() => assert.ok("),
+			"the failure names the wait",
+		);
+		assert.match(output, /✔ waits on past a crash on a page that expects errors/);
+		assert.match(output, /✔ runs after a case whose wait failed at once/);
+	});
+});
+
+describe("a grouped run of page stand-ins", () => {
+	it("names the waits of a case that timed out, and no wait of a case goes on into the next file", async (t) => {
+		const { passed, output } = await run(["grouped-first.tsx", "grouped-next.tsx"], t.signal, [
+			"--import",
+			"@earendil-works/p4/v1/testing/page",
+			"--test-isolation=none",
+			"--test-force-exit",
+		]);
+		assert.equal(passed, false, output);
+		assert.ok(
+			output.includes(
+				'A times out in a wait for what the next file draws: the waits it began, the last where it stopped:\n  at test/timed-out/grouped-first.tsx:12: await waitFor(() => assert.ok(document.querySelector("[data-next]") !== null, "the next file\'s element"));',
+			),
+			output,
+		);
+		assert.match(output, /✔ C passes leaving a wait it didn't await/, output);
+		assert.match(output, /✔ draws what the first file's cases waited for, and none goes on/, output);
+	});
+});
+
+/** `text` matched as it is in a regular expression. */
+function escaped(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 describe("cases side by side", () => {
 	it("each names and ends its own waits only: a teardown that failed and a timeout leave the others' alone", async (t) => {

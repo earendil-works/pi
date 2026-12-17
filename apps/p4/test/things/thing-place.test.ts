@@ -33,6 +33,7 @@ import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey, WORKSPACE_KIND } from "../../src/things/contract.ts";
 import { lookupOf } from "../../src/things/lookup.ts";
+import { NO_LOCKS } from "../../src/things/policy-locks.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { WORKSPACE_ITEM } from "../../src/things/workspace.ts";
 import { Board, Login, TestArea } from "./kinds.ts";
@@ -233,7 +234,11 @@ describe("ThingPlace's answer in the World", () => {
 			[Open.name, { plugin: ids.pluginPath("acme-gates"), value: Open.info }],
 			[WORKSPACE_KIND, WORKSPACE_ITEM],
 		]);
-		const { world: engine, write, put } = await probe(t, { ...probeKinds(), lookup: lookupOf(table, new Map()) });
+		const {
+			world: engine,
+			write,
+			put,
+		} = await probe(t, { ...probeKinds(), lookup: lookupOf(table, new Map(), NO_LOCKS) });
 		const [root, w] = [ids.workspace("pi"), ids.workspace("w")];
 		const gate = ids.thing("gate");
 		const ada = { kind: "person", person: ids.person("ada") } as const;

@@ -173,10 +173,18 @@ export function ActivityRow(props: {
 			</Ticker.Line>
 			{thought === undefined ? null : (
 				<Ticker.Detail data-transcript-thought="">
-					{/* Keyed by the thought: a new one is written in from its first letter. */}
-					<WrittenIn key={thought.id} id={thought.id} reveal={reveals.of(thought.id)} complete={thought.complete}>
-						{thought.kind === "streaming" ? <StreamingThought at={thought.at} /> : thoughtWords(thought.text)}
-					</WrittenIn>
+					{/* Its room only grows while the run goes on: a shorter thought after a longer one moves nothing below. */}
+					<div ref={onlyGrows}>
+						{/* Keyed by the thought: a new one is written in from its first letter. */}
+						<WrittenIn
+							key={thought.id}
+							id={thought.id}
+							reveal={reveals.of(thought.id)}
+							complete={thought.complete}
+						>
+							{thought.kind === "streaming" ? <StreamingThought at={thought.at} /> : thoughtWords(thought.text)}
+						</WrittenIn>
+					</div>
 				</Ticker.Detail>
 			)}
 		</Ticker.Root>
@@ -424,4 +432,21 @@ function RunTime({ from, to }: { readonly from: number | undefined; readonly to:
 /** Whole seconds in `ms`, never below 0 (the worker's clock and the page's may differ). */
 function seconds(ms: number): number {
 	return Math.max(0, Math.floor(ms / 1000));
+}
+
+/**
+ * Keeps `element` at least as tall as it has been since it mounted (a running line's thought, mounted while the run goes
+ * on): a thought shorter than the one before keeps the room, so the rows below stay. The thought's own frame caps it
+ * (Elanor's `Ticker.Detail`, a few lines); the room goes with the thought once the run is over.
+ */
+function onlyGrows(element: HTMLDivElement): () => void {
+	let most = 0;
+	const observer = new ResizeObserver(([entry]) => {
+		const height = entry!.borderBoxSize[0]!.blockSize;
+		if (height <= most) return;
+		most = height;
+		element.style.minBlockSize = `${height}px`;
+	});
+	observer.observe(element);
+	return () => observer.disconnect();
 }

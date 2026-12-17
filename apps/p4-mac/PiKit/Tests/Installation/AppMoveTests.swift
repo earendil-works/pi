@@ -12,7 +12,7 @@ import Testing
 	@MainActor private final class Fixture {
 		let folder = FileManager.default.temporaryDirectory.appending(path: "app-move-\(UUID().uuidString)")
 			.resolvingSymlinksInPath()
-		var app: URL { folder.appending(path: "volume/Pi.app", directoryHint: .isDirectory) }
+		var app: URL { folder.appending(path: "volume/Pi Roam.app", directoryHint: .isDirectory) }
 		var applications: URL { folder.appending(path: "Applications", directoryHint: .isDirectory) }
 		var happened: [String] = []
 		var accepts = true
@@ -118,14 +118,14 @@ import Testing
 		try await until("the app quit") { fixture.happened.last?.hasPrefix("quit") == true }
 		#expect(
 			fixture.happened == [
-				"offered while idle", "relaunch Pi.app from Applications while relaunching",
+				"offered while idle", "relaunch Pi Roam.app from Applications while relaunching",
 				"quit while relaunching",
 			])
 		#expect(move.phase == .relaunching)
 		#expect(move.phase.isMoving, "the covers say it moves until the app quit")
 		#expect(
 			FileManager.default.fileExists(
-				atPath: fixture.applications.appending(path: "Pi.app").path(percentEncoded: false)))
+				atPath: fixture.applications.appending(path: "Pi Roam.app").path(percentEncoded: false)))
 	}
 
 	@Test func `a move that fails is told, and the launch goes on`() async throws {
@@ -143,7 +143,7 @@ import Testing
 		#expect(
 			fixture.happened == [
 				"offered while idle",
-				"told while staying, move failed: Pi couldn't be moved to Applications. \(reason)",
+				"told while staying, move failed: Pi Roam couldn't be moved to Applications. \(reason)",
 				"go on, move failed",
 			])
 		#expect(!move.phase.isMoving)
@@ -159,7 +159,7 @@ import Testing
 		try await until("the launch goes on") { fixture.happened.last?.hasPrefix("go on") == true }
 		#expect(
 			fixture.happened == [
-				"offered while idle", "relaunch Pi.app from Applications while relaunching",
+				"offered while idle", "relaunch Pi Roam.app from Applications while relaunching",
 				"told while staying, relaunch failed: \(relaunch.title) \(relaunch.detail)",
 				"go on, relaunch failed",
 			])
@@ -168,12 +168,13 @@ import Testing
 
 	@Test(arguments: [
 		(
-			AppMove.Failure.move(reason: "ditto: No space left on device"), "Pi couldn't be moved to Applications.",
+			AppMove.Failure.move(reason: "ditto: No space left on device"),
+			"Pi Roam couldn't be moved to Applications.",
 			"ditto: No space left on device"
 		),
 		(
-			.relaunch, "Pi was moved to Applications, but couldn't reopen automatically.",
-			"Pi keeps running from where it is now. Next time, open Pi from Applications."
+			.relaunch, "Pi Roam was moved to Applications, but couldn't reopen automatically.",
+			"Pi Roam keeps running from where it is now. Next time, open Pi Roam from Applications."
 		),
 	])
 	func `each failure's alert says it in its own words`(failure: AppMove.Failure, title: String, detail: String) {

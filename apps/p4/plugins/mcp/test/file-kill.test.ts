@@ -1,7 +1,7 @@
 // A session worker killed hard (SIGKILL: no code of its own runs, as at a crash or out of memory) leaves none of the
-// servers of `mcp.json` files it started, in both of This device's modes: on Node (`P4_PI_ENV_DAEMONS` on a folder
+// servers of `mcp.json` files it started, in both of This device's modes: on Node (`PI_ROAM_PI_ENV_DAEMONS` on a folder
 // without a daemon: the environments plugin's watchdog kills their groups) and through pi-env's daemon
-// (`P4_LOCAL_PI_ENV=1`: the daemon kills them when its connection drops). The server is the fake one with
+// (`PI_ROAM_LOCAL_PI_ENV=1`: the daemon kills them when its connection drops). The server is the fake one with
 // `--lingering`: it ignores its input's end and SIGTERM and has a child of its own. A stand-in worker (`files-host.ts`)
 // runs it until the case kills the worker; then no process of the server's survives, and a worker started after it
 // runs exactly one new server with its child, none of the earlier ones beside it. Each start of the server and of its
@@ -49,8 +49,8 @@ afterEach(async () => {
 
 /** The variables of each mode. */
 const MODES = {
-	node: () => ({ P4_PI_ENV_DAEMONS: join(folder, "no-daemons"), P4_LOCAL_PI_ENV: "" }),
-	daemon: () => ({ P4_LOCAL_PI_ENV: "1" }),
+	node: () => ({ PI_ROAM_PI_ENV_DAEMONS: join(folder, "no-daemons"), PI_ROAM_LOCAL_PI_ENV: "" }),
+	daemon: () => ({ PI_ROAM_LOCAL_PI_ENV: "1" }),
 } as const;
 
 /** Starts a stand-in worker in `mode`; resolves once its server is connected. */

@@ -6,16 +6,16 @@
 // phone's width and a desktop's, its conversation Durable's own (`test/conversation-stand-in.ts`): a script calling
 // `open` for the reader (written as Durable writes it, step by step) shows its card as a row of its own after the
 // script's, while it runs and once it settled (a file card: "Plan", "shown", Open), at the same row; a thing
-// the reader isn't let in on reads "Showed something", "Not available", no Open; Things · N (on a phone at the view
-// strip's end, on a desktop in the header of a frame another app places: `test/plugins/coding-frame-probe`) counts the
-// session's things but its fixed parts (its agent thing) and lists them as Settings does, a popover on a desktop and a
-// sheet on a phone; Settings, its own path, lists a place's fixed part of another kind (a crew's badge).
+// the reader isn't let in on reads "Showed something", "Not available", no Open; Things · N in a placed frame's header
+// (`test/plugins/coding-frame-probe`) counts the session's things but its fixed parts (its agent thing) and lists them as
+// Settings does, a popover on a desktop and a sheet on a phone; the recall button beside "+" offers the same things,
+// each while it isn't open, a pick opening it in the area; Settings, its own path, lists a place's fixed part of another kind (a crew's badge).
 // In a browser on the real server: `session-things.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
@@ -31,7 +31,7 @@ import { SessionThings, useSessionThings } from "../session-things.tsx";
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
 const fix = ids.workspace("fix");
-const session = fix as string as SessionId;
+const session = sessionOf(fix);
 
 let page: PageStandIns | undefined;
 let conversations: ConversationStandIn | undefined;
@@ -94,7 +94,7 @@ describe("Things · N", () => {
 									things: [
 										{
 											thing: ids.thing("plan"),
-											kind: ids.kind("pi.notes.notes"),
+											kind: ids.kind("pi.markdown-documents.document"),
 											name: "Plan",
 											ticks: ["read"],
 										},
@@ -137,9 +137,9 @@ describe("Things · N", () => {
 	});
 });
 
-/** A notebook named Plan in Deploy fix. */
-const plan = ids.thing("plan", NotesKind);
-const PLAN = { thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] };
+/** A document named Plan in Deploy fix. */
+const plan = ids.thing("plan", DocumentKind);
+const PLAN = { thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] };
 /** The reader, Anna, as a turn's author. */
 const ANNA = { kind: "person", person: ids.person("anna"), name: "Anna" } as const;
 
@@ -204,7 +204,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		it(`names nothing to a reader not let in on the thing (${form})`, async () => {
 			await deployFix(viewport, []);
 			// A thing of no place the reader is in: where it lives and the session both refuse.
-			const secret = ids.thing("secret", NotesKind);
+			const secret = ids.thing("secret", DocumentKind);
 			for (const step of ["start", "end", "settle"] as const)
 				await conversations!.writes.shown({ call: "s2", things: [secret], to: ANNA, step }, context);
 			const unavailable = await present("[data-things-shown-unavailable]");
@@ -219,34 +219,33 @@ for (const viewport of [PHONE, DESKTOP]) {
 
 	describe(`Things · N (${form})`, () => {
 		it(`counts and lists the session's things in Things · N (${form})`, async () => {
-			// On a phone the coding app's own (the strip's end); on a desktop a placed frame's header has it.
 			page = await codingStandIns(
-				viewport.phone
-					? { address: at([PI, P3, DEPLOY_FIX]), viewport }
-					: {
-							address: pathTo([PI, P3], "?app=p4-coding-frame-probe.app"),
-							viewport,
-							facets: [{ name: "coding-frame-probe", facet: codingFrameProbe }],
-						},
+				{
+					address: pathTo([PI, P3], "?app=p4-coding-frame-probe.app"),
+					viewport,
+					facets: [{ name: "coding-frame-probe", facet: codingFrameProbe }],
+				},
 				context,
 			);
-			await present(viewport.phone ? "[data-coding-session]" : "[data-coding-session-header]");
+			await present("[data-coding-session-header]");
 			// None yet (the session's agent thing doesn't count): no button.
 			assert.ok(document.querySelector("[data-coding-things]") === null, "no Things · N");
-			const two = ids.thing("two", NotesKind);
+			const two = ids.thing("two", DocumentKind);
 			page.behavior.setThings(DEPLOY_FIX, [
 				agentRow(DEPLOY_FIX),
 				PLAN,
-				{ thing: two, kind: NotesKind.name, name: "Notes two", ticks: ["read"] },
+				{ thing: two, kind: DocumentKind.name, name: "Plan two", ticks: ["read"] },
 			]);
 			await waitFor(() =>
 				assert.equal(document.querySelector("[data-coding-things]")?.textContent, "Things · 2", "Things · 2"),
 			);
-			await page.user.click(await present("[data-coding-things]"));
-			// Two notebooks: one row as Settings groups them, folding open in place to both.
+			await page.user.click(await present("[data-coding-session-header] [data-coding-things]"));
+			// Two documents: one row as Settings groups them, folding open in place to both.
 			await page.user.click(await present("[data-coding-things-list] [data-things-kind-group]"));
 			await present(`[data-coding-things-list] [data-things-kind-item='${plan}']`);
 			await present(`[data-coding-things-list] [data-things-kind-item='${two}']`);
+			await page.user.click(await present(`[data-things-row-more='${plan}']`));
+			await present(`[data-things-thing-sheet='${plan}']`);
 			assert.deepEqual(page.errors, []);
 		});
 	});
@@ -286,6 +285,60 @@ for (const viewport of [PHONE, DESKTOP]) {
 					"the badge listed",
 				),
 			);
+			assert.deepEqual(page.errors, []);
+		});
+	});
+
+	describe(`the recall button beside + (${form})`, () => {
+		it("offers the session's things but its fixed parts while not open, a pick opening it in the area", async () => {
+			page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport }, context);
+			await present("[data-coding-session]");
+			// None yet (the session's agent thing doesn't count): no button.
+			assert.ok(document.querySelector("[data-coding-recall]") === null, "no recall button");
+			const two = ids.thing("two", DocumentKind);
+			page.behavior.setThings(DEPLOY_FIX, [
+				agentRow(DEPLOY_FIX),
+				PLAN,
+				{ thing: two, kind: DocumentKind.name, name: "Document two", ticks: ["read"] },
+			]);
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector("[data-coding-recall]")?.getAttribute("aria-label"),
+					"2 things not shown",
+				),
+			);
+			if (!viewport.phone) {
+				await page.user.hover(await present("[data-coding-recall]"));
+				await waitFor(() =>
+					assert.equal(document.querySelector("[data-coding-recall-tip]")?.textContent, "2 things not shown"),
+				);
+			}
+			await page.user.click(await present("[data-coding-recall]"));
+			await present(`[data-coding-recall-menu] [data-coding-recall-item='${plan}']`);
+			const agent = agentRow(DEPLOY_FIX).thing;
+			assert.ok(
+				document.querySelector(`[data-coding-recall-item='${agent}']`) === null,
+				"the agent thing (fixed) left out",
+			);
+			await page.user.click(await present(`[data-coding-recall-item='${plan}']`));
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector<HTMLElement>("[data-coding-area]")?.dataset.codingArea,
+					`thing:${plan}`,
+				),
+			);
+			// Open now: no longer offered; the other one still is.
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector("[data-coding-recall]")?.getAttribute("aria-label"),
+					"1 thing not shown",
+				),
+			);
+			await page.user.click(await present("[data-coding-recall]"));
+			await present(`[data-coding-recall-menu] [data-coding-recall-item='${two}']`);
+			assert.ok(document.querySelector(`[data-coding-recall-item='${plan}']`) === null, "Plan open, not offered");
+			await page.user.click(await present(`[data-coding-recall-item='${two}']`));
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-recall]") === null, "all open"));
 			assert.deepEqual(page.errors, []);
 		});
 	});

@@ -67,6 +67,11 @@ export function formatSize(bytes: number): string {
 	}
 }
 
+/** A byte limit as tools' descriptions say it: whole kilobytes as `50KB`, any other size as `formatSize` does. */
+export function formatLimit(bytes: number): string {
+	return bytes % 1024 === 0 && bytes >= 1024 ? `${bytes / 1024}KB` : formatSize(bytes);
+}
+
 /**
  * Truncate content from the head (keep first N lines/bytes).
  * Suitable for file reads where you want to see the beginning.

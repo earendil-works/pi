@@ -251,7 +251,7 @@ describe("a draft", () => {
 		await waitFor(() => assert.ok(store !== undefined));
 		const drafts = store!;
 		let focused = 0;
-		const stop = drafts.onTakenBack(() => focused++);
+		const stop = drafts.onFocus(() => focused++);
 		drafts.edit(["first"]);
 		const one = drafts.sent();
 		drafts.edit(["second"]);

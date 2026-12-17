@@ -3,15 +3,19 @@
 // across the harnesses the worker opens (a reload of the harness plugin replaces the harness and the view continues),
 // and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
 // its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
-// (`returns`, `take`), this one message alone is its sender's.
+// (`returned`, `take`), this one message alone is its sender's. A compaction asked by hand is `hand-compaction.ts`'s,
+// a running one's cancel `compaction-cancel.ts`'s. A send to the people (chat mode) and the chat the agent hears with
+// the next input are `chat.ts`'s.
 import {
 	type Context,
+	epochNow,
 	type FacetHost,
 	forbidden,
 	invalid,
 	type P4Principal,
 	unknown,
 	until,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import {
 	ConversationKey,
@@ -25,20 +29,27 @@ import { admitBySessionAccess, type Conversation, type ConversationView } from "
 import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
+import { chatDigest, chatMentions, markHeard, mentionsOwnAgent, writeChat } from "./chat.ts";
+import { cancelCompaction } from "./compaction-cancel.ts";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
+import { compactByHand } from "./hand-compaction.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { ReturnsDoc, stopConversation } from "./stop.ts";
+import { observeReturns, type ReturnRow, ReturnsDoc, stopConversation } from "./stop.ts";
+
+/** One of a person's rows of `ReturnsDoc` as `AgentConversation.returned` gives it: without the person. */
+type Returned = Omit<ReturnRow, "person">;
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
- * no conversation of the session), `view` with images as references.
+ * no conversation of the session), `view` with images as references, and `returns`, its `ReturnsDoc` while followed
+ * (`null` for a key that is no conversation).
  */
 export const Followed = sessionsPlugin.local("followed-conversation", {
-	version: 1,
+	version: 2,
 	params: { conversation: ConversationKey },
-	members: { raw: unknown(), view: unknown() },
+	members: { raw: unknown(), view: unknown(), returns: whileFollowed(unknown()) },
 });
 
 /** Serves `AgentConversation` on `host`, and the one follow per conversation behind it. */
@@ -56,11 +67,15 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 		const mapped = viewMapper();
 		// Cast: `raw` is Durable's view, `unknown` on this local contract.
 		const view = self.derive([raw], ([value]) => (value === null ? null : mapped(value as ConversationView)));
-		return { raw, view };
+		const returns = self.follow(harness, async (open: OpenHarness, observer, ctx) => {
+			if ((await open.durable.conversation(id, ctx)) === undefined) return { value: null, detach: () => {} };
+			return observeReturns(open, id, observer, ctx);
+		});
+		return { raw, view, returns };
 	});
 	host.serve(
 		AgentConversation,
-		({ conversation }, _principal, _admitted, self) => {
+		({ session, conversation }, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
@@ -76,8 +91,23 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop and
 			// Archive do), or its holders would follow a view they may not read.
 			const followed = self.get(Followed, { conversation });
+			// One object per person (the host's principal key): the person's own rows of the conversation's returns.
+			const person = principal?.kind === "person" ? principal.person : undefined;
 			return {
 				view: () => followed.view,
+				returned: () => {
+					let shown: Returned[] = [];
+					return self.derive([followed.returns], ([value]) => {
+						// Cast: `returns` is the `ReturnsDoc`'s value, `unknown` on the local contract.
+						const rows = (value as { readonly items: readonly ReturnRow[] } | null)?.items ?? [];
+						const mine = person === undefined ? [] : rows.filter((row) => row.person === person);
+						// Another person's rows changing changes not this one's: the same value, nothing sent.
+						if (mine.length === shown.length && mine.every((row, at) => row.item === shown[at]!.item))
+							return shown;
+						shown = mine.map(({ item, said, mentions }) => ({ item, said, mentions }));
+						return shown;
+					});
+				},
 				entries: async (query: EntriesQuery, ctx: Context) => entriesOf((await open(ctx)).conversation, query, ctx),
 				image: async (ref: ImageRef, ctx: Context) => {
 					const { conversation: found } = await open(ctx);
@@ -92,20 +122,34 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					return imageBytes(queued?.mode === "write" ? undefined : queued?.content, ref.part);
 				},
 				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
-				submit: async ({ parts, whenBusy, requestId }, ctx) => {
+				submit: async ({ parts, whenBusy, to, requestId }, ctx) => {
 					const author = authorOf(ctx.principal);
 					const { text, mentions } = said(parts);
-					const { harness } = await open(ctx);
+					const { harness, conversation: opened } = await open(ctx);
+					const request = `sessions:${author.person}:${requestId}`;
+					// Chat mode: words for the people here, unless they ask the session's own agent (`@Pi`).
+					if (to === "people" && !mentionsOwnAgent(mentions, session)) {
+						const data = {
+							author,
+							said: text,
+							mentions: chatMentions(mentions),
+							sentAt: epochNow(),
+						};
+						await writeChat(harness, opened, data, request, ctx);
+						return null;
+					}
 					// A text starting with `/` may be rewritten at send (a prompt template), so it is expanded too.
 					const expansion =
 						mentions.length === 0 && !text.startsWith("/") ? undefined : await ctx.get(Expansion, {});
+					const chat = await chatDigest(harness, opened, ctx);
 					await harness.submit(
 						conversation,
 						{
 							text,
-							requestId: `sessions:${author.person}:${requestId}`,
+							requestId: request,
 							author,
 							whenBusy,
+							...(chat === undefined ? {} : { chat: chat.digest }),
 							// Expanded inside the submit, once ready: one readiness and one deadline for the send.
 							...(expansion === undefined
 								? {}
@@ -116,6 +160,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					);
+					if (chat !== undefined) await markHeard(opened, chat.upTo, ctx);
 					return null;
 				},
 				// Only its sender: the queued input's author is the caller (by person, so any of their sign-ins). Read from
@@ -133,15 +178,6 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
-				// The caller's queued messages Stops withdrew (`ReturnsDoc`), in the order queued; read now, nothing waits.
-				returns: async (_args, ctx) => {
-					const caller = authorOf(ctx.principal);
-					const { harness: found } = await open(ctx);
-					const kept = (await found.durable.snapshot(ReturnsDoc, id, ctx))?.items ?? [];
-					return kept
-						.filter((returned) => returned.person === caller.person)
-						.map(({ item, said, mentions }) => ({ item, said, mentions }));
-				},
 				// Takes one back for the caller: true for the one take that removed it (two composers, two devices: one gets
 				// it), false when it is gone already or another person's.
 				take: async ({ item }, ctx) => {
@@ -158,6 +194,17 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 				// A person's Stop, counted: its subagents' reporters report each stop once.
 				abort: async (ctx) => {
 					await stopConversation((await open(ctx)).harness, conversation, ctx);
+					return null;
+				},
+				// Answered once the compaction ended; refused when it made no summary (nothing to cut, or a failure).
+				compact: async ({ instructions }, ctx) => {
+					const { harness: found, conversation: opened } = await open(ctx);
+					await compactByHand(found, opened, ctx, instructions);
+					return null;
+				},
+				// A blocking compaction's cancel is a Stop of the conversation, answered as a Stop is; any other's once marked.
+				cancelCompaction: async ({ task }, ctx) => {
+					await cancelCompaction((await open(ctx)).harness, conversation, task, ctx);
 					return null;
 				},
 			};

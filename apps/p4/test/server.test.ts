@@ -4,7 +4,9 @@
 // on that socket (the control plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the
 // user's root reported, the runner it uses (the one runner, a second reported and not used, the wraps composed over it
 // once) and the route's start of a worker (while no runner is contributed; a refused start told on the runner's own
-// object). A page with no sign-in's scripts follow an apply (the rest: `test/signed-out-page-scripts.test.ts`).
+// object). A page with no sign-in's scripts follow an apply (the rest: `test/page-head-scripts.test.ts`).
+// Each case closes its server, changes its facets or applies. Keep just the plugins it exercises, except for the
+// check that none of the old routes is served. Runner cases use real worker processes with a shared compile cache.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,8 +14,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, it, mock, type TestContext } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
-import { createHost, type HostError, type Link, memoryLinkPair } from "@earendil-works/chord";
+import { createHost, type HostError, type Link, memoryLinkPair, openStore, sqliteBackend } from "@earendil-works/chord";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
+import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { contribute, defineFacet, type P4Principal, Session, until, WebScripts } from "@earendil-works/p4/v1";
 import {
 	type HttpRequest,
@@ -26,7 +29,7 @@ import {
 	WorkerRunners,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { ids, testServer, within } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServerOptions, testServer, within } from "@earendil-works/p4/v1/testing";
 import { PLUGINS } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { type RunningServer, serverCoreFacet, startWorker, usedRunner } from "../src/server.ts";
@@ -36,17 +39,28 @@ import {
 	constantPlugin,
 	type Facets,
 	held,
+	manifestOf,
+	onlyBuiltIns,
 	pageHtml,
 	scriptPlugin,
 	starting,
+	written,
 } from "./support.ts";
 import { collected, eventually } from "./until.ts";
+import { warmWorkers } from "./worker-cache.ts";
 
-/** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
+/**
+ * A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does; on a store
+ * in memory, as the base's facet serves the plugins' state (`selection-store.ts`) from one.
+ */
 async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnType<typeof defineFacet>>>) {
 	const errors: HostError[] = [];
-	const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
-	t.after(() => host.close(context));
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
+	const host = createHost<P4Principal>({ store, onError: (error) => errors.push(error) });
+	t.after(async () => {
+		await host.close(context);
+		await store.close(context);
+	});
 	// The base's facet reads nothing of the runtime here.
 	const core = serverCoreFacet({} as ServerRuntime);
 	const facets = Object.entries(plugins).map(([name, facet]) => ({ name, facet }));
@@ -89,8 +103,8 @@ describe("the base's registries", () => {
 		}
 		assert.deepEqual(seen, ["c opened", "a ended", "d ended"]);
 		assert.equal(reported.length, 2);
-		assert.match(reported[0]!, /p4: b's link hook: Error: b's hook/);
-		assert.match(reported[1]!, /p4: c's link hook: Error: c's disposer/);
+		assert.match(reported[0]!, /pi-roam: b's link hook: Error: b's hook/);
+		assert.match(reported[1]!, /pi-roam: c's link hook: Error: c's disposer/);
 	});
 
 	// Opus S3 and Fable S2, ERNDL-1295 review round 1: `disposerOf` is made apart from `linkOpened` so an open link's
@@ -131,28 +145,25 @@ async function answerOf(path: string, request: unknown, ms?: number): Promise<un
 	return reply.kind === "answered" ? reply.answer : undefined;
 }
 
-/** `starting`, once the server runs. */
+/** The base alone unless given plugins. These socket and runner cases never change a base file. */
 async function server(
 	t: TestContext,
 	facets: Facets = [],
 	plugins: Readonly<Record<string, string>> = {},
-	builtIn = PLUGINS,
+	{ builtIn, ...roots }: Pick<TestServerOptions, "builtIn" | "leaveOut"> = { leaveOut: onlyBuiltIns() },
 ) {
-	const { started, ...rest } = await starting(t, facets, plugins, builtIn);
+	const { started, ...rest } = await starting(t, facets, plugins, builtIn, 0, { ...roots, bases: "installed" });
 	return { running: await started, ...rest };
 }
 
-/**
- * A copy of the built-in plugins, without their tests and without the sessions plugin (nor the coding plugin, which
- * builds on it), that a case edits and applies; removed after it. These cases hold made-up session ids as the server:
- * the sessions plugin's sweep, run when a case replaces the runner, deletes what a runner keeps of a session with no
- * agent thing's row, and its worker part stops the worker of a session that is no workspace (target §9).
- */
-async function builtInCopy(t: TestContext): Promise<string> {
+/** A built-in root with just the runner, for a case that edits and replaces it. */
+async function runnerCopy(t: TestContext): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-builtin-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	const left = new Set([join(PLUGINS, "sessions"), join(PLUGINS, "coding")]);
-	await cp(PLUGINS, dir, { recursive: true, filter: (path) => basename(path) !== "test" && !left.has(path) });
+	await cp(join(PLUGINS, "runner"), join(dir, "runner"), {
+		recursive: true,
+		filter: (path) => basename(path) !== "test",
+	});
 	return dir;
 }
 
@@ -176,7 +187,18 @@ async function replaceRunner(running: RunningServer, builtIn: string, old: Worke
 const Held = constantContract("held");
 
 /** The user root's files that serve `Held` on every session's worker. */
-const HELD = { "held.worker.ts": constantPlugin("held", "here") };
+const HELD = { "held/plugin.json": manifestOf("held"), "held/worker.ts": constantPlugin("held", "here") };
+
+/**
+ * The local runner with `facets` beside it, and `Held` on its workers. These are server holds of made-up sessions:
+ * the sessions plugin would stop their workers, and its sweep on a runner replacement would delete their stores.
+ */
+async function workerServer(t: TestContext, facets: Facets, builtIn?: string) {
+	const root = builtIn === undefined ? { leaveOut: onlyBuiltIns("runner") } : { builtIn };
+	const started = await server(t, facets, HELD, root);
+	await warmWorkers(started.running.runtime.cacheDir);
+	return started;
+}
 
 /** Holds the worker of a new session of `running` (the server's own hold) until the hold's call returns: it starts. */
 async function startOne(running: RunningServer): Promise<string> {
@@ -259,7 +281,7 @@ describe("the server", () => {
 	// The owner's stop and apply are the control plugin's commands over the socket, no longer HTTP routes. (The
 	// command `stop` is the command's test: `test/command.test.ts`.)
 	it("applies on the control plugin's command `apply`, answering each step and its lines; the old routes are gone", async (t) => {
-		const { running, dataDir } = await server(t);
+		const { running, dataDir } = await server(t, [], {}, { builtIn: PLUGINS });
 		const applied = (await answerOf(serverSocket(dataDir), { kind: "command", name: "apply" }, 60_000)) as {
 			readonly kind: string;
 			readonly value: {
@@ -276,7 +298,7 @@ describe("the server", () => {
 		assert.equal(applied.value.stopped, null);
 		// Nothing changed: the server's own host reloaded, no worker runs, the page's first set was published.
 		assert.deepEqual(applied.value.lines, ["server  server  reloaded", "web  web  reloaded"]);
-		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link"]) {
+		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link", "/_pi-roam/stop", "/_pi-roam/apply"]) {
 			const answer = await fetch(`http://127.0.0.1:${running.port}${path}`, { method: "POST" });
 			assert.equal(answer.status, 404, path);
 		}
@@ -292,11 +314,18 @@ describe("the server", () => {
 	});
 
 	// Astra, review round 4 (open point b of round 3): a command while the plugins load answers `starting`, the answer
-	// `p4 stop` asks again on; only a stand-in pinned that side.
+	// `pi-roam stop` asks again on; only a stand-in pinned that side.
 	it("answers a command while its plugins load with `starting`, and runs it once they did", async (t) => {
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
-		const { started, dataDir, ends } = await starting(t, [{ name: "test.gated", facet: held(entered, gate) }]);
+		const { started, dataDir, ends } = await starting(
+			t,
+			[{ name: "test.gated", facet: held(entered, gate) }],
+			{},
+			PLUGINS,
+			0,
+			{ leaveOut: onlyBuiltIns("control") },
+		);
 		const stop = { kind: "command", name: "stop" };
 		try {
 			await entered.promise;
@@ -318,12 +347,20 @@ describe("the server", () => {
 	// Fable, review round 3 (S4): a plugin of the user's root that failed at the start was left out without a word.
 	it("reports a plugin of a root that is not required that fails at the start, and starts without it", async (t) => {
 		const { errors } = await server(t, [], {
-			"broken.server.ts":
+			"broken/plugin.json": manifestOf("broken"),
+			"broken/server.ts":
 				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("broken setup"); });\n',
-			"syntax.server.ts": "export default ((\n",
+			"syntax/plugin.json": manifestOf("syntax"),
+			"syntax/server.ts": "export default ((\n",
 		});
-		const failed = errors.flatMap((error) => (error.kind === "plugin_failed" ? [error.error.plugin] : []));
-		assert.deepEqual(failed.sort(), ["broken", "syntax"]);
+		const failed = errors.flatMap((error) =>
+			error.kind === "plugin_failed" ? [[error.host, error.plugin, error.path]] : [],
+		);
+		// Each told once, on the server, by its manifest's name and its Chord name.
+		assert.deepEqual(failed.sort(), [
+			["server", "broken", "broken"],
+			["server", "syntax", "syntax"],
+		]);
 	});
 });
 
@@ -380,7 +417,7 @@ describe("the route's start of a worker", () => {
 				},
 			})),
 		);
-		const { running } = await server(t, [{ name: "test.gating", facet: gating }], HELD);
+		const { running } = await workerServer(t, [{ name: "test.gating", facet: gating }]);
 		const { host } = running.runtime;
 		const id = ids.session("refused");
 		const worker = host.hold(Held, { session: id }, context);
@@ -478,29 +515,32 @@ function portLink(port: MessagePort): Link {
 
 /**
  * A wrap that puts a memory pair between the route and the runner's link, carrying messages both ways, whose route end
- * learns of the runner's link's close 30 ms late, as a wrap over a real transport (a socket to another machine) would.
+ * learns of the runner's link's close only once the stop finished, as with a slow transport.
  */
-const slowBridge = defineFacet((_host, self) =>
-	self.contribute(WorkerRunnerWraps, (inner) => ({
-		...passing(inner, []),
-		start: async (address, ctx) => {
-			const started = await inner.start(address, ctx);
-			const [far, near] = memoryLinkPair();
-			near.onMessage((message) => started.link.send(message));
-			started.link.onMessage((message) => near.send(message));
-			near.onClose(() => started.link.close());
-			started.link.onClose(() => setTimeout(() => near.close(), 30));
-			return { link: far, refused: () => started.refused() };
-		},
-	})),
-);
+function slowBridge(stopped: Promise<void>) {
+	return defineFacet((_host, self) =>
+		self.contribute(WorkerRunnerWraps, (inner) => ({
+			...passing(inner, []),
+			start: async (address, ctx) => {
+				const started = await inner.start(address, ctx);
+				const [far, near] = memoryLinkPair();
+				near.onMessage((message) => started.link.send(message));
+				started.link.onMessage((message) => near.send(message));
+				near.onClose(() => started.link.close());
+				started.link.onClose(() => void stopped.then(() => near.close()));
+				return { link: far, refused: () => started.refused() };
+			},
+		})),
+	);
+}
 
 describe("a restart the runner asks while the route has not settled the session's start", () => {
-	// Opus, ERNDL-1295 review round 2: the stop queued behind a start under way killed the worker whose link the route
-	// had taken after a retry; the wrap's route end closed 30 ms later, the recover asked meanwhile found the address
-	// linked, and the holder stayed failed.
+	// The stop queued behind a start kills the worker whose link the route took after a retry. The recover asked
+	// before the wrap's route end closes must reach the holder too.
 	it("a retry while a stop waits for a start under way leaves the holder live, also behind a wrap closing late", async (t) => {
-		const { running } = await server(t, [{ name: "test.slow-bridge", facet: slowBridge }], HELD);
+		const closed = Promise.withResolvers<void>();
+		t.after(() => closed.resolve());
+		const { running } = await workerServer(t, [{ name: "test.slow-bridge", facet: slowBridge(closed.promise) }]);
 		const { runtime } = running;
 		const scripts = runtime.workerScripts;
 		const reading = Promise.withResolvers<void>();
@@ -523,6 +563,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		runner.retry(id);
 		release.resolve();
 		await stopped;
+		closed.resolve();
 		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 	});
 
@@ -533,7 +574,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			const entered = Promise.withResolvers<void>();
 			const gate = Promise.withResolvers<void>();
 			t.after(() => gate.resolve());
-			const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
+			const { running } = await workerServer(t, [{ name: "test.late", facet: late(entered, gate) }]);
 			const id = ids.session("late");
 			let holder = running.runtime.host.hold(Held, { session: id }, context);
 			t.after(() => holder.release());
@@ -604,7 +645,7 @@ describe("a restart the runner asks while the route has not settled the session'
 				},
 			})),
 		);
-		const { running } = await server(t, [{ name: "test.eof", facet: eof }], HELD);
+		const { running } = await workerServer(t, [{ name: "test.eof", facet: eof }]);
 		const id = ids.session("eof");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
@@ -627,8 +668,8 @@ describe("a restart the runner asks while the route has not settled the session'
 				const entered = Promise.withResolvers<void>();
 				const gate = Promise.withResolvers<void>();
 				t.after(() => gate.resolve());
-				const builtIn = await builtInCopy(t);
-				const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD, builtIn);
+				const builtIn = order === "the runner replaced" ? await runnerCopy(t) : undefined;
+				const { running } = await workerServer(t, [{ name: "test.late", facet: late(entered, gate) }], builtIn);
 				const id = ids.session("pending");
 				const holder = running.runtime.host.hold(Held, { session: id }, context);
 				t.after(() => holder.release());
@@ -638,7 +679,7 @@ describe("a restart the runner asks while the route has not settled the session'
 					() => old.state()[id],
 					(state) => state?.status === "running",
 				);
-				if (order === "a crash, then a retry") {
+				if (builtIn === undefined) {
 					assert.ok(first !== undefined && first.status === "running");
 					process.kill(first.pid, "SIGKILL");
 					await eventually(
@@ -680,7 +721,7 @@ describe("a restart the runner asks while the route has not settled the session'
 				},
 			})),
 		);
-		const { running } = await server(t, [{ name: "test.keeping", facet: keeping }], HELD);
+		const { running } = await workerServer(t, [{ name: "test.keeping", facet: keeping }]);
 		const holder = running.runtime.host.hold(Held, { session: ids.session("kept") }, context);
 		t.after(() => holder.release());
 		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
@@ -727,7 +768,7 @@ describe("a restart the runner asks while the route has not settled the session'
 				},
 			})),
 		);
-		const { running } = await server(t, [{ name: "test.port-bridge", facet: broker }], HELD);
+		const { running } = await workerServer(t, [{ name: "test.port-bridge", facet: broker }]);
 		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
 		const id = ids.session("relay");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
@@ -748,7 +789,8 @@ describe("a restart the runner asks while the route has not settled the session'
 			() => events,
 			(seen) => seen.includes("first link closed") && seen.includes("second start rejected"),
 		);
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		// The close callback settles the old start synchronously. A recover it asks would run the wrap in this turn.
+		await tick();
 		assert.equal(calls, 2, "the first start's late close started another worker");
 		assert.equal(holder.state.value.kind, "failed");
 		// The control: a retry asked now restarts the session.
@@ -761,12 +803,13 @@ describe("a restart the runner asks while the route has not settled the session'
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
 		t.after(() => gate.resolve());
-		const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
+		const { running } = await workerServer(t, [{ name: "test.late", facet: late(entered, gate) }]);
 		const id = ids.session("control");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await entered.promise;
 		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
+		const starts = t.mock.method(runner, "start");
 		const stopped = runner.stop(id);
 		runner.retry(id);
 		await runner.stop(id);
@@ -777,7 +820,9 @@ describe("a restart the runner asks while the route has not settled the session'
 			(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
 			within("the holder suspended", context),
 		);
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		// Let the reactions to the refused start finish. Even a start that has not forked yet counts.
+		await tick();
+		assert.equal(starts.mock.callCount(), 0, "no new start before the retry");
 		assert.equal(runner.state()[id], undefined, "nothing started it again");
 		runner.retry(id);
 		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context));
@@ -796,8 +841,7 @@ describe("the runner the server uses", () => {
 				return passing(inner, seen);
 			}),
 		);
-		// Made-up sessions: without the sessions plugin, which stops the worker of a session that is no workspace.
-		const { running } = await server(t, [{ name: "test.wrap", facet: wrapping }], HELD, await builtInCopy(t));
+		const { running } = await workerServer(t, [{ name: "test.wrap", facet: wrapping }]);
 		const one = await startOne(running);
 		const two = await startOne(running);
 		await running.runtime.apply(context);
@@ -818,10 +862,10 @@ describe("the runner the server uses", () => {
 			reload: async () => ({ hosts: [] }),
 		};
 		const second = defineFacet((_host, self) => self.contribute(WorkerRunners, refusing));
-		const { running, errors } = await server(t, [{ name: "test.runner", facet: second }], HELD);
+		const { running, errors } = await workerServer(t, [{ name: "test.runner", facet: second }]);
 		await startOne(running);
-		const conflicts = errors.flatMap(({ kind, error }) =>
-			kind === "host" && error.kind === "registry_conflict" ? [error] : [],
+		const conflicts = errors.flatMap((each) =>
+			each.kind === "host" && each.error.kind === "registry_conflict" ? [each.error] : [],
 		);
 		assert.equal(conflicts.length, 1);
 		assert.equal(conflicts[0]?.registry, WorkerRunners.name);
@@ -833,7 +877,7 @@ describe("the apply", () => {
 	// An apply first waits for the bases' records (the first one starts them); its caller leaving ends
 	// that wait, and the next apply records and answers.
 	it("waits for the bases' records first, a wait its caller's context ends; the next apply answers", async (t) => {
-		const running = await testServer({}, context);
+		const running = await testServer({ leaveOut: onlyBuiltIns() }, context);
 		t.after(() => running.close(context));
 		const leaving = new AbortController();
 		leaving.abort(new Error("the caller left"));
@@ -845,8 +889,8 @@ describe("the apply", () => {
 	});
 
 	/** A test server with the runner's `reload` held at its first call until `finish` resolves. */
-	async function heldReload(t: TestContext) {
-		const running = await testServer({}, context);
+	async function heldReload(t: TestContext, bases: "recorded" | "installed") {
+		const running = await testServer({ leaveOut: onlyBuiltIns("runner"), bases }, context);
 		t.after(() => running.close(context));
 		const runners = (await running.host.registry(WorkerRunners, context)).value;
 		assert.ok(runners !== undefined);
@@ -870,8 +914,11 @@ describe("the apply", () => {
 	// Review of the perf pass (Astra, ERNDL-1060): apply A's workers step was delayed, an edit, apply B finished, then A:
 	// both reported success, the page went back to A's code, nothing was dirty, and a third apply did not repair it.
 	it("runs one build and rollout at a time: a newer apply is not undone by an older one finishing late", async (t) => {
-		const { running, reached, finish } = await heldReload(t);
-		const file = join(running.userRoot, "race.web.ts");
+		// Recording builds the first page set before the workers step. The second edit must be of an already
+		// built web plugin for the watcher to name it while that step is held.
+		const { running, reached, finish } = await heldReload(t, "recorded");
+		await written(join(running.userRoot, "race", "plugin.json"), manifestOf("race"));
+		const file = join(running.userRoot, "race", "web.ts");
 		const write = (said: string) => writeFile(file, `export default { setup() { globalThis.said = "${said}"; } };`);
 		await write("a");
 		await until(running.plugins, ({ dirty, set }) => set || dirty.includes("race"), context);
@@ -903,7 +950,7 @@ describe("the apply", () => {
 
 	// Round 2 (Astra): a queued apply whose caller left waited for the one before it, and built once its turn came.
 	it("lets a queued apply's caller stop waiting: its apply builds nothing, the next one still waits", async (t) => {
-		const { running, reached, finish } = await heldReload(t);
+		const { running, reached, finish } = await heldReload(t, "installed");
 		const first = running.apply(context);
 		await reached.promise;
 		const controller = new AbortController();
@@ -942,17 +989,18 @@ function combinedOf(
 describe("the scripts of a page with no sign-in", () => {
 	// Astra, base review round 2 (should 3): serving the old and the new body, or an error page, passed.
 	it("follow an apply: the next page has an added script, an edited one only as edited, no removed one", async (t) => {
-		const running = await testServer({}, context);
+		const running = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		t.after(() => running.close(context));
 		await mkdir(running.userRoot, { recursive: true });
-		await writeFile(join(running.userRoot, "a-script.server.ts"), scriptPlugin("a-script", "window.__a = 1;"));
+		await written(join(running.userRoot, "a-script", "plugin.json"), manifestOf("a-script"));
+		await written(join(running.userRoot, "a-script", "server.ts"), scriptPlugin("a-script", "window.__a = 1;"));
 		await running.apply(context);
 		assert.ok((await pageHtml(running.port)).includes("window.__a = 1;"), "the added script");
-		await writeFile(join(running.userRoot, "a-script.server.ts"), scriptPlugin("a-script", "window.__a = 2;"));
+		await writeFile(join(running.userRoot, "a-script", "server.ts"), scriptPlugin("a-script", "window.__a = 2;"));
 		await running.apply(context);
 		const edited = await pageHtml(running.port);
 		assert.ok(edited.includes("window.__a = 2;") && !edited.includes("window.__a = 1;"), "the script as edited");
-		await rm(join(running.userRoot, "a-script.server.ts"));
+		await rm(join(running.userRoot, "a-script"), { recursive: true });
 		await running.apply(context);
 		const removed = await pageHtml(running.port);
 		assert.ok(!removed.includes("window.__a") && removed.includes('<div id="root">'), "a page, no removed script");

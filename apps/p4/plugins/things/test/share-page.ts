@@ -81,10 +81,18 @@ export async function openInvite(w: PageWorld): Promise<void> {
 	await w.page.browser.settled("[data-things-invite]");
 }
 
+/** Unfolds the invite sheet's What they will see (folded as the sheet opens) and waits for its lines' panel. */
+export async function unfoldPreview(w: PageWorld): Promise<void> {
+	await press(w, '[data-things-invite-preview-fold="folded"]');
+	await w.shows("[data-things-invite-preview-lines]");
+}
+
 /** Makes the link as the sheet stands and answers its secret (the URL's fragment). */
 export async function makeLink(w: PageWorld): Promise<string> {
 	await press(w, "[data-things-invite-go]");
-	await w.page.browser.wait(`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/invite/#")`);
+	await w.page.browser.wait(
+		`document.querySelector("[data-things-invite-url]")?.value.includes("/_pi-roam/invite/#")`,
+	);
 	const url = await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
 	return url.slice(url.indexOf("#") + 1);
 }

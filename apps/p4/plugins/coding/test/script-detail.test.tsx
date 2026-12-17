@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -45,7 +45,7 @@ afterEach(async () => {
 });
 
 /** Plan, a note in Deploy fix the reader may read: what the agent's `open` shows. */
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 
 /** Deploy fix's page at `viewport`, its conversation written into, the steps' cards drawn. */
 async function deployFix(viewport: typeof DESKTOP = DESKTOP): Promise<PageStandIns> {
@@ -60,7 +60,7 @@ async function deployFix(viewport: typeof DESKTOP = DESKTOP): Promise<PageStandI
 			// cards' `side_open`.
 			builtIns: ["tools", "harness"],
 			facets: [{ name: "coding-side", facet: codingSide }],
-			thingsInDeployFix: [{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] }],
+			thingsInDeployFix: [{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] }],
 		},
 		context,
 	);

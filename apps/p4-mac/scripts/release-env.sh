@@ -3,7 +3,7 @@
 # settings with Xcode's names, as p4-mac-release.yml sets them from its RELEASE_TEAM and RELEASE_IDENTITY (ERNDL-1089),
 # else from an optional .env there, which git ignores:
 #
-#   DEVELOPMENT_TEAM      the Team ID a release is signed by, e.g. ZRL6J4P42H
+#   DEVELOPMENT_TEAM      the Team ID a release is signed by, e.g. 6R72WLY85S
 #   CODE_SIGN_IDENTITY    the kind of certificate, as Xcode names it: "Developer ID Application" for a release
 #
 # A variable in the environment wins over the file, also when it is empty: both set empty sign ad hoc for one run. The

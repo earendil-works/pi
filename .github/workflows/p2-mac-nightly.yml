@@ -10,7 +10,7 @@
 #            APPLE_NOTARY_KEY             base64 of an App Store Connect API key (.p8), for notarytool
 #            APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER
 #            SPARKLE_PRIVATE_KEY          Sparkle's EdDSA private key (base64, as generate_keys -x exports it)
-#   vars     MACOS_SIGN_IDENTITY          e.g. "Developer ID Application: Armin Ronacher (TEAMID)"
+#   vars     MACOS_SIGN_IDENTITY          e.g. "Developer ID Application: Earendil Works GmbH (TEAMID)"
 #            SPARKLE_PUBLIC_KEY           the matching public key; it goes into every build's Info.plist
 
 name: p2-mac nightly

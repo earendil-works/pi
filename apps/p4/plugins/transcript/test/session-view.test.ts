@@ -2,7 +2,7 @@
 // (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, the composer in the
 // conversation's dock (on the rows' keylines, hung on a desktop, the column 832px wide there; its room to the window's
 // bottom edge with no padding of the chrome's, an app's host's bottom safe area too, and 6px above a phone's on-screen
-// keyboard, back in the next frame as it goes down), an answer's Quote into it for a reader who may write and none for
+// keyboard, back as the keyboard goes down, also with the focus kept in the field as Android's Back leaves it), an answer's Quote into it for a reader who may write and none for
 // one who may not, nor a composer, a swapped one included, also after a live revocation and a reload. On page stand-ins
 // (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer, and the extension points' one entry per
 // name (test 15: a second plugin's card for a tool name and renderer for an entry kind are reported, the first by
@@ -381,6 +381,18 @@ describe("the conversation's dock", { skip: BROWSER_SKIP }, () => {
 					);
 					const up = await browser.evaluate<DockMeasures>(DOCK);
 					assert.equal(up.belowField, 6, JSON.stringify(up));
+					// Mario (Android Chrome): Back puts the keyboard down and leaves the focus in the field; the footer and
+					// its room come back with the viewport's height.
+					await browser.size(viewport);
+					await browser.wait(
+						`document.querySelector("[data-transcript-session] [data-message]").contains(document.activeElement) && document.querySelector("[data-transcript-session] [data-composer-figures]").checkVisibility({ visibilityProperty: true })`,
+					);
+					const kept = await browser.evaluate<DockMeasures>(DOCK);
+					assert.equal(kept.belowFooter, 40, JSON.stringify(kept));
+					await browser.size({ ...viewport, height: 480 });
+					await browser.wait(
+						`innerHeight === 480 && !document.querySelector("[data-transcript-session] [data-composer-figures]").checkVisibility({ visibilityProperty: true })`,
+					);
 					// The keyboard down (the field leaves the focus): the footer and the room below it are back in the next
 					// frame, no delay.
 					const down = await browser.evaluate<DockMeasures>(

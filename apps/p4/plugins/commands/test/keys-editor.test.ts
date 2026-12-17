@@ -33,6 +33,9 @@ afterEach(async () => {
 /** Actual text size: the command the person's new key runs. */
 const RESET = "pi.chrome.text-reset";
 
+/** Go to tab…: a command with nine keys, its args the tab's number. */
+const GO_TO_TAB = "pi.layout.tab";
+
 const EDITOR = `document.querySelector('[data-me-shown="keys"] [data-keys-editor]')`;
 
 /** Pi's Settings face: the page the person's settings open over. */
@@ -159,6 +162,33 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(browser.errors, []);
 		});
 	}
+
+	it("lines up a command's many keys on a desktop: Go to tab's caps in one column, each source after them", async () => {
+		const browser = await opened(DESKTOP);
+		await openEditor(browser);
+		await browser.evaluate(
+			`document.querySelector('[data-command-keys="${GO_TO_TAB}"]').scrollIntoView({ block: "center" })`,
+		);
+		await browser.screenshot(`${SHOTS}commands-keys-folded-desktop.png`);
+		await browser.click(`[data-command-keys="${GO_TO_TAB}"] [data-keys-fold]`);
+		await browser.wait(`document.querySelectorAll('[data-command-keys="${GO_TO_TAB}"] [data-key]').length === 9`);
+		const lines = await browser.evaluate<readonly (readonly number[])[]>(`[...document.querySelectorAll(
+			'[data-command-keys="${GO_TO_TAB}"] [data-key]')].map((line) => {
+			const caps = line.firstElementChild.getBoundingClientRect();
+			const source = line.querySelector(":scope > :nth-child(2)").getBoundingClientRect();
+			return [caps.left, caps.right, source.left];
+		})`);
+		assert.equal(lines.length, 9, "a line per key");
+		await browser.screenshot(`${SHOTS}commands-keys-unfolded-desktop.png`);
+		const lefts = new Set(lines.map(([left]) => left));
+		assert.equal(lefts.size, 1, `every key's caps in the first column: ${[...lefts].join(", ")}`);
+		const rightmost = Math.max(...lines.map(([, right = 0]) => right));
+		assert.ok(
+			lines.every(([, , source = 0]) => source >= rightmost),
+			"every source after the widest caps",
+		);
+		assert.deepEqual(browser.errors, []);
+	});
 
 	it("offers no control smaller than 44 px on a phone", async () => {
 		const browser = await opened(PHONE);

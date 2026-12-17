@@ -1,20 +1,17 @@
 // The picture viewer: a picture as an image, its bytes fetched once through a single-use download address, its size
 // read as they decode (the quick look lays a picture out before it shows it). They show from a blob URL released when
 // the viewer leaves; the page CSP's `img-src blob:` lets it show. A press on the picture opens it full screen
-// (Elanor's `ImageViewer`, the transcript's look) as a sheet of the page, Back closing it, with Download; a picture
-// shown in place (a tool card's, `FilePreview`) also with Open in tab, the File pane's pending tab at its file, as its
-// chip opens it: a quick look first, the file's tab a press away. The tab opens once the sheet closed (its `ended`): on
-// a phone the view under the picture leaves as the File pane shows, and its sheet closing with it would take the page
-// back over a move made while it was open. The same full-screen sheet is a picture file's mention's quick look
-// (`picture-look.tsx`).
+// (Elanor's `ImageViewer`, the transcript's look) as a sheet of the page, Back closing it, with Download. The same
+// full-screen sheet is a picture file's mention's quick look (`picture-look.tsx`), there also with Open in tab, the
+// File pane's pending tab at its file: a quick look first, the file's tab a press away. The tab opens once the sheet
+// closed (its `ended`): on a phone the view under the picture leaves as the File pane shows, and its sheet closing with
+// it would take the page back over a move made while it was open.
 
 import { IconButton, ImageViewer, type ImageViewerHandle, type ImageViewerItem } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import { DockToRightIcon, DownloadIcon, useMessages, useSheet } from "@earendil-works/p4/v1/web";
-import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
-import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FilePane, type FilePlace, type FileViewer, type FileViewerProps, type ViewedFile } from "./contract.web.ts";
-import { PreviewedSpot } from "./file-preview.tsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FileViewer, FileViewerProps, ViewedFile } from "./contract.web.ts";
 import { mediaExtensions } from "./file-type.ts";
 import styles from "./files.module.css";
 import { messages } from "./messages.ts";
@@ -26,7 +23,6 @@ export const PICTURE_VIEWER: FileViewer = {
 	title: messages.message("viewerPicture"),
 	extensions: mediaExtensions("image"),
 	holds: "bytes",
-	previews: true,
 	component: PictureViewer,
 };
 
@@ -34,7 +30,7 @@ export const PICTURE_VIEWER: FileViewer = {
 export type Picture = { readonly src: string; readonly width: number; readonly height: number };
 
 /** Picture `file` (see the file's head). */
-function PictureViewer({ file, place, onStatus }: FileViewerProps) {
+function PictureViewer({ file, onStatus }: FileViewerProps) {
 	const { t } = useMessages(messages);
 	const picture = useViewerLoad(file, pictureOf, onStatus);
 	const failed = picture === null;
@@ -42,26 +38,18 @@ function PictureViewer({ file, place, onStatus }: FileViewerProps) {
 		if (failed) onStatus({ kind: "failed", text: t("imageFailed") });
 	}, [failed, onStatus, t]);
 	if (picture === undefined || picture === null) return null;
-	return <Shown file={file} place={place} picture={picture} onStatus={onStatus} />;
+	return <Shown file={file} picture={picture} onStatus={onStatus} />;
 }
 
 /** The picture loaded: a press on it opens it full screen. */
 function Shown(props: {
 	readonly file: ViewedFile;
-	readonly place: FilePlace;
 	readonly picture: Picture;
 	readonly onStatus: FileViewerProps["onStatus"];
 }) {
-	const { file, place, picture, onStatus } = props;
+	const { file, picture, onStatus } = props;
 	const { t } = useMessages(messages);
 	const [handle] = useState(() => ImageViewer.createHandle<ImageViewerItem>());
-	const spot = use(PreviewedSpot);
-	const side = useSessionSide();
-	// Open in tab: only for a picture shown in place, inside a session's area.
-	const openTab =
-		place !== "inline" || spot === undefined || side === undefined
-			? undefined
-			: () => side.open(FilePane, spot, PENDING);
 	const { src, width, height } = picture;
 	// One gallery per picture: the viewer finds its thumbnail by the item.
 	const pictures = useMemo(
@@ -86,13 +74,11 @@ function Shown(props: {
 					src={src}
 				/>
 			</ImageViewer.Trigger>
-			<PictureSheet handle={handle} name={file.name} openTab={openTab} />
+			{/* In its tab already: no Open in tab. */}
+			<PictureSheet handle={handle} name={file.name} openTab={undefined} />
 		</>
 	);
 }
-
-/** A file opens as the area's pending tab. */
-const PENDING = { pending: true } as const;
 
 /** The sheet the quick look is open as. */
 const SHEET = "picture";

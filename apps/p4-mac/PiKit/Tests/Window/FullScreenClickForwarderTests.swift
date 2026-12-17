@@ -1,6 +1,6 @@
-// The full-screen bar's clicks and scrolls passed on to the page (FullScreenClickForwarder.swift), in the transparent
-// mode, with windows that stand in for full screen (AppKit puts the window buttons in a window of their own there) and
-// events as the app's monitor sees them.
+// The full-screen bar's clicks and scrolls passed on to the page (FullScreenClickForwarder.swift), with windows that
+// stand in for full screen (AppKit puts the window buttons in a window of their own there) and events as the app's
+// monitor sees them.
 
 import AppKit
 import Testing
@@ -42,8 +42,7 @@ extension OnScreen {
 		/// A point of the page's top bar.
 		private let onPage = CGPoint(x: 300.5, y: 20)
 
-		/// Both windows over the same screen rectangle, the bar's on screen, its button half faded in, in
-		/// the transparent mode.
+		/// Both windows over the same screen rectangle, the bar's on screen, its button half faded in.
 		private func forwarding(_ body: (PageWindow, BarWindow, FullScreenClickForwarder) throws -> Void) throws {
 			let frame = CGRect(origin: .zero, size: viewport)
 			let page = PageWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -54,17 +53,12 @@ extension OnScreen {
 			page.barButton = button
 			bar.orderFront(nil)
 			defer { bar.orderOut(nil) }
-			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-			UserDefaults.standard.setVolatileDomain(
-				defaults.merging([FullScreenBar.key: FullScreenBar.transparent.rawValue]) { $1 },
-				forName: UserDefaults.argumentDomain)
-			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
 			let forwarder = FullScreenClickForwarder(window: page)
 			defer { forwarder.stop() }
 			forwarder.area =
 				SafeAreas.measured(
 					viewport: viewport, bar: CGRect(x: 0, y: 0, width: viewport.width, height: 52), buttons: buttons,
-					shown: 0.5, controls: [], leading: .left
+					shown: 0.5, controls: [], trailing: [], leading: .left
 				).titlebarArea
 			try body(page, bar, forwarder)
 		}
@@ -242,21 +236,6 @@ extension OnScreen {
 				try scroll(at: onButton, to: bar, through: forwarder)
 				#expect(bar.received.isEmpty)
 				#expect(page.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel])
-			}
-		}
-
-		@Test func inTheOpaqueModeEveryPressStaysTheBars() throws {
-			try forwarding { page, bar, forwarder in
-				let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-				UserDefaults.standard.setVolatileDomain(
-					defaults.merging([FullScreenBar.key: FullScreenBar.opaque.rawValue]) { $1 },
-					forName: UserDefaults.argumentDomain)
-				defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
-				try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
-				try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
-				try scroll(at: onPage, to: bar, through: forwarder)
-				#expect(page.received.isEmpty)
-				#expect(bar.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel])
 			}
 		}
 	}

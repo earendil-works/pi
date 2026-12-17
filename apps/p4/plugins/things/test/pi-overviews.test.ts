@@ -10,10 +10,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { SignInFlow, SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
+	ids,
 	owner as machineOwner,
 	type PageWorld,
 	pageWorld,
@@ -53,13 +54,68 @@ for (const [form, viewport] of [
 	["phone", PHONE],
 ] as const) {
 	describe(`All people (${form})`, { skip: BROWSER_SKIP }, () => {
+		it("revokes a synced person's direct grants across Pi and keeps their explicit exclusions", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				await w.page.server.host.root(async (ctx) => {
+					const flow = await ctx.get(SignInFlow, {});
+					await flow.syncPeople(
+						{
+							source: { plugin: ids.plugin("pi.radius"), provider: "radius", scope: "example" },
+							members: [{ subject: "sam", name: "Sam" }],
+						},
+						ctx,
+					);
+					return null;
+				}, context);
+				const sam = await w.store(async (store, ctx) =>
+					(await store.persons(ctx)).find(({ name }) => name === "Sam"),
+				);
+				assert.ok(sam);
+				const party = { kind: "person", person: sam.person } as const;
+				const plan = await w.thing("Plan", { kind: DocumentKind.name, workspace: w.team });
+				await w.role(party, "participant", { workspace: w.pi });
+				await w.role(party, "editor", { workspace: w.team });
+				await w.role(party, "viewer", { workspace: w.team, thing: plan });
+				const excluded = await w.workspace("Excluded", w.pi);
+				await w.role(party, "none", { workspace: excluded });
+				await openAllPeople(w);
+				await press(w, `[data-things-all-person="${sam.person}"]`);
+				const sheet = `[data-things-person-sheet="${sam.person}"]`;
+				const revoke = `[data-things-person-revoke="${sam.person}"]`;
+				await w.shows(revoke);
+				// Revoke is already there while the sheet still names the plugin by id, before PluginInfo answers.
+				await w.page.browser.wait(`document.querySelector('${sheet}')?.textContent.includes("Managed by Radius")`);
+				assert.ok(await w.gone("[data-things-person-remove]"));
+				await press(w, revoke);
+				const confirm = `[data-things-revoke-person-access="${sam.person}"]`;
+				await w.shows(confirm);
+				assert.match(await w.page.browser.text(confirm), /still have access through groups/);
+				await press(w, `${confirm} [data-things-confirm-go]`);
+				await w.page.browser.wait(`document.querySelector(${JSON.stringify(confirm)}) === null`);
+				await w.page.browser.wait(`document.querySelector(${JSON.stringify(revoke)}) === null`);
+				await w.shows(sheet);
+				const roles = await w.store((store, ctx) => store.rolesOf(party, ctx));
+				assert.deepEqual(
+					roles.map(({ at, role }) => ({ at, role })),
+					[{ at: excluded, role: "none" }],
+				);
+				await w.role(party, "viewer", { workspace: w.team });
+				await w.shows(revoke);
+				assert.ok(await w.gone(confirm), "a new grant does not reopen the confirmation");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		// The desktop's run: `pi-overviews.stand-ins.test.tsx`.
 		if (viewport.phone)
 			it("lists everyone; a person's sheet removes them from the Pi", async () => {
 				const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 				try {
 					const family = await w.workspace("Family", w.pi);
-					const plan = await w.thing("Holiday plan", { kind: NotesKind.name, workspace: family });
+					const plan = await w.thing("Holiday plan", { kind: DocumentKind.name, workspace: family });
 					const leo = await w.person("Leo");
 					await w.role({ kind: "person", person: leo }, "viewer", { workspace: family, thing: plan });
 					const kids = await w.group("Kids", family);

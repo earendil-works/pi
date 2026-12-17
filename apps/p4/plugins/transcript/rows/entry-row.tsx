@@ -9,6 +9,7 @@ import { type EntryRecord, useRegistry } from "@earendil-works/p4/v1/web";
 import { type ReactNode, use, useMemo } from "react";
 import { contentOf, imagesOf, sentAtOf, textOf } from "../content.ts";
 import { type EntryRendererEntry, EntryRenderers } from "../contract.web.ts";
+import { isRequestReply } from "../live-store.ts";
 import { SendersContext, SOMEONE, senderOf } from "../senders.ts";
 import { useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
@@ -43,7 +44,7 @@ export function EntryRow({ entry, expand }: { readonly entry: EntryRecord; reado
 			</div>
 		);
 	}
-	if (entry.model === undefined) return null;
+	if (entry.model === undefined || isRequestReply(entry.kind)) return null;
 	const content = contentOf(entry);
 	return (
 		<UserMessage

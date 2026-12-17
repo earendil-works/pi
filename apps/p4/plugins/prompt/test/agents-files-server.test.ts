@@ -3,7 +3,9 @@
 // plugin with every switch on and fixed there; who gets what by rung (a
 // Viewer and the session's own agents Read, giving the switches; Edit adds `set`, a person's at Editor, the agents'
 // only at Admin; nobody outside is let in); a make's input setting the switches given; a switch turned reaching every
-// holder live, the others kept, also one already off; the switches gone with a nearer thing, and kept on disk.
+// holder live, the others kept, also one already off; the switches gone with a nearer thing, and kept on disk. Pi's
+// switches from the files (`policy.value`): read as stored (all on before any write), a write of some answered per
+// switch, the rest kept.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -25,7 +27,7 @@ import {
 	refused,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { BY } from "../../../test/things/kind-server.ts";
+import { BY, valueHooksOf } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
@@ -258,5 +260,18 @@ describe("the switches", () => {
 			{ ...ALL_ON, machineGlobal: false, workingFolder: false },
 			"the switch that was off came back on",
 		);
+	});
+});
+
+describe("Pi's switches from the files", () => {
+	it("read as stored, all on before any write; a write of some answers each and keeps the rest", async () => {
+		const { thing } = await pis();
+		const hooks = await valueHooksOf(n.host, AgentsFilesKind.name);
+		assert.deepEqual(await hooks.read(thing), ALL_ON);
+		assert.deepEqual(await hooks.apply(thing, { machineGlobal: false, workingFolder: false }), {
+			machineGlobal: { kind: "written" },
+			workingFolder: { kind: "written" },
+		});
+		assert.deepEqual(await hooks.read(thing), { ...ALL_ON, machineGlobal: false, workingFolder: false });
 	});
 });

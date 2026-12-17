@@ -1,17 +1,18 @@
 // The keys editor (target §21, "Commands and keys"), drawn in its own section of the person's settings
 // (`keys-section.tsx`): every declared command (`Commands`), with keys or without, under its plugin's title, by title;
 // its keys in effect on this device as key caps with where each comes from (`bindingsOf` over `KeyRules`: Default, From
-// this Pi, Yours), the keys the person removed, and the problems of a change skipped; on a desktop a command a row of
-// four columns (its title over two, its keys over two), on a phone a row a tap opens in its sheet
+// device policy, From this Pi, Yours), the keys the person removed, and the problems of a change skipped; on a desktop
+// a command a row of four columns (its title over two, its keys over two), on a phone a row a tap opens in its sheet
 // (`command-list.tsx`). Above the commands, kept at the top as they scroll: the search, reading a command's title and
 // its plugin's or, switched to "Press keys", a key pressed or typed by name (`key-recorder.tsx`), and the file tools'
 // menu (`keys-json.tsx`); under it what the person changed (how many commands, how many changes skipped) and, to an
-// owner, how the Pi's file stands (broken, or entries skipped: `usePiKeysFile`). Opened for one command (the menu's
-// "Change keys…") it shows that command alone until Show all. The person's entries (the preference `pi.commands.keys`)
-// change through `CommandKeys` and the file tools, each write computed from the newest value at the write.
+// owner, how the keybindings.json files stand (one unreadable, or entries skipped: `usePiKeysFile`). Opened for one
+// command (the menu's "Change keys…") it shows that command alone until Show all. The person's entries (the preference
+// `pi.commands.keys`) change through `CommandKeys` and the file tools, each write computed from the newest value at the
+// write.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { type Context, parseKey, pluginPathOf } from "@earendil-works/p4/v1";
+import { type Context, type PluginName, parseKey } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	KeyboardIcon,
@@ -23,7 +24,7 @@ import {
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { appleDevice, bindingsOf, type DeclaredCommands, KeyRules, PluginTitles } from "@earendil-works/p4/v1/web/kit";
+import { appleDevice, bindingsOf, type DeclaredCommands, KeyRules, usePluginInfo } from "@earendil-works/p4/v1/web/kit";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeysWrite } from "./command-keys.tsx";
@@ -35,7 +36,7 @@ import { recordingKeyDown } from "./key-recorder.tsx";
 import styles from "./keys-editor.module.css";
 import { KeysJson } from "./keys-json.tsx";
 import { messages } from "./messages.ts";
-import { Keys } from "./own.ts";
+import { Keys, type KeysLayerStatus } from "./own.ts";
 import { usePiKeysFile } from "./pi-keys-file.ts";
 import { EMPTY_RECORDING, type Recording } from "./recording.ts";
 
@@ -55,7 +56,7 @@ export function KeysEditor({ only, onShowAll }: { readonly only: string | undefi
 	const [apple] = useState(appleDevice);
 	const [entries, setEntries] = usePreference(Keys);
 	const bindings = bindingsOf(commands, useRules(rules, entries), apple);
-	const titles = useTitles(commands);
+	const titles = useTitles(commands, only);
 	const rows = useMemo(() => editorRows(commands, bindings, entries, titles), [commands, bindings, entries, titles]);
 	const [search, setSearch] = useState<Search>(WORDS);
 	const query = useMemo(
@@ -104,8 +105,12 @@ export function KeysEditor({ only, onShowAll }: { readonly only: string | undefi
 				</RowNote>
 			)}
 			<PiFileNote titleOf={titles.command} />
-			{groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
-			<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
+			{titles.known ? (
+				<>
+					{groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
+					<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
+				</>
+			) : null}
 		</div>
 	);
 }
@@ -113,32 +118,50 @@ export function KeysEditor({ only, onShowAll }: { readonly only: string | undefi
 const WORDS: Search = { kind: "words", text: "" };
 
 /**
- * How the Pi's `keybindings.json` stands, to an owner (`usePiKeysFile`: nothing for anyone else): broken (its error,
- * and whether its last good content is in effect), or read with entries skipped (each command and why).
+ * How the device policy's and the Pi's `keybindings.json` stand, to an owner (`usePiKeysFile`: nothing for anyone
+ * else): a layer that can't be read (its problems, and whether its last good keys apply), or entries skipped (each
+ * command and why).
  */
 function PiFileNote({ titleOf }: { readonly titleOf: (command: string) => string }) {
-	const { t } = useMessages(messages);
 	const file = usePiKeysFile();
 	if (file.kind === "none") return null;
-	const { path, status } = file;
-	switch (status.kind) {
-		case "reading":
-		case "missing":
+	return (
+		<>
+			<LayerNote layer={file.admin} titleOf={titleOf} />
+			<LayerNote layer={file.pi} titleOf={titleOf} />
+		</>
+	);
+}
+
+/** How one layer of the file stands (see `PiFileNote`). */
+function LayerNote({
+	layer,
+	titleOf,
+}: {
+	readonly layer: KeysLayerStatus;
+	readonly titleOf: (command: string) => string;
+}) {
+	const { t } = useMessages(messages);
+	switch (layer.kind) {
+		case "absent":
 			return null;
-		case "broken":
+		case "unreadable": {
+			const path = layer.paths.join(", ");
+			const problems = layer.problems.join("; ");
 			return (
 				<ErrorLine
-					text={
-						status.lastGood
-							? t("editorPiBroken", path, status.error)
-							: t("editorPiBrokenNone", path, status.error)
-					}
+					text={layer.held ? t("editorFileHeld", path, problems) : t("editorFileUnread", path, problems)}
 				/>
 			);
+		}
 		case "read":
-			return Object.entries(status.skipped).map(([command, reason]) => (
-				<ErrorLine key={command} text={t("editorPiSkipped", path, titleOf(command), reason)} />
-			));
+			return [
+				// An edit that can't be used, its last good keys still in effect: the common case after a bad save.
+				...(layer.kept ? [<ErrorLine key="kept" text={t("editorFileKept", layer.paths.join(", "))} />] : []),
+				...Object.entries(layer.skipped).map(([command, reason]) => (
+					<ErrorLine key={command} text={t("editorPiSkipped", layer.paths.join(", "), titleOf(command), reason)} />
+				)),
+			];
 	}
 }
 
@@ -213,10 +236,21 @@ function SearchRow({
 	);
 }
 
-/** A command's title and its plugin's, for the rows: one object while the registries and the language stay. */
-function useTitles(commands: DeclaredCommands) {
+/**
+ * A command's title and its plugin's, for the rows: one object while the commands, the plugins' titles and the language
+ * stay. A command's plugin is the one whose maker made its id (`<plugin>.<short>`), titled by its manifest (held once
+ * for each plugin with commands), by its name when it has none; `known` once every title answered (the groups are
+ * sorted by them, so the list draws then: no row moves under a pointer). With `only` (one command shown) just its
+ * plugin's title is held; the whole editor holds every plugin's, which its search matches.
+ */
+function useTitles(commands: DeclaredCommands, only: string | undefined) {
 	const text = useMessageText();
-	const titles = useRegistry(PluginTitles);
+	const names = useMemo(
+		() =>
+			only === undefined ? [...new Set([...commands.keys()].map(pluginOfCommand))].sort() : [pluginOfCommand(only)],
+		[commands, only],
+	);
+	const plugins = usePluginInfo(names);
 	return useMemo(
 		() => ({
 			command: (command: string) => {
@@ -224,15 +258,20 @@ function useTitles(commands: DeclaredCommands) {
 				return declared === undefined ? command : text(declared.title);
 			},
 			plugin: (command: string) => {
-				// The plugin that declared it, by its folder (the registry row's), titled where it gives itself a title.
-				const declared = commands.get(command);
-				if (declared === undefined) return command;
-				const title = titles?.byPath.get(pluginPathOf(declared))?.title;
-				return title === undefined ? declared.plugin : text(title);
+				const name = pluginOfCommand(command);
+				return plugins?.get(name)?.title ?? name;
 			},
+			owner: pluginOfCommand,
+			known: plugins !== undefined,
 		}),
-		[commands, titles, text],
+		[commands, plugins, text],
 	);
+}
+
+/** The plugin whose maker made command id `command`: the id without its short name. */
+function pluginOfCommand(command: string): PluginName {
+	// A command's id is its plugin's maker's (`<plugin>.<short>`, a short name holding no dot).
+	return command.slice(0, command.lastIndexOf(".")) as PluginName;
 }
 
 /**

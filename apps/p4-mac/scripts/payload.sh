@@ -6,17 +6,17 @@
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime
 #                                 copy, named by the manifest's hash, can say which build it holds (ERNDL-1197)
 #   node/bin/node, node/LICENSE   the darwin-arm64 Node piece's: the official Node, checked against its pin by the build
-#   p4/node_modules               the p4 piece's (p4 in @earendil-works/p4/dist/p4.js, its dependencies, esbuild), its
-#                                 links made what they name: pi-env's bin/ a folder of every pi-env piece's daemon
-#                                 (bin/pi-env-<system>/), @esbuild/darwin-arm64's bin/esbuild the Node piece's binary;
-#                                 the other platforms' @esbuild packages are left out
+#   pi-roam/node_modules          the Pi Roam piece's (pi-roam in @earendil-works/p4/dist/pi-roam.js, its dependencies,
+#                                 esbuild), its links made what they name: pi-env's bin/ a folder of every pi-env
+#                                 piece's daemon (bin/pi-env-<system>/), @esbuild/darwin-arm64's bin/esbuild the Node
+#                                 piece's binary; the other platforms' @esbuild packages are left out
 #
 # Each piece is checked against the manifest (its size and sha256) before it is unpacked, and the manifest must name
-# this checkout's commit, from which build-app.sh builds the app around the payload. The p4 piece's launcher, bin/p4,
-# is the command-line install's and stays out: the app starts p4.js on its own Node (LocalPi.swift). No link ships, as
-# the app's copy and sign-app.sh take files only; sign-app.sh checks Node and the daemons against the pins again and
-# writes the manifest after signing. The build itself left out what is one platform's or names its build folder
-# (apps/p4/scripts/install-pieces.ts). Needs jq.
+# this checkout's commit, from which build-app.sh builds the app around the payload. The Pi Roam piece's launcher,
+# bin/pi-roam, is the command-line install's and stays out: the app starts pi-roam.js on its own Node (LocalPi.swift).
+# No link ships, as the app's copy and sign-app.sh take files only; sign-app.sh checks Node and the daemons against the
+# pins again and writes the manifest after signing. The build itself left out what is one platform's or names its build
+# folder (apps/p4/scripts/install-pieces.ts). Needs jq.
 #
 #   ./scripts/payload.sh <build folder>   → build/runtime
 set -euo pipefail
@@ -56,17 +56,17 @@ mkdir -p build
 stage="$(mktemp -d build/.payload-XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 assembled="$stage/runtime"
-mkdir -p "$assembled/node/bin" "$assembled/p4" "$stage/node" "$stage/p4"
+mkdir -p "$assembled/node/bin" "$assembled/pi-roam" "$stage/node" "$stage/pi-roam"
 piece="$(checked '.pieces.node["darwin-arm64"]')"
 tar -xzf "$piece" -C "$stage/node"
-piece="$(checked .pieces.p4)"
-tar -xzf "$piece" -C "$stage/p4"
+piece="$(checked '.pieces["pi-roam"]')"
+tar -xzf "$piece" -C "$stage/pi-roam"
 mv "$stage/node/bin/node" "$assembled/node/bin/node"
 mv "$stage/node/LICENSE" "$assembled/node/LICENSE"
-mv "$stage/p4/node_modules" "$assembled/p4/node_modules"
+mv "$stage/pi-roam/node_modules" "$assembled/pi-roam/node_modules"
 
-# The p4 piece's links, replaced by what they name (`rm` refuses a folder where the piece has a link).
-modules="$assembled/p4/node_modules"
+# The Pi Roam piece's links, replaced by what they name (`rm` refuses a folder where the piece has a link).
+modules="$assembled/pi-roam/node_modules"
 rm "$modules/@earendil-works/pi-env/bin"
 mkdir "$modules/@earendil-works/pi-env/bin"
 for system in $(jq -r '.pieces.piEnv | keys[]' "$manifest"); do

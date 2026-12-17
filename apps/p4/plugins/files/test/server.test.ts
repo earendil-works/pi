@@ -1,6 +1,6 @@
 // Files on the server (`files-object.ts`, `download.ts`, `places.ts`), on p4's real server with This device in the mode
-// the process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member and
-// on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
+// the process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member
+// and on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
 // ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
 // listing (`FolderListing`) folders first, then by name, hidden entries left out but a project's dotfiles (all with
@@ -12,18 +12,22 @@
 // bytes, its 400 and 404; the page route: an HTML file inline under a CSP of its own (sandboxed, its styles only,
 // framed by the page's origin), signed in by the address `page` answers for every request within the hour, `page`
 // refused for a file that isn't HTML and the route's 404 for one.
+//
+// One server for the file's cases: each case works in a folder of its own and with people of its own (Use given or
+// withheld per person), and what they share (Pi, This device, Pi's data folder) none of them changes.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	isChordError,
+	lastName,
 	type P4Principal,
 	type Reference,
 	type SignInId,
@@ -60,7 +64,7 @@ let device: MachineId;
 /** A folder of the case's own on This device, resolved. */
 let dir: string;
 
-beforeEach(async () => {
+before(async () => {
 	server = await testServer({ plugins: [RELAY_PROBE] }, context);
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
@@ -69,11 +73,17 @@ beforeEach(async () => {
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
 	}, context);
+});
+
+after(async () => {
+	await server?.close(context);
+});
+
+beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-")));
 });
 
 afterEach(async () => {
-	await server.close(context);
 	await rm(dir, { recursive: true, force: true });
 });
 
@@ -186,7 +196,13 @@ describe("the machine rule", () => {
 		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/pi\.files\/download\//);
 		// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
 		const home = await until(files.home, (value) => value !== undefined, within("the home", context));
-		assert.deepEqual(home, { kind: "found", home: await realpath(server.home) }, "the home is the server's home");
+		assert.deepEqual(
+			home?.kind === "found" ? home.home : home,
+			await realpath(server.home),
+			"the home is the server's home",
+		);
+		// Its scratch root beside its uploads folder (`scratchRootOf`), as the keeper makes scratch folders in it.
+		assert.equal(home?.kind === "found" ? lastName(home.scratch) : home, "scratch");
 	});
 
 	it("refuses a person whose Use is withheld with the rule's message", async () => {

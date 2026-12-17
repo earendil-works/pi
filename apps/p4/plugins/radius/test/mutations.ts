@@ -2,7 +2,8 @@
 // in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
 // didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
 // Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
-// object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in. A
+// object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in, and a
+// second hand-over of one finished sign-in waits for the first. A
 // refresh for another principal or organization asks for a sign-in again, an old access's tokens are refused, and a
 // new choice or the object's end stops the commands' sign-in. The machines: nobody makes one by hand, the sync makes a machine Radius
 // lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing with the sync off, leaves
@@ -13,7 +14,11 @@
 // is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at each open and its
 // loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last problem. Remote
 // access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
-// account; only the owner's channels (by principal id and organization, whatever kind) are opened; once replaced the
+// account; the Pi's name at Radius is an owner's, within Radius's bound, carried by each connect and sent at once on a
+// rename while the link is up; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
+// joiners' and join grants' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never
+// by a header of the page's own; the report names the live admissions; a join grant's redemption is answered once
+// Radius took the report naming the user; once replaced the
 // link connects without `replace=1`; a response body goes within the relay's credit, a request body's parts are
 // credited once p4 took them, a head the relay would refuse fails only its channel; only the expected shell frames the
 // page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the loopback
@@ -22,9 +27,9 @@
 // hold at most so many channels and theirs end once the forward is private, a redirect to the program's address points
 // at the forward, and the device forwards only while remote access is on. A Radius machine's forwards: only this Pi's
 // tag makes a forward its, opening a port forwarded already changes that forward, an agent without the feature can't
-// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
-// no cargo build).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`PI_ROAM_PI_ENV_DAEMONS` in a copy, which
+// has no cargo build).
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -36,15 +41,34 @@ const MACHINE = [`${R}/test/machine.test.ts`];
 const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
 const REMOTE = [`${R}/test/remote.test.ts`];
+const MCP = [`${R}/test/mcp-sync.test.ts`];
+const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
-const SIGN_IN = [`${R}/test/remote-sign-in.test.ts`];
+const SIGN_IN = [`${R}/test/remote-identities.test.ts`];
 const FORWARD = [`${R}/test/remote-forward.test.ts`];
 const CARRIER = [`${R}/test/device-carrier.test.ts`];
 const MACHINE_FORWARDS = [`${R}/test/machine-forwards.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "the connecting account does not keep an enrolled group membership",
+		file: `${R}/organization-roster.ts`,
+		find: "\t\tif (member.user_id === access.principal) continue;\n",
+		replace: "",
+		tests: [`${R}/test/roster-sync.test.ts`],
+		fails: "the connecting account does not keep a roster group's access",
+	},
+	{
+		rule: "an empty group list cannot revoke grants when membership validation fails",
+		file: `${R}/roster-sync.ts`,
+		find: '\t\tif (roster.memberships === null)\n\t\t\treturn { stage, reason: "Radius members response contained invalid group memberships" };\n\t\treason = "Could not read the Radius groups response";\n\t\tconst groups = await readGroups(access, bearer, roster.memberships, connected);',
+		replace:
+			'\t\treason = "Could not read the Radius groups response";\n\t\tconst groups = await readGroups(access, bearer, roster.memberships ?? [], connected);\n\t\tif (roster.memberships === null && groups.length !== 0)\n\t\t\treturn { stage, reason: "Radius members response contained invalid group memberships" };',
+		tests: [`${R}/test/roster-sync.test.ts`],
+		fails: "the group grant itself stays",
+	},
 	{
 		rule: "signing the Pi in is an owner's",
 		file: `${R}/account.ts`,
@@ -70,17 +94,41 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the models switch is an owner's",
 	},
 	{
+		rule: "a kept thing deleted while its switch is locked on has its place cleared and is made again",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tif (!isLockRefusal(error)) throw error;\n\t\t\tconst { place } = kept.value;",
+		replace: "\t\t\tthrow error;\n\t\t\tconst { place } = kept.value;",
+		tests: [`${R}/test/mcp-sync.test.ts`],
+		fails: "✖ locked on, makes its server and models again once removed with their archived workspace",
+	},
+	{
+		rule: "a kept thing's switch write is refused while device policy locks it",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\ttx.check(() => lock(field, from, to));",
+		replace: "",
+		tests: [`${R}/test/mcp-sync.test.ts`],
+		fails: "the owner's switch refused while locked",
+	},
+	{
+		rule: "the Radius account's switches are set from pi.json",
+		file: `${R}/account.ts`,
+		find: "else await (await ctx.get(SWITCH_OBJECTS[field], {})).writeSwitch({ on }, ctx);",
+		replace: "else void 0;",
+		tests: [`${R}/test/mcp-sync.test.ts`],
+		fails: "turned off by pi.json",
+	},
+	{
 		rule: "a deletion refused leaves the kept thing the plugin's and its switch on (ERNDL-1801)",
 		file: `${R}/kept-thing.ts`,
-		find: 'if (now.kind === "going" && now.thing === place.thing) await write({ on: true, place }, ctx);',
-		replace: "",
+		find: "\t\t\tawait write({ on: true, place: made }, ctx);\n",
+		replace: "\t\t\tawait write({ place: made }, ctx);\n",
 		tests: [`${R}/test/provider-sync.test.ts`],
 		fails: "the switch stays on",
 	},
 	{
 		rule: "a kept thing whose deletion didn't finish is deleted again",
 		file: `${R}/kept-thing.ts`,
-		find: 'if (place.kind === "going") await removeOne(place.thing, ctx);',
+		find: 'if (place.kind === "going") await removeGoing(place.thing, ctx);',
 		replace: "",
 		tests: [`${R}/test/provider-sync.test.ts`],
 		fails: "✖ deletes the provider version 1 made",
@@ -162,10 +210,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a new choice ends the commands' sign-in under way",
 		file: `${R}/account-sign-in.ts`,
-		find: "signIn: async ({ person, attempt }, ctx) => {\n\t\t\t\t\tcommand.stop();",
-		replace: "signIn: async ({ person, attempt }, ctx) => {",
+		find: "throw oauthOnly();\n\t\t\t\t\t\tcommand.stop();",
+		replace: "throw oauthOnly();",
 		tests: SERVER,
 		fails: "the commands' sign-in ended",
+	},
+	{
+		rule: "a second hand-over of one finished sign-in waits for the first",
+		file: `${R}/account-sign-in.ts`,
+		find: "if (handed?.attempt !== attempt || handed.person !== person) {",
+		replace: "if (true) {",
+		tests: SERVER,
+		fails: "both pages' hand-overs sign the Pi in",
 	},
 	{
 		rule: "nobody makes a Radius machine by hand",
@@ -202,10 +258,42 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "nothing in Pi changes with the sync off",
 		file: `${R}/sync.ts`,
-		find: "if (machines !== undefined && this.#parts.synced.value.on)",
-		replace: "if (machines !== undefined)",
+		find: "if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)",
+		replace: "if (machines !== undefined && this.#parts.open.value)",
 		tests: SYNC,
 		fails: "nothing synced with the sync off",
+	},
+	{
+		rule: "nothing in Pi changes while a lock on the account is held closed",
+		file: `${R}/sync.ts`,
+		find: "if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)",
+		replace: "if (machines !== undefined && this.#parts.synced.value.on)",
+		tests: SYNC,
+		fails: "nothing synced while the lock is held closed",
+	},
+	{
+		rule: "a kept thing is neither made nor deleted while a lock on the account is held closed",
+		file: `${R}/kept-thing.ts`,
+		find: "if (!open.value) return;",
+		replace: "",
+		tests: MCP,
+		fails: "no server made or tried while the lock can't be applied",
+	},
+	{
+		rule: "the MCP sign-in source gives no address while a lock on the account is held closed",
+		file: `${R}/mcp-sync.ts`,
+		find: "sync.on.value && open.value ? access.value : undefined",
+		replace: "sync.on.value ? access.value : undefined",
+		tests: MCP,
+		fails: "no address while closed",
+	},
+	{
+		rule: "Radius's models don't authorize while a lock on the account is held closed",
+		file: `${R}/radius-models.ts`,
+		find: 'if (!open.value) throw radiusError(messages.message("accountPolicyApplying"), "");',
+		replace: "",
+		tests: PROVIDER,
+		fails: "accountPolicyApplying",
 	},
 	{
 		rule: "turning the sync on syncs at once",
@@ -401,8 +489,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "remote access is off until an owner turns it on",
 		file: `${R}/remote.ts`,
-		find: "initial: () => ({ on: false, registration: null }),",
-		replace: "initial: () => ({ on: true, registration: null }),",
+		find: "initial: () => ({ on: false, registration: null, name: null }),",
+		replace: "initial: () => ({ on: true, registration: null, name: null }),",
 		tests: REMOTE,
 		fails: "the switch reads off at first",
 	},
@@ -415,36 +503,157 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only an owner registers the Pi",
 	},
 	{
+		rule: "naming the Pi at Radius is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owner(NAME_OWNER_ONLY, ctx);",
+		replace: "",
+		tests: REMOTE,
+		fails: "only an owner renames the Pi",
+	},
+	{
+		rule: "a connect carries the Pi's name at Radius",
+		file: `${R}/remote.ts`,
+		find: "name: () => nameOf(name.value),",
+		replace: 'name: () => "",',
+		tests: REMOTE,
+		fails: "the connect names the Pi",
+	},
+	{
+		rule: "a rename while the link is up is sent at once",
+		file: `${R}/remote.ts`,
+		find: "self.on(name, tellName);",
+		replace: "",
+		tests: REMOTE,
+		fails: "rename 0",
+	},
+	{
+		rule: "the Pi's name at Radius is clipped to Radius's bound",
+		file: `${R}/remote.ts`,
+		find: ".slice(0, MAX_REMOTE_NAME_LENGTH)",
+		replace: "",
+		tests: REMOTE,
+		fails: "clipped to Radius's bound",
+	},
+	{
 		rule: "turning remote access off closes the link",
 		file: `${R}/remote.ts`,
-		find: "wanted.set(on.value ? access.value : undefined)",
-		replace: "wanted.set(access.value)",
+		find: "wanted.set(on.value && open.value ? access.value : undefined)",
+		replace: "wanted.set(open.value ? access.value : undefined)",
+		tests: REMOTE,
+		fails: "the host socket's close",
+	},
+	{
+		rule: "remote access holds no link while a lock on the account is held closed",
+		file: `${R}/remote.ts`,
+		find: "wanted.set(on.value && open.value ? access.value : undefined)",
+		replace: "wanted.set(on.value ? access.value : undefined)",
 		tests: REMOTE,
 		fails: "the host socket's close",
 	},
 	{
 		rule: "the server id is new only for another account or gateway",
 		file: `${R}/remote.ts`,
-		find: "\t\t\t\tkept !== null &&",
-		replace: "\t\t\t\tfalse &&",
+		find: "if (kept !== null && sameOwner(kept, { gateway, ...owner })) return kept.server;",
+		replace: "if (false) return kept.server;",
 		tests: REMOTE,
 		fails: "a reconnect",
 	},
 	{
-		rule: "only the owner's channels are opened",
+		rule: "only the owner's, Radius users', guests' and joiners' channels are opened",
 		file: `${R}/remote-link.ts`,
-		find: "if (!this.#isOwner(message.principal)) {",
-		replace: "if (false) {",
+		find: "\t\t\tdefault:\n\t\t\t\treturn undefined;\n\t\t}\n\t}\n\n\t/** How the page's answer",
+		replace:
+			'\t\t\tdefault:\n\t\t\t\treturn { kind: "user", user: "anyone" };\n\t\t}\n\t}\n\n\t/** How the page\'s answer',
 		tests: LINK,
 		fails: "refused: {}",
 	},
 	{
-		rule: "the owner is told by principal id and organization, whatever kind",
+		rule: "a Radius user's join grant opens no page but the invite's",
 		file: `${R}/remote-link.ts`,
-		find: 'principal.kind !== "guest" &&',
-		replace: 'principal.kind === "user" &&',
+		find: 'if (principal.joining !== true) return { kind: "user", user: principal.id };',
+		replace: 'return { kind: "user", user: principal.id };',
 		tests: LINK,
-		fails: "the owner whatever kind the relay names",
+		fails: '"joining":true',
+	},
+	{
+		rule: "a join grant opens nothing but the join prefix",
+		file: `${R}/remote-link.ts`,
+		find: 'return path.startsWith(INVITE_PATH) ? { kind: "joiningUser", user: principal.id } : undefined;',
+		replace: 'return { kind: "joiningUser", user: principal.id };',
+		tests: LINK,
+		fails: '"joining":true',
+	},
+	{
+		rule: "a Radius user's redeemed link is answered once Radius took the report naming them",
+		file: `${R}/remote-identities.ts`,
+		find: "else await reported(subject, ctx);",
+		replace: "",
+		tests: SIGN_IN,
+		fails: "answered before Radius took the report",
+	},
+	{
+		rule: "an anonymous joiner opens nothing but the join prefix",
+		file: `${R}/remote-link.ts`,
+		find: 'return path.startsWith(INVITE_PATH) ? { kind: "joining", admission: principal.id } : undefined;',
+		replace: 'return { kind: "joining", admission: principal.id };',
+		tests: LINK,
+		fails: '"kind":"joining"',
+	},
+	{
+		rule: "a joiner's channel is admitted only once p4 signed its admission in",
+		file: `${R}/remote-http.ts`,
+		find: 'const admit = pass.kind === "admit" && pass.admits() ? pass.admission : undefined;',
+		replace: 'const admit = pass.kind === "admit" ? pass.admission : undefined;',
+		tests: SIGN_IN,
+		fails: "the page load admits no one",
+	},
+	{
+		rule: "an admit header of the page's or a forward's own never passes",
+		file: `${R}/remote-http.ts`,
+		find: "if (HOP_BY_HOP.has(lower) || lower === ADMIT) continue;",
+		replace: "if (HOP_BY_HOP.has(lower)) continue;",
+		tests: [...HTTP, ...FORWARD],
+		fails: "admits no one",
+	},
+	{
+		rule: "turning remote access off reports no one last, after the report under way",
+		file: `${R}/remote.ts`,
+		find: "status.set(OFF);\n\t\t\t\t\tawait running;",
+		replace: "status.set(OFF);\n\t\t\t\t\tvoid running;",
+		tests: REMOTE,
+		fails: "sent after the report under way was answered",
+	},
+	{
+		rule: "a join grant's answer waits for the report of the link kept now",
+		file: `${R}/remote.ts`,
+		find: "// A new link: Radius took nothing of it yet.\n\t\t\t\tcommitted.set(NO_ACCESS);",
+		replace: "",
+		tests: SIGN_IN,
+		fails: "answered before Radius took the new link's report",
+	},
+	{
+		rule: "the access report names the admissions of the live sign-ins",
+		file: `${R}/reported-access.ts`,
+		find: "admissions: admissionsOf(signIns.rows),",
+		replace: "admissions: [],",
+		// Any failure: the case waits for the admission's report.
+		tests: SIGN_IN,
+	},
+	{
+		rule: "the owner is told by principal id and organization, a user or a service account",
+		file: `${R}/remote-link.ts`,
+		find: '(principal?.kind === "user" || principal?.kind === "service_account") &&',
+		replace: 'principal?.kind === "user" &&',
+		tests: LINK,
+		fails: "the owner as a service account",
+	},
+	{
+		rule: "a join grant is not the owner's",
+		file: `${R}/remote-link.ts`,
+		find: '!(principal.kind === "user" && principal.joining === true) &&',
+		replace: "",
+		tests: LINK,
+		fails: '"joining":true',
 	},
 	{
 		rule: "after another host replaced it, the link connects without replace=1",
@@ -488,9 +697,41 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "framed by no other shell",
 	},
 	{
+		rule: "the access report leaves the owner's own identity out",
+		file: `${R}/reported-access.ts`,
+		find: "if (subject !== owner && withRole.has(person)) users.push(subject);",
+		replace: "if (withRole.has(person)) users.push(subject);",
+		tests: REMOTE,
+		fails: "reported: the identities with a role but the owner's",
+	},
+	{
+		rule: "the access report is sent after each connect",
+		file: `${R}/remote.ts`,
+		find: "connects.set({ count: connects.value.count + 1, server });",
+		replace: "",
+		tests: REMOTE,
+		fails: "access report 0",
+	},
+	{
+		rule: "the access report is sent again only when the set changed",
+		file: `${R}/access-report.ts`,
+		find: "sent.connects.count !== connects.count || !sameSet(sent.set, set)",
+		replace: "sent.connects.count !== connects.count || sent.set !== set",
+		// Any failure: a duplicate report shifts every later wait of the file's cases.
+		tests: REMOTE,
+	},
+	{
+		rule: "turning remote access off reports no one first",
+		file: `${R}/remote.ts`,
+		find: "await putAccess(seen, registration.server, NO_ACCESS, ctx).catch(",
+		replace: "await Promise.resolve().catch(",
+		tests: REMOTE,
+		fails: "access report 1",
+	},
+	{
 		rule: "the sign-in route trusts the marks only on a request this relay admitted",
-		file: `${R}/remote-mark.ts`,
-		find: 'if (request.provenance.kind !== "relayed" || request.provenance.relay !== RELAY) return undefined;',
+		file: "plugins/sign-in/relayed.ts",
+		find: 'if (request.provenance.kind !== "relayed" || request.provenance.relay !== source.relay) return undefined;',
 		replace: "",
 		tests: SIGN_IN,
 		fails: 'GET {"x-pi-radius-principal"',

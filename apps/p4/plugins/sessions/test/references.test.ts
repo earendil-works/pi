@@ -35,7 +35,7 @@ afterEach(() => s.close());
 /** Defaults whose location is on `machine`. */
 const on = (machine: string): SessionDefaults => ({
 	model: null,
-	location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/d") },
+	location: { kind: "folder", location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/d") } },
 	shared: true,
 	opensWith: null,
 });

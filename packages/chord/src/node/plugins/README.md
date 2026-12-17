@@ -25,8 +25,13 @@ plugins.state                                         // { dirty, install, set, 
 // onError gets PluginsError: a build's or reload's (BatchError), watch_failed, compare_failed (paths unread for descriptors)
 await plugins.watchBase(baseBundle.inputs);           // a base bundle's record: what it read, compared with the files
 const restartNeeded = await plugins.changedBase(ctx); // after a verify: the base files `base` names, in order
+// select (optional): after every discovery, which plugins load (required or not) and which are excluded
+//   select: async (found, ctx) => new Map([["ssh", { kind: "exclude", reason: "Turned off" }]])
+plugins.discovery                                     // { plugins (chosen), excluded, shadowed, problems, choices }
 const built = await plugins.build(plugins.state.value.dirty, ctx);
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
+// or both at once, one at a time: apply(steps, ctx); for some plugins: only ssh built or removed, other edits pending
+await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server), workers.step("workers")], ctx);
 ```
 
 - **A plugin** is a folder of a repository in one of the app's roots, named by its folder's path inside the root
@@ -49,22 +54,33 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   discovery, `installPlugin` and `testPlugin` share. A **single-file plugin** is a file `<name>.<kind>.<ext>` at the top
   of a root that is no repository: the files of one `<name>` are one plugin (`layout: "file"`, `dir` the root),
   importing host packages only.
-- `discoverPlugins(roots, { kinds }, ctx)`: `roots` are paths or `{ path, required }`. Lists each root, reads only
-  `package.json` files, follows symlinks to real paths (a linked repository named by its link; a `chord.plugins` glob
-  follows a link inside the repository while segments are left to match, never in a cycle, the plugin named by the path
-  it matched; a glob reads a folder only while a remaining segment may match below it, a plain `*` the top alone);
-  single-file plugins grouped by name. The first root wins a duplicate name, a repository's plugin a single-file one of
-  its root. `{ plugins, problems }`: a root whose own `package.json` can't be read (none of its folders taken under
-  another rule), a repository with no plugin found, an invalid `package.json` or manifest, a listed folder without a
-  facet file or leaving the repository, a folder named no plugin name, two files of one kind, an invalid single-file
-  name, a later duplicate, a plugin inside or around an earlier root's plugin directory (plugins never overlap: every
-  path has one owner), or a required root that does not exist is a problem (with its `root` and `required`), not a
-  plugin. Each `Plugin` records its `root`, its `repo`, whether that root is `required` and its `package` (`dir`, `top`,
-  `dependencies`, `external`, and `hash`: of the bytes an install reads, its own with its install top's when that is
-  another `package.json`).
+- `discoverPlugins(roots, { kinds }, ctx)`: `roots` are paths or `{ path, required, installed, only, stack }` (`only`:
+  just these plugin folders, a missing one a problem; a folder left out holds and claims no name in a stack). Lists each
+  root, reads only `package.json` files, follows symlinks to real paths (a linked repository named by its link; a
+  `chord.plugins` glob follows a link inside the repository while segments are left to match, never in a cycle, the
+  plugin named by the path it matched; a glob reads a folder only while a remaining segment may match below it, a plain
+  `*` the top alone); single-file plugins grouped by name. The first root wins a duplicate name, a repository's plugin a
+  single-file one of its root. `{ plugins, shadowed, problems }`: a root whose own `package.json` can't be read (none of
+  its folders taken under another rule), a repository with no plugin found, an invalid `package.json` or manifest, a
+  listed folder without a facet file or leaving the repository, a folder named no plugin name, two files of one kind, an
+  invalid single-file name, a later duplicate, a plugin inside or around an earlier root's plugin directory or a
+  shadowed one's (plugins never overlap: every path has one owner), or a required root that does not exist is a problem
+  (with the `root` whose listing reported it, `required`, the top-level `entry` of a root of repositories it came from,
+  a link's name included, and what it `claim`s), not a plugin. **Roots in a stack** (`stack: "owner"`, ERNDL-1839): of
+  two roots of one stack the earlier is more specific; a plugin whose name an earlier root of its stack holds is
+  `shadowed` (`{ plugin, by }`, `by` the path of the holder), no problem, and so is one whose name such a root's problem
+  claims (`NameClaim`: a repository folder that is no plugin claims its name and every name below it, a listed folder or
+  single-file group that is no plugin exactly its name): a broken more specific copy keeps the name. Between roots of
+  different stacks or of none, a taken name stays a problem. A shadowed plugin is never built, and owns its paths
+  (`pathOwners`: the watcher's maps, the copy rules). `mergeRootListings` merges the roots' listings (each with its
+  root's stack), as the plugins component does with its own. Each `Plugin` records its `root`, its `repo`, whether that
+  root is `required` and its `package` (`dir`, `top`, `dependencies`, `external`, and `hash`: of the bytes an install
+  reads, its own with its install top's when that is another `package.json`).
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
-  repository's `shared/`, another repository's, also one linked into the root, which `plugins`, the discovery's, tells:
+  repository's `shared/`, another repository's, also one linked into the root, which `plugins` tells: the discovery's
+  plugins that own paths, the shadowed ones too, `[...found.plugins, ...found.shadowed.map(({ plugin }) => plugin)]`
+  (of a component's `PluginsDiscovery`, its excluded ones too: `...found.excluded.map(({ plugin }) => plugin)`):
   copies, listed in `copied` and `inputs`, and the links a relative import went through in `links`, so an edit or a link
   pointing elsewhere (its directory's listing names another target) rebuilds the importer; decision
   "Contracts come from where the plugin's code came from"), and npm packages: a bare import from any source file
@@ -126,8 +142,11 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   refused: a root that is one repository (its `package.json` lists plugins: a folder put in it would be no plugin) or
   whose `package.json` can't be read, a ref, URL, name or version starting with `-` (git and npm get positional
   arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no updating in
-  place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
-  it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
+  place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has (kept or shadowed:
+  its own claim of the directory may shadow it). On failure only what it created is removed; staging directories older
+  than an hour (a crashed install's) are removed at the next one. A caller serializes an install into a root with that
+  root's applies: an apply during it sees the claimed, still empty directory as a broken folder, which in a stacked
+  root claims the name.
 - `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
   listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
@@ -151,8 +170,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
   process's instances, kept for the host's reloads) and calls `host.load([...core, ...facets])`; a plugin whose build
-  or evaluation fails is left out, reported in the report's `failed` beside the host's own; when one of a required
-  root is among them, `load` rejects with a `PluginError` (`required`, `failed`) after the host's load settled.
+  or evaluation fails is left out, reported in the report's `failed` beside the host's own; when a required one is
+  among them (its shipped `Plugin.required`: the app's choice, else its root's), `load` rejects with a `PluginError`
+  (`required`, `failed`) after the host's load settled.
   `reload(host, scripts, ctx)`, one after another per host, passes the complete set: core facets and unchanged plugins
   (same digest from the same plugin directory: `pluginFile` binds it; ERNDL-1548) as the same objects, new scripts
   evaluated, loaded plugins not in `scripts` left out; a plugin whose build or evaluation failed is passed as its loaded
@@ -165,11 +185,40 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   off (once per process).
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
-  roots in order, each a path or `{ path, required?, installed? }`: a root marked `installed` (the app ships it; it
-  changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply; Chord infers
-  this from no path, and every other root is source. It starts the watcher and uses a plugin runtime. A test harness
-  passes `cache` (`FacetCache`): every facet build goes through it.
-  - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
+  roots in order, each a path or `{ path, required?, installed?, only?, stack? }`: a root marked `installed` (the app
+  ships it; it changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply;
+  Chord infers this from no path, and every other root is source; roots of one `stack` shadow by specificity (as
+  `discoverPlugins`). A record that changed under a name (another copy wins it) drops the name's builds at that
+  discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin runtime.
+  A test harness passes `cache` (`FacetCache`): every facet build goes through it. **`select(found, ctx)`**
+  (ERNDL-1839), optional: after every discovery (each build, the first use, an install's) the app chooses among
+  `found.plugins` (the merged discovery, read-only: `shadowed` and `problems` with `root`, `entry` and `claim` beside
+  them), answering per Chord name `{ kind: "load", required }` or `{ kind: "exclude", reason }`; one it does not name
+  loads as its root says. `discovery` is a `PluginsDiscovery`: `plugins` the chosen ones (a plugin loaded with other
+  requiredness is a new record carrying it, which ships to every host, so the server and every worker reject `load` on
+  the same answer), `excluded` (`{ plugin, reason }`), `choices` (the map answered, by identity). An excluded plugin is
+  one discovery did not find, on every host: never built, in no set, removed by the next apply that takes it when it
+  runs, no failure or problem; it still owns its paths (an edit inside it asks for nothing, a copy of its file stays its
+  root's and evaluates in the importer, its linked repository stays watched) and holds its name for installs (its
+  `package.json` tracked, credited by an install at its top; it asks for an install once chosen). That sets it apart
+  from a folder `PluginRoot.only` leaves out, which is not discovered at all: no row, no path owner, no name holder. A
+  plugin answered required is required on every host; a required root's own discovery problems stay fatal whatever the
+  hook answers. The hook reads `found` only: a call of the component's discovering methods (`scripts`, `load`, `build`,
+  `apply`, `installDependencies`) from it waits for itself until the close. It rejects only without an answer or for
+  what must stop the app: that discovery fails (`load` rejects with it, an apply ships nothing), the next use asks
+  again. Discoveries run one at a time in the order they start, so its answers are installed in that order: the next
+  starts once the one before installed, failed, or was cancelled (its caller's abort ends an active discovery and drops
+  its late answer; a first use's discovery runs in the component's own context, so a first-use caller's abort ends only
+  its own wait) or the component closed. A kind's first set made while a newer discovery is published is made again from
+  that one. A `Built` reflects its discovery: an app serializes direct `build`, `rollout` and `reload` calls with its
+  applies and never ships a `Built` after a later discovery excluded one of its plugins. **`applyOnly(which, steps,
+  ctx)`**: `apply` for the plugins whose Chord names `which` takes (a switch, a source's link name and the names below
+  it), on `apply`'s queue with its verify and discovery: it builds the taken plugins that are dirty, new or build
+  otherwise now and removes the taken names that still run and are no longer chosen or found (a stray included); every
+  other plugin keeps its marks for the next apply. The one limit: a kind's first set, made at its first use (the first
+  worker, or this apply's step of a kind not used yet), takes every chosen plugin of it from the latest discovery (a
+  facet built earlier is reused, its edit since still pending).
+  - `scripts(kind, ctx)`: the kind's complete current set, every chosen plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
   - `load(host, { kind, core, modules }, ctx)`: `kind`'s current set loaded with the runtime.
@@ -180,8 +229,10 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     after it, and the caller stops waiting at once); a call that finds no descriptor is no answer: its root keeps its
     last complete listing whole (reported once, `compare_failed`; `set` stays until a discovery reads every root), and
     without one yet the discovery fails (the next use tries again); first uses at once share one first discovery. It
-    builds every facet of `names`, of plugins discovered since, and of plugins that build otherwise now (`samePlugin`:
-    their files moved, or another root wins them with the same files: its import rules and requiredness): `{ facets,
+    builds every facet of `names`, of plugins chosen since, and of plugins that build otherwise now (`samePlugin`:
+    their files moved, another root wins them with the same files, its import rules; or their requiredness changed),
+    compared with the discovery as of its call (a discovery published meanwhile hides no change) and with a kind's
+    first set made while it waited (a plugin it holds otherwise than now builds too): `{ facets,
     plugins, removed }`, plain data (`plugins`: the built plugins as discovered, by name; a clone reloads the same).
     After a discovery, the plugins whose last build copied a file of a plugin directory no longer discovered are marked
     dirty and built too (`PluginWatcher.markReaders`). A plugin whose build fails keeps its loaded facet and stays dirty
@@ -204,9 +255,11 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     stays dirty. Given a copy of a build (not the object `build` returned), it changes no record, and the plugins it
     shipped stay dirty. A rollout that stops leaves what its steps shipped so far dirty until a rollout ships it
     everywhere.
-  - `installDependencies(name, ctx)` (a discovery first; the install of its top counts the bytes that discovery read as
-    installed for every plugin sharing the top at once, then verifies: an edit while it ran still asks for an install;
-    they are latched dirty, as is every running facet whose build bundled a package from that top),
+  - `installDependencies(name, ctx)` (a discovery first, `name` one of its chosen plugins; the install of its top counts
+    the bytes that discovery read as installed for every plugin sharing the top at once, an excluded one too, then
+    verifies: an edit while it ran still asks for an install; the chosen plugins installing at that top when it ends
+    are latched dirty, not a copy that won a name meanwhile, as is every running facet whose build bundled a package
+    from that top),
     `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The marks** (`watcher.ts`, `running-records.ts`, `base-records.ts`, on Chord's file watcher `../files/`; decision
   "One file watcher: changed is what differs from what runs"): computed by comparing disk with what runs, never latched
@@ -230,7 +283,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   plugin is **dirty** while one of its facets' records differs from disk (a file's bytes, a link's target, a listing,
   the folder's files: any file added or removed in it, assets too), was built as another plugin record (`samePlugin`:
   its files moved, another root wins it), or is missing once its kind's first set exists (a plugin discovered since, a
-  failed first build; before a kind's first set, nothing of it runs and nothing is dirty); while it still runs (a kind's
+  failed first build, one the kind's current set lacks: its removal shipped there, a step failed, and it was chosen
+  again; before a kind's first set, nothing of it runs and nothing is dirty); while it still runs (a kind's
   current set, a running record) though discovery no longer has it (a removal to deliver: `build` names it removed until
   a rollout delivers the removal to every host of its kinds, a host failing a step delivering nothing of that step's
   kinds, and its records go only then, `retired`); or while it holds a **latched mark**, something disk cannot show: a
@@ -246,16 +300,20 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   failed on a host, a built kind no step shipped, a rollout that stopped after a step shipped it, a copy of a build
   rolled out, a host reloaded alone (`reload`). What a build saw is kept with the build (a `WeakMap`, dropped at the
   close) until it runs. A plugin asks for an **install** while the bytes of its `package.json` (with its install top's,
-  `packageHash`) are not the ones installed (as first found, or as its last install read them: a revert clears); the
-  bytes are the last discovery's (through links as a read follows them, component by component, every file and link on
-  the way wanted; `package-records.ts`) until a scan asked for at that discovery read them whatever their stamps
+  `packageHash`) are not the ones installed (as first found, or as its last install read them: a revert clears),
+  kept per physical plugin: one found at another directory under its name (a link flipped to a fresh copy, another
+  root's copy winning) counts its package as installed as found, a first `package.json` added in place asks, and an
+  install that ends credits only a plugin still at the directory it ran in; the bytes are the last discovery's
+  (through links as a read follows them, component by component, every file and link on the way wanted;
+  `package-records.ts`) until a scan asked for at that discovery read them whatever their stamps
   (`FileWatcher.reread`); an install top no plugin has any more is forgotten. An install counts what its discovery read
   at once (whatever its caller does next), then verifies: an edit while it ran still asks. **`set`** (discover again) is
   latched: raised when an entry comes or goes where discovery looks (anything under a root or a repository linked into
-  one from outside it, outside every plugin; a plugin's folder or its `src/`, a facet file at its top or in its `src/`,
-  a single-file plugin's file) or a `package.json` a plugin installs from, or its repository's, holds other bytes
-  through its links (each of a group edited together; an edit of the file it links to, or a link switched); cleared by a
-  discovery that read every root and started after it (every discovery starts after the watched trees' first scans).
+  one from outside it, outside every plugin, a shadowed one included; a plugin's folder or its `src/`, a facet file at
+  its top or in its `src/`, a single-file plugin's file) or a `package.json` a plugin installs from, or its
+  repository's, holds other bytes through its links (each of a group edited together; an edit of the file it links to,
+  or a link switched); cleared by a discovery that read every root and started after it (every discovery starts after
+  the watched trees' first scans).
   **`base`** names the base files that differ from what a running base artifact read (the server's own files and
   directories hashed when the component is created; each `watchBase(inputs)`, a base bundle's record of the bytes its
   loader read) or are gone, and the source files new in a base directory (ones the start's inventory lacks, whatever a
@@ -286,7 +344,9 @@ running workers); the plugin model (slice 12): `49-plugin-api` (an app API with 
 the refusals; its `app/` is the API examples 50-52 build against), `50-plugin-imports` (relative within a root, a git
 dependency pinned to a commit, per-kind contract files, a required root), `51-single-file-plugin` and
 `52-test-plugin`; `102-plugin-layout.ts` (one file: the layouts, Chord's names of plugins, where dependencies come
-from and install, a `shared/` file copied and rebuilt). Authoring plugins: `docs/plugin-authoring.md`.
+from and install, a `shared/` file copied and rebuilt); `103-plugin-selection.ts` (the `select` hook: a plugin turned
+off, a required one failing `load`, `applyOnly` switching plugins while another's edit stays pending). Authoring
+plugins: `docs/plugin-authoring.md`.
 
 ## Inside the directory
 
@@ -298,6 +358,6 @@ marks, a JSON watchable over the file watcher), `running-records.ts` (each facet
 with disk), `package-records.ts` (the packages compared with what is installed, manifests followed through links),
 `base-records.ts` (the base records and the changed base files), `base-inputs.ts` (what a base build read: each file's
 bytes hashed as esbuild's loader gets them), `css-modules.ts` (CSS modules scoped per plugin and file), `runtime.ts`
-(evaluated scripts as complete sets for the portable `LoadedFacets` of `src/surfaces`, required roots, no esbuild),
+(evaluated scripts as complete sets for the portable `LoadedFacets` of `src/surfaces`, required plugins, no esbuild),
 `plugins.ts` (the component: kinds, current sets, `build`, `load`, `reload`, `step`, `rollout`, installs), `testing.ts`
 (`testPlugin`).

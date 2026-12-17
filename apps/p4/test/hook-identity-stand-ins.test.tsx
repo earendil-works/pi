@@ -9,7 +9,10 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
+import { FIRST_DEFAULTS, SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -26,6 +29,7 @@ const pi = ids.workspace("pi");
 const team = ids.workspace("team");
 const secret = ids.workspace("secret");
 const bell = ids.thing("bell", BellKind);
+const defaults = ids.thing("defaults", SessionDefaultsKind);
 
 /**
  * Pi > Team (the person's own role Editor; a bell, Hear and Pull: `useThing` holds it ready; a place below) and Secret,
@@ -42,7 +46,10 @@ const TREE: StandInPlace = {
 			name: "Team",
 			// The person's own role here: `RolePlaces` lists Team and P1.
 			role: "editor",
-			things: [{ thing: bell, kind: BellKind.name, name: "Bell", ticks: ["hear", "pull"] }],
+			things: [
+				{ thing: bell, kind: BellKind.name, name: "Bell", ticks: ["hear", "pull"] },
+				{ thing: defaults, kind: SessionDefaultsKind.name, name: "Defaults", ticks: ["read"] },
+			],
 			children: [{ workspace: ids.workspace("p1"), kind: ids.kind("pi.test-places.place"), name: "P1" }],
 		},
 		{ workspace: secret, kind: ids.kind("pi.test-places.place"), name: "Secret", ticks: "none" },
@@ -54,6 +61,19 @@ const BELL = standIn(BellKind, ({ self }) => ({
 	rings: () => self.derive([], () => 0),
 	rang: () => self.events(),
 	ring: async () => 1,
+}));
+
+/** A folder to offer: `useSessionPreset` answers the preset itself, not just `undefined`. */
+const DEFAULTS = standIn(SessionDefaultsKind, ({ answer }) => ({
+	defaults: () =>
+		constant({
+			...FIRST_DEFAULTS,
+			location: {
+				kind: "folder",
+				location: { machine: ids.thing("local", MachineV1), folder: ids.folder("/work") },
+			},
+		}),
+	setFields: (args, ctx) => answer("setFields", args, ctx),
 }));
 
 /** The identity probe's counts (`identityCounts.identity`). */
@@ -97,7 +117,17 @@ async function identityOn(
 		{
 			...more,
 			tree: TREE,
-			serve: [BELL],
+			serve: [BELL, DEFAULTS],
+			// A real row rather than the loading or null answer, so a copy made on every render would fail.
+			filePolicy: [
+				{
+					kind: RadiusAccount.name,
+					seed: ids.thing("account", RadiusAccount),
+					lock: { by: "admin", fields: ["sync"], state: "inForce" },
+					defaults: [{ field: "models", by: "pi" }],
+				},
+			],
+			publicOrigin: "https://pi.example",
 			selections: [{ selection: Places, workspace: team, rows: [ids.workspace("p1")] }],
 			preferences: [[Flag, true]],
 			address: `/w/${pi}/${team}`,
@@ -146,11 +176,14 @@ describe("the page hooks' identity on page stand-ins", () => {
 		await identityOn(team, {
 			useWorkspace: "ready",
 			useThing: "ready",
+			useFilePolicy: RadiusAccount.name,
+			useSessionPreset: "defined",
 			useThings: "ready",
 			useManagedThings: "ready",
 			useSelection: "ready",
 			useLocate: "ready",
 			useMe: "person",
+			usePublicHref: "defined",
 		});
 		assertSame(await quietRound(page!));
 	});

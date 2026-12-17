@@ -7,7 +7,7 @@
 // key away. All of them act on the page, not on a view, so they are handled at the page level, where they run from
 // every app that shows the chrome: the first five in the chrome's page hold (`ChromeCommandsHold`), Switch app by the
 // frame (`PageCommands`), which knows the page it shows. Your settings and Sign out only for a signed-in person, as the
-// account offers them. A menu page draws inside the menu, not where its handler is mounted, so whatever a page needs
+// account offers them, and Sign out not where the page's host keeps its sign-in (`useSignOutOffered`). A menu page draws inside the menu, not where its handler is mounted, so whatever a page needs
 // from its handler's place (the shown page) it gets as props. Sign out and a page's pick answer their call's promise,
 // so a refusal is said in the base's failure notice: the menu that picked it has closed by then. The owner's plugin
 // commands are `plugins-commands.tsx`'s; Copy link and Share… are the things plugin's, handled by each hosted view with
@@ -45,7 +45,7 @@ import { Language } from "./language-preference.ts";
 import { messages } from "./messages.ts";
 import { chromePlugin } from "./plugin.ts";
 import { Theme } from "./preferences.ts";
-import { signingOut } from "./sign-out.ts";
+import { signingOut, useSignOutOffered } from "./sign-out.ts";
 import { THEMES } from "./theme.tsx";
 
 /** Theme: a menu page of System, Light and Dark; a pick writes the person's Theme. */
@@ -85,11 +85,12 @@ export function ChromeCommandsHold() {
 	// Sign out's call: the page hold's, so it runs on after the menu that picked it closed.
 	const action = useAction();
 	const person = me?.kind === "person";
+	const offered = useSignOutOffered();
 	useCommand(ChangeTheme, () => ({ page: <ThemePage /> }));
 	useCommand(ChangeLanguage, () => ({ page: <LanguagePage /> }));
 	useCommand(GoHome, () => navigate(homePath([])));
 	useCommand(OpenMe, person ? () => openModalRoute(MeModalRoute) : undefined);
-	useCommand(SignOut, person ? () => action.run(signingOut) : undefined);
+	useCommand(SignOut, person && offered ? () => action.run(signingOut) : undefined);
 	return null;
 }
 

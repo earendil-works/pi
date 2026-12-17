@@ -3,20 +3,20 @@ import Foundation
 import Synchronization
 import XCTest
 
-/// The packaged app (`build/Pi.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts there,
-/// which end with the test runner.
+/// The packaged app (`build/Pi Roam.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts
+/// there, which end with the test runner.
 ///
 /// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
 /// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
-/// app runs gets its home folder as `HOME`, so its `p4 start` starts the default Pi of the root, never the person's,
-/// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/Pis/default`,
-/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/Pis/default`, `<root>/Library/Caches/Pi/Pis/default`). Its
-/// config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise, which
-/// the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a process's
-/// executable by its real path, which `server()` compares. The app names the root without `/private` (Foundation drops
-/// it from the home folder): what it runs from the copy (`p4 start`, `p4 list`, Node's first run) has `/tmp/…` as its
-/// first argument; what those start (the Pi's supervisor, server and workers, esbuild) and the test's own `p4 status`
-/// have `/private/tmp/…`.
+/// app runs gets its home folder as `HOME`, so its `pi-roam start` starts the default Pi of the root, never the
+/// person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
+/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`).
+/// Its config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise,
+/// which the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a
+/// process's executable by its real path, which `server()` compares. The app names the root without `/private`
+/// (Foundation drops it from the home folder): what it runs from the copy (`pi-roam start`, `pi-roam list`, Node's
+/// first run) has `/tmp/…` as its first argument; what those start (the Pi's supervisor, server and workers, esbuild)
+/// and the test's own `pi-roam status` have `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
 /// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first
@@ -35,6 +35,9 @@ final class PackagedApp {
 	private let executable: URL
 	/// Its bundle id.
 	private let id: String
+	/// The person's choices of the Pis switched on, as they were: put back at the end, as the app keeps its user
+	/// defaults in its real domain, not the root (a pick of a stopped Pi switches it on, `LocalPis.swift`).
+	private let choices: CFPropertyList?
 
 	private init(root: URL, wrapper: Process, input: Pipe, url: URL, executable: URL, id: String) {
 		self.root = root
@@ -43,19 +46,24 @@ final class PackagedApp {
 		self.url = url
 		self.executable = executable
 		self.id = id
+		CFPreferencesAppSynchronize(id as CFString)
+		choices = CFPreferencesCopyAppValue(Self.choicesKey as CFString, id as CFString)
 	}
+
+	/// The app's user default of the Pis switched on.
+	private static let choicesKey = "pisSwitchedOn"
 
 	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
 	///
 	/// - Throws: `Failure` when the app under test has no executable or bundle id, the runner is sandboxed, or the root
 	///   or the wrapper cannot be made.
 	static func make() throws -> PackagedApp {
-		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
+		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi Roam.app`.
 		let url = URL(
 			filePath: ProcessInfo.processInfo.environment["PI_APP"]
-				?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
+				?? URL(filePath: #filePath).appending(path: "../../../build/Pi Roam.app").standardized.path,
 			directoryHint: .isDirectory)
-		let appExecutable = url.appending(path: "Contents/MacOS/Pi")
+		let appExecutable = url.appending(path: "Contents/MacOS/Pi Roam")
 		guard let executable = realPath(appExecutable) else {
 			let reason = String(cString: strerror(errno))
 			throw Failure("no app executable at \(appExecutable.path): \(reason)")
@@ -139,7 +147,11 @@ final class PackagedApp {
 		// XCTest points these at the test products, and an ad hoc app without the hardened runtime honours them.
 		app.launchEnvironment["DYLD_FRAMEWORK_PATH"] = ""
 		app.launchEnvironment["DYLD_LIBRARY_PATH"] = ""
-		app.launchArguments = ["-PiTestRoot", root.path, "-ApplePersistenceIgnoreState", "YES"]
+		// The question whether to keep the Pi servers running stopped, as a person's answer would: ⌘Q quits at once,
+		// the Pis kept running (no answer kept), and no answer registers the app as a login item.
+		app.launchArguments = [
+			"-PiTestRoot", root.path, "-ApplePersistenceIgnoreState", "YES", "-askToKeepPiRunning", "NO",
+		]
 		return app
 	}
 
@@ -167,9 +179,21 @@ final class PackagedApp {
 		try FileManager.default.removeItem(at: aside)
 	}
 
-	/// Writes the default Pi's config in the root with a free port of 127.0.0.1: else it would keep p4's 8799.
-	private func keepFreePort() throws {
-		let config = root.appending(path: ".config/pi/server/default", directoryHint: .isDirectory)
+	/// Makes a Pi of the root named `name` that started once and is stopped, as p4 left it: its data directory with
+	/// the `server/` folder a start makes (p4 lists a stopped Pi only once it started) and its config, a free port of
+	/// its own in it.
+	func stoppedPi(_ name: String) throws {
+		let data = root.appending(
+			path: "Library/Application Support/Pi/pis/\(name)/server", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(
+			at: data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+		try keepFreePort(of: name)
+	}
+
+	/// Writes the config of the Pi `name` (the default Pi unless given) in the root with a free port of 127.0.0.1:
+	/// else the default Pi would keep p4's 8799, the person's own default Pi's.
+	private func keepFreePort(of name: String = "default") throws {
+		let config = root.appending(path: ".config/pi/server/\(name)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(
 			at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		// Private, as p4 writes it.
@@ -235,13 +259,13 @@ final class PackagedApp {
 		NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { kill($0.processIdentifier, 0) == 0 }
 	}
 
-	/// The server pid of the Pi on the root's data directory, once both it and its supervisor run the Node of the
-	/// runtime copy in the root.
+	/// The server pid of the root's Pi `name` (the default Pi unless given), once both it and its supervisor run the
+	/// Node of the runtime copy in the root.
 	///
-	/// - Throws: `Failure` when there is no copy, `p4 status` fails or names no supervisor, or one of them runs
+	/// - Throws: `Failure` when there is no copy, `pi-roam status` fails or names no supervisor, or one of them runs
 	///   another executable; `Process.run()`'s error when the copy's Node does not start.
-	func server() throws -> pid_t {
-		let runtime = root.appending(path: "Library/Application Support/Pi/Runtime", directoryHint: .isDirectory)
+	func server(of name: String = "default") throws -> pid_t {
+		let runtime = root.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory)
 		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
 		guard let key = keys.first(where: { !$0.hasPrefix(".") }) else {
 			throw Failure("no runtime copy in \(root.path)")
@@ -250,8 +274,10 @@ final class PackagedApp {
 		let node = copy.appending(path: "node/bin/node")
 		let status = Process()
 		status.executableURL = node
-		// The root's default Pi, as the app's p4 finds it.
-		status.arguments = [copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js").path, "status"]
+		// The root's Pi, as the app's p4 finds it.
+		status.arguments =
+			[copy.appending(path: "pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js").path, "status"]
+			+ (name == "default" ? [] : ["--pi", name])
 		status.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 		let pipe = Pipe()
 		status.standardOutput = pipe
@@ -259,7 +285,7 @@ final class PackagedApp {
 		try status.run()
 		let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
 		status.waitUntilExit()
-		guard status.terminationStatus == 0 else { throw Failure("p4 status: \(output)") }
+		guard status.terminationStatus == 0 else { throw Failure("pi-roam status: \(output)") }
 		var pids: [String: pid_t] = [:]
 		for line in output.split(separator: "\n") {
 			let fields = line.split(separator: " ")
@@ -272,19 +298,23 @@ final class PackagedApp {
 			}
 			pids[String(fields[0])] = pid
 		}
-		guard let server = pids["pid"], pids["supervisor"] != nil else { throw Failure("p4 status: \(output)") }
+		guard let server = pids["pid"], pids["supervisor"] != nil else { throw Failure("pi-roam status: \(output)") }
 		return server
 	}
 
 	/// The Pi's server log, if it wrote one.
 	var serverLog: String? {
-		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/Pis/default/logs/server.log"), encoding: .utf8)
+		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/pis/default/logs/server.log"), encoding: .utf8)
 	}
 
-	/// Ends every process of the root and returns once the wrapper removed it; what is left, if anything.
+	/// Ends every process of the root and returns once the wrapper removed it, the person's choices put back; what is
+	/// left, if anything.
 	func end() -> String? {
 		try? input.fileHandleForWriting.close()
 		wrapper.waitUntilExit()
+		// Once the app is gone: it writes no more.
+		CFPreferencesSetAppValue(Self.choicesKey as CFString, choices, id as CFString)
+		CFPreferencesAppSynchronize(id as CFString)
 		switch wrapper.terminationStatus {
 		case 0: return nil
 		case 2: return "the wrapper could not look for the processes of \(root.path) (pgrep failed): kept it"
@@ -304,7 +334,7 @@ final class PackagedApp {
 extension XCUIApplication {
 	/// Whether the app shows p4's page within `seconds` (in the accessibility tree only once the cover went).
 	func showsPage(within seconds: TimeInterval) -> Bool {
-		windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
+		windows.firstMatch.webViews["Pi Roam"].waitForExistence(timeout: seconds)
 	}
 }
 

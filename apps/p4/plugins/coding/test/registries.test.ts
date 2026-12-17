@@ -33,13 +33,13 @@ describe("the coding app's registries", () => {
 		const composed = composeSections(
 			table(
 				["acme-pins", [section("acme.pins.pinned", 20), section("acme.pins.late", 50)]],
-				["coding", [section("pi.coding.active", 10), section("pi.coding.places", 50)]],
+				["coding", [section("pi.coding.pinned-section", 10), section("pi.coding.places", 50)]],
 			),
 			context,
 		);
 		assert.deepEqual(
 			composed.map((one) => one.id),
-			["pi.coding.active", "acme.pins.pinned", "acme.pins.late", "pi.coding.places"],
+			["pi.coding.pinned-section", "acme.pins.pinned", "acme.pins.late", "pi.coding.places"],
 		);
 		assert.deepEqual(reported, []);
 	});

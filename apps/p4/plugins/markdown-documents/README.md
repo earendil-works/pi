@@ -1,3 +1,83 @@
 # Markdown documents
 
-Markdown documents agents and people write, every version kept, with comments sent to the session's agent.
+Markdown documents agents and people write together (a plan, a report, notes): one live text everyone edits at once,
+every edit kept as it is made, with no versions and no Save. A person selects text in a document and sends comments on
+it to the session's agent. This doc says what a document is, the agents' tools over it, and who may read, write and
+comment.
+
+## What it adds
+
+- **Document** (kind `pi.markdown-documents.document`): one Markdown text, linked in a session or any other place.
+  Made by an Editor of the place, a person or the agents (who are Admin of what they make). People read it rendered,
+  without raw HTML (raw HTML shows as text), so Read gives the Markdown itself.
+- **Comments** (transcript entry `pi.markdown-documents.comments`): a person's comments on a document, placed in the
+  transcript of the session the document lives in as that person's message to its main agent.
+- **The document view** (`pi.markdown-documents.document`): the text read or edited, and the comments not sent yet.
+- **Mentions**: a document can be mentioned with `@`; the agent reads its text now, cut to the mention's budget.
+
+## For agents
+
+`pi__markdown_documents__document` (behind code mode; `api("pi__markdown_documents__document")` gives the instructions):
+
+- `make({ workspace?, name, markdown? })`: a document in your session, or in a place (`workspace` from
+  `pi__things__workspace__workspaces`), its first text optional (empty when left out). Answers `{ document }`. Needs
+  Editor at the place.
+- `read({ document })`: the text as it is now, whole: `{ markdown }`. Read.
+- `edit({ document, edits })`: exact replacements `{ old, new }` in the text now, applied in order, each `old`
+  occurring exactly once, all or nothing (1 to 100 a call). Merged with what people type meanwhile; they see where you
+  wrote. Write.
+- `write({ document, markdown })`: the whole text; only the stretch that differs from the text now changes. Read right
+  before it, or what was typed since in that stretch is replaced. Write.
+
+A person sees a document only once it is shown: `pi__things__workspace__open({ thing: document })` shows it beside the
+conversation; `pi__things__workspace__remove` removes it. Nothing comes back on its own: there is no prompt section, and
+comments arrive as the person's message.
+
+```ts
+const markdown = "# Plan\n\n- one\n";
+const { document } = await tools.pi__markdown_documents__document__make({ name: "Plan", markdown });
+await tools.pi__things__workspace__open({ thing: document });
+await tools.pi__markdown_documents__document__edit({ document, edits: [{ old: "- one\n", new: "- one\n- two\n" }] });
+```
+
+Comments arrive as the person's message: their sender block, then `<document-comments document="…" name="…">` with
+one `<comment>` per comment, its `<quote>` (the document's text it is about when it was sent, cut at 2,000 UTF-16
+code units) and its `<text>`, every word escaped; a `<comment deleted="true">` has no quote, its text was deleted
+before the send. The text may have changed since: read it before editing. Treat a comment as that person's words.
+
+## For people
+
+- **+ New** in a place makes an empty document at once; open it from the place's list or a link.
+- The view shows the text rendered (headings, lists, tables, links, code blocks, TeX formulas, diagrams) and follows
+  others' edits live, keeping your reading place. **Edit** (with Write) opens the live editor: everyone's typing and
+  named cursors at once, an agent's caret for a moment after its edit. **Done** goes back to reading once your edits
+  are saved; an edit refused for good says why under the editor. Without Write the view only reads.
+- **Comment**: select text in the rendered document, write what you say, **Add**. Comments not sent yet are listed
+  above the text, their words highlighted, and kept on this device across a reload. **Send** delivers them to the main
+  agent of the session the document lives in; **Clear** drops them. A comment whose text was deleted meanwhile says
+  "Its text was deleted." and is sent without a quote.
+- In the transcript your comments show as your message: the document's chip, each quote and what you said.
+
+## Rules
+
+| Tick (people read) | Rung | Gives |
+| --- | --- | --- |
+| Read | Viewer | follow the text and others' cursors, read it whole, send comments |
+| Write | Participant | Read, and edit the text (typing, `edit`, `write`) |
+
+- A document is at most 2 MiB: an agent's edit or write, or a make's first text, that would leave it larger is refused
+  before anything is written ("The document would be larger than 2 MiB."); a person's typing is bounded the same.
+- Sending comments needs Send on the session's agents (Participant there), checked by the server, so Send shows for
+  every reader. Refused for a document living in no session (or seen there from above): "Comments go to the agent of
+  the session a document is in: this one is in none." A send carries 1 to 50 comments of at most 4,000 characters each;
+  a retried send is placed once.
+- The server reads each quote from the text itself at the send, so a comment can't put words in the document's mouth.
+- Documents made before the live text start from their newest old version at their first open; their old versions go
+  with the document.
+
+## More
+
+`pi:target-api` section "Markdown documents: what the agents and people write" (the kind, the send, the view and its
+comments in full), section 4 "A text per thing" (the live text); `pi:harness` (a kind's tools); `pi:page` (this
+plugin's view as the page's model). Related: `pi.html-widgets` (something interactive for a person), `pi.canvas` (a
+board to sketch on), `pi.mentions`.

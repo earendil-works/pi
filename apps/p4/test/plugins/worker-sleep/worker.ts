@@ -3,7 +3,20 @@
 // raises its call's request in the server's mailbox (keyed by the call's task and label: idempotent on every pass) and
 // sleeps on the decision; and the probe the test drives the worker with.
 
-import { allow, bool, constant, defineFacet, deny, obj, opt, type PersonId, str, until } from "@earendil-works/p4/v1";
+import {
+	allow,
+	bool,
+	constant,
+	contribute,
+	defineFacet,
+	deny,
+	obj,
+	opt,
+	type PersonId,
+	str,
+	until,
+	type Writable,
+} from "@earendil-works/p4/v1";
 import {
 	defineExtension,
 	defineSignal,
@@ -75,9 +88,17 @@ export default defineFacet((host, self) => {
 		},
 	});
 	self.contribute(HarnessPlugins, [defineExtension({ name: workerSleepPlugin.id("gates"), tools, hooks: [gate] })]);
+	// The runner's short idle time must not race the first hold on its way from the server. Keep the worker
+	// until the probe is live; from then on only the real holds and the worker's own work keep it alive.
+	let starting: Writable<number>;
+	contribute(host, workerSleepPlugin.id("starting"), (object) => {
+		starting = object.writable(1);
+		object.contribute(WorkerBusy, starting);
+	});
 	host.serve(
 		WorkerSleepProbe,
 		(_params, _principal, _admitted, object) => {
+			object.onLive(async () => starting.set(0));
 			const harnesses = object.registry(SessionHarness);
 			const busy = object.registry(WorkerBusy);
 			const harness = (ctx: Parameters<typeof until>[2]) => until(harnesses, (value) => value !== undefined, ctx);

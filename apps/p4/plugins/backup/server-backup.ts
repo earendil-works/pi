@@ -25,6 +25,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import {
+	effectsOpen,
 	FileSyncStateStore,
 	FlushScheduler,
 	NodeExecutionEnv,
@@ -34,7 +35,7 @@ import {
 	type SyncBody,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
-import { BackupStatus, type BackupTargetId } from "./contract.ts";
+import { BackupKind, BackupStatus, type BackupTargetId } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
@@ -67,6 +68,9 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 		const device = self.get(BackupDevice, {});
 		const slots = self.get(Uploads, {});
 		const targets = self.registry(BackupTargets);
+		// Uploads run while backup is on and a lock on it isn't being applied: a gate closing stops the running one.
+		const open = effectsOpen(self, BackupKind.name);
+		const active = self.derive([backup.enabled, open], ([on, effects]) => on && effects);
 		// The last status with the target its uploader uploaded to (`undefined`: paused, no uploader).
 		const status = self.writable<{
 			readonly status: BackupStatus;
@@ -77,7 +81,7 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 			store,
 			dir: dataDir,
 			files,
-			on: () => backup.enabled.value,
+			on: () => active.value,
 			target: () => backup.target.value?.target,
 			uploader: (bookmarks, report) => {
 				const name = `server-${device.device.value}`;
@@ -107,7 +111,7 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 		self.onLive(async (ctx) => {
 			// The device id first: the store's name at the target.
 			await until(device.device, (id) => id !== "", ctx);
-			await uploads.run([backup.enabled, backup.target], ctx);
+			await uploads.run([active, backup.target], ctx);
 		});
 		return {
 			// An uploader's status for a target chosen before says nothing of the chosen one.

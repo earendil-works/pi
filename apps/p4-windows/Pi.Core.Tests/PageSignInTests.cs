@@ -1,9 +1,10 @@
 // The sign-in's scripts (PageSignIn.cs): the document they run in is the Pi's `/_p4/signed-in` on its origin only; each
-// script's answer is read as the table's result, anything else a failure; an owner link's token is its fragment as
-// written, escapes kept, and none for a link on another origin or without one; it goes into the script as a JavaScript
-// string whatever it holds; each script checks the document it runs in; their requests follow no redirect, fail after 5
-// s and take only a 200, and a refused sign-in is forgotten only while it is the one read. The scripts' behaviour in a
-// page is the UI tests' (WindowTests).
+// script's answer is read as the table's result, anything else a failure; an owner link's token (the owner's route
+// under `/_pi-roam/` or `/_p4/`) is its fragment as written, escapes kept, and none for a link on another origin or
+// without one; it goes into the script as a JavaScript string whatever it holds, and is posted to the link's path; each
+// script checks the document it runs in; their requests follow no redirect, fail after 5 s and take only a 200, and a
+// refused sign-in is forgotten only while it is the one read. The scripts' behaviour in a page is the UI tests'
+// (WindowTests).
 using System.Text.Json;
 using Pi.Core;
 
@@ -13,6 +14,9 @@ namespace Pi.Core.Tests;
 public sealed class PageSignInTests
 {
 	static readonly Uri Pi = new("http://127.0.0.1:8789");
+
+	/// <summary>The owner's route as Pi Roam names it until step 2 of the rename, and an older Pi always.</summary>
+	const string OwnerPath = "/_p4/sign-in/owner/";
 
 	[TestMethod]
 	public void TheSignInsDocumentIsThePisSignedInPathOnItsOrigin()
@@ -56,15 +60,20 @@ public sealed class PageSignInTests
 		Assert.IsNull(PageSignIn.Token(new Uri("http://127.0.0.1:8789/_p4/sign-in/owner/"), Pi), "no token");
 		Assert.IsNull(PageSignIn.Token(new Uri("http://127.0.0.1:8789/_p4/sign-in/invite/#t"), Pi), "an invite link");
 		Assert.IsNull(PageSignIn.Token(new Uri("http://127.0.0.1:8789/_p4/sign-in/owner/#"), Pi), "an empty one");
+		// Pi Roam names its owner link under `/_p4/` until step 2 of the rename, then `/_pi-roam/`: either is the owner's
+		// route.
+		Assert.AreEqual("t", PageSignIn.Token(new Uri("http://127.0.0.1:8789/_pi-roam/sign-in/owner/#t"), Pi));
+		Assert.IsNull(
+			PageSignIn.Token(new Uri("http://127.0.0.1:8789/_pi-roam/sign-in/invite/#t"), Pi), "an invite link");
 	}
 
 	[TestMethod]
 	public void AnOwnerLinksTokenGoesIntoTheScriptAsAJavaScriptString()
 	{
-		StringAssert.Contains(PageSignIn.Redeem(Pi, "a%2Bb"), "JSON.stringify({ token: \"a%2Bb\" })");
+		StringAssert.Contains(PageSignIn.Redeem(Pi, OwnerPath, "a%2Bb"), "JSON.stringify({ token: \"a%2Bb\" })");
 		// A token that could end the string or the script stays inside it.
 		const string odd = "x\"</script>\u2028y";
-		string script = PageSignIn.Redeem(Pi, odd);
+		string script = PageSignIn.Redeem(Pi, OwnerPath, odd);
 		int start = script.IndexOf("token: ", StringComparison.Ordinal) + "token: ".Length;
 		int end = script.IndexOf(" })", start, StringComparison.Ordinal);
 		using var token = JsonDocument.Parse(script[start..end]);
@@ -80,7 +89,7 @@ public sealed class PageSignInTests
 			"if (location.origin !== \"http://127.0.0.1:8789\" || location.pathname !== \"/_p4/signed-in\") " +
 			"return \"failed\";";
 		StringAssert.Contains(PageSignIn.Check(Pi), guard);
-		StringAssert.Contains(PageSignIn.Redeem(Pi, "t"), guard);
+		StringAssert.Contains(PageSignIn.Redeem(Pi, OwnerPath, "t"), guard);
 	}
 
 	[TestMethod]
@@ -90,13 +99,17 @@ public sealed class PageSignInTests
 		// answered left the window checking for good).
 		const string request = "cache: \"no-store\", redirect: \"error\", signal: AbortSignal.timeout(5000)";
 		string check = PageSignIn.Check(Pi);
-		string redeem = PageSignIn.Redeem(Pi, "t");
+		string redeem = PageSignIn.Redeem(Pi, OwnerPath, "t");
 		StringAssert.Contains(check, request);
 		StringAssert.Contains(redeem, request);
 		StringAssert.Contains(check, "return response.status === 200 ? \"valid\" : \"failed\";");
 		// To the Pi's origin written out, whatever the document's base (Opus, sign-in review round 2).
 		StringAssert.Contains(check, "fetch(\"http://127.0.0.1:8789/_p4/signed-in\", {");
 		StringAssert.Contains(redeem, "fetch(\"http://127.0.0.1:8789/_p4/sign-in/owner/\", {");
+		// To the link's own path: an owner link under `/_pi-roam/` is posted there.
+		StringAssert.Contains(
+			PageSignIn.Redeem(Pi, "/_pi-roam/sign-in/owner/", "t"),
+			"fetch(\"http://127.0.0.1:8789/_pi-roam/sign-in/owner/\", {");
 		StringAssert.Contains(redeem, "if (response.status !== 200) return \"failed\";");
 		// A refused sign-in is forgotten only while it is still the one read (another window may have kept a new one).
 		StringAssert.Contains(

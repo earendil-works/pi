@@ -1,4 +1,4 @@
-// The host link: this Pi as a server at Radius's relay (relay protocol v5), one outbound WebSocket at a time.
+// The host link: this Pi as a server at Radius's relay (relay protocol v6), one outbound WebSocket at a time.
 // The owner's bearer is fresh at each connect.
 //
 // It connects with `replace=1`: the relay keeps a lost host until its own heartbeat expires, and refuses another
@@ -8,25 +8,37 @@
 //
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
-// Channels: the owner's to p4's own page, marked as relayed (`remote-mark.ts`); one naming a forward of this device to
-// that forward's program, a visitor's ended once the forward is closed or private; every other is refused
-// with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
-// pairing it need not authenticate the owner again.
+// Channels: the owner's, a Radius user's and an admission's to p4's own page, an anonymous joiner's and a joining
+// Radius user's (a join grant) only under the join prefix, each marked as relayed with its principal (`remote-mark.ts`; p4 decides what each may reach); p4's
+// answer to a joiner's channel admits its admission (`x-radius-admit`, `remote-http.ts`) once p4 signed it in; one
+// naming a forward of this device to that forward's program,
+// a visitor's ended once the forward is closed or private; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
+// pairing it need not authenticate the owner again. `join_prefix` names the base's invite address, where Radius sends
+// a link's visitor with the link's token after it. The upgrade's answer names the Pi's addresses at Radius
+// (`relay-origins.ts`), kept by the remote object across reconnects.
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Context, type Problem, reportError, type Watchable, withAbortSignal } from "@earendil-works/p4/v1";
-import { WebSocket } from "@earendil-works/p4/v1/server";
+import {
+	type Context,
+	INVITE_PATH,
+	type Problem,
+	reportError,
+	type Watchable,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
+import { type PublicAddress, WebSocket } from "@earendil-works/p4/v1/server";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import type { RemoteStatus } from "./contract.ts";
 import type { StoredForward } from "./device-forwards.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { problemOf, redacted } from "./problems.ts";
-import { originsOf, type RemoteOrigins } from "./relay-origins.ts";
+import { addressesOf, originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
-import { httpChannel, textAnswer } from "./remote-http.ts";
-import type { RemoteMark } from "./remote-mark.ts";
+import { httpChannel, type ResponsePass, textAnswer } from "./remote-http.ts";
+import type { Admitted } from "./remote-identities.ts";
+import type { MarkedPrincipal, RemoteMark } from "./remote-mark.ts";
 import {
 	type ChannelOpen,
 	controlText,
@@ -49,8 +61,8 @@ export type LinkParts = {
 	readonly mark: RemoteMark;
 	/** The Radius shell that may frame the page (`undefined`: none). */
 	readonly shell: string | undefined;
-	/** The Pi's name at Radius. */
-	readonly name: string;
+	/** The Pi's name at Radius now, read at each connect (`""`: none, Radius keeps the one it has). */
+	name(): string;
 	/** p4's port once it listens. */
 	port(): number | undefined;
 	/** The server id this Pi is registered as for `owner` at the access's gateway. */
@@ -61,6 +73,12 @@ export type LinkParts = {
 	readonly forwards: Watchable<readonly StoredForward[]>;
 	/** Takes the forwards' origins the relay named at a connect. */
 	origins(origins: RemoteOrigins): void;
+	/** Takes the Pi's addresses at Radius the relay named at a connect (none named: none taken). */
+	addresses(addresses: PublicAddress): void;
+	/** Told at each connect, once the host socket is open, with the server id it connected as and the name it carried. */
+	connected(server: string, name: string): void;
+	/** The admissions p4 signed in, which its answer to a joining channel of that id takes. */
+	readonly admitted: Admitted;
 };
 
 const RETRY_MIN_MS = 1_000;
@@ -126,9 +144,11 @@ async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, con
 	const server = await parts.serverOf(owner, context);
 	context.abortSignal?.throwIfAborted();
 	const url = relayUrl(parts.access.gateway, `/v1/servers/${server}/connect`);
-	if (parts.name !== "") url.searchParams.set("name", parts.name);
+	const name = parts.name();
+	if (name !== "") url.searchParams.set("name", name);
 	url.searchParams.set("bridge", "pi-host");
 	url.searchParams.set("channel_tickets", "1");
+	url.searchParams.set("join_prefix", INVITE_PATH);
 	if (claim === "replace") url.searchParams.set("replace", "1");
 	const socket = new WebSocket(url, HOST_SUBPROTOCOL, {
 		headers: { authorization: `Bearer ${bearer}` },
@@ -137,7 +157,7 @@ async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, con
 		perMessageDeflate: false,
 		followRedirects: false,
 	});
-	return new HostLink(socket, { owner, server, bearer }, parts, context).closed;
+	return new HostLink(socket, { owner, server, bearer, name }, parts, context).closed;
 }
 
 /** `path` at the relay of `gateway`, as a WebSocket URL. */
@@ -147,8 +167,8 @@ function relayUrl(gateway: string, path: string): URL {
 	return url;
 }
 
-/** Who one host socket is: the owner's principal, the server id, the bearer it connected with. */
-type Connected = { readonly owner: Principal; readonly server: string; readonly bearer: string };
+/** Who one host socket is: the owner's principal, the server id, the bearer and the name it connected with. */
+type Connected = { readonly owner: Principal; readonly server: string; readonly bearer: string; readonly name: string };
 
 /** How often the heartbeat looks at the clock. */
 const BEAT_MS = 5_000;
@@ -198,12 +218,17 @@ class HostLink implements ChannelSink {
 		};
 		void this.#followForwards();
 		context.abortSignal?.addEventListener("abort", stop, { once: true });
-		socket.on("upgrade", (response) => parts.origins(originsOf(response.headers)));
+		socket.on("upgrade", (response) => {
+			parts.origins(originsOf(response.headers));
+			const addresses = addressesOf(response.headers);
+			if (addresses !== null) parts.addresses(addresses);
+		});
 		socket.on("open", () => {
 			this.#opened = true;
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
 			parts.show({ status: "online", url: this.#shellUrl() });
+			parts.connected(connected.server, connected.name);
 		});
 		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log.
 		socket.on("unexpected-response", (_request, response) => {
@@ -320,8 +345,8 @@ class HostLink implements ChannelSink {
 	}
 
 	/**
-	 * Opens the owner's channel to p4's own page, or a forward's (`#openForward`); refuses every other with 1008, one p4
-	 * can't take now with 1011.
+	 * Opens the owner's or a Radius user's channel to p4's own page, or a forward's (`#openForward`); refuses every
+	 * other with 1008, one p4 can't take now with 1011.
 	 */
 	#open(message: ChannelOpen): void {
 		const id = message.connection_id;
@@ -343,7 +368,8 @@ class HostLink implements ChannelSink {
 			);
 			return;
 		}
-		if (!this.#isOwner(message.principal)) {
+		const principal = this.#markOf(message.principal, head.path);
+		if (principal === undefined) {
 			this.#refuse(id, 1008);
 			return;
 		}
@@ -352,14 +378,23 @@ class HostLink implements ChannelSink {
 			this.#refuse(id, 1011);
 			return;
 		}
-		const { owner } = this.#connected;
-		const marks = { publicOrigin: origin, principal: owner.principal, organization: owner.organization };
+		const marks = { publicOrigin: origin, principal };
 		const headers = this.#parts.mark.headers(head, marks, `127.0.0.1:${port}`, this.#parts.shell);
 		const target = { host: "127.0.0.1", port } as const;
 		try {
 			const channel =
 				kind === "http"
-					? httpChannel({ id, head, headers, target, window: message.window ?? WINDOW_BYTES, pass: PAGE }, this)
+					? httpChannel(
+							{
+								id,
+								head,
+								headers,
+								target,
+								window: message.window ?? WINDOW_BYTES,
+								pass: this.#passOf(principal),
+							},
+							this,
+						)
 					: this.#socketTo({ id, head, headers, target, ticket });
 			this.#channels.set(id, channel);
 		} catch {
@@ -449,12 +484,43 @@ class HostLink implements ChannelSink {
 		this.control({ version: 2, type: "connection_close", connection_id: id, code });
 	}
 
-	/** Whether `principal` is the owner: by principal id and organization (a relay names every principal's kind). */
+	/**
+	 * The mark of a channel to p4's page at `path` opened by `principal`: the owner, a Radius user (by their id alone:
+	 * the organization Radius names is the Pi's), an admission (a guest), an anonymous joiner and a Radius user with a
+	 * join grant only under the join prefix (`INVITE_PATH`: the invite page, its files and its post), or `undefined` for
+	 * anyone else (refused).
+	 */
+	#markOf(principal: RelayPrincipal | undefined, path: string): MarkedPrincipal | undefined {
+		if (this.#isOwner(principal)) return OWNER_MARK;
+		switch (principal?.kind) {
+			case "user":
+				if (principal.joining !== true) return { kind: "user", user: principal.id };
+				return path.startsWith(INVITE_PATH) ? { kind: "joiningUser", user: principal.id } : undefined;
+			case "guest":
+				return { kind: "admission", admission: principal.id };
+			case "joining":
+				return path.startsWith(INVITE_PATH) ? { kind: "joining", admission: principal.id } : undefined;
+			default:
+				return undefined;
+		}
+	}
+
+	/** How the page's answer to a channel marked `principal` passes on: a joiner's may admit its admission. */
+	#passOf(principal: MarkedPrincipal): ResponsePass {
+		if (principal.kind !== "joining") return PAGE;
+		const { admission } = principal;
+		return { kind: "admit", admission, admits: () => this.#parts.admitted.take(admission) };
+	}
+
+	/**
+	 * Whether `principal` is the owner: a user or service account by principal id and organization, not with a join
+	 * grant (valid only under the join prefix).
+	 */
 	#isOwner(principal: RelayPrincipal | undefined): boolean {
 		const { owner } = this.#connected;
 		return (
-			principal !== undefined &&
-			principal.kind !== "guest" &&
+			(principal?.kind === "user" || principal?.kind === "service_account") &&
+			!(principal.kind === "user" && principal.joining === true) &&
 			principal.id === owner.principal &&
 			principal.organization_id === owner.organization
 		);
@@ -474,6 +540,9 @@ class HostLink implements ChannelSink {
 	}
 }
 
+/** The owner's mark (`remote-mark.ts`). */
+const OWNER_MARK: MarkedPrincipal = { kind: "owner" };
+
 /** A channel naming a forward: its id, kind, head, public origin, the forward's id and the relay's window or ticket. */
 type ForwardOpen = {
 	readonly id: string;
@@ -489,7 +558,7 @@ type ForwardOpen = {
 type Forwarded = { readonly forward: string; readonly kind: "http" | "ws"; readonly visitor: boolean };
 
 /** How p4's page's responses pass on. */
-const PAGE = { kind: "page" } as const;
+const PAGE: ResponsePass = { kind: "page" };
 
 /** The relay's window of an HTTP channel when its `connection_open` names none: Radius's default. */
 const WINDOW_BYTES = 256 * 1024;

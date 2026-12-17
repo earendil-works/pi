@@ -9,6 +9,7 @@ import { BACKGROUND_CONTEXT as context, type KindInfo, type KindName, type Table
 import { ids } from "@earendil-works/p4/v1/testing";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../../src/things/kind-forms.ts";
 import { lookupOf } from "../../src/things/lookup.ts";
+import { NO_LOCKS } from "../../src/things/policy-locks.ts";
 import { ticksAt } from "../../src/things/rung-table.ts";
 import type { PartyReach, Reach } from "../../src/things/rungs.ts";
 import type { RecordedTicks } from "../../src/things/tables.ts";
@@ -94,7 +95,7 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 	};
 
 	it("answers its rung table as last registered, its stacking, at version 0 implementing nothing", () => {
-		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? KEPT : undefined));
+		const kinds = lookupOf(new Map(), new Map(), NO_LOCKS)((kind) => (kind === GONE ? KEPT : undefined));
 		const table = kinds.tableOf(ids.kind(GONE));
 		assert.deepEqual([...ticksAt(table, "viewer", "people")].sort(), ["use"]);
 		assert.deepEqual([...ticksAt(table, "participant", "agents")].sort(), ["run", "use"]);
@@ -108,14 +109,14 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 	});
 
 	it("counts a kind never recorded for nobody: no tick at any rung, no stacking", () => {
-		const kinds = lookupOf(new Map(), new Map())(() => undefined);
+		const kinds = lookupOf(new Map(), new Map(), NO_LOCKS)(() => undefined);
 		assert.deepEqual([...ticksAt(kinds.tableOf(ids.kind(GONE)), "admin", "people")], []);
 		assert.equal(kinds.overrides(ids.kind(GONE)), false);
 	});
 
 	it("reads a record once (the same table every time) and lets the table go with the record", async () => {
 		let record: RecordedTicks | undefined = { ...KEPT, ticks: [...KEPT.ticks] };
-		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? record : undefined));
+		const kinds = lookupOf(new Map(), new Map(), NO_LOCKS)((kind) => (kind === GONE ? record : undefined));
 		const table = new WeakRef(kinds.tableOf(ids.kind(GONE)));
 		assert.equal(kinds.tableOf(ids.kind(GONE)), table.deref());
 		record = undefined;

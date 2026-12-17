@@ -78,7 +78,7 @@ function Area({ start }: { readonly start: AreaGrid }) {
 		stored = next;
 		setGrid(next);
 	};
-	const moves = useAreaMoves(route, null, ENTRIES, [grid, set]);
+	const moves = useAreaMoves(route, ENTRIES, [grid, set]);
 	return <Shown act={moves.act} pane={paneOfView(X)} />;
 }
 
@@ -107,7 +107,7 @@ describe("the area's moves", () => {
 			address = piece;
 			const route = useHostedRoute(codingRoute, piece, setPiece);
 			const [grid, setGrid] = useState(FRESH_AREA);
-			const moves = useAreaMoves(route, null, ENTRIES, [
+			const moves = useAreaMoves(route, ENTRIES, [
 				grid,
 				(next) => {
 					stored = next;
@@ -140,7 +140,7 @@ describe("the area's moves", () => {
 				setPiece(next);
 			});
 			const [grid, setGrid] = useState(FRESH_AREA);
-			const moves = useAreaMoves(route, null, ENTRIES, [
+			const moves = useAreaMoves(route, ENTRIES, [
 				grid,
 				(next) => {
 					stored = next;
@@ -189,7 +189,7 @@ describe("the area's moves", () => {
 				setPiece(next);
 			});
 			const [grid, setGrid] = useState(FRESH_AREA);
-			const moves = useAreaMoves(route, null, ENTRIES, [
+			const moves = useAreaMoves(route, ENTRIES, [
 				grid,
 				(next) => {
 					stored = next;
@@ -204,13 +204,13 @@ describe("the area's moves", () => {
 		await waitFor(() => assert.ok(act !== undefined, "the area drawn"));
 		const chat = groupOf(FRESH_AREA.tree, TRANSCRIPT)!.paneGroup;
 		// No group named: X goes where its placement says, split off beside the transcript.
-		act!.add(X.part);
+		act!.add({ kind: "part", part: X.part });
 		await waitFor(() => assert.equal(focused, paneOfView(X), "X shown"));
 		assert.deepEqual(moved, [{ piece: ["~side", X.part], how: "push" }], "a step");
 		assert.equal(groupsOf(stored.tree).length, 2, "split off beside");
 		assert.notEqual(groupOf(stored.tree, paneOfView(X))?.paneGroup, chat);
 		// Y is placed below; picked from X's group, it splits off under X's, not under the transcript.
-		act!.add(Y.part, groupOf(stored.tree, paneOfView(X))!.paneGroup);
+		act!.add({ kind: "part", part: Y.part }, groupOf(stored.tree, paneOfView(X))!.paneGroup);
 		await waitFor(() => assert.equal(focused, paneOfView(Y), "Y shown"));
 		assert.deepEqual(moved.at(-1), { piece: ["~side", Y.part], how: "push" }, "a step");
 		const right = stored.tree.kind === "split" ? stored.tree.children[1] : undefined;

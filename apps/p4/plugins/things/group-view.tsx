@@ -4,7 +4,7 @@
 // home): they can't see that place's people.
 
 import type { Context, GroupId, PathRow, PersonId, Rung, WorkspaceId } from "@earendil-works/p4/v1";
-import { Group, type GroupMember, type ManagedBy, RUNGS } from "@earendil-works/p4/v1";
+import { Group, type GroupMember, groupRosterPlugin, type ManagedBy, RUNGS } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -37,7 +37,14 @@ import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedBy, type PeopleTexts, usePeopleTexts } from "./people-lines.ts";
+import {
+	type Joined,
+	joinedBy,
+	type PeopleTexts,
+	pluginsNamedBy,
+	useManagerTexts,
+	usePeopleTexts,
+} from "./people-lines.ts";
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { SETTINGS } from "./settings-up.tsx";
@@ -61,10 +68,11 @@ type HeldGroup = Held<typeof Group, typeof GROUP>;
  * too), both mounted at once on the page's one reference, so its first hold names the members.
  */
 export function GroupScreen({ workspace, group, located }: GroupViewProps) {
-	const texts = usePeopleTexts();
 	const held = useHeld(Group, { group }, HEAD);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
+	const managedBy = info?.managedBy;
+	const texts = useManagerTexts(managedBy);
 	const change = ready?.can.change;
 	return (
 		<div className={styles.face} data-things-group={group}>
@@ -82,7 +90,7 @@ export function GroupScreen({ workspace, group, located }: GroupViewProps) {
 					</div>
 				</div>
 			)}
-			<GroupParts group={group} texts={texts} workspace={workspace} />
+			<GroupParts group={group} workspace={workspace} />
 		</div>
 	);
 }
@@ -94,15 +102,15 @@ export function GroupScreen({ workspace, group, located }: GroupViewProps) {
  */
 function GroupParts({
 	group,
-	texts,
 	workspace,
 }: {
 	readonly group: GroupViewProps["group"];
-	readonly texts: PeopleTexts;
 	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
 	const held = useHeld(Group, { group }, GROUP);
+	const managedBy = held.kind === "ready" ? held.held.data.info.managedBy : undefined;
+	const texts = useManagerTexts(managedBy);
 	// Not let in: its members are hidden; a read that broke says why, never that they are hidden.
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	if (held.kind === "unavailable")
@@ -110,13 +118,15 @@ function GroupParts({
 	if (held.kind !== "ready") return null;
 	const { info } = held.held.data;
 	const change = held.held.can.change;
+	const roster = info.managedBy.kind === "provider" ? groupRosterPlugin(info.managedBy.name) : undefined;
 	const place = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
 		<>
-			<Members group={held.held} place={place} texts={texts} workspace={workspace} />
+			<Members group={held.held} place={place} workspace={workspace} />
 			{change === undefined ? null : <GroupInvites at={place} group={held.held} />}
 			<UsedIn group={group} workspace={workspace} />
 			{change === undefined ? null : <DeleteGroup at={place} group={held.held} workspace={workspace} />}
+			{roster === undefined ? null : <RowNote>{t("managedRosterGroup", texts.pluginTitle(roster))}</RowNote>}
 		</>
 	);
 }
@@ -142,6 +152,8 @@ function ManagerLine({
 	const onPath =
 		managedBy.kind === "workspace" ? path.find((row) => row.workspace === managedBy.workspace) : undefined;
 	const named = onPath === undefined ? undefined : names.place(onPath.kind, onPath.name);
+	// The roster note below the role controls names the provider and where to make changes.
+	if (managedBy.kind === "provider" && groupRosterPlugin(managedBy.name) !== undefined) return null;
 	return (
 		<span className={styles.line} data-things-group-manager="">
 			{managedBy.kind === "workspace" && named !== undefined
@@ -158,16 +170,24 @@ function ManagerLine({
 function Members({
 	group,
 	place,
-	texts,
 	workspace,
 }: {
 	readonly group: HeldGroup;
 	readonly place: WorkspaceId;
-	readonly texts: PeopleTexts;
 	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
 	const { info, members } = group.data;
+	const texts = usePeopleTexts(
+		useMemo(
+			() =>
+				pluginsNamedBy(
+					[],
+					members.rows.map(({ source }) => source),
+				),
+			[members.rows],
+		),
+	);
 	const change = group.can.change;
 	const [adding, setAdding] = useState(false);
 	// The member whose sheet is open, by person.
@@ -396,14 +416,12 @@ function AddMember({
 					label={t("search")}
 					onPick={(row) =>
 						action.run(async (ctx) => {
-							// Narrows only: with `parties="persons"` the picker offers persons alone.
+							// The members picker offers people alone.
 							if (row.party.kind !== "person") return;
 							await onAdd(row.party.person, ctx);
 							sheet.close();
 						})
 					}
-					parties="persons"
-					purpose="people"
 					workspace={workspace}
 				/>
 				<ErrorLine text={action.error} />

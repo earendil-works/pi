@@ -1,0 +1,6 @@
+// The harness plugin's page contract (`@earendil-works/p4/v1/web/harness`): what an agent tools kind's Settings part
+// draws its values with, and a tool switches kind's page.
+
+export { LimitRow, type LimitRowProps } from "./limit-row.tsx";
+// A tool switches kind's page: its make form and Settings part, one switch row per tool.
+export { type SwitchesPage, switchesPage } from "./tool-switches-page.tsx";

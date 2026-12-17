@@ -379,7 +379,7 @@ public sealed class PageModelTests
 	static readonly string PageHello = Message("hello", ",\"appearance\":\"system\"");
 
 	/// <summary>Of the scripts run, how many redeemed a link.</summary>
-	int Redemptions => view.Scripts.Count(script => script.Contains("/_p4/sign-in/owner/", StringComparison.Ordinal));
+	int Redemptions => view.Scripts.Count(script => script.Contains("/sign-in/owner/", StringComparison.Ordinal));
 
 	[TestMethod]
 	public void ItChecksTheSignInKeptAndLoadsTheRootOnceTheWindowIsMeasured()
@@ -419,10 +419,22 @@ public sealed class PageModelTests
 			SignInAndLoad();
 			Assert.AreEqual(1, channel.Links, check);
 			string redeem = view.Scripts[1];
-			Assert.AreEqual(PageSignIn.Redeem(Pi, "a%2Bb%3D%26c%20d"), redeem, check);
+			Assert.AreEqual(PageSignIn.Redeem(Pi, "/_p4/sign-in/owner/", "a%2Bb%3D%26c%20d"), redeem, check);
 			StringAssert.Contains(redeem, "\"a%2Bb%3D%26c%20d\"", check);
 			CollectionAssert.AreEqual(new[] { SignInDocument, Root }, view.Navigated, check);
 		}
+	}
+
+	[TestMethod]
+	public void AnOwnerLinksTokenIsPostedToTheLinksOwnPath()
+	{
+		// Pi Roam names its owner link under `/_p4/` until step 2 of the rename and under `/_pi-roam/` from then on: the
+		// token goes where the link points, not to a fixed path.
+		channel.Link = _ => Task.FromResult(new Uri("https://pi-stand-in.example/_pi-roam/sign-in/owner/#t"));
+		view.Answer = script => Task.FromResult(script == PageSignIn.Check(Pi) ? "none" : "kept");
+		SignInAndLoad();
+		Assert.AreEqual(PageSignIn.Redeem(Pi, "/_pi-roam/sign-in/owner/", "t"), view.Scripts[1]);
+		CollectionAssert.AreEqual(new[] { SignInDocument, Root }, view.Navigated);
 	}
 
 	[TestMethod]
@@ -523,7 +535,12 @@ public sealed class PageModelTests
 		model.Measured();
 		Open(100);
 		CollectionAssert.AreEqual(
-			new[] { PageSignIn.Check(Pi), PageSignIn.Redeem(Pi, "1"), PageSignIn.Redeem(Pi, "2") }, view.Scripts);
+			new[]
+			{
+				PageSignIn.Check(Pi), PageSignIn.Redeem(Pi, "/_p4/sign-in/owner/", "1"),
+				PageSignIn.Redeem(Pi, "/_p4/sign-in/owner/", "2"),
+			},
+			view.Scripts);
 		Assert.AreEqual(1, channel.Asked, "no sign-in anew");
 		CollectionAssert.AreEqual(new[] { SignInDocument, Root }, view.Navigated);
 	}

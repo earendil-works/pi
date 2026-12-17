@@ -1,4 +1,5 @@
-// The packaged-app test target: XCUIAutomation against build/Pi.app or PI_APP, which it launches by its path (AppTests/).
+// The packaged-app test target: XCUIAutomation against build/Pi Roam.app or PI_APP, which it launches by its path
+// (AppTests/).
 #include "Shared.xcconfig"
 
 PRODUCT_NAME = PiAppTests

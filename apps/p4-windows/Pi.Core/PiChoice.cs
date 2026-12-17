@@ -1,15 +1,15 @@
-// The Pi the app shows, named on its command line as p4 names it (`apps/p4/src/bin.ts`): `--pi <name>` (the Pi of that
-// name, `%LOCALAPPDATA%\Pi\Pis\<name>`; p4's `isPiName`), `--dir <path>` (the Pi kept in that one directory), or
-// neither: the default Pi (`%LOCALAPPDATA%\Pi\Pis\default`). The macOS app chooses a Pi by its data directory too
+// The Pi the app shows, named on its command line as pi-roam names it (`apps/p4/src/bin.ts`): `--pi <name>` (the Pi of
+// that name, `%LOCALAPPDATA%\Pi\pis\<name>`; p4's `isPiName`), `--dir <path>` (the Pi kept in that one directory), or
+// neither: the default Pi (`%LOCALAPPDATA%\Pi\pis\default`). The macOS app chooses a Pi by its data directory too
 // (PiChoice.swift: the default Pi, or a directory); there it is the launch argument `-PiDataDirectory`, a user default.
 //
-// The last one given wins, as in p4. Where p4 refuses a command line, so does the app, saying why in a sentence of its
-// own (PiWindow shows it): `--pi` and `--dir` together, a name p4 refuses, an option with no value or an empty one.
-// Other arguments are left alone, unlike p4: Windows starts the app with its own (`--updated`, Updater.cs).
-// System.CommandLine parses (`--pi dev`, `--pi=dev`); no `@file` is read as a response file.
+// The last one given wins, as in pi-roam. Where pi-roam refuses a command line, so does the app, saying why in a
+// sentence of its own (PiWindow shows it): `--pi` and `--dir` together, a name pi-roam refuses, an option with no value
+// or an empty one. Other arguments are left alone, unlike pi-roam: Windows starts the app with its own (`--updated`,
+// Updater.cs). System.CommandLine parses (`--pi dev`, `--pi=dev`); no `@file` is read as a response file.
 //
-// A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\Pis\dev` from PowerShell, which leaves them as
-// written), as the macOS app expands a `~`; a relative one is taken from the working directory, as p4 takes it.
+// A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\pis\dev` from PowerShell, which leaves them as
+// written), as the macOS app expands a `~`; a relative one is taken from the working directory, as pi-roam takes it.
 //
 // The packaged app (MSIX) gets no command line from Start or the taskbar; its app execution alias `pi-app`
 // (Package/AppxManifest.xml) starts it with one: `pi-app --pi dev`. Restart to Update starts it again with the same
@@ -35,11 +35,11 @@ public abstract partial record PiChoice
 	/// <summary>The Pi kept in the directory <paramref name="Path"/>, a full path: <c>--dir &lt;path&gt;</c>.</summary>
 	public sealed record InDirectory(string Path) : PiChoice;
 
-	/// <summary>A command line p4 would refuse, and why, as a sentence a person reads.</summary>
+	/// <summary>A command line pi-roam would refuse, and why, as a sentence a person reads.</summary>
 	public sealed record Refused(string Reason) : PiChoice;
 
 	/// <summary>How to name a Pi on the app's command line, said after a refusal.</summary>
-	public const string Usage = "Start Pi with --pi <name> or --dir <path>.";
+	public const string Usage = "Start Pi Roam with --pi <name> or --dir <path>.";
 
 	/// <summary>
 	/// The Pi the command line <paramref name="arguments"/> (the program first, as <c>Environment.GetCommandLineArgs</c>
@@ -67,8 +67,8 @@ public abstract partial record PiChoice
 	}
 
 	/// <summary>
-	/// The option <paramref name="name"/>, at most one value after each time it is given (p4: the last one wins). Any
-	/// count is taken, so a missing value is <see cref="Check"/>'s to say, in its words.
+	/// The option <paramref name="name"/>, at most one value after each time it is given (pi-roam: the last one wins).
+	/// Any count is taken, so a missing value is <see cref="Check"/>'s to say, in its words.
 	/// </summary>
 	static Option<string[]> Repeatable(string name) =>
 		new(name) { Arity = ArgumentArity.ZeroOrMore, AllowMultipleArgumentsPerToken = false };
@@ -91,7 +91,7 @@ public abstract partial record PiChoice
 	private static partial Regex PiName();
 
 	/// <summary>
-	/// The data directory of the chosen Pi, the Pis' folder <paramref name="pis"/> (<c>%LOCALAPPDATA%\Pi\Pis</c>)
+	/// The data directory of the chosen Pi, the Pis' folder <paramref name="pis"/> (<c>%LOCALAPPDATA%\Pi\pis</c>)
 	/// holding the named ones; none for the default Pi or a refused command line.
 	/// </summary>
 	public string? DataDirectory(string pis) => this switch

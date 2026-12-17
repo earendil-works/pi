@@ -1,8 +1,7 @@
 // Things · N (target §20, "The session frame"): the things living in a session but its fixed parts, its own
 // agent thing among them (`useSessionThings`: the session's management listing of what lives there, `from: "here"`, so
 // nothing from above comes down to the page; read once by the frame), counted on a button (none while it has none or
-// loads; a listing that failed shows the button, its list saying why: in the header on a desktop, the last chip of the
-// area's strip on a phone), listed as its
+// loads; a listing that failed shows the button, its list saying why) in a placed frame's header, listed as its
 // Settings face's Here lists them (`HereRows`: a group of several folds open in place) in a popover on a desktop and a
 // sheet on a phone. A row's tap opens its thing in the session's area (`useSessionSide().open(thing)`, focused) and
 // closes the list, its ⋯ the row's one sheet: the rows open through a view host of its own around them; anything else
@@ -10,7 +9,7 @@
 // manage them.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ManagedRow, SessionId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	HereRows,
@@ -46,8 +45,7 @@ const NONE: SessionThingRows = { kind: "ready", rows: [] };
 
 /** The things living in session `session` but its fixed ones, its own agent thing among them (`SessionThingRows`). */
 export function useSessionThings(session: SessionId): SessionThingRows {
-	// A session's id is its workspace's.
-	const managed = useManagedThings(session as string as WorkspaceId, HERE);
+	const managed = useManagedThings(session, HERE);
 	return useMemo(() => {
 		switch (managed.kind) {
 			case "loading":
@@ -66,8 +64,6 @@ export function useSessionThings(session: SessionId): SessionThingRows {
  */
 export function SessionThings({ session, things }: { readonly session: SessionId; readonly things: SessionThingRows }) {
 	const { t } = useMessages(messages);
-	// A session's id is its workspace's.
-	const workspace = session as string as WorkspaceId;
 	const narrow = useNarrowViewport();
 	const sheet = useSheet();
 	const popup = usePopup();
@@ -92,7 +88,7 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 		things.kind === "ready" ? (
 			<ViewHostProvider value={host}>
 				<RowList data={{ "data-coding-things-list": "" }}>
-					<HereRows rows={things.rows} tap="open" workspace={workspace} />
+					<HereRows rows={things.rows} tap="open" workspace={session} />
 				</RowList>
 			</ViewHostProvider>
 		) : (

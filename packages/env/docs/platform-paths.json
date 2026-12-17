@@ -13,19 +13,20 @@
 			},
 			"pi": "work",
 			"expect": {
-				"pis": "/Users/ada/Library/Application Support/Pi/Pis",
+				"pis": "/Users/ada/Library/Application Support/Pi/pis",
 				"pi": {
 					"config": "/Users/ada/.config/pi/server/work",
 					"plugins": ["/Users/ada/.config/pi/server/work/plugins", "/Users/ada/.config/pi/plugins"],
-					"data": "/Users/ada/Library/Application Support/Pi/Pis/work",
-					"state": "/Users/ada/Library/Logs/Pi/Pis/work",
-					"cache": "/Users/ada/Library/Caches/Pi/Pis/work"
+					"data": "/Users/ada/Library/Application Support/Pi/pis/work",
+					"state": "/Users/ada/Library/Logs/Pi/pis/work",
+					"cache": "/Users/ada/Library/Caches/Pi/pis/work"
 				},
 				"env": {
-					"data": "/Users/ada/Library/Application Support/Pi/Env",
-					"state": "/Users/ada/Library/Logs/Pi/Env"
+					"data": "/Users/ada/Library/Application Support/Pi/env",
+					"state": "/Users/ada/Library/Logs/Pi/env"
 				},
-				"tools": "/Users/ada/Library/Application Support/Pi/Tools"
+				"tools": "/Users/ada/Library/Application Support/Pi/tools",
+				"uploads": "/Users/ada/Library/Application Support/Pi/uploads"
 			}
 		},
 		{
@@ -47,7 +48,8 @@
 					"data": "/home/ada/.local/share/pi/env",
 					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/home/ada/.local/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools",
+				"uploads": "/home/ada/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -74,7 +76,8 @@
 					"data": "/home/ada/.local/share/pi/env",
 					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/home/ada/.local/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools",
+				"uploads": "/home/ada/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -101,7 +104,8 @@
 					"data": "/home/ada/.local/share/pi/env",
 					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/home/ada/.local/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools",
+				"uploads": "/home/ada/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -123,7 +127,8 @@
 					"data": "/data/data/com.termux/files/home/.local/share/pi/env",
 					"state": "/data/data/com.termux/files/home/.local/state/pi/env"
 				},
-				"tools": "/data/data/com.termux/files/home/.local/share/pi/tools"
+				"tools": "/data/data/com.termux/files/home/.local/share/pi/tools",
+				"uploads": "/data/data/com.termux/files/home/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -137,19 +142,20 @@
 			},
 			"pi": "work",
 			"expect": {
-				"pis": "D:\\Profiles\\ada\\Local\\Pi\\Pis",
+				"pis": "D:\\Profiles\\ada\\Local\\Pi\\pis",
 				"pi": {
 					"config": "C:\\Users\\ada\\.config\\pi\\server\\work",
 					"plugins": ["C:\\Users\\ada\\.config\\pi\\server\\work\\plugins", "C:\\Users\\ada\\.config\\pi\\plugins"],
-					"data": "D:\\Profiles\\ada\\Local\\Pi\\Pis\\work",
-					"state": "D:\\Profiles\\ada\\Local\\Pi\\Logs\\Pis\\work",
-					"cache": "D:\\Profiles\\ada\\Local\\Pi\\Cache\\Pis\\work"
+					"data": "D:\\Profiles\\ada\\Local\\Pi\\pis\\work",
+					"state": "D:\\Profiles\\ada\\Local\\Pi\\logs\\pis\\work",
+					"cache": "D:\\Profiles\\ada\\Local\\Pi\\cache\\pis\\work"
 				},
 				"env": {
-					"data": "D:\\Profiles\\ada\\Local\\Pi\\Env",
-					"state": "D:\\Profiles\\ada\\Local\\Pi\\Logs\\Env"
+					"data": "D:\\Profiles\\ada\\Local\\Pi\\env",
+					"state": "D:\\Profiles\\ada\\Local\\Pi\\logs\\env"
 				},
-				"tools": "D:\\Profiles\\ada\\Local\\Pi\\Tools"
+				"tools": "D:\\Profiles\\ada\\Local\\Pi\\tools",
+				"uploads": "D:\\Profiles\\ada\\Local\\Pi\\uploads"
 			}
 		},
 		{
@@ -159,19 +165,20 @@
 			"env": { "LOCALAPPDATA": "Local" },
 			"pi": "default",
 			"expect": {
-				"pis": "C:\\Users\\ada\\AppData\\Local\\Pi\\Pis",
+				"pis": "C:\\Users\\ada\\AppData\\Local\\Pi\\pis",
 				"pi": {
 					"config": "C:\\Users\\ada\\.config\\pi\\server\\default",
 					"plugins": ["C:\\Users\\ada\\.config\\pi\\server\\default\\plugins", "C:\\Users\\ada\\.config\\pi\\plugins"],
-					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\Pis\\default",
-					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\Logs\\Pis\\default",
-					"cache": "C:\\Users\\ada\\AppData\\Local\\Pi\\Cache\\Pis\\default"
+					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\pis\\default",
+					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\logs\\pis\\default",
+					"cache": "C:\\Users\\ada\\AppData\\Local\\Pi\\cache\\pis\\default"
 				},
 				"env": {
-					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\Env",
-					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\Logs\\Env"
+					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\env",
+					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\logs\\env"
 				},
-				"tools": "C:\\Users\\ada\\AppData\\Local\\Pi\\Tools"
+				"tools": "C:\\Users\\ada\\AppData\\Local\\Pi\\tools",
+				"uploads": "C:\\Users\\ada\\AppData\\Local\\Pi\\uploads"
 			}
 		}
 	],
@@ -181,7 +188,7 @@
 			"platform": "darwin",
 			"env": {},
 			"userTemp": "/var/folders/ab/cdefghijklmnopqrstuvwxyz0000gn/T/",
-			"data": "/Users/ada/Library/Application Support/Pi/Pis/a-pi-with-a-long-name-for-tests",
+			"data": "/Users/ada/Library/Application Support/Pi/pis/a-pi-with-a-long-name-for-tests",
 			"link": "/var/folders/ab/cdefghijklmnopqrstuvwxyz0000gn/T/pi/cf33e23e6abde5da"
 		},
 		{

@@ -1,9 +1,10 @@
 // The reader of a plugin's manifest (`plugin.json`) and of the name its maker (`plugin.ts`) declares, the rules both
-// are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `p4 plugin check` share. The
+// are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `pi-roam plugin check` share. The
 // files' bytes come from the shared reader (`plugin-files.ts`), bounded there; this module judges their text.
 
 import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/p4/v1";
-import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
+import { arr, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
+import { kebabPart, pluginNameProblem } from "./api/v1/shared/plugin.ts";
 
 /** A manifest's text as read: its manifest with warnings, or why it is refused and the name it says, if any. */
 export type ManifestRead =
@@ -41,6 +42,7 @@ export function readManifest(text: string, origin: PluginOrigin, p4Version: stri
 	const read = readFields(fields, origin, p4Version, warnings);
 	if (read.kind === "refused") return refused(read.error, pluginName);
 	for (const key of Object.keys(fields)) if (!KNOWN_FIELDS.has(key)) warnings.push(`unknown field ${quoted(key)}`);
+	if (fields.$schema !== undefined && typeof fields.$schema !== "string") warnings.push("$schema: not a string");
 	return { kind: "read", manifest: { name: pluginName, ...read.fields }, warnings };
 }
 
@@ -109,21 +111,31 @@ type Field<T> = { readonly kind: "value"; readonly value: T } | { readonly kind:
 /** The version: required outside the shipped plugins (at most 256 characters), p4's in them (a written one warns). */
 function versionOf(value: unknown, origin: PluginOrigin, p4Version: string, warnings: string[]): Field<string> {
 	if (origin === "earendil") {
-		if (value !== undefined) warnings.push("version: a shipped plugin's version is p4's; leave it out");
+		if (value !== undefined) warnings.push("version: a shipped plugin's version is Pi Roam's; leave it out");
 		return { kind: "value", value: p4Version };
 	}
 	if (value === undefined)
-		return { kind: "refused", error: "version: missing (every plugin outside Pi's own has one)" };
+		return { kind: "refused", error: "version: missing (every plugin outside Pi Roam's own has one)" };
 	return boundedText(value, "version", MANIFEST_BOUNDS.version);
 }
 
-/** A required text field of at least one and at most `max` characters. */
+/**
+ * A required text field of at least one and at most `max` characters, counted as code points (as JSON Schema's
+ * `maxLength` counts them, so the published schema says the same).
+ */
 function boundedText(value: unknown, field: string, max: number): Field<string> {
 	if (value === undefined) return { kind: "refused", error: `${field}: missing` };
 	if (typeof value !== "string") return { kind: "refused", error: `${field}: not a string` };
 	if (value.trim() === "") return { kind: "refused", error: `${field}: empty` };
-	if (value.length > max) return { kind: "refused", error: `${field}: longer than ${max} characters` };
+	if (codePoints(value) > max) return { kind: "refused", error: `${field}: longer than ${max} characters` };
 	return { kind: "value", value };
+}
+
+/** How many code points `text` holds: a character outside the Basic Multilingual Plane counts once. */
+function codePoints(text: string): number {
+	let count = 0;
+	for (const _ of text) count++;
+	return count;
 }
 
 /** The icon: a name of p4's set; an unknown name warns and shows the default icon (`null`). */
@@ -131,7 +143,7 @@ function iconOf(value: unknown, warnings: string[]): Field<string | null> {
 	if (value === undefined) return { kind: "value", value: null };
 	if (typeof value !== "string") return { kind: "refused", error: "icon: not a string" };
 	if (PLUGIN_ICONS.has(value)) return { kind: "value", value };
-	warnings.push(`icon: ${quoted(value)} is no icon of p4's set; the default icon shows`);
+	warnings.push(`icon: ${quoted(value)} is no icon of Pi Roam's set; the default icon shows`);
 	return { kind: "value", value: null };
 }
 
@@ -165,7 +177,8 @@ function defaultOf(value: unknown): Field<"on" | "off"> {
  * comments are free between the tokens, a comma may end the call and the semicolon is optional (`npm run format`
  * splits a long declaration over lines, and that is the same declaration). The name is one double-quoted string on one
  * line. What can't be read for certain declines: a comment or string left open, a `plugin(` call inside a string or
- * template, a template with a substitution (`$` and `{`).
+ * template, a template with a substitution (`$` and `{`), a slash outside a comment or string (a regular expression's
+ * text would read as code).
  */
 export function pluginTsName(text: string): MakerName {
 	const tokens = tokensOf(text);
@@ -194,6 +207,9 @@ const WORD = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/uy;
 /** A `plugin(` call as text: the same whitespace rule as a call in code. */
 const CALL_IN_TEXT = /(?<![\p{ID_Continue}$])plugin\s*[(<]/u;
 
+/** A line's end as JavaScript reads one: LF, CR (CRLF's too), U+2028 or U+2029. */
+const LINE_END = /[\n\r\u2028\u2029]/g;
+
 /** `text`'s tokens, or why they can't be read for certain. */
 function tokensOf(
 	text: string,
@@ -206,8 +222,8 @@ function tokensOf(
 		const char = text[at]!;
 		if (/\s/u.test(char)) at++;
 		else if (text.startsWith("//", at)) {
-			const end = text.indexOf("\n", at);
-			at = end === -1 ? text.length : end + 1;
+			LINE_END.lastIndex = at;
+			at = LINE_END.exec(text) === null ? text.length : LINE_END.lastIndex;
 		} else if (text.startsWith("/*", at)) {
 			const end = text.indexOf("*/", at + 2);
 			if (end === -1) return { kind: "declined", why: "a comment is left open" };
@@ -220,6 +236,10 @@ function tokensOf(
 			if (char === "`" && source.includes("${")) return { kind: "declined", why: "a template with a substitution" };
 			tokens.push({ kind: "string", text: source });
 			at = end;
+		} else if (char === "/") {
+			// A slash that opens no comment starts a regular expression or divides: neither is a maker's, and a regular
+			// expression's text would read as code.
+			return { kind: "declined", why: "a regular expression or a division" };
 		} else {
 			WORD.lastIndex = at;
 			const word = WORD.exec(text);
@@ -242,7 +262,7 @@ function stringEnd(text: string, start: number): number {
 		const char = text[at];
 		if (char === "\\") at++;
 		else if (char === quote) return at + 1;
-		else if (char === "\n" && quote !== "`") return -1;
+		else if ((char === "\n" || char === "\r") && quote !== "`") return -1;
 	}
 	return -1;
 }
@@ -268,7 +288,7 @@ function declaredAt(tokens: readonly Token[], at: number): string | undefined {
 	return NAME_STRING.exec(tokens[at + 6]!.text)?.[1];
 }
 
-/** Whether `name` is reserved for Pi's shipped plugins: `earendil`, or under `pi` or `earendil`. */
+/** Whether `name` is reserved for Pi Roam's shipped plugins: `earendil`, or under `pi` or `earendil`. */
 export function reservedName(name: PluginName): boolean {
 	const first = name.split(".")[0];
 	return first === "pi" || first === "earendil";
@@ -288,6 +308,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"auto_awesome",
 	"build",
 	"calendar_month",
+	"call_split",
 	"chat_bubble",
 	"check",
 	"chevron_left",
@@ -304,6 +325,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"dock_to_right",
 	"download",
 	"draft",
+	"draw",
 	"edit",
 	"edit_square",
 	"error",
@@ -316,7 +338,11 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"history",
 	"home",
 	"how_to_vote",
+	"inbox",
 	"info",
+	"ink_eraser",
+	"keep",
+	"keep_off",
 	"keyboard_arrow_down",
 	"keyboard",
 	"key",
@@ -325,25 +351,79 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"link",
 	"lock",
 	"logout",
+	"memory",
+	"menu_book",
 	"menu",
+	"monitoring",
 	"more_horiz",
 	"move_up",
+	"neurology",
+	"open_in_full",
 	"person_add",
 	"person",
 	"person_remove",
+	"plug_connect",
+	"public",
+	"redo",
 	"refresh",
 	"reply",
 	"restart_alt",
 	"search",
+	"settings_ethernet",
 	"settings",
 	"shapes",
 	"smart_toy",
 	"steps",
 	"stop_circle",
+	"subdirectory_arrow_right",
+	"task_alt",
 	"terminal",
+	"title",
 	"unarchive",
+	"undo",
 	"upload_file",
+	"view_agenda",
+	"view_column_2",
 	"visibility",
 	"visibility_off",
 	"warning",
 ]);
+
+/** A plugin name as `pluginNameProblem` takes one: dot-separated kebab-case parts, not `pi`, nothing under `mcp`. */
+const NAME_PATTERN = `^(?!pi$)(?!mcp(\\.|$))${kebabPart()}(\\.${kebabPart()})*$`;
+
+/** A required text of at most `max` characters with something besides white space in it. */
+function textField(max: number, description: string): Schema<string> {
+	return str({ minLength: 1, maxLength: max, pattern: "\\S", description });
+}
+
+/**
+ * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
+ * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
+ * can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins and left out
+ * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
+ * bytes (`MANIFEST_BOUNDS.file`).
+ */
+export const PluginManifestFile = obj({
+	name: str({
+		maxLength: MANIFEST_BOUNDS.name,
+		pattern: NAME_PATTERN,
+		description: "The plugin's name: its identity, which every name it makes starts with (acme.polls).",
+	}),
+	version: opt(
+		textField(
+			MANIFEST_BOUNDS.version,
+			"Required outside Pi Roam's shipped plugins; a shipped plugin's version is Pi Roam's.",
+		),
+	),
+	title: textField(MANIFEST_BOUNDS.title, "The plugin's title, as the Plugins page shows it."),
+	description: textField(MANIFEST_BOUNDS.description, "One or two sentences: the plugin's summary."),
+	icon: opt(oneOf([...PLUGIN_ICONS].sort(), { description: "A Material name of Pi Roam's icon set." })),
+	requires: opt(
+		arr(str({ maxLength: MANIFEST_BOUNDS.name, pattern: NAME_PATTERN }), {
+			uniqueItems: true,
+			description: "The plugins it can't work without.",
+		}),
+	),
+	default: opt(oneOf(["on", "off"], { description: "Whether it is on until switched (on unless said)." })),
+});

@@ -1,19 +1,21 @@
 // The probe's writes (`TranscriptProbe`'s methods but `letAnswer`, which answers the probe's model), over any Durable
 // harness: the main conversation written as Durable would (a fixture of entries, a streaming answer and a run in
 // `pi.live`, messages by their senders, a follow-up queued through Durable while a run goes on, a compaction, a stop, a
-// failure, the probe's own entry kind, tool calls with their results or live slots, a script's calls). The probe's
+// failure, the probe's own entry kind, a chat message, tool calls with their results or live slots, a script's calls). The probe's
 // worker facet writes through the session's open harness; page stand-ins' conversations (`test/conversation-stand-in.ts`,
 // `probe`) through a Durable harness of their own, in memory. Test code: no plugin's files.
 
 import {
 	AssistantEntry,
 	type Context,
+	epochOf,
 	type Implementation,
 	type JsonObject,
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/p4/v1";
 import { type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
+import { ChatEntry } from "@earendil-works/p4/v1/sessions";
 import { LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/p4/v1/worker";
 import type { Harness } from "@earendil-works/pi-durable";
 import { ProbeNote, type TranscriptProbe } from "./contract.ts";
@@ -175,11 +177,11 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 			await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
 			return null;
 		},
-		compaction: async ({ step }, ctx) => {
+		compaction: async ({ step, task }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, MAIN);
 				if (step === "start") {
-					live.compactions = [{ taskId: 7 as never, trigger: "threshold", blocking: true, attempt: 1 }];
+					live.compactions = [{ taskId: (task ?? 7) as never, trigger: "threshold", blocking: true, attempt: 1 }];
 					return;
 				}
 				delete live.compactions;
@@ -216,6 +218,12 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 				await tx.appendEntry(ProbeNote, MAIN, { data: { from, text } });
 				await tx.appendEntry(MAIN, { kind: "probe.unknown", data: { nothing: true } });
 			}, ctx);
+			return null;
+		},
+		chat: async ({ from, text }, ctx) => {
+			if (from.kind !== "person") throw new Error("probe: a chat message is a person's");
+			const data = { author: from, said: text, mentions: [], sentAt: epochOf(now()) };
+			await (await durable(ctx)).commit((tx) => tx.appendEntry(ChatEntry, MAIN, { data }), ctx);
 			return null;
 		},
 		call: async ({ tool, what, result: output, isError = false, code }, ctx) => {

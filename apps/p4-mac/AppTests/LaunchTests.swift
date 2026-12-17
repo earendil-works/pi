@@ -9,6 +9,11 @@
 // says `attached`, never `starting`, and the server is the same. Prints how long the start's steps took; a failure
 // also attaches the app's log. The `PackagedApp` test plan, run by scripts/package-app.sh.
 //
+// The named start, `testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage()` (ERNDL-1220): with a Pi `dev` of the
+// home that started once and is stopped, a pick of it in the menu bar item's menu opens its window at once, starts it
+// from the runtime copy (`pi-roam --pi dev start`) and shows its page. In the `PackagedApp` plan too: only the packaged
+// app carries a runtime that starts Pis.
+//
 // `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
 // measured, starts the Pi; each measured launch starts in the same home with no web data of the launches before, and
 // the Pi's server runs throughout: no launch restarted it (that a launch on a running Pi attaches is the start test's
@@ -73,13 +78,40 @@ final class LaunchTests: XCTestCase {
 		let second = try packaged.launch(app)
 		launched.insert(second)
 		let secondShown = try pageShown(in: app, by: second, within: 120, log)
-		// `p4 start` on a running Pi keeps its server too: the app's own log says it attached and started nothing.
+		// `pi-roam start` on a running Pi keeps its server too: the app's own log says it attached and started nothing.
 		XCTAssertTrue(log.logged("local Pi: attached", by: second), "the second launch attached")
 		XCTAssertFalse(log.logged("local Pi: starting", by: second), "the second launch started no Pi")
 		XCTAssertEqual(try packaged.server(), server, "the second launch used the running Pi")
 		print(
 			"launch: the second launch used the running Pi, the page shown "
 				+ "\(seconds(secondShown.timeIntervalSince(secondLaunch))) after it")
+	}
+
+	func testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage() throws {
+		let packaged = try XCTUnwrap(packaged)
+		try packaged.stoppedPi("dev")
+		let log = try AppLog()
+		self.log = log
+		let app = packaged.application()
+		let pid = try packaged.launch(app)
+		launched.insert(pid)
+		// The launch starts the default Pi first: up to minutes on a loaded machine, as the start test says.
+		_ = try pageShown(in: app, by: pid, within: 300, log)
+		let item = app.statusItems.firstMatch
+		XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu bar item")
+		item.click()
+		// The item's own menu: the switcher's, closed, lists the Pis too.
+		let dev = item.menuItems["dev"].firstMatch
+		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev listed")
+		let picked = Date()
+		dev.click()
+		let window = app.windows["dev"]
+		XCTAssertTrue(window.waitForExistence(timeout: 10), "its window opened at once")
+		// A new Pi builds its page at its first request.
+		XCTAssertTrue(window.webViews["Pi Roam"].waitForExistence(timeout: 300), "dev started and its page shown")
+		print(
+			"launch: dev started from the menu bar, its page shown \(seconds(Date().timeIntervalSince(picked))) after")
+		_ = try packaged.server(of: "dev")
 	}
 
 	func testLaunchPerformance() throws {
@@ -129,7 +161,7 @@ final class LaunchTests: XCTestCase {
 	}
 
 	/// Prints how long the start's steps took, from the log of the instance `pid`: the copy, Node's first run,
-	/// `p4 start`, and the page from its load to `ready`.
+	/// `pi-roam start`, and the page from its load to `ready`.
 	private func printSteps(of pid: pid_t, _ log: AppLog) {
 		let steps = [
 			"local Pi: copying", "local Pi: warming", "local Pi: starting", "local Pi: started", "window: loading",
@@ -139,7 +171,7 @@ final class LaunchTests: XCTestCase {
 		guard times.count == steps.count else { return }
 		let took = { (from: Int, to: Int) in seconds(times[to].timeIntervalSince(times[from])) }
 		print(
-			"launch: copy \(took(0, 1)), Node's first run \(took(1, 2)), p4 start \(took(2, 3)); the page from its load "
+			"launch: copy \(took(0, 1)), Node's first run \(took(1, 2)), pi-roam start \(took(2, 3)); the page from its load "
 				+ "to ready \(took(4, 5))")
 	}
 }

@@ -1,20 +1,22 @@
-// The subagents plugin's texts people see: its title, the subagent tools' title and tick label, and the page's words.
+// The subagents plugin's texts people see: its title, the subagent tools' title, tick labels and switch, and the page's
+// words.
 
 import { subagentsPlugin } from "./plugin.ts";
 
 /** The subagents plugin's texts, by key. */
 export const messages = subagentsPlugin.messages({
 	en: {
-		plugin: "Subagents",
 		kindTitle: "Subagents",
 		// What hiding the subagent tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",
+		tickRead: "See whether subagents are on",
 		tickUse: "Start and message subagents",
+		tickEdit: "Switch subagents on and off",
+		// The switch on the Settings part and the make form.
+		switchLabel: "Subagents",
+		switchLine: "Agents here and below may start and message subagents.",
 		// The summary above the main conversation's composer and its tray.
 		listTitle: "Subagents",
-		// The main conversation's row in a subagent's view, the way back.
-		main: "Main",
-		idle: "Idle",
 		runningCount: (count: number) => `${count} running`,
 		failedCount: (count: number) => `${count} failed`,
 		// The summary's name for a screen reader: its title and its counts.
@@ -28,36 +30,20 @@ export const messages = subagentsPlugin.messages({
 		archived: "Archived",
 		noArchived: "No archived subagents",
 		forked: "Forked from the main conversation",
-		thinking: "Thinking",
-		compacting: "Compacting",
 		working: "Working",
-		usingTools: (names: string) => `Running ${names}`,
-		steps: (count: number) => (count === 1 ? "1 step" : `${count} steps`),
 		elapsed: (seconds: number) =>
 			seconds < 60
 				? `${seconds}s`
 				: seconds < 3600
 					? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`
 					: `${Math.floor(seconds / 3600)}h ${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}m`,
-		starting: "Starting",
-		answered: "Answered",
-		stopped: "Stopped",
-		more: (name: string) => `More for ${name}`,
-		archive: "Archive",
 		archiveOne: (name: string) => `Archive ${name}`,
-		openFullView: (name: string) => `Open ${name} in full view`,
 		// A subagent's tab in a session's area, before its name is known.
 		tabTitle: "Subagent",
-		restore: "Restore",
+		restoreOne: (name: string) => `Restore ${name}`,
 		unavailable: "Not available",
-		// The command menu's conversation commands (`conversation-commands.tsx`).
-		switchConversation: "Switch conversation…",
-		backToMain: "Back to main conversation",
-		archiveSubagent: "Archive subagent",
-		conversations: "Conversations",
-		mainConversation: "Main conversation",
-		// A subagent's breadcrumb, the title of a session view bound to it.
-		back: "Back to the main conversation",
+		// The command menu's subagent command (`conversation-commands.tsx`).
+		openSubagent: "Open subagent…",
 		// The subagent tool's card.
 		spawned: "Started subagent",
 		spawning: "Starting subagent",

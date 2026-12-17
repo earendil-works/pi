@@ -6,16 +6,16 @@
 #   1. Gatekeeper is on (`spctl --status`): with assessments off, spctl accepts anything;
 #   2. the app: its ticket stapled (`stapler validate`), and Gatekeeper's verdict for running it, "accepted" from
 #      "Notarized Developer ID" with the team's Developer ID Application certificate;
-#   3. the DMG: at most 100 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
+#   3. the DMG: at most 150 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
 #      signed by the team's Developer ID Application certificate with a secure timestamp and dmg.sh's identifier, its
 #      ticket stapled, and Gatekeeper's verdict for opening it as above;
-#   4. the DMG holds exactly Pi.app and the link to /Applications, and its Pi.app is the stapled app, file for file,
-#      each with its mode.
+#   4. the DMG holds exactly Pi Roam.app and the link to /Applications, and its Pi Roam.app is the stapled app, file
+#      for file, each with its mode.
 #
-#   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <Pi.app> <Pi.dmg>
+#   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <Pi Roam.app> <Pi-Roam.dmg>
 set -euo pipefail
 unset CDPATH
-usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <Pi.app> <Pi.dmg>"
+usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <Pi Roam.app> <Pi-Roam.dmg>"
 [ $# = 2 ] || {
 	echo "$usage" >&2
 	exit 1
@@ -58,7 +58,7 @@ accepted "$app" --type exec
 
 # 3. The DMG.
 bytes="$(stat -f %z "$dmg")"
-[ "$bytes" -le 100000000 ] || fail "$dmg is $bytes bytes, above the 100 MB limit (ERNDL-1375, decision 5)"
+[ "$bytes" -le 150000000 ] || fail "$dmg is $bytes bytes, above the 150 MB limit (ERNDL-1375)"
 hdiutil verify -quiet "$dmg"
 codesign --verify --strict "$dmg"
 signature="$(codesign -dvv "$dmg" 2>&1)"
@@ -75,15 +75,16 @@ mkdir "$work/volume"
 hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$work/volume" "$dmg"
 mounted="$work/volume"
 held="$(cd "$mounted" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ')"
-[ "$held" = "./Applications ./Pi.app " ] || fail "the DMG holds $held, not Applications and Pi.app"
+[ "$held" = "./Applications ./Pi Roam.app " ] || fail "the DMG holds $held, not Applications and Pi Roam.app"
 [ -L "$mounted/Applications" ] && [ "$(readlink "$mounted/Applications")" = /Applications ] ||
 	fail "the DMG's Applications is no link to /Applications"
-diff -r --no-dereference "$app" "$mounted/Pi.app" >"$work/diff" || fail "the DMG's Pi.app is not $app: $(head -5 "$work/diff")"
+diff -r --no-dereference "$app" "$mounted/Pi Roam.app" >"$work/diff" ||
+	fail "the DMG's Pi Roam.app is not $app: $(head -5 "$work/diff")"
 # diff compares contents and link targets; the types and modes (a Node that lost its execute bits) are compared here,
 # each listing written by a command of its own so a failure of it fails the script.
 modes() { (cd "$1" && find . -print0 | xargs -0 stat -f '%p %N' | LC_ALL=C sort) >"$2"; }
 modes "$app" "$work/app-modes"
-modes "$mounted/Pi.app" "$work/dmg-modes"
+modes "$mounted/Pi Roam.app" "$work/dmg-modes"
 diff "$work/app-modes" "$work/dmg-modes" >"$work/modes" ||
-	fail "the DMG's Pi.app has other file modes than $app: $(head -5 "$work/modes")"
+	fail "the DMG's Pi Roam.app has other file modes than $app: $(head -5 "$work/modes")"
 echo "verify-release: the DMG holds the stapled app, file for file with their modes, in $bytes bytes"

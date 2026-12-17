@@ -37,9 +37,9 @@ describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate<boolean>(`document.querySelector("[data-coding-hosted]") === null`),
 				"no app",
 			);
-			// Its start composer: a new session there works in the project's folder; Where offers it and below.
+			// The project's own folder: the start composer names none, "Change folder" beside the project.
 			await browser.wait(
-				`document.querySelector('[data-coding-project="${web}"] [data-sessions-location]')?.textContent.includes("/srv/web") === true`,
+				`document.querySelector('[data-coding-project="${web}"] [data-coding-start-change-folder]') !== null`,
 			);
 			// In the coding app (named by the address): hosted under its header.
 			await w.page.open(w.at([w.pi, w.p3]));

@@ -59,15 +59,17 @@ import { obj, type Static, str } from "@earendil-works/pi-schema";
 import { defineDoc } from "../documents.ts";
 import type { ExecutionEnv } from "../env/index.ts";
 import { errorMessage } from "../errors.ts";
-import { defineExtension, defineTool, section } from "../harness/define.ts";
+import { defineExtension, defineTool, hook, section } from "../harness/define.ts";
 import { pendingNamespaces } from "../harness/namespaces.ts";
-import { NestedCallDoc, type ToolTaskInput } from "../harness/tool.ts";
+import { NestedCallDoc, ToolTask, type ToolTaskInput } from "../harness/tool.ts";
 import type {
 	Extension,
+	HookApi,
 	NestedToolExecutionResult,
 	ToolDiagnostic,
 	ToolExecutionApi,
 	ToolExecutionResult,
+	ToolHookCall,
 	ToolPark,
 	ToolRegistration,
 } from "../harness/types.ts";
@@ -239,6 +241,12 @@ export type CodemodeToolOptions = {
 	readonly inlineBudget?: number;
 	/** Give scripts `models.*`: the model catalog, classifiers, and image generation. Default true. */
 	readonly models?: boolean;
+	/**
+	 * The token budget of a script's output when its options line sets no `max_output_tokens`; default
+	 * `DEFAULT_MAX_OUTPUT_TOKENS`. Read when a script starts (a getter may change it between scripts); a rerun keeps the
+	 * budget its script started with.
+	 */
+	readonly maxOutputTokens?: number;
 	/** @internal Host functions scripts call as globals. */
 	readonly globals?: readonly CodemodeGlobal[];
 };
@@ -262,7 +270,8 @@ export function createCodemodeTool(options: CodemodeToolOptions): ToolRegistrati
 }
 
 /**
- * The `codemode` extension: the code mode tool, and the `codemode` prompt section listing the tools scripts can call.
+ * The `codemode` extension: the code mode tool, the `codemode` prompt section listing the tools scripts can call, and
+ * a hint on the model's direct calls of those tools (`scriptOnlyHint`).
  */
 export function createCodemodeExtension(options: CodemodeToolOptions): Extension {
 	return defineExtension({
@@ -270,6 +279,7 @@ export function createCodemodeExtension(options: CodemodeToolOptions): Extension
 		tools: [createCodemodeTool(options), ...(options.models === false ? [] : createModelTools())],
 		// The timer of a parked script with `timeout_ms`: without it, such a script never parks.
 		tasks: [CodemodeDeadlineTask],
+		hooks: [hook(ToolTask, { afterTool: scriptOnlyHint })],
 		sections: [
 			section("codemode", (input) => {
 				// Deferred tools are found with `api()`, also once `tool_search` offered them, so loading one leaves the
@@ -289,6 +299,38 @@ export function createCodemodeExtension(options: CodemodeToolOptions): Extension
 			}),
 		],
 	});
+}
+
+/**
+ * A model-issued call of a tool only scripts may call fails `tool_unavailable` with the bare "Tool X is not
+ * available": models call such tools directly, since the `codemode` section names them, and without saying where the
+ * tool is the model retries blind. Its diagnostic says to call it from a script, while the model is offered code mode
+ * and not the tool (a tool installed during the run is offered by the next request).
+ */
+async function scriptOnlyHint(
+	call: ToolHookCall,
+	result: ToolExecutionResult,
+	api: HookApi,
+	context: Context,
+): Promise<ToolExecutionResult | undefined> {
+	// Every result passes here: the agent is read only for a direct call that failed to resolve.
+	if (call.parent !== undefined || call.name.startsWith(CODEMODE_INTERNAL_PREFIX)) return undefined;
+	const diagnostics = result.diagnostics ?? [];
+	// A result rebuilt from the call's slot ends with the Harness's own diagnostic.
+	const index = diagnostics.findLastIndex((diagnostic) => diagnostic.code === "tool_unavailable");
+	if (index === -1) return undefined;
+	// In an abort handler the agent may not resolve, as `toolForLimits` knows; the result then stays as it is.
+	const agent = await api.agent(context).catch(() => undefined);
+	if (
+		agent === undefined ||
+		!agent.tools.some((tool) => tool.name === CODEMODE_TOOL_NAME) ||
+		agent.tools.some((tool) => tool.name === call.name) ||
+		!agent.callable.some((tool) => tool.name === call.name)
+	) {
+		return undefined;
+	}
+	const message = `Tool ${call.name} is not available as a direct tool call: call it from a ${CODEMODE_TOOL_NAME} script, as \`await tools.${toCodemodeIdentifier(call.name)}(args)\``;
+	return { ...result, diagnostics: diagnostics.with(index, { ...diagnostics[index]!, message }) };
 }
 
 /**
@@ -459,7 +501,8 @@ class CodemodeCall {
 					tools,
 					pendingNamespaces: pending,
 					globals,
-					maxOutputTokens: sourceOptions.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+					maxOutputTokens:
+						sourceOptions.maxOutputTokens ?? this.options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
 					store: copyJson(store.values as JsonValue) as Record<string, JsonValue>,
 				};
 			}

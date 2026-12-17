@@ -58,7 +58,7 @@ try {
 	await mkdir(dataDir, { mode: 0o700 });
 	await cp(PLUGIN, plugin, { recursive: true });
 	await cp(GC_PLUGIN, join(dataDir, "plugins", "gc"), { recursive: true });
-	// A checkout's `p4` has no compile cache, whatever this shell set.
+	// A checkout's `pi-roam` has no compile cache, whatever this shell set.
 	const server = await launchTracked(COMMAND, dataDir, { ...process.env, NODE_COMPILE_CACHE: undefined });
 	try {
 		const starts: number[] = [];
@@ -119,8 +119,8 @@ function answerOf(reply: Reply<ServerAnswer>): unknown {
 }
 
 /**
- * The time of an apply over `dataDir`'s socket, as `p4 apply` asks it; throws unless no step stopped, no host failed
- * and the workers step reloaded exactly `reloaded` sessions.
+ * The time of an apply over `dataDir`'s socket, as `pi-roam apply` asks it; throws unless no step stopped, no host
+ * failed and the workers step reloaded exactly `reloaded` sessions.
  */
 async function applied(dataDir: string, reloaded: number): Promise<number> {
 	const started = performance.now();

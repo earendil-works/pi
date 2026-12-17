@@ -3,7 +3,15 @@
 
 import { type ConnectionState, contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Components, LinkBase, PageConnection } from "@earendil-works/p4/v1/web";
-import { CommandMenu, Commands, KeyLog, KeyRules, PageRoot } from "@earendil-works/p4/v1/web/kit";
+import {
+	CommandMenu,
+	Commands,
+	type KeyChange,
+	KeyLog,
+	KeyRules,
+	type KeyRulesValue,
+	PageRoot,
+} from "@earendil-works/p4/v1/web/kit";
 import { composeCommands } from "../api/v1/web/commands.ts";
 import { dispatchKeys } from "../api/v1/web/key-dispatch.ts";
 import { followLinks } from "../api/v1/web/links.ts";
@@ -46,7 +54,11 @@ export function pageFacet(connection: ConnectionFeed) {
 		});
 		host.serve(LinkBase, { compose: (table) => table.find((entry) => entry.value !== null)?.value ?? null });
 		host.serve(Commands, { compose: (table, { report }) => composeCommands(table, report) });
-		host.serve(KeyRules, { compose: ([first]) => first?.value });
+		host.serve(KeyRules, {
+			compose: ([first]) => first?.value,
+			// Version 1's rules had no device policy's layer.
+			accepts: { 1: { contribution: (old: Omit<KeyRulesValue, "admin">) => ({ ...old, admin: NO_CHANGES }) } },
+		});
 		host.serve(CommandMenu, { compose: ([first]) => first?.value });
 		host.serve(KeyLog, { compose: (table) => table.find((entry) => entry.value !== undefined)?.value });
 		contribute(host, "pi.command-keys", (self) => {
@@ -74,3 +86,6 @@ export function pageFacet(connection: ConnectionFeed) {
 		});
 	});
 }
+
+/** No key changes (a version 1 contribution's device policy's layer). */
+const NO_CHANGES: ReadonlyMap<string, KeyChange> = new Map();

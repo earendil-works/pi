@@ -1,11 +1,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's $scratch: test-scripts.sh sources it first
-# scripts/payload.sh on a small build laid out as `pieces:p4:local` writes it (a manifest, a p4 piece with its five
-# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the p4 piece's
+# scripts/payload.sh on a small build laid out as `pieces:p4:local` writes it (a manifest, a Pi Roam piece with its five
+# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam piece's
 # node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
 # modes sign-app.sh pins under any umask, also with CDPATH set. A call without a build folder or with "" for one (also
 # from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
-# manifest's, a build of another commit and a link of the p4 piece besides its five are refused, and leave no runtime,
+# manifest's, a build of another commit and a link of the Pi Roam piece besides its five are refused, and leave no runtime,
 # also where an earlier run left one. The script runs as a copy in a repository of its own, whose commit the build
 # names.
 
@@ -15,7 +15,7 @@ runtime="$scratch/tree/build/runtime"
 
 # The tree with payload.sh and its commit, and the pieces' folders in $scratch as the pieces hold them.
 parts() {
-	local p4 node
+	local piece node
 	# The modes the pieces have in a real build, whatever the harness's umask.
 	umask 022
 	mkdir -p "$tree/scripts"
@@ -33,15 +33,15 @@ parts() {
 		echo "daemon of $node" >"$scratch/pi-env/$node/pi-env-$node/pi-env"
 		chmod 755 "$scratch/pi-env/$node/pi-env-$node/pi-env"
 	done
-	p4="$scratch/p4/node_modules"
-	mkdir -p "$scratch/p4/bin" "$p4/@earendil-works/p4/dist" "$p4/@earendil-works/pi-env"
-	echo launcher >"$scratch/p4/bin/p4"
-	echo p4 >"$p4/@earendil-works/p4/dist/p4.js"
-	ln -s ../../../pi-env "$p4/@earendil-works/pi-env/bin"
+	piece="$scratch/pi-roam/node_modules"
+	mkdir -p "$scratch/pi-roam/bin" "$piece/@earendil-works/p4/dist" "$piece/@earendil-works/pi-env"
+	echo launcher >"$scratch/pi-roam/bin/pi-roam"
+	echo pi-roam >"$piece/@earendil-works/p4/dist/pi-roam.js"
+	ln -s ../../../pi-env "$piece/@earendil-works/pi-env/bin"
 	for node in darwin-arm64 linux-x64; do
-		mkdir -p "$p4/@esbuild/$node/bin"
-		echo "{}" >"$p4/@esbuild/$node/package.json"
-		ln -s ../../../../node/bin/esbuild "$p4/@esbuild/$node/bin/esbuild"
+		mkdir -p "$piece/@esbuild/$node/bin"
+		echo "{}" >"$piece/@esbuild/$node/package.json"
+		ln -s ../../../../node/bin/esbuild "$piece/@esbuild/$node/bin/esbuild"
 	done
 }
 
@@ -60,13 +60,13 @@ pieces() {
 	mkdir -p "$build/files"
 	cat >"$build/manifest.json" <<-MANIFEST
 		{
-			"format": 1,
+			"format": 2,
 			"build": "202612140837",
 			"sha": "$commit",
 			"node": "v26.13.1",
 			"piEnv": "1.9.0",
 			"pieces": {
-				"p4": $(piece p4-202612140837.tar.gz "$scratch/p4" bin node_modules),
+				"pi-roam": $(piece pi-roam-202612140837.tar.gz "$scratch/pi-roam" bin node_modules),
 				"node": {
 					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE bin),
 					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE bin)
@@ -92,7 +92,7 @@ left() {
 }
 
 test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
-	local modules="$runtime/p4/node_modules" commit committed odd
+	local modules="$runtime/pi-roam/node_modules" commit committed odd
 	parts
 	pieces
 	(umask 002 && expect_success "$tree/scripts/payload.sh" "$build") >/dev/null
@@ -105,23 +105,23 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 			./node/LICENSE
 			./node/bin
 			./node/bin/node
-			./p4
-			./p4/node_modules
-			./p4/node_modules/@earendil-works
-			./p4/node_modules/@earendil-works/p4
-			./p4/node_modules/@earendil-works/p4/dist
-			./p4/node_modules/@earendil-works/p4/dist/p4.js
-			./p4/node_modules/@earendil-works/pi-env
-			./p4/node_modules/@earendil-works/pi-env/bin
-			./p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64
-			./p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env
-			./p4/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64
-			./p4/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env
-			./p4/node_modules/@esbuild
-			./p4/node_modules/@esbuild/darwin-arm64
-			./p4/node_modules/@esbuild/darwin-arm64/bin
-			./p4/node_modules/@esbuild/darwin-arm64/bin/esbuild
-			./p4/node_modules/@esbuild/darwin-arm64/package.json
+			./pi-roam
+			./pi-roam/node_modules
+			./pi-roam/node_modules/@earendil-works
+			./pi-roam/node_modules/@earendil-works/p4
+			./pi-roam/node_modules/@earendil-works/p4/dist
+			./pi-roam/node_modules/@earendil-works/p4/dist/pi-roam.js
+			./pi-roam/node_modules/@earendil-works/pi-env
+			./pi-roam/node_modules/@earendil-works/pi-env/bin
+			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64
+			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env
+			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64
+			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env
+			./pi-roam/node_modules/@esbuild
+			./pi-roam/node_modules/@esbuild/darwin-arm64
+			./pi-roam/node_modules/@esbuild/darwin-arm64/bin
+			./pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild
+			./pi-roam/node_modules/@esbuild/darwin-arm64/package.json
 		TREE
 	)" ] || fail "the runtime is not the build's: $(cd "$runtime" && find . | LC_ALL=C sort)"
 	[ -z "$(find "$runtime" -type l)" ] || fail "the runtime holds a link"
@@ -162,13 +162,13 @@ test_a_build_of_another_commit_is_refused() {
 	left ""
 }
 
-test_a_link_of_the_p4_piece_besides_its_five_is_refused() {
+test_a_link_of_the_pi_roam_piece_besides_its_five_is_refused() {
 	parts
 	pieces
 	used
-	ln -s p4.js "$scratch/p4/node_modules/@earendil-works/p4/dist/main.js"
+	ln -s pi-roam.js "$scratch/pi-roam/node_modules/@earendil-works/p4/dist/main.js"
 	pieces
-	expect_failure "links are not shipped:"$'\n'"./p4/node_modules/@earendil-works/p4/dist/main.js" \
+	expect_failure "links are not shipped:"$'\n'"./pi-roam/node_modules/@earendil-works/p4/dist/main.js" \
 		"$tree/scripts/payload.sh" "$build"
 	left ""
 }

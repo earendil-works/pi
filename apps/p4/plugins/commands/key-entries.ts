@@ -1,11 +1,12 @@
 // The person's key entries as the keys editor changes them (target §21, "Commands and keys"; the preference
-// `pi.commands.keys`): one entry per command id, `add` (keys added) and `remove` (keys of the plugin's defaults or of the
-// Pi's file taken away, by their text). Each change answers the next whole value from the value as it is at the write
-// (the preference is one person's own, written whole): + adds to `add` (or takes the key out of `remove` where the person
-// had removed it); × on one of theirs takes it out of `add`, × on a default or one from this Pi puts it in `remove`;
-// Restore takes a key out of `remove`; Reset deletes the entry. An entry left with nothing is deleted. A key is compared
-// by its text written back (`parseKey`), so `shift+mod+t` and `mod+shift+t` are one key. Also the check of a whole value
-// typed or imported (Edit as JSON, Import) and what replacing one value with another changes, per command.
+// `pi.commands.keys`): one entry per command id, `add` (keys added) and `remove` (keys of the plugin's defaults or of
+// the Pi's file taken away, by their text). Each change answers the next whole value from the value as it is at the
+// write (the preference is one person's own, written whole): + adds to `add` (or takes the key out of `remove` where
+// the person had removed it), or with args (`withKeyArgs`) adds one of theirs carrying them; × on one of theirs takes
+// it out of `add`, × on a default or one from this Pi puts it in `remove`; Restore takes a key out of `remove`; Reset
+// deletes the entry. An entry left with nothing is deleted. A key is compared by its text written back (`parseKey`), so
+// `shift+mod+t` and `mod+shift+t` are one key. Also the check of a whole value typed or imported (Edit as JSON, Import)
+// and what replacing one value with another changes, per command.
 
 import { type JsonValue, parseKey } from "@earendil-works/p4/v1";
 import type { StoredChange, StoredChanges, StoredKey } from "./own.ts";
@@ -23,6 +24,16 @@ export function withKey(entries: KeyEntries, command: string, key: string): KeyE
 	const added = entry.add ?? [];
 	if (added.some((binding) => sameText(textOf(binding), key))) return entries;
 	return withEntry(entries, command, { ...entry, add: [...added, key] });
+}
+
+/**
+ * `entries` with `key` (as written back) added for `command` with `args`: the person's own key, replacing one of theirs
+ * with the same text; a key of the layers below with that text stays removed where they removed it.
+ */
+export function withKeyArgs(entries: KeyEntries, command: string, key: string, args: JsonValue): KeyEntries {
+	const entry = entries[command] ?? {};
+	const added = (entry.add ?? []).filter((binding) => !sameText(textOf(binding), key));
+	return withEntry(entries, command, { ...entry, add: [...added, { key, args }] });
 }
 
 /** `entries` without the person's own `key` for `command` (out of `add`). */
@@ -91,7 +102,7 @@ export type ReadEntries =
 
 /**
  * Reads `text` as the person's entries: JSON, an object of entries (a `$schema` key is let through and dropped), each
- * `{ add?, remove? }` with `add` holding keys or `{ key, args?, inKeptViews? }` and `remove` keys, every key one that
+ * `{ add?, remove? }` with `add` holding keys or `{ key, args? }` and `remove` keys, every key one that
  * parses. Typed or a file's: a trust boundary, so every part is checked.
  */
 export function readEntries(text: string): ReadEntries {
@@ -155,19 +166,10 @@ function readBinding(
 	if (typeof binding === "string") return { kind: "binding", binding };
 	if (!isObject(binding)) return { kind: "invalid", reason: `${command}: "add" holds something that isn't a key` };
 	for (const field of Object.keys(binding))
-		if (field !== "key" && field !== "args" && field !== "inKeptViews")
+		if (field !== "key" && field !== "args")
 			return { kind: "invalid", reason: `${command}: a key's unknown "${field}"` };
-	if (binding.inKeptViews !== undefined && binding.inKeptViews !== true)
-		return { kind: "invalid", reason: `${command}: "inKeptViews" is true or left out` };
 	const args = binding.args as JsonValue | undefined;
-	return {
-		kind: "binding",
-		binding: {
-			key,
-			...(args === undefined ? {} : { args }),
-			...(binding.inKeptViews === true ? { inKeptViews: true as const } : {}),
-		},
-	};
+	return { kind: "binding", binding: args === undefined ? { key } : { key, args } };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -193,7 +195,7 @@ export function changesBetween(before: KeyEntries, after: KeyEntries): readonly 
 	return changes;
 }
 
-/** Whether two entries hold the same keys, field by field: every key's text, its args (structurally) and its flag. */
+/** Whether two entries hold the same keys, field by field: every key's text and its args (structurally). */
 function sameEntry(a: StoredChange | undefined, b: StoredChange | undefined): boolean {
 	if (a === undefined || b === undefined) return a === b;
 	const added = a.add ?? [];
@@ -208,11 +210,11 @@ function sameEntry(a: StoredChange | undefined, b: StoredChange | undefined): bo
 function sameBinding(a: StoredKey, b: StoredKey): boolean {
 	const x = typeof a === "string" ? { key: a } : a;
 	const y = typeof b === "string" ? { key: b } : b;
-	return sameText(x.key, y.key) && x.inKeptViews === y.inKeptViews && sameJson(x.args, y.args);
+	return sameText(x.key, y.key) && sameJson(x.args, y.args);
 }
 
 /** Whether two JSON values (or none) are the same, structurally: arrays item by item, objects key by key. */
-function sameJson(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
+export function sameJson(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
 	if (a === b) return true;
 	if (a === undefined || b === undefined || a === null || b === null) return false;
 	if (typeof a !== "object" || typeof b !== "object") return false;

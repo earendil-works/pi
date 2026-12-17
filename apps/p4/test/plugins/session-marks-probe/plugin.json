@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "p4-test-session-marks-probe",
+	"version": "0.0.0",
+	"title": "Session marks probe",
+	"description": "A test plugin of p4's suite: session marks probe."
+}

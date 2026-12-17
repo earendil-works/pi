@@ -25,7 +25,7 @@ const offer = (kind: KindName, plugin: string, title: string, face = "", makes: 
 	overriding: false,
 });
 
-const NOTES = ids.kind("pi.notes.notes");
+const DOCUMENT = ids.kind("pi.markdown-documents.document");
 const DEFAULTS = ids.kind("pi.sessions.defaults");
 const MACHINE = ids.kind("pi.environments.machine");
 const TEAM = ids.kind("acme.team.team");
@@ -42,7 +42,7 @@ describe("the sheet's parts", () => {
 		offer(ids.kind("ssh.host"), "ssh", "SSH host", MACHINE),
 		offer(ids.kind("env.device"), "env", "This device", MACHINE),
 		offer(ids.kind("env.cloud"), "env", "Cloud box", MACHINE),
-		offer(NOTES, "notes", "Notes"),
+		offer(DOCUMENT, "markdown-documents", "Document"),
 		offer(ids.kind("check.list"), "check", "Checklist"),
 		offer(TEAM, "team", "Team", "", "workspace"),
 		offer(SESSION, "sessions", "Session", "", "workspace"),
@@ -61,7 +61,7 @@ describe("the sheet's parts", () => {
 	const FOLDED: ReadonlySet<KindName> = new Set([TOOLS, RULES, anthropic.kind, openai.kind, offers[0]!.kind]);
 
 	it("Recommended in its order, then Places and Things apart, each by title, less what Recommended shows: an interface of several one row", () => {
-		assert.deepEqual(offersOf(offers, [SESSION, NOTES, ids.kind("not.offered")], NONE_FOLDED, "", heading), {
+		assert.deepEqual(offersOf(offers, [SESSION, DOCUMENT, ids.kind("not.offered")], NONE_FOLDED, "", heading), {
 			recommended: [offers[6], offers[3]],
 			places: [offers[5]],
 			things: [
@@ -85,7 +85,7 @@ describe("the sheet's parts", () => {
 	});
 
 	it("filters Recommended and More alike by the search's words: a kind by its own title, an interface by its heading", () => {
-		assert.deepEqual(offersOf(offers, [SESSION, NOTES], NONE_FOLDED, "s", heading), {
+		assert.deepEqual(offersOf(offers, [SESSION, DOCUMENT], NONE_FOLDED, "s", heading), {
 			recommended: [offers[6]],
 			places: [],
 			things: [{ kind: "offer", offer: offers[0] }],
@@ -103,7 +103,7 @@ describe("the sheet's parts", () => {
 	});
 
 	it("leaves the folded kinds out of Things for Configuration, by title: an interface there where all its kinds are", () => {
-		const shown = offersOf(withConfiguration, [SESSION, NOTES], FOLDED, "", heading);
+		const shown = offersOf(withConfiguration, [SESSION, DOCUMENT], FOLDED, "", heading);
 		assert.deepEqual(
 			shown.things,
 			[
@@ -191,7 +191,7 @@ function kindView(name: KindName, plugin: string, extra: { implements?: KindName
 
 const READ: KindsRead = {
 	kinds: {
-		[NOTES]: kindView(NOTES, "notes"),
+		[DOCUMENT]: kindView(DOCUMENT, "markdown-documents"),
 		[DEFAULTS]: kindView(DEFAULTS, "sessions", { override: true }),
 		[RULES]: kindView(RULES, "prompt"),
 		[ids.kind("env.cloud")]: kindView(ids.kind("env.cloud"), "env", { implements: MACHINE }),
@@ -213,6 +213,8 @@ function defaults(thing: string, from: string | null, hidden = false): ThingList
 		available: true,
 		letIn: true,
 		fixed: from === "pi",
+		kept: null,
+		blocked: null,
 		shares: false,
 		ticks: [],
 	};
@@ -229,15 +231,15 @@ describe("makes as offers", () => {
 	const piDefaults = defaults("d-pi", "pi");
 
 	it("a thing kind and a workspace kind, each with its plugin; a kind not in the kinds view yet left out", () => {
-		const made = offersFrom([NOTES, TEAM, ids.kind("not.yet")], READ, undefined, NONE, title);
+		const made = offersFrom([DOCUMENT, TEAM, ids.kind("not.yet")], READ, undefined, NONE, title);
 		assert.deepEqual(made, [
-			{ ...offer(NOTES, "notes", title(NOTES)) },
+			{ ...offer(DOCUMENT, "markdown-documents", title(DOCUMENT)) },
 			{ ...offer(TEAM, "team", title(TEAM), "", "workspace") },
 		]);
 	});
 
 	it("narrows to a kind or an interface", () => {
-		const all = [NOTES, TEAM, ids.kind("env.cloud")];
+		const all = [DOCUMENT, TEAM, ids.kind("env.cloud")];
 		assert.deepEqual(
 			offersFrom(all, READ, MACHINE, NONE, title).map(({ kind }) => kind),
 			[ids.kind("env.cloud")],
@@ -256,7 +258,7 @@ describe("makes as offers", () => {
 
 	it("row 7: one here, Defaults isn't in makes: not offered", () => {
 		assert.deepEqual(
-			offersFrom([NOTES], READ, undefined, rowsOf(piDefaults, defaults("d-p", null)), title).length,
+			offersFrom([DOCUMENT], READ, undefined, rowsOf(piDefaults, defaults("d-p", null)), title).length,
 			1,
 		);
 	});
@@ -277,8 +279,8 @@ describe("makes as offers", () => {
 
 	it("the place's list refused: an override kind is not offered, never as if nothing applied above", () => {
 		assert.deepEqual(
-			offersFrom([DEFAULTS, NOTES], READ, undefined, { kind: "unknown" }, title).map(({ kind }) => kind),
-			[NOTES],
+			offersFrom([DEFAULTS, DOCUMENT], READ, undefined, { kind: "unknown" }, title).map(({ kind }) => kind),
+			[DOCUMENT],
 		);
 	});
 
@@ -286,8 +288,8 @@ describe("makes as offers", () => {
 		const [made] = offersFrom([RULES], READ, undefined, NONE, title);
 		assert.deepEqual([made?.kind, made?.overriding, made?.overrides], [RULES, false, undefined]);
 		assert.deepEqual(
-			offersFrom([NOTES], READ, undefined, NONE, title).map(({ kind }) => kind),
-			[NOTES],
+			offersFrom([DOCUMENT], READ, undefined, NONE, title).map(({ kind }) => kind),
+			[DOCUMENT],
 		);
 	});
 

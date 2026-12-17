@@ -1,0 +1,39 @@
+# Git
+
+Git repositories for the version control plugin's reviews (`pi.vcs`): a branch's commits since it left the default
+branch, the uncommitted changes and their diffs. Turned on, the Changes pane of a session working in a git repository
+shows them.
+
+## What it adds
+
+- **The git backend** (contributed to `pi.vcs`'s `VcsBackends` as `git`): reads the repository holding a session's
+  folder on the session's machine.
+  - **The stack:** the uncommitted changes first while there are any (staged, unstaged and untracked together, one
+    entry), then the branch's commits newest first, back to where it left the default branch.
+  - **The default branch:** `origin/HEAD`'s, else the first of `origin/main`, `origin/master`, `main`, `master` that
+    exists. With none, the stack reaches back to the root commit (at most 200 revisions).
+  - **A range's diff:** from the commit before its oldest end (the empty tree before a root commit, `HEAD` before the
+    uncommitted changes) to its newest end (the files on disk for the uncommitted changes).
+
+## For agents
+
+No tools of its own: agents read and comment on its diffs with `pi.vcs`'s `review` tools. A review's git never takes
+a lock, so the agents' own git commands never wait on it.
+
+## For people
+
+Nothing to set: with Git turned on in Plugins, a session working in a git repository shows its changes in the Changes
+pane. "This range is not part of the repository's revisions now: refresh." means the branch moved under the pane
+(a commit, a rebase): Refresh reads it again.
+
+## Rules
+
+- **Git runs on the session's machine without a shell**, against the repository's configuration as untrusted: no
+  optional locks, no prompts, no pager, no system configuration, no fsmonitor, literal pathspecs, every configured
+  clean and smudge filter turned off, and no external diff or text conversion.
+- **Each command has a time limit** (15 s) and a bound on what it prints; a failure says git's own words ("Git
+  failed: …").
+
+## More
+
+`pi.vcs` (the review and the Changes pane), `pi.environments` (machines).

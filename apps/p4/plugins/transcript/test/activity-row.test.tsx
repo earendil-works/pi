@@ -85,7 +85,6 @@ function callStep(at: number, done: boolean): Step {
 					isError: false,
 				})
 			: undefined,
-		turn: undefined,
 	};
 	return { kind: "call", call };
 }

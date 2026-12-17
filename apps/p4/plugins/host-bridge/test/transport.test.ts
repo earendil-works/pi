@@ -49,7 +49,7 @@ class Port {
 function message(kind: "hello" | "bye" | "route" | "ready"): PageMessage {
 	switch (kind) {
 		case "route":
-			return { kind, version: VERSION, key: "/w/pi/settings", title: "Pi", entry: "replace" };
+			return { kind, version: VERSION, key: "/w/pi/settings", title: "Pi Roam", entry: "replace" };
 		case "hello":
 			return { kind, version: VERSION, appearance: "system" };
 		case "ready":

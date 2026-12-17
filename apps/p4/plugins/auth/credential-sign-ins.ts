@@ -44,7 +44,6 @@ import {
 	CredentialSignIn,
 	type Failure,
 	type FlowName,
-	type LoginSource,
 	type Notice,
 	type Prompt,
 	type PromptId,
@@ -75,15 +74,11 @@ const KEPT_MS = 15 * 60_000;
 /** How long a new start waits for the flow it replaces to end (a provider's flow may ignore its abort). */
 const REPLACE_MS = 5_000;
 
-/**
- * A finished sign-in's credential, waiting, with its flow and thing, where it comes from (none: used as stored), and
- * the timer that drops it.
- */
+/** A finished sign-in's credential, waiting, with its flow and thing, and the timer that drops it. */
 type Held = {
 	readonly flow: FlowName;
 	readonly thing: ThingId | null;
 	readonly credential: JsonValue;
-	readonly source?: LoginSource;
 	/** The exact flow that produced this credential. A server-supplied hold did not run a flow. */
 	readonly implementation?: CredentialFlow;
 	readonly timer: ReturnType<typeof setTimeout>;
@@ -274,24 +269,13 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 							});
 						}
 						drop(id);
-						const { source } = found;
-						return {
-							flow: found.flow,
-							thing: found.thing,
-							credential: found.credential,
-							...(source === undefined ? {} : { source }),
-						};
+						return { flow: found.flow, thing: found.thing, credential: found.credential };
 					}),
-				hold: async ({ flow, credential, source }) => {
+				hold: async ({ flow, credential }) => {
 					// A held credential's attempt id, made here.
 					const id = uuidv7() as AttemptId;
 					// Server code hands a flow's credential: JSON.
-					keep(id, {
-						flow,
-						thing: null,
-						credential: credential as JsonValue,
-						...(source === undefined ? {} : { source }),
-					});
+					keep(id, { flow, thing: null, credential: credential as JsonValue });
 					return id;
 				},
 			};

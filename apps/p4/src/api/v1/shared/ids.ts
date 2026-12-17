@@ -62,9 +62,9 @@ export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
 /**
- * A plugin's name as it declares it (`plugin("pi.notes")`), the part of every name it declares before the short name:
- * what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are grouped by. Made
- * by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
+ * A plugin's name as it declares it (`plugin("pi.markdown-documents")`), the part of every name it declares before the
+ * short name: what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are
+ * grouped by. Made by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
  */
 export type PluginName = Brand<string, "plugin">;
 export const PluginName = str<PluginName>();
@@ -87,7 +87,7 @@ export function epochNow(): EpochMs {
 }
 
 /**
- * Milliseconds since the epoch from outside p4 (Durable's or pi-ai's times, the process clock's origin) as a time,
+ * Milliseconds since the epoch from outside Pi Roam (Durable's or pi-ai's times, the process clock's origin) as a time,
  * rounded to whole milliseconds: the one place such a number becomes an `EpochMs`.
  */
 export function epochOf(ms: number): EpochMs {

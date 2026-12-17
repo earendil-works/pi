@@ -54,7 +54,7 @@ async function teamPage(ticks?: Standing): Promise<PageStandIns> {
 					},
 				],
 			},
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "mentions", "preferences"],
 			facets: [{ name: "rc-team", facet: teamWeb }],
 		},
 		context,

@@ -7,7 +7,7 @@
 // sessions across 10 projects), built at their first inert hold and built again by a role given; and the coding rail's
 // tree at team 50 (Coding, a project, its sessions: the levels a member expands), their first values and heap; and a
 // person renamed while 30 Share lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
-// from apps/p4 with Node 26, through heavy.sh bench:
+// from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/lists.ts
 
 import { setFlagsFromString } from "node:v8";

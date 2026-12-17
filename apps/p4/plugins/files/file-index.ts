@@ -10,14 +10,19 @@
 // never shows a half-walked folder. A query on a walk under way asks again until `WALKING_WAIT_MS` after its start, so
 // the first query in a repository sees it whole, and a folder too large for that (a home folder) answers what was found
 // so far.
+//
+// A search for folders alone (`only: "folders"`) asks the daemon for more matches and answers the folders among them
+// and above them: the daemon ranks folders only by a name's start, so a loose match (`pdv` for `p4/dev`) shows as the
+// folder holding the files it matched.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import type { ExecutionEnv, FileError, Result } from "@earendil-works/p4/v1/server";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import type { FilesFound } from "./contract.ts";
 import { dotted } from "./dotted.ts";
 import { must } from "./places.ts";
-import { orderedScores, SEARCH_MAX } from "./search.ts";
+import { orderedScores, SEARCH_MAX, type SearchOnly } from "./search.ts";
 
 /** The searches of one `Files` object (see the file's head). */
 export class FileIndex {
@@ -25,10 +30,17 @@ export class FileIndex {
 	#next: Walk | undefined;
 
 	/**
-	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query`, through the daemon's search;
-	 * `undefined` where it has none: `searchFiles` answers then.
+	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query` (folders alone for `only: "folders"`),
+	 * through the daemon's search; `undefined` where it has none: `searchFiles` answers then.
 	 */
-	async search(at: MachineHost, folder: string, query: string, context: Context): Promise<FilesFound | undefined> {
+	async search(
+		at: MachineHost,
+		folder: string,
+		query: string,
+		context: Context,
+		only: SearchOnly = undefined,
+	): Promise<FilesFound | undefined> {
+		const limit = only === "folders" ? ASKED_FOR_FOLDERS : ASKED;
 		if (at.env.openFileSearch === undefined) return undefined;
 		let walk = this.#current;
 		if (walk === undefined || walk.env !== at.env || walk.folder !== folder) {
@@ -40,14 +52,16 @@ export class FileIndex {
 		const found = await reading(first, async () => {
 			if (await first.unsupported) return undefined;
 			const next = this.#next;
-			const fresh = next === undefined ? undefined : await reading(next, () => this.#fromNext(next, query, context));
+			const fresh =
+				next === undefined ? undefined : await reading(next, () => this.#fromNext(next, query, limit, context));
 			if (fresh !== undefined) return fresh;
 			// Another query may have put the next walk in its place meanwhile (and put this one aside).
 			const now = this.#current?.env === at.env && this.#current.folder === folder ? this.#current : first;
 			if (this.#next === undefined && stale(now)) this.#next = start(at.env, folder);
-			return reading(now, () => this.#walked(now, query, context));
+			return reading(now, () => this.#walked(now, query, limit, context));
 		});
-		return found === undefined ? undefined : answer(found, query);
+		if (found === undefined) return undefined;
+		return only === "folders" ? foldersAnswer(found, query) : answer(found, query);
 	}
 
 	/** Puts every walk aside (each closed once no search reads it); the next search starts anew. */
@@ -58,8 +72,8 @@ export class FileIndex {
 	}
 
 	/** Next walk `next`'s answer once it is complete, which then replaces the current walk; else `undefined`. */
-	async #fromNext(next: Walk, query: string, context: Context): Promise<Found | undefined> {
-		const found = await this.#asked(next, query, context);
+	async #fromNext(next: Walk, query: string, limit: number, context: Context): Promise<Found | undefined> {
+		const found = await this.#asked(next, query, limit, context);
 		if (!found.complete || this.#next !== next) return undefined;
 		if (this.#current !== undefined) retire(this.#current);
 		this.#current = next;
@@ -71,23 +85,23 @@ export class FileIndex {
 	 * `walk` asked for `query`, again every `WALKING_MS` while it walks, until `WALKING_WAIT_MS` after its start: a
 	 * folder too large to walk by then (a home folder) answers what was found so far without waiting.
 	 */
-	async #walked(walk: Walk, query: string, context: Context): Promise<Found> {
+	async #walked(walk: Walk, query: string, limit: number, context: Context): Promise<Found> {
 		const until = walk.started + WALKING_WAIT_MS;
 		for (;;) {
-			const found = await this.#asked(walk, query, context);
+			const found = await this.#asked(walk, query, limit, context);
 			if (found.complete || Date.now() >= until) return found;
 			await awaitWithContext(new Promise((resolve) => setTimeout(resolve, WALKING_MS)), context);
 		}
 	}
 
 	/**
-	 * `walk` asked for `query`. A walk that couldn't start, or a failure that is not the caller's cancellation (the
+	 * `walk` asked for `query`, at most `limit` matches. A walk that couldn't start, or a failure that is not the caller's cancellation (the
 	 * connection lost), ends the walk, so the next search starts anew, and is thrown as the machine's refusal.
 	 */
-	async #asked(walk: Walk, query: string, context: Context): Promise<Found> {
+	async #asked(walk: Walk, query: string, limit: number, context: Context): Promise<Found> {
 		const search = await walk.search;
 		if (!search.ok) this.#forget(walk);
-		const result = await must(search).query(query, { limit: ASKED }, context);
+		const result = await must(search).query(query, { limit }, context);
 		if (!result.ok) {
 			context.abortSignal?.throwIfAborted();
 			this.#forget(walk);
@@ -214,4 +228,49 @@ function answer(found: Found, query: string): FilesFound {
 		})),
 		partial: !found.complete || found.truncated,
 	};
+}
+
+/** How many matches a search for folders asks the daemon for: the folders above them are its candidates too. */
+const ASKED_FOR_FOLDERS = 10 * SEARCH_MAX;
+
+/**
+ * What `found` answers for `query` searching folders alone: the matched folders and every folder above a match, each
+ * ranked on its own path (`rankLabel`, those not matching left out), dotted ones last unless `query` is dotted, then
+ * the better, the shallower, by path; the best `SEARCH_MAX`, scored in that order (`orderedScores`).
+ */
+function foldersAnswer(found: Found, query: string): FilesFound {
+	const candidates = new Set<string>();
+	for (const match of found.matches) {
+		if (match.dir) candidates.add(match.path);
+		// machine-paths: a daemon search's paths are relative, with `/` separators on every system.
+		for (let end = match.path.indexOf("/"); end > 0; end = match.path.indexOf("/", end + 1))
+			candidates.add(match.path.slice(0, end));
+	}
+	const asksDotted = dotted(query);
+	const ranked = [...candidates]
+		.map((path) => ({ path, score: rankLabel(query, path), last: !asksDotted && dotted(path), depth: depth(path) }))
+		.filter(({ score }) => score > 0);
+	ranked.sort(
+		(a, b) =>
+			Number(a.last) - Number(b.last) ||
+			b.score - a.score ||
+			a.depth - b.depth ||
+			(a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+	);
+	const best = ranked.slice(0, SEARCH_MAX);
+	const scores = orderedScores(
+		query,
+		best.map(({ path }) => path),
+	);
+	return {
+		files: best.map(({ path }, at) => ({ path, kind: "directory", score: scores[at]! })),
+		partial: !found.complete || found.truncated,
+	};
+}
+
+/** How many `/` separators relative search path `path` holds: how deep below the searched folder it is. */
+function depth(path: string): number {
+	let count = 0;
+	for (const char of path) if (char === "/") count += 1;
+	return count;
 }

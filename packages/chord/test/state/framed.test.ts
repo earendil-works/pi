@@ -65,6 +65,29 @@ function fed(initial?: JsonValue) {
 	return { source, batch, errors, reports, calls, subscribe };
 }
 
+describe("what a failed framed source keeps (hot swap)", () => {
+	it("keeps every failure of an episode as an inert copy: what made each is collected while it stays failed", async () => {
+		const { source, batch, reports } = fed(1);
+		const fail = (message: string): WeakRef<object> => {
+			const code = { message };
+			class ReadError extends Error {
+				get detail(): string {
+					return code.message;
+				}
+			}
+			batch.commit(() => source.fail(new ReadError(code.message)), context);
+			return new WeakRef(code);
+		};
+		const first = fail("first");
+		const second = fail("second");
+		// Reported once (the episode's first, the error itself); the second is only kept.
+		expect(reports).toHaveLength(1);
+		reports.length = 0;
+		await expectCollected(first, second);
+		expect(source.start()).toMatchObject({ kind: "failed", error: { message: "second" } });
+	});
+});
+
 describe("a framed source set several times in one batch", () => {
 	it("delivers one frame: its last value, diffed from the value before the batch", () => {
 		const before = { a: 1, b: 1, c: 1 };

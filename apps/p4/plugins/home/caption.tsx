@@ -1,0 +1,86 @@
+// The lines under the first run's floor (`Caption`): while a provider is chosen, what is being added and, a moment
+// later, the things Global already holds, each name a button tied to its square (pointing at, focusing or tapping
+// either marks both in blue); once one landed, what was added and that everything below inherits it. Each line has a
+// swatch: the slot's, a thing's, or the provider's mark. The caption is a polite live region, so each change is read.
+
+import type { KindName, ThingId } from "@earendil-works/p4/v1";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { Fragment, type Ref } from "react";
+import styles from "./caption.module.css";
+import type { GlobalThing } from "./global-things.ts";
+import { messages } from "./messages.ts";
+import { Mark } from "./provider-mark.tsx";
+
+/** What the caption says (see the file's head); `others` hides the second line until its moment. */
+export type CaptionLine =
+	| { readonly kind: "adding"; readonly named: readonly GlobalThing[]; readonly others: boolean }
+	| { readonly kind: "added"; readonly name: string; readonly mark: KindName };
+
+/** What the caption takes (see `Caption`). */
+export type CaptionProps = {
+	readonly line: CaptionLine;
+	readonly hot: ThingId | undefined;
+	readonly onHot: (thing: ThingId | undefined) => void;
+	readonly captionRef?: Ref<HTMLDivElement>;
+	readonly othersRef?: Ref<HTMLDivElement>;
+};
+
+/** The caption (see the file's head). */
+export function Caption({ line, hot, onHot, captionRef, othersRef }: CaptionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<div aria-live="polite" className={styles.caption} data-caption={line.kind} ref={captionRef}>
+			{line.kind === "adding" ? (
+				<>
+					<div className={styles.key}>
+						<span aria-hidden="true" className={styles.slotKey} />
+						<p>
+							<b>{t("addingProvider")}</b>
+						</p>
+					</div>
+					<div className={styles.key} data-others="" hidden={!line.others} ref={othersRef}>
+						<span aria-hidden="true" className={styles.swatch} />
+						<p>
+							{t("othersLead")}{" "}
+							{line.named.map((thing, index) => {
+								const last = line.named.length - 1;
+								// Punctuation stays with the name before it; the line breaks only between names.
+								return (
+									<Fragment key={thing.thing}>
+										<span className={styles.nobreak}>
+											<button
+												aria-label={t("showInGlobal", thing.name)}
+												className={styles.named}
+												data-hot={hot === thing.thing ? "" : undefined}
+												onBlur={() => onHot(undefined)}
+												onClick={() => onHot(thing.thing)}
+												onFocus={() => onHot(thing.thing)}
+												onPointerEnter={() => onHot(thing.thing)}
+												onPointerLeave={(event) => event.pointerType === "touch" || onHot(undefined)}
+												type="button"
+											>
+												{thing.name}
+											</button>
+											{index === last ? t("listEnd") : index < last - 1 ? t("listComma") : null}
+										</span>
+										{index === last ? null : index === last - 1 ? t("listAnd") : " "}
+									</Fragment>
+								);
+							})}
+						</p>
+					</div>
+				</>
+			) : (
+				<div className={styles.key}>
+					<span aria-hidden="true" className={styles.markKey}>
+						<Mark kind={line.mark} name={line.name} />
+					</span>
+					<p>
+						{t("addedLead")} <b>{line.name}</b>
+						{t("addedTail")}
+					</p>
+				</div>
+			)}
+		</div>
+	);
+}

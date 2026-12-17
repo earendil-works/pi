@@ -9,11 +9,13 @@
 // chosen in place (a replace: one entry whatever the sections chosen), kept over a reload, the chosen section's link
 // focused again on a desktop; one Back goes to the page under it, Forward opens it again at the last section; a phone's
 // bar has Back and the close button as touch targets of 48 px, a desktop's section heading and close button share one
-// line; its close goes back to the page below it, the focus left on something. On a desktop: Escape closes a sign-in's
-// question over it first, then it; a narrower window swaps the modal for the sheet at the same section. The profile: the name typed in place (Escape in its field takes the edit back alone;
-// Enter saves it, the head following), the field bounded, their groups. On page stand-ins (`me-modal-route.stand-ins.test.tsx`): the
-// head, the groups and sections, the start, an old preference's piece, the profile's and the preferences' rows, Sign
-// out's one request. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// line; its close goes back to the page below it, the focus left on something. On a desktop: Tab to a sign-in's Sign
+// out shows its tooltip; Escape closes its question, returning focus without the tooltip, then closes the modal. A
+// narrower window swaps it for the sheet at the same section. The profile: the name typed in place (Escape in its
+// field takes the edit back alone; Enter saves it, the head following), the field bounded, their groups. On page
+// stand-ins (`me-modal-route.stand-ins.test.tsx`): the head, the groups and sections, the start, an old preference's
+// piece, the profile's and the preferences' rows, Sign out's one request. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -254,6 +256,33 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	it("shows a sign-in's tooltip when the person tabs to Sign out", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				await page.open(meOver(pathTo([pi, A], "/settings"), "sign-ins"));
+				const { browser } = page;
+				await browser.wait(visible("[data-this-browser] [data-sign-in-out]"));
+				await browser.wait(`document.activeElement.matches('[data-me-section="sign-ins"]')`);
+				await browser.evaluate(`document.querySelector("[data-me-close]").focus()`);
+				for (const type of ["keyDown", "keyUp"])
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: "Tab",
+						code: "Tab",
+						windowsVirtualKeyCode: 9,
+					});
+				await browser.wait(`document.activeElement.matches("[data-this-browser] [data-sign-in-out]")`);
+				await browser.wait(visible("[data-sign-in-tip]"));
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-sign-in-tip]").textContent`),
+					"Sign out of this browser",
+				);
+			},
+			{ viewport: DESKTOP },
+		);
+	});
+
 	it("closes a sign-in's question over it first at Escape, then it; a narrow window swaps it for the sheet", async () => {
 		await chromePage(
 			"anna",
@@ -273,6 +302,12 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-sign-in-ask]") === null`);
 				await at(page, meOver(settings, "sign-ins"));
 				await shows(page, "sign-ins");
+				await page.browser.wait(`document.activeElement.matches("[data-this-browser] [data-sign-in-out]")`);
+				assert.equal(
+					await page.browser.evaluate(`document.querySelector("[data-sign-in-tip][data-open]") === null`),
+					true,
+					"returning focus leaves the tooltip closed",
+				);
 				await page.browser.escape();
 				await at(page, settings);
 				await closed(page);

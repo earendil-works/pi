@@ -8,13 +8,15 @@ import { DOC_ID_MAX, type DocId, DocOutline, Docs, DocsList, DocText, SECTION_AR
 import { DOCS_LIST, DOCS_READ } from "./tool-names.ts";
 
 /** The namespace's one line in every request's `codemode` section. */
-export const DOCS_DESCRIPTION = "Pi Roam's documentation: how Pi Roam works, how to build a plugin.";
+export const DOCS_DESCRIPTION = "Pi Roam's documentation and every plugin's: how Pi Roam works, how to build a plugin.";
 
 /** How to use the docs, on demand (`api("docs")`): under code mode's 400 characters, past which it drops them. */
 export const DOCS_INSTRUCTIONS =
-	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins). A kind pi.notes.notes is plugin pi.notes's. A " +
-	"script's answer is cut past 40,000 " +
-	"characters: return a part's .text or what you searched out, not whole docs. Outline: outline: true.";
+	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins); a plugin's " +
+	"README is its name (pi.markdown-documents), its other docs <name>:<topic>. A kind " +
+	"pi.markdown-documents.document is plugin pi.markdown-documents's. A script's answer is cut past " +
+	"40,000 characters: return a part's .text or what you searched out, not whole docs. Outline: outline: " +
+	"true.";
 
 /** The docs tools. */
 export function docsTools() {
@@ -25,13 +27,21 @@ function listTool() {
 	return defineTool({
 		name: DOCS_LIST,
 		description:
-			"Lists Pi Roam's documentation (guides: how Pi Roam works, how to build or write a plugin): each doc's id, " +
-			"title, summary and size in tokens, and whether it is read whole or by section.",
-		parameters: obj({}),
+			"Lists Pi Roam's documentation and every plugin's docs (guides: how Pi Roam works, how to build or write a " +
+			"plugin): each doc's id, title, summary and size; each plugin's title, description and state. `prefix` lists " +
+			"only plugins whose name starts with it; return only what you need from it.",
+		parameters: obj({
+			prefix: opt(described(str({ min: 1, max: DOC_ID_MAX }), "Only the plugins whose name starts with this.")),
+		}),
 		structuredOutputSchema: DocsList,
 		replay: "safe",
-		execute: async (_args, _api, context) =>
-			answered(await chord(async (ctx) => (await ctx.get(Docs, {})).list({}, ctx), context)),
+		execute: async ({ prefix }, _api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await ctx.get(Docs, {})).list(prefix === undefined ? {} : { prefix }, ctx),
+					context,
+				),
+			),
 	});
 }
 

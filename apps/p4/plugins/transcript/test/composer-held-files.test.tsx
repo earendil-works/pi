@@ -4,8 +4,8 @@
 // host the files, which upload where the host's session writes once it asks (the wait said above the field with its
 // progress) and go as their mentions; a failed upload puts the message back with its chips, the failure said with
 // Retry, which sends again; nothing attaching there fails the files with why, the message back without a refusal of
-// its own; an upload asked for after its composer went away is refused, the message back. A removed chip's file
-// goes: `uploads.test.tsx`. The real start screen: `coding/test/start-attach.test.ts`.
+// its own; an upload asked for after its composer went away still lands (the page renders the parts: `FilesAtSendHold`),
+// and one asked for after that hold's end is refused, the message back. A removed chip's file goes: `uploads.test.tsx`. The real start screen: `coding/test/start-attach.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -23,6 +23,7 @@ import {
 	composerPart,
 	type FilesAtSend,
 } from "../contract.web.ts";
+import { FilesAtSendHold } from "../files-at-send.tsx";
 import { ATTACH_MAX } from "../uploads.ts";
 import { attachStandIn } from "./attach-stand-in.ts";
 
@@ -108,18 +109,21 @@ describe("a composer outside a session holding files", () => {
 		// jsdom has no animations; the composer's scroller asks for them.
 		Element.prototype.getAnimations = () => [];
 		page.render(
-			<MessageComposer
-				draft="start/pi"
-				ref={handle}
-				send={async (parts, _whenBusy, ctx, files) => {
-					const send: Sent = { parts, files };
-					sent.push(send);
-					send.went = files === undefined ? parts : await host(files, ctx);
-					return null;
-				}}
-				slots={SLOTS}
-				where={{ workspace: pi }}
-			/>,
+			<>
+				<FilesAtSendHold />
+				<MessageComposer
+					draft="start/pi"
+					ref={handle}
+					send={async (parts, _whenBusy, ctx, files) => {
+						const send: Sent = { parts, files };
+						sent.push(send);
+						send.went = files === undefined ? parts : await host(files, ctx);
+						return null;
+					}}
+					slots={SLOTS}
+					where={{ workspace: pi }}
+				/>
+			</>,
 		);
 		await page.screen.findByRole("textbox", { name: "Message" });
 	});
@@ -344,7 +348,31 @@ describe("a composer outside a session holding files", () => {
 		await present('[data-message] [data-upload="pending"]');
 	});
 
-	it("refuses an upload asked for after its composer went away, before the host's make answered: the message back", async () => {
+	it("lands an upload asked for after its composer went away, before the host's make answered", async () => {
+		const made = Promise.withResolvers<void>();
+		let outcome = "waiting on the make";
+		host = async (files, ctx) => {
+			await made.promise;
+			const parts = await files.upload({ workspace: MADE, session: MADE, conversation: MAIN }, ctx);
+			outcome = "landed";
+			return parts;
+		};
+		await type("save this ");
+		await attach([new File(["a"], "file.txt")]);
+		await present('[data-message] [data-upload="pending"]');
+		await pressSend();
+		await waitFor(() => assert.ok(sent[0]?.files !== undefined, "the host has the files"));
+		// The person leaves the screen: the composer goes, the page's hold stays, the host's make still out.
+		page.render(<FilesAtSendHold />);
+		await waitFor(() => assert.equal(handle.current, null, "the composer gone"));
+		made.resolve();
+		await waitFor(() => assert.deepEqual(probe.uploaded, ["file.txt"], "uploading after the composer's end"));
+		probe.land("file.txt");
+		await waitFor(() => assert.equal(outcome, "landed", "an upload asked for after the composer's end lands"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("refuses an upload asked for after the page's hold of the parts ended, before the host's make answered: the message back", async () => {
 		const made = Promise.withResolvers<void>();
 		let outcome = "waiting on the make";
 		host = async (files, ctx) => {
@@ -363,11 +391,10 @@ describe("a composer outside a session holding files", () => {
 		await present('[data-message] [data-upload="pending"]');
 		await pressSend();
 		await waitFor(() => assert.ok(sent[0]?.files !== undefined, "the host has the files"));
-		// The composer replaced (as a reload of its plugin does), the host's make still out.
-		page.render(<MessageComposer draft="start/pi" key="after" send={async () => null} where={{ workspace: pi }} />);
-		await waitFor(() => assert.equal(handle.current, null, "the first composer gone"));
+		// The hold gone for good (as a reload of its plugin ends it), the composer staying, the host's make still out.
+		page.render(<MessageComposer draft="start/pi" ref={handle} send={async () => null} where={{ workspace: pi }} />);
 		made.resolve();
-		await waitFor(() => assert.equal(outcome, "refused", "an upload asked for after the composer's end is refused"));
+		await waitFor(() => assert.equal(outcome, "refused", "an upload asked for after the hold's end is refused"));
 		await waitFor(() => assert.match(field().textContent ?? "", /save this/, "the message back in the field"));
 		assert.ok(document.querySelector("[data-upload-waiting]") === null, "no wait left");
 		assert.deepEqual(probe.uploaded, [], "nothing uploaded");
