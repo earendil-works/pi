@@ -17,7 +17,7 @@
 // way sends elsewhere (the onboarding's craft track on a new Pi) goes there without asking for a provider.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { type RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
@@ -42,7 +42,7 @@ import { Caption, type CaptionLine } from "./caption.tsx";
 import { DefaultsAct, type FirstApp } from "./defaults-act.tsx";
 import { CRAFT_PATH } from "./destinations.ts";
 import styles from "./first-run.module.css";
-import { boxOf, flyMark, growFrom, landingBox, scrollerOf } from "./flight.ts";
+import { boxOf, flightStart, flyMark, growFrom, landingBox, onScreen, scrollerOf } from "./flight.ts";
 import { disclosureLength, Floor, type FloorCenter, type FloorStage } from "./floor.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { Hero } from "./hero.tsx";
@@ -304,7 +304,12 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 					void sink(parts.act(), 300);
 					const receiving = setTimeout(() => setView((was) => ({ ...was, receiving: true })), 300);
 					try {
-						ghost = await flyMark(signedIn.source, landingBox(slot, provider.kind));
+						// From the provider's mark on its card as it is now (the card may have been drawn anew since its sign-in
+						// began), else the mark the sign-in handed, else from the middle of the choice.
+						const to = landingBox(slot, provider.kind);
+						const marks = [parts.mark(provider.kind), signedIn.source];
+						const source = marks.find(onScreen) ?? signedIn.source;
+						ghost = await flyMark(source, to, flightStart(marks, parts.act() ?? parts.sheet(), to));
 					} finally {
 						clearTimeout(receiving);
 					}
@@ -649,6 +654,9 @@ function useParts() {
 			map,
 			act: () => find<HTMLElement>("[data-act-panel]"),
 			sheet: () => document.querySelector<HTMLElement>("[data-act-sheet]"),
+			/** A provider kind's mark on its card in the choice, as drawn now. */
+			mark: (kind: KindName) =>
+				document.querySelector<HTMLElement>(`[data-home-providers] [data-mark-of="${CSS.escape(kind)}"]`),
 			caption: () => find<HTMLElement>("[data-caption]"),
 			others: () => find<HTMLElement>("[data-others]"),
 			floor: () => find<HTMLElement>("[data-floor]"),

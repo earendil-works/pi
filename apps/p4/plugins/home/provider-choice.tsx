@@ -201,6 +201,7 @@ function RadiusCard({
 						</span>
 					}
 					mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
+					markOf={RadiusModels.name}
 					markRef={mark}
 					models={models}
 					name={t("radius")}
@@ -239,6 +240,7 @@ function BuiltInCard({
 					description={undefined}
 					line={undefined}
 					mark={<Mark kind={make.kind} name={make.name} />}
+					markOf={make.kind}
 					markRef={mark}
 					models={models}
 					name={make.name}
@@ -283,6 +285,8 @@ type FeaturedCardProps = {
 	readonly description: string | undefined;
 	readonly mark: ReactNode;
 	readonly markRef: Ref<HTMLSpanElement>;
+	/** The kind of the provider thing the mark is of: the flight finds the mark as it is drawn now by it. */
+	readonly markOf: KindName;
 	/** Under the name at rest (Radius's points); none: the name is the one line. */
 	readonly line: ReactNode;
 	readonly models: number | undefined;
@@ -296,7 +300,8 @@ type FeaturedCardProps = {
  * second line (or, with one line, whose name's place) is the status, none while a step under the card asks the person,
  * and whose end is Cancel; signed in, the status says how many models came.
  */
-function FeaturedCard({ provider, name, action, description, mark, markRef, line, models, press }: FeaturedCardProps) {
+function FeaturedCard(props: FeaturedCardProps) {
+	const { provider, name, action, description, mark, markRef, markOf, line, models, press } = props;
 	const { t } = useMessages(messages);
 	const button = useRef<HTMLButtonElement>(null);
 	const cancel = useRef<HTMLButtonElement>(null);
@@ -304,7 +309,7 @@ function FeaturedCard({ provider, name, action, description, mark, markRef, line
 	useFocusFollows(press.kind, button, cancel, via);
 	useOneOpen(press);
 	const markBox = (
-		<span aria-hidden="true" className={styles.mark} ref={markRef}>
+		<span aria-hidden="true" className={styles.mark} data-mark-of={markOf} ref={markRef}>
 			{mark}
 		</span>
 	);
@@ -538,7 +543,7 @@ function CommonRowFace({
 	useOneOpen(press);
 	const letter = (
 		<span aria-hidden="true" className={styles.letter}>
-			<span className={styles.rowMark} ref={markRef}>
+			<span className={styles.rowMark} data-mark-of={kind} ref={markRef}>
 				<Mark kind={kind} name={name} />
 			</span>
 		</span>
