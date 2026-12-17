@@ -469,12 +469,13 @@ carried page by page to the conversation's start.
   coding app's start screen; the composer takes every slot there too), files are held instead (`DraftUploads.hold`):
   pending chips with their name and size, nothing uploaded while the place or location may change; a send holding them
   gives the host's `send` its fourth argument, `files` (`FilesAtSend`), whose `upload(where, ctx)` the host calls once
-  it made the session: the composer renders the `attach` parts at that session (`files-at-send.tsx`), uploads the files
+  it made the session: the page renders the `attach` parts at that session (`files-at-send.tsx`, a page hold, so the
+  send goes on when the composer goes: the person may leave the start screen), uploads the files
   there (the first failure answers at once, a later attempt or the context's end cancels one) and answers the parts with
   them as mentions; any failure of the send puts the message back with the files held again (a failed one negative), and
   the failures' Retry sends again. A failed upload or held file the code before a plugin reload had says to attach it
-  again (no Retry: that code never had the file); a held-files send under way when the composer's code is replaced comes
-  back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
+  again (no Retry: that code never had the file); a held-files send under way when the transcript plugin's code is replaced
+  comes back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
   running code, against its own jobs. Upload chips are never stored (`draft.ts`: while a draft holds one, the draft as
   the composer holds it is page state beside the stored words), so a page load drops them.
 - `TranscriptColumn`: the conversation's column (`column.tsx`, `column.module.css`, Max's Transcript spec, "Column"),

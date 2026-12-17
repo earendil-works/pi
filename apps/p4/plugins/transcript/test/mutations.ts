@@ -998,12 +998,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an edit makes no notices again",
 	},
 	{
-		rule: "ERNDL-1810: an upload asked for after its composer ended is refused",
+		rule: "ERNDL-1810: an upload asked for after the page's hold of the parts ended is refused",
 		file: `${T}/files-at-send.tsx`,
-		find: "if (ended) throw new Error(notUploaded);",
+		find: "if (ended || sends.over()) throw new Error(notUploaded);",
 		replace: "",
 		tests: [`${T}/test/composer-held-files.test.tsx`],
-		fails: "an upload asked for after the composer's end is refused",
+		fails: "an upload asked for after the hold's end is refused",
 	},
 	{
 		rule: "ERNDL-1810: a file whose name is only spaces is something sent",
@@ -1016,8 +1016,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a later attempt ends the one before at once, before its part reports",
 		file: `${T}/files-at-send.tsx`,
-		find: "if (ended) throw new Error(notUploaded);\n\t\t\tdrop();",
-		replace: "if (ended) throw new Error(notUploaded);",
+		find: "if (ended || sends.over()) throw new Error(notUploaded);\n\t\t\tdrop();",
+		replace: "if (ended || sends.over()) throw new Error(notUploaded);",
 		tests: [`${T}/test/composer-held-files.test.tsx`],
 		fails: "the first upload aborted before the second has where to go",
 	},

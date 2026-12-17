@@ -908,14 +908,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/app-route.test.ts`],
 	},
 	{
-		rule: "ERNDL-1810: a first message already out is left to its answer when the start screen closes",
-		file: `${C}/start-composer.tsx`,
-		find: 'if (stage === "out") return;',
-		replace: "",
-		tests: [`${C}/test/start-send.test.ts`],
-		fails: "the message not given back",
-	},
-	{
 		rule: "ERNDL-1810: a kept session's location is shown read only until the retry",
 		file: `${C}/start-composer.tsx`,
 		find: 'kept.kind === "ready"\n\t\t\t? { kind: "kept", value: kept.location }',
@@ -940,9 +932,9 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: '[data-composer-state]") === null',
 	},
 	{
-		rule: "ERNDL-1810: the composer's end ends every held-files send it started",
+		rule: "ERNDL-1810: the end of the page's hold of the parts ends every held-files send its code started",
 		file: "plugins/transcript/files-at-send.tsx",
-		find: "for (const send of sends) send.composerEnded();",
+		find: "for (const send of [...live]) send.ended();",
 		replace: "",
 		tests: [`${C}/test/start-apply.test.ts`],
 		fails: '[data-message]")?.textContent.includes("apply me") === true',

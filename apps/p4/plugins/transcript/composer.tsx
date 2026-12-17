@@ -112,8 +112,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
-	// Where the sends holding files upload them: the `attach` parts rendered at each one's session until it settles.
-	const { filesAt, targets } = useFilesAtSend();
+	// Where the sends holding files upload them: the `attach` parts at each one's session, rendered by the page until it
+	// settles, so a send goes on when the composer goes.
+	const filesAt = useFilesAtSend();
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
 	// How a send goes while Send's menu or a key submits it (`sendAs`); else a press of Send steers, to whom chat mode
@@ -423,22 +424,19 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		],
 	);
 	return (
-		<>
-			<DraftRoot
-				actions={actions}
-				draft={props.draft}
-				marks={marks}
-				onAttach={attachable ? onAttach : undefined}
-				onSubmit={onSubmit}
-				store={store}
-				touch={touch}
-				uploads={uploads}
-				where={where}
-			>
-				{content}
-			</DraftRoot>
-			{targets}
-		</>
+		<DraftRoot
+			actions={actions}
+			draft={props.draft}
+			marks={marks}
+			onAttach={attachable ? onAttach : undefined}
+			onSubmit={onSubmit}
+			store={store}
+			touch={touch}
+			uploads={uploads}
+			where={where}
+		>
+			{content}
+		</DraftRoot>
 	);
 }
 

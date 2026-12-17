@@ -6,8 +6,9 @@
 // session (never "A session can't be started here"). Page audit round 2: with no Defaults the person reads but Private
 // ones there, the session is Private (the page never sends "shared"); a place the person can't reach, and a session
 // (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; a message
-// whose start screen closes before it went comes back to the field with why; a host moving the token to another place
-// starts it afresh. Sent again, such a message goes into the session its failed first try made, never another one.
+// whose start screen closes once its session is made still goes, nothing given back; a host moving the token to another
+// place starts it afresh. A failed first message sent again goes into the session its first try made:
+// `start-retry.test.ts`.
 // Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
 // and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
 // screen, on a phone the block at the top, the question still as the block grows.
@@ -16,7 +17,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
@@ -32,6 +33,7 @@ import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { gatedFrames, gateFrames, heldFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { inputArrived } from "./start-attach-world.ts";
 
 /** A model no new session's agents are offered anywhere: a session that starts with it is refused. */
 const NOT_OFFERED = { provider: "no-such-provider", model: "no-such-model", thinking: "off" } as ModelChoice;
@@ -121,8 +123,8 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 		});
 
 		// Page audit round 2 (coding C1): the first message's send lived only while the start screen showed; leaving it
-		// first lost the message (the field had emptied, the send never settled).
-		it(`gives a message back to the field when its start screen closes before it went (${width})`, async () => {
+		// first lost the message (the field had emptied, the send never settled). Now the page sends it.
+		it(`sends a message whose start screen closed before it went (${width})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -145,92 +147,43 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.back();
 				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
 				await stillScreen(browser);
-				await browser.type(FIELD, "Kept for later");
+				const before = await children(w, w.p3);
+				await browser.type(FIELD, "Sent while away");
 				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Kept for later")`,
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Sent while away")`,
 				);
 				// The new session's conversation is never held while the screen shows: its send waits.
 				await gateFrames(w.page, "agent-conversation");
 				await browser.click(SEND);
-				await eventually(
-					() => sessions(w, w.p3),
-					(made) => made.length === 2,
-				);
-				await gatedFrames(w.page);
-				// Forward to Global settings closes the start screen; Back shows it again, the message in its field.
-				await browser.forward();
-				await browser.wait(`document.querySelector("[data-coding-start-composer]") === null`);
-				await browser.back();
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Kept for later")`,
-				);
-				await browser.wait(
-					`document.querySelector("[data-coding-start-composer]").textContent.includes("couldn't be sent")`,
-				);
-				await releaseFrames(w.page);
-			} finally {
-				await w.close();
-			}
-		});
-
-		// Page audit round 2 follow-up (coding C1): a first message that failed after its session was made
-		// left that session empty, and sending it again made another one.
-		it(`sends a message tried again into the session its failed first try made (${width})`, async () => {
-			const w = await codingWorld(viewport);
-			try {
-				const { browser } = w.page;
-				await testModelProvider(
-					w.page.server,
-					{ workspace: w.pi, by: await owner(w.page.server, context) },
-					context,
-				);
-				await recordFrames(w.page);
-				// Global settings and Back, so Forward later closes the start screen (as "gives a message back" does).
-				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				if (viewport.phone) {
-					await browser.click("[data-coding-rail-open]");
-					await browser.settled("[data-coding-drawer]");
-				}
-				await browser.click('[data-coding-pi-settings="off"]');
-				await browser.wait(`document.querySelector("[data-coding-place-settings]") !== null`);
-				await browser.back();
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await stillScreen(browser);
-				const before = await children(w, w.p3);
-				await browser.type(FIELD, "Second time lucky");
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Second time lucky")`,
-				);
-				// The first try's session is made, its conversation never answers while the screen shows.
-				await gateFrames(w.page, "agent-conversation");
-				await browser.click(SEND);
-				const tried = await eventually(
+				const made = await eventually(
 					() => children(w, w.p3),
 					(rows) => rows.length === before.length + 1,
-				);
-				const made = tried.find((session) => !before.includes(session));
+				).then((rows) => rows.find((session) => !before.includes(session))!);
 				await gatedFrames(w.page);
-				// The start screen closes: the message comes back to the field.
+				// Forward to Global settings closes the start screen; the send goes on there.
 				await browser.forward();
 				await browser.wait(`document.querySelector("[data-coding-start-composer]") === null`);
-				await browser.back();
-				await browser.wait(
-					`document.querySelector("[data-coding-start-composer]")?.textContent.includes("couldn't be sent") === true`,
-				);
 				await releaseFrames(w.page);
+				assert.ok(await inputArrived(w, sessionOf(made)), "the message sent");
+				// Back on the start screen: nothing given back, nothing said.
+				await browser.back();
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
 				await stillScreen(browser);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Second time lucky")`,
+				assert.equal(
+					await browser.evaluate<boolean>(
+						`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Sent while away")`,
+					),
+					false,
+					"the message not given back",
 				);
-				await browser.click(SEND);
-				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-				assert.ok(
-					(await browser.evaluate<string>("location.pathname")).includes(`${made}`),
-					"the session the first try made opens",
+				assert.equal(
+					await browser.evaluate<boolean>(
+						`document.querySelector("[data-coding-start-composer]").textContent.includes("couldn't be sent")`,
+					),
+					false,
+					"no failure said",
 				);
-				assert.deepEqual(await children(w, w.p3), tried, "no second session made");
+				assert.deepEqual(await children(w, w.p3), [...before, made], "one session");
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();

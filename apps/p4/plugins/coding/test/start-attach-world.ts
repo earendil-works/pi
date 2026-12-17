@@ -118,6 +118,22 @@ export function sentImage(w: CodingWorld, session: SessionId): Promise<boolean> 
 	}, context);
 }
 
+/** Once the main conversation of session `session` has an input from a person, as the server holds it. */
+export function inputArrived(w: CodingWorld, session: SessionId): Promise<boolean> {
+	return w.page.server.host.root(async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "read")!;
+		const hasInput = (view: unknown) =>
+			view !== null &&
+			(view as ConversationView).entries.some((entry) =>
+				((entry as { readonly model?: readonly { readonly role: string }[] }).model ?? []).some(
+					(message) => message.role === "user",
+				),
+			);
+		await until(feed.view, hasInput, within("the first input", ctx));
+		return true;
+	}, context);
+}
+
 /** Writes the page's look in state `state` at its form. */
 export async function shot(w: CodingWorld, state: string, form: string): Promise<void> {
 	await mkdir(SHOTS, { recursive: true });
