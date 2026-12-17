@@ -104,8 +104,8 @@ export class PluginChanges {
 	readonly projection = new FollowedValue<SwitchProjection>([]);
 	/** What the queue works with, once the plugins loaded. */
 	#loaded: Loaded | undefined;
-	/** The last `pi.json` generation a turn took: the same one is not taken twice. */
-	#generation: ConfigGeneration | undefined;
+	/** The last `pi.json` generation a turn took: the same one is not taken twice, and each discovery reports it again. */
+	#file: FileTurn | undefined;
 	/** The apply path and the applied record, once the plugins loaded (`bind`): no turn starts before it. */
 	readonly #bound = Promise.withResolvers<Loaded>();
 	/** Settled when the last change queued so far settled: the next one's turn. */
@@ -127,9 +127,17 @@ export class PluginChanges {
 		this.#bound.resolve(loaded);
 	}
 
-	/** A discovery was installed (its rows are the listed plugins now): the projection anew. */
+	/**
+	 * A discovery was installed (its rows are the listed plugins now): the projection anew, and the last `pi.json`
+	 * generation taken reported again against the plugins listed now (a name waiting for its plugin found it; no
+	 * rollout: the discovery already chose by the file).
+	 */
 	discovered(): void {
-		if (this.#loaded !== undefined) this.#project(this.#loaded);
+		const loaded = this.#loaded;
+		if (loaded === undefined) return;
+		this.#project(loaded);
+		const rows = loaded.rows().all;
+		this.#file?.report(chosenPlugins(rows), { ...loaded.selection.inputs, required: requiredOfRows(rows) });
 	}
 
 	/** Runs `change` at its turn (`ServerRuntime.plugins.change`): a source change is never refused. */
@@ -273,8 +281,8 @@ export class PluginChanges {
 	 */
 	async #config(take: () => FileTurn | undefined, loaded: Loaded): Promise<void> {
 		const turn = take();
-		if (turn === undefined || turn.generation === this.#generation) return;
-		this.#generation = turn.generation;
+		if (turn === undefined || turn.generation === this.#file?.generation) return;
+		this.#file = turn;
 		const rows = loaded.rows();
 		const listed = chosenPlugins(rows.all);
 		const required = requiredOfRows(rows.all);

@@ -1006,6 +1006,19 @@ export default defineFacet((host) => {
 		await until(commands, (served) => served.has("x-ping"), within("acme.x back on", context));
 	});
 
+	it("reports a pi.json entry waiting for its plugin again once a discovery finds it: applied", async (t) => {
+		const { server, runtime } = await switchFixture(t, "server.ts", GOOD);
+		const statusOf = async (what: string) =>
+			(await runtime.config.check(within(what, context))).files
+				.find(({ name }) => name === "pi.json")
+				?.entries.find(({ reporter, at }) => reporter === "pi.plugin-state" && at === "/plugins/off/0")?.status;
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { off: ["acme.new"] } }));
+		assert.equal(await statusOf("the report before the plugin"), "waiting");
+		await putPlugin(server.userRoot, "new", "acme.new", "server.ts", GOOD);
+		await server.apply(context);
+		assert.equal(await statusOf("the report once the plugin came"), "applied", "reported again against the new rows");
+	});
+
 	it("an off while the first worker set builds leaves the plugin out of every later worker set", async (t) => {
 		// The build is held through the run's facet cache: a run without one (the mutation runner's copy) can't hold it.
 		if (FACET_CACHE === undefined) return t.skip("needs the run's facet cache to hold a build");

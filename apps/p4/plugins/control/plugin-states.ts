@@ -255,10 +255,19 @@ export function toApplyOf(rows: readonly PluginRow[], marks: PluginMarks, owed: 
 	for (const row of rows)
 		if (row.verdict.kind === "chosen" && row.manifest !== null) byName.set(row.manifest.name, row);
 	for (const name of Object.keys(owed.plugins)) changes.add(byName.get(name)?.plugin ?? `name:${name}`);
+	if (owed.repositories.length === 0) return changes.size;
+	// Each row by its repository, its Chord name's first part (a repository's plugins are `<repository>/…`), once.
+	const byRepository = new Map<string, string[]>();
+	for (const { plugin } of rows) {
+		const repository = plugin.split("/", 1)[0]!;
+		const under = byRepository.get(repository);
+		if (under === undefined) byRepository.set(repository, [plugin]);
+		else under.push(plugin);
+	}
 	for (const { repository } of owed.repositories) {
-		const under = rows.filter(({ plugin }) => plugin === repository || plugin.startsWith(`${repository}/`));
+		const under = byRepository.get(repository) ?? [];
 		if (under.length === 0) changes.add(`repository:${repository}`);
-		for (const { plugin } of under) changes.add(plugin);
+		for (const plugin of under) changes.add(plugin);
 	}
 	return changes.size;
 }

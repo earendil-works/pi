@@ -332,7 +332,9 @@ switches (`selectionOf`, `src/plugin-switches.ts`:
 the stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on` live, the device policy's deny as the start read
 it). Each `pi.json` state the reader publishes queues a turn of the change queue, which takes the newest generation then
 (one taken already is not taken again), reports its entries (`pi.plugin-state`, `src/plugin-state-report.ts`: applied,
-waiting for a plugin of that name, or not applied with why; an empty report for a generation without them) and owes and
+also where a stronger source holds the asked position; waiting for a plugin of that name; or not applied with why and
+the position in force, `effective`; an empty report for a generation without them; each installed discovery reports
+that generation again, so a waiting entry applies once its plugin comes) and owes and
 rolls out each listed plugin whose effective on or off it changed. A chosen
 plugin that isn't selected is excluded: listed, never built or loaded on any host, its row's switch saying why. A
 discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,

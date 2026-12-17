@@ -73,9 +73,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: a plugin changed and needing install counts once",
 		file: `plugins/control/plugin-states.ts`,
-		find: "return changes.size;",
-		replace:
-			"return changes.size + marks.dirty.length + marks.install.length - new Set([...marks.dirty, ...marks.install]).size;",
+		find: "const changes = new Set<string>([...marks.dirty, ...marks.install]);",
+		replace: 'const changes = new Set<string>([...marks.dirty, ...marks.install.map((path) => "install:" + path)]);',
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{
