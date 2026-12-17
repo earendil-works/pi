@@ -1730,6 +1730,25 @@ export default defineFacet((host) => {
 		assert.equal((await stat(log)).mode & 0o777, 0o600);
 	});
 
+	it("warns once in the server's log for each environment variable set by its name before the rename", async (t) => {
+		const { p4, env, log } = await homeOf(t);
+		env.P4_RADIUS_GATEWAY = "not an origin";
+		env.P4_PI_ENV_DAEMONS = "/nowhere";
+		assert.equal((await p4("--port", "0")).code, 0);
+		const warned = (text: string) => [...text.matchAll(/warning: (pi-roam: P4_\w+ is no longer read; set \w+)$/gm)];
+		const text = await eventually(
+			() => readFile(log, "utf8"),
+			(read) => warned(read).length >= 2,
+		);
+		assert.deepEqual(
+			warned(text).map(([, line]) => line),
+			[
+				"pi-roam: P4_RADIUS_GATEWAY is no longer read; set PI_ROAM_RADIUS_GATEWAY",
+				"pi-roam: P4_PI_ENV_DAEMONS is no longer read; set PI_ROAM_PI_ENV_DAEMONS",
+			],
+		);
+	});
+
 	it("fails at once when the server cannot start, without waiting out its start time", async (t) => {
 		const { p4 } = await homeOf(t);
 		const busy = createServer();

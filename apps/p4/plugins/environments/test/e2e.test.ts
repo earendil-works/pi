@@ -3,7 +3,7 @@
 // folder there, runs `bash` there and gets its output, and the prompt says where tools run; Work withheld (This device
 // has no other agents' tick, so the holding drops it: no tick, not held), the next `bash` has no environment (an error
 // result) and the prompt says no machine is available; the environments plugin reloaded while the session holds This
-// device, the next `bash` still runs there, and under `P4_LOCAL_PI_ENV=1` an environment of the worker's daemon
+// device, the next `bash` still runs there, and under `PI_ROAM_LOCAL_PI_ENV=1` an environment of the worker's daemon
 // connection from before the reload is refused (the reload closed it). While that close holds the new entry back,
 // only This device waits, cancellation ends its wait, and it gives no environment if Work was withdrawn.
 // The holding's held things are the fixture's (ERNDL-1250 brings the holding of real references).
@@ -259,16 +259,16 @@ describe("the machine part in the harness", () => {
 
 	it("refuses the worker's old daemon connection after a reload of the environments plugin", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-		const flag = process.env.P4_LOCAL_PI_ENV;
-		process.env.P4_LOCAL_PI_ENV = "1";
+		const flag = process.env.PI_ROAM_LOCAL_PI_ENV;
+		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
 		try {
 			world = await harnessWorld(context, {
 				holding: holding(true),
 				facets: [{ name: "pi.environments", facet: environmentsWorker }],
 			});
 		} finally {
-			if (flag === undefined) delete process.env.P4_LOCAL_PI_ENV;
-			else process.env.P4_LOCAL_PI_ENV = flag;
+			if (flag === undefined) delete process.env.PI_ROAM_LOCAL_PI_ENV;
+			else process.env.PI_ROAM_LOCAL_PI_ENV = flag;
 		}
 		const envs = await world.host.registry(MachineEnvs, context);
 		const byKind = await until(

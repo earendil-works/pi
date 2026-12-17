@@ -1,5 +1,5 @@
 // A file attached to a message (`attachments.ts`, `Files.attach`), on p4's real server with This device in the mode
-// the process's `P4_LOCAL_PI_ENV` picks. Pins: the workspace's uploads folder is made in the machine's home when
+// the process's `PI_ROAM_LOCAL_PI_ENV` picks. Pins: the workspace's uploads folder is made in the machine's home when
 // missing, and the file lands there through the address `attach` answers; two attachments of one name land as two
 // files, each keeping the name after its random prefix; a name too long for the machine is cut, its extension kept;
 // without Use on the machine `attach` is refused.

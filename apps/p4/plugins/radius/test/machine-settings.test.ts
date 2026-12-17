@@ -22,12 +22,12 @@ let radius: StandInRadius;
 before(async () => {
 	if (BROWSER_SKIP !== false) return;
 	radius = await startRadius();
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 });
 
 after(async () => {
 	await radius?.close();
-	delete process.env.P4_RADIUS_GATEWAY;
+	delete process.env.PI_ROAM_RADIUS_GATEWAY;
 });
 
 /** Whether `selector`'s element is drawn and visible on `w`'s page. */

@@ -2462,7 +2462,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
   location, ctx)` (below). A host is valid until the keeper drops its connection (a
   closed pi-env connection never works again): reach again for each use, never keep one. This device runs on Node by
   default, for speed (`LocalExecutionEnv`: `listFiles` through this machine's pi-env daemon where `piEnvDaemons` finds
-  one, else `NodeExecutionEnv` without it), and wholly through the daemon with `P4_LOCAL_PI_ENV=1`
+  one, else `NodeExecutionEnv` without it), and wholly through the daemon with `PI_ROAM_LOCAL_PI_ENV=1`
   (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote machines' path anywhere); the flag
   without a daemon throws in the environments plugin's setup, so the server refuses to start. The providers plugin
   similarly has per-kind sign-in and model code. Secrets resolves Pi's primary `VaultV1` thing through its kind's
@@ -5801,12 +5801,12 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Server code uses `RadiusAccess` (`/v1/server/radius`, section 19). Concurrent callers share one request for a fresh
   bearer. Each new bearer (compared by hash) must match both the principal and organization at `/v1/context` before
   use. A changed identity, an ended session or another gateway asks for a fresh sign-in (`account`, `AccountState`,
-  `SignInAgainWhy`). The plugin and pi-ai share `radiusGateway` (`/v1/server`: `P4_RADIUS_GATEWAY`'s origin, `https:`
-  or a loopback `http:`, else Radius's own). `P4_MODEL_CATALOG` names, by the same rule, where the server fetches live
-  model catalogs (`ServerRuntime.modelCatalogOrigin`, pi.dev otherwise; a bad value is reported, naming the variable,
-  and turns them off instead of stopping the server). A credential is bound to the gateway that issued it: pi-ai refuses a
-  different one before request auth, credential refresh or catalog refresh. A non-default gateway lists Radius's models
-  once its `/v1/config` answered (below: pi-ai ships Radius's models for Radius's own gateway only).
+  `SignInAgainWhy`). The plugin and pi-ai share `radiusGateway` (`/v1/server`: `PI_ROAM_RADIUS_GATEWAY`'s origin,
+  `https:` or a loopback `http:`, else Radius's own). `PI_ROAM_MODEL_CATALOG` names, by the same rule, where the server
+  fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`, pi.dev otherwise; a bad value is reported, naming the
+  variable, and turns them off instead of stopping the server). A credential is bound to the gateway that issued it:
+  pi-ai refuses a different one before request auth, credential refresh or catalog refresh. A non-default gateway lists
+  Radius's models once its `/v1/config` answered (below: pi-ai ships Radius's models for Radius's own gateway only).
   The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow, held with
   `CredentialSignIns.hold`: by device code, answering `{ status: "signingIn", way: "code", code, uri, expiresAt }`; with
   the arguments `{ "way": "browser" }` by the system browser, answering `{ status: "signingIn", way: "browser", url }`,
@@ -5892,17 +5892,17 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   and trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or
   gateway signs in (the sign-in's verified principal and organization, `RadiusAccess`; Radius derives the Pi's origin
   from them). Channels go to the Pi on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
-  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL` for
-  another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the owner's
-  channels (principal id and organization), Radius users' (of any organization), guests' (an admission) and anonymous
-  joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service accounts, streams and Pi
-  clients' channels are refused, 1008) to the Pi's own page are opened, each marked with its principal. The Pi's answer
-  to a joiner's channel carries `x-radius-admit: <its channel id>` once the Pi signed that admission's identity in
-  (`("pi.radius.admission", <id>)`, recorded in memory by `RelayedIdentitySource.joined` before the answer and taken out
-  by it; a page's or a forward's own header of that name never passes). A channel naming one of This device's forwards
-  (the ports plugin's, below) goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius
-  machine's (never the Pi's own port): the owner's to any forward, no principal's only to a public one, anything else
-  answered as unknown (404, 1008). The relay's upgrade answer names the forward origins' templates
+  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own:
+  `PI_ROAM_RADIUS_SHELL` for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of
+  their own. Only the owner's channels (principal id and organization), Radius users' (of any organization), guests' (an
+  admission) and anonymous joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service
+  accounts, streams and Pi clients' channels are refused, 1008) to the Pi's own page are opened, each marked with its
+  principal. The Pi's answer to a joiner's channel carries `x-radius-admit: <its channel id>` once the Pi signed that
+  admission's identity in (`("pi.radius.admission", <id>)`, recorded in memory by `RelayedIdentitySource.joined` before
+  the answer and taken out by it; a page's or a forward's own header of that name never passes). A channel naming one of
+  This device's forwards (the ports plugin's, below) goes to its program on `localhost:<port>` as pi-env's forward proxy
+  sends a Radius machine's (never the Pi's own port): the owner's to any forward, no principal's only to a public one,
+  anything else answered as unknown (404, 1008). The relay's upgrade answer names the forward origins' templates
   (`x-radius-forward-origin`, `x-radius-public-forward-origin`, a literal `{forward}`), which Pi Roam fills with a
   forward's id. The `radius` sign-in provider (`/_pi-roam/sign-in/radius/`; the shell sends a signed-out frame to
   `/_p4/sign-in/radius/` until step 2 of the rename, served too) is the sign-in plugin's route of the plugin's
@@ -7126,18 +7126,17 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 16; its
-`modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev; `null`
-fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`, `failedStarts`
-and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section 28; version 7
-adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off"; version 8 adds
-`plugins.rows()` and `plugins.applied`, the judged plugins, section 21 "Plugins"; version 9 adds `plugins.sources`, the
-plugin sources, section 21 "Plugin sources"; version 10 removes `configDir`: a plugin reads its config file through
-`configFile`, section 28; version 11 adds `plugins.policy`, the device policy over plugins, section 28; version 12
-adds `excluded()`, the plugins excluded on purpose, which every host's reporter filters by, section 21 "On and off";
-version 13 adds `plugins.projection`, each listed plugin's switch as committed, section 21 "On and off"; version 14
-`plugins.recheck`; version 15 `newPlugin`; version 16 lets `startCheck` answer `policy`, a device policy the start would
-refuse, section 21 "Plugins"),
-`pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
+`modelCatalogOrigin` is where the server fetches live model catalogs: `PI_ROAM_MODEL_CATALOG`'s origin, else pi.dev;
+`null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`,
+`failedStarts` and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section
+28; version 7 adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off";
+version 8 adds `plugins.rows()` and `plugins.applied`, the judged plugins, section 21 "Plugins"; version 9 adds
+`plugins.sources`, the plugin sources, section 21 "Plugin sources"; version 10 removes `configDir`: a plugin reads its
+config file through `configFile`, section 28; version 11 adds `plugins.policy`, the device policy over plugins, section
+28; version 12 adds `excluded()`, the plugins excluded on purpose, which every host's reporter filters by, section 21
+"On and off"; version 13 adds `plugins.projection`, each listed plugin's switch as committed, section 21 "On and off";
+version 14 `plugins.recheck`; version 15 `newPlugin`; version 16 lets `startCheck` answer `policy`, a device policy the
+start would refuse, section 21 "Plugins"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
 section 28) and `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds
 session-scoped objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or
 directory, as the backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of

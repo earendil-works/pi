@@ -525,12 +525,12 @@ describe("a reload of the Radius plugin", () => {
 
 	beforeEach(async () => {
 		radius = await startRadius();
-		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	});
 
 	afterEach(async () => {
 		await radius?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 	});
 
 	it("keeps what the sync knows: a machine deleted by hand stays deleted, a new one is made", async () => {

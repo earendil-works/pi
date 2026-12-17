@@ -27,8 +27,8 @@
 // hold at most so many channels and theirs end once the forward is private, a redirect to the program's address points
 // at the forward, and the device forwards only while remote access is on. A Radius machine's forwards: only this Pi's
 // tag makes a forward its, opening a port forwarded already changes that forward, an agent without the feature can't
-// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
-// no cargo build).
+// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`PI_ROAM_PI_ENV_DAEMONS` in a copy, which
+// has no cargo build).
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 

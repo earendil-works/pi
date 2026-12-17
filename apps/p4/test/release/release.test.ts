@@ -1,14 +1,14 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds (the test model provider `/v1/testing` names among it), the command, this machine's
-// pi-env daemon found in the installed pi-env's `bin/` (a start under `P4_LOCAL_PI_ENV=1` needs it), a session's worker
-// forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
-// running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
-// under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
-// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a launched
-// server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and the fonts
-// it links served from the installed packages, an apply that compares no base (a release's shipped files are not
-// scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// pi-env daemon found in the installed pi-env's `bin/` (a start under `PI_ROAM_LOCAL_PI_ENV=1` needs it), a session's
+// worker forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it,
+// and running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both
+// also under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from
+// the bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
+// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
+// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
+// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
 // a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
@@ -218,7 +218,7 @@ describe("the installed release", () => {
 	);
 
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async (t) => {
-		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
+		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, PI_ROAM_PI_ENV_DAEMONS: undefined };
 		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
 		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
 		// whose version every release bumps first (apps/p4-mac/scripts/pins/pi-env-daemons.txt).
@@ -235,7 +235,9 @@ describe("the installed release", () => {
 		// Its sockets' paths may be too long on macOS: the short link they were bound through goes with the case.
 		t.after(() => removeShortLink(piDirsIn(home).data));
 		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: withoutXdg({ ...env, HOME: home, P4_LOCAL_PI_ENV: "1" }) });
+			run(process.execPath, [...P4, ...args], {
+				env: withoutXdg({ ...env, HOME: home, PI_ROAM_LOCAL_PI_ENV: "1" }),
+			});
 		assert.match((await p4("--port", "0")).stdout, /^Pi Roam on /m);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});

@@ -1,7 +1,7 @@
 // How This device runs, on the server and on a session's worker alike (target §7).
-// On Node by default, for speed; with `P4_LOCAL_PI_ENV=1`, wholly through pi-env's daemon, so every test can run the
-// path remote machines take, on any machine, without SSH. Decided once per facet load, in its setup: the flag without a
-// daemon throws there, so the server refuses to start rather than quietly falling back to Node.
+// On Node by default, for speed; with `PI_ROAM_LOCAL_PI_ENV=1`, wholly through pi-env's daemon, so every test can run
+// the path remote machines take, on any machine, without SSH. Decided once per facet load, in its setup: the flag
+// without a daemon throws there, so the server refuses to start rather than quietly falling back to Node.
 //
 // Both facets import this module, so it imports neither API's values, only types (which load nothing).
 
@@ -55,16 +55,16 @@ export type ThisDeviceEnvs = {
 
 /** Why the flag without a daemon refuses the start, and how to get one. */
 const NO_DAEMON =
-	"environments: P4_LOCAL_PI_ENV=1 needs a pi-env daemon for this machine: set P4_PI_ENV_DAEMONS to a directory laid " +
-	"out as pi-env's bin/, or run `npm run build:daemon` in packages/env";
+	"environments: PI_ROAM_LOCAL_PI_ENV=1 needs a pi-env daemon for this machine: set PI_ROAM_PI_ENV_DAEMONS to a " +
+	"directory laid out as pi-env's bin/, or run `npm run build:daemon` in packages/env";
 
 /**
- * The mode `P4_LOCAL_PI_ENV` and this machine's daemon (`piEnvDaemons().local`) give; throws under the flag when there
- * is none.
+ * The mode `PI_ROAM_LOCAL_PI_ENV` and this machine's daemon (`piEnvDaemons().local`) give; throws under the flag when
+ * there is none.
  */
 export function localMode(daemon: string | undefined): LocalMode {
 	// A trust boundary: the process's environment, set where the Pi starts.
-	if (process.env.P4_LOCAL_PI_ENV === "1") {
+	if (process.env.PI_ROAM_LOCAL_PI_ENV === "1") {
 		if (daemon === undefined) throw new Error(NO_DAEMON);
 		return { kind: "pi-env", daemon };
 	}

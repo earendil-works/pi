@@ -179,7 +179,7 @@ checks.
      folder;
 2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
    in the layout below, runs `pi-roam` through its link (start, `apply`, a session's worker, stop; none of its processes
-   has `P4_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node;
+   has `PI_ROAM_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
    pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then
    `apps/p4-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the

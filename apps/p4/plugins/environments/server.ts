@@ -1,6 +1,6 @@
 // The environments plugin on the server: the machine interface's owner, This device, the picker and the keeper.
-// This device's mode is decided in the setup: under `P4_LOCAL_PI_ENV=1` with no daemon it throws there, and the server
-// refuses to start.
+// This device's mode is decided in the setup: under `PI_ROAM_LOCAL_PI_ENV=1` with no daemon it throws there, and the
+// server refuses to start.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { piEnvDaemons, ServerRuntime, thingInterface, thingServer } from "@earendil-works/p4/v1/server";

@@ -27,7 +27,7 @@ import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/rad
 /** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
 export const OWNER = { kind: "user", id: "principal-1", organization_id: ORGANIZATION } as const;
 
-/** The shell the cases expect to frame the page (the Pi's `P4_RADIUS_SHELL`). */
+/** The shell the cases expect to frame the page (the Pi's `PI_ROAM_RADIUS_SHELL`). */
 export const SHELL = "http://radius.localhost:8787";
 
 /** The public origin the relay names for the Pi's channels. */

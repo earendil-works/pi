@@ -86,11 +86,11 @@ describe("a person's own link to Radius", () => {
 		const dee = await person(t, { name: "Dee" }, context);
 		const gateway = "https://gateway.test";
 		await identify(rosterProvider(gateway), "user-dee", dee.person);
-		process.env.P4_RADIUS_GATEWAY = gateway;
+		process.env.PI_ROAM_RADIUS_GATEWAY = gateway;
 		try {
 			await linkOf(dee, linkedTo(null));
 		} finally {
-			delete process.env.P4_RADIUS_GATEWAY;
+			delete process.env.PI_ROAM_RADIUS_GATEWAY;
 		}
 	});
 

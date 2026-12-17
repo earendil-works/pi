@@ -895,7 +895,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: `document.querySelector("[data-placed]")?.textContent === "placed z"`,
 	},
 	{
-		rule: "a set P4_PI_ENV_DAEMONS is the only place a daemon is looked for",
+		rule: "a set PI_ROAM_PI_ENV_DAEMONS is the only place a daemon is looked for",
 		file: "src/daemons.ts",
 		find: "if (directory !== undefined) return [inDirectory(directory, wanted)].find(isRegularFile);",
 		replace:
@@ -912,9 +912,9 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the release build before the debug build",
 	},
 	{
-		rule: "a P4_PI_ENV_DAEMONS naming no directory throws",
+		rule: "a PI_ROAM_PI_ENV_DAEMONS naming no directory throws",
 		file: "src/daemons.ts",
-		find: "throw new Error(`pi-roam: P4_PI_ENV_DAEMONS names no directory",
+		find: "throw new Error(`pi-roam: PI_ROAM_PI_ENV_DAEMONS names no directory",
 		replace: "return named;\n\t\tvoid new Error(`",
 		tests: ["test/daemons.test.ts"],
 		fails: "a variable naming no directory throws",

@@ -21,14 +21,14 @@ let relay: FakeRelay;
 before(async () => {
 	if (BROWSER_SKIP !== false) return;
 	relay = await startRelay();
-	process.env.P4_RADIUS_GATEWAY = relay.gateway;
-	process.env.P4_RADIUS_SHELL = SHELL;
+	process.env.PI_ROAM_RADIUS_GATEWAY = relay.gateway;
+	process.env.PI_ROAM_RADIUS_SHELL = SHELL;
 });
 
 after(async () => {
 	await relay?.close();
-	delete process.env.P4_RADIUS_GATEWAY;
-	delete process.env.P4_RADIUS_SHELL;
+	delete process.env.PI_ROAM_RADIUS_GATEWAY;
+	delete process.env.PI_ROAM_RADIUS_SHELL;
 });
 
 /** The Radius thing in `w`'s Pi, once made. */

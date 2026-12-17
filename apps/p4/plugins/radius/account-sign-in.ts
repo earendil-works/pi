@@ -408,7 +408,7 @@ class SignInFlow {
 
 	async signIn(person: PersonId, attempt: AttemptId, claim: Claim, ctx: Ctx<P4Principal>): Promise<void> {
 		const gateway = this.#gateway;
-		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "P4_RADIUS_GATEWAY is wrong");
+		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "PI_ROAM_RADIUS_GATEWAY is wrong");
 		const account = await ctx.get(OneThing, { kind: RadiusAccount.name });
 		const thing = await until(account.thing, (id) => id !== "", ctx);
 		const { token, metadata } = await saveSignInCredential(

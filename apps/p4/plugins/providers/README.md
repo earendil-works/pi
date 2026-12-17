@@ -143,7 +143,7 @@ wins over the Pi's of the same name. The file is read live, with comments.
 "kinds": { "pi.providers.model-provider": { "make": "none" }, "pi.providers.radius": { "make": "kind" } }
 ```
 
-**`P4_MODEL_CATALOG`** names where the server fetches live model catalogs (pi.dev otherwise; `https:` or a loopback
+**`PI_ROAM_MODEL_CATALOG`** names where the server fetches live model catalogs (pi.dev otherwise; `https:` or a loopback
 `http:`); a bad value is reported and turns them off instead of stopping the server. The fetched catalogs are saved in
 the server's cache folder (`models/<provider>.json`).
 

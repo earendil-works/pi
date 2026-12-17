@@ -32,7 +32,7 @@ beforeEach(async () => {
 	const daemon = piEnvDaemons().local;
 	assert.ok(
 		daemon !== undefined,
-		"no pi-env daemon: set P4_PI_ENV_DAEMONS, or run `npm run build:daemon` in packages/env",
+		"no pi-env daemon: set PI_ROAM_PI_ENV_DAEMONS, or run `npm run build:daemon` in packages/env",
 	);
 	connection = new Connection({ command: [daemon] });
 	index = new FileIndex();

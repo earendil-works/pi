@@ -3,7 +3,7 @@
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
 // `PATH`. Then: the p4 piece holds nothing of one platform and only its own links, which reach the build's Node piece
 // (esbuild) and pi-env (the daemons); the launcher starts p4 on the build's Node, which applies (esbuild builds the
-// page) and forks a session's worker (the test probe); none of p4's processes has `P4_PI_ENV_DAEMONS` or
+// page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS` or
 // `ESBUILD_BINARY_PATH`, which would reach the agent's commands; and p4's release test passes against the build, on its
 // Node. Run from the repository root, which must be built (the release test needs it, as `release:p4:local` does):
 //   npm run pieces:p4:trial -- --pieces /tmp/p4-pieces --out /tmp/p4-trial
@@ -36,7 +36,7 @@ const PIECE_LINKS = new Map([
 ] as [string, string][]);
 
 /** The variables p4 must not leave in its processes' environment: the agent's commands inherit it. */
-const OWN_VARIABLES = ["P4_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH"];
+const OWN_VARIABLES = ["PI_ROAM_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH"];
 
 /** The checked piece's file in the channel folder `pieces`: its size and SHA-256 as the manifest gives them. */
 async function checked(pieces: string, piece: Piece): Promise<string> {

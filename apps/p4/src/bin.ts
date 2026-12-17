@@ -12,7 +12,13 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { type ConfigFileReport, configReportLines, type JsonValue, reportError } from "@earendil-works/p4/v1";
+import {
+	type ConfigFileReport,
+	configReportLines,
+	type JsonValue,
+	reportError,
+	reportWarning,
+} from "@earendil-works/p4/v1";
 import type { ApplyAnswer, ConfigCheck, LayerRead, PluginListAnswer, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
@@ -59,6 +65,7 @@ import {
 import { type CommandRun, type NewCommandPi, pluginCheckCommand, pluginNewCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
 import { SourcesRefused } from "./plugin-sources/plugin-sources.ts";
+import { renamedEnvWarnings } from "./renamed-env.ts";
 import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { changeCommand, installCommand, rowsCommand, type SourcePi } from "./source-command.ts";
@@ -437,6 +444,7 @@ async function startedServer(
 	supervised: boolean,
 	end: (code: number) => void,
 ): Promise<RunningServer> {
+	for (const line of renamedEnvWarnings(process.env)) reportWarning(line, context);
 	// Its plugin roots aren't checked here: the start checks those its device policy loads (`startServer`).
 	const dirs = await openPiDirs(resolved, []);
 	const config = await openConfig(await configPlaces(dirs.config), context);
@@ -557,7 +565,9 @@ async function portOf(
 	return { port: undeclared.port, keep: !undeclared.picked };
 }
 
-/** Where the server fetches live model catalogs: a bad `P4_MODEL_CATALOG` turns them off, never stops the server. */
+/**
+ * Where the server fetches live model catalogs: a bad `PI_ROAM_MODEL_CATALOG` turns them off, never stops the server.
+ */
 function configuredCatalog(): string | null {
 	try {
 		return modelCatalogOrigin();

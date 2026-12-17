@@ -13,8 +13,8 @@
 // and refuses an environment the part did not give and one whose machine lost Work since; its fetcher
 // (`MachineFetches`) sends a request from where such an environment runs, under the same rules. This device's modes on
 // the worker: Node without a daemon (no `listFiles`, programs on Node), Node with the daemon's `listFiles`, and wholly
-// the daemon under `P4_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon, programs
-// start through it, and every mode's programs end with the worker.
+// the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon,
+// programs start through it, and every mode's programs end with the worker.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -532,7 +532,10 @@ describe("This device's modes on the worker", () => {
 	}
 
 	/** The variables a case sets, put back after it. */
-	const variables = { P4_LOCAL_PI_ENV: process.env.P4_LOCAL_PI_ENV, P4_PI_ENV_DAEMONS: process.env.P4_PI_ENV_DAEMONS };
+	const variables = {
+		PI_ROAM_LOCAL_PI_ENV: process.env.PI_ROAM_LOCAL_PI_ENV,
+		PI_ROAM_PI_ENV_DAEMONS: process.env.PI_ROAM_PI_ENV_DAEMONS,
+	};
 	let empty: string | undefined;
 
 	afterEach(async () => {
@@ -544,10 +547,10 @@ describe("This device's modes on the worker", () => {
 		empty = undefined;
 	});
 
-	it("is Node without a daemon (P4_PI_ENV_DAEMONS on a directory without one): no listFiles, programs on Node", async () => {
+	it("is Node without a daemon (PI_ROAM_PI_ENV_DAEMONS on a directory without one): no listFiles, programs on Node", async () => {
 		empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
-		process.env.P4_PI_ENV_DAEMONS = empty;
-		delete process.env.P4_LOCAL_PI_ENV;
+		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
+		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
@@ -560,8 +563,8 @@ describe("This device's modes on the worker", () => {
 
 	it("ends the programs started on Node with the worker", async () => {
 		empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
-		process.env.P4_PI_ENV_DAEMONS = empty;
-		delete process.env.P4_LOCAL_PI_ENV;
+		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
+		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const built = await worker();
 		const program = await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) =>
 			lasting(built, (await part.env!(at(device, "/tmp"), ctx))!, ctx),
@@ -573,7 +576,7 @@ describe("This device's modes on the worker", () => {
 
 	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process, programs through the daemon", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-		delete process.env.P4_LOCAL_PI_ENV;
+		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
@@ -584,9 +587,9 @@ describe("This device's modes on the worker", () => {
 		});
 	});
 
-	it("is wholly the daemon under P4_LOCAL_PI_ENV=1, in the folder, programs too; its connection and programs end with the worker", async () => {
+	it("is wholly the daemon under PI_ROAM_LOCAL_PI_ENV=1, in the folder, programs too; its connection and programs end with the worker", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-		process.env.P4_LOCAL_PI_ENV = "1";
+		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
 		const built = await worker();
 		const { env, program } = await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const given = await part.env!(at(device, "/tmp"), ctx);
@@ -609,9 +612,9 @@ describe("This device's modes on the worker", () => {
 		assert.equal(ran, false, "the worker's daemon connection is closed");
 	});
 
-	it("serves every folder from one daemon connection under P4_LOCAL_PI_ENV=1", async () => {
+	it("serves every folder from one daemon connection under PI_ROAM_LOCAL_PI_ENV=1", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-		process.env.P4_LOCAL_PI_ENV = "1";
+		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const first = await part.env!(at(device, "/tmp"), ctx);

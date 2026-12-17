@@ -19,7 +19,7 @@ pi-ai's built files; the pi-env daemon: This device's tools and Files run throug
 ```sh
 git clone git@github.com:earendil-works/pi.git ~/pi && cd ~/pi
 npm ci --ignore-scripts && npm run hydrate:model-data && npm run build
-(cd packages/env && npm run build:daemon)     # cargo; or P4_PI_ENV_DAEMONS=<a released pi-env's bin/>
+(cd packages/env && npm run build:daemon)     # cargo; or PI_ROAM_PI_ENV_DAEMONS=<a released pi-env's bin/>
 ```
 
 Start a Pi of its own (`--pi dev`) from the checkout's source, under its supervisor; `pi-roam-dev paths --pi dev` says

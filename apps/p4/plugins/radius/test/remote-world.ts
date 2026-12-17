@@ -120,8 +120,8 @@ export type RemoteWorld = {
 /** Starts the relay and a server connected to it, the registration off. */
 export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut" | "admin"> = {}): Promise<RemoteWorld> {
 	const relay = await startRelay();
-	process.env.P4_RADIUS_GATEWAY = relay.gateway;
-	process.env.P4_RADIUS_SHELL = SHELL;
+	process.env.PI_ROAM_RADIUS_GATEWAY = relay.gateway;
+	process.env.PI_ROAM_RADIUS_SHELL = SHELL;
 	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-remote-")));
 	const echo = join(root, "relay-echo");
 	await mkdir(echo);
@@ -158,8 +158,8 @@ export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut" | 
 			} finally {
 				await relay.close();
 				await rm(root, { recursive: true, force: true });
-				delete process.env.P4_RADIUS_GATEWAY;
-				delete process.env.P4_RADIUS_SHELL;
+				delete process.env.PI_ROAM_RADIUS_GATEWAY;
+				delete process.env.PI_ROAM_RADIUS_SHELL;
 			}
 			assert.deepEqual(errors, []);
 		},

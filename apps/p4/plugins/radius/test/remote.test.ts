@@ -418,14 +418,14 @@ describe("a reload of the Radius plugin", () => {
 
 	beforeEach(async () => {
 		relay = await startRelay();
-		process.env.P4_RADIUS_GATEWAY = relay.gateway;
-		process.env.P4_RADIUS_SHELL = SHELL;
+		process.env.PI_ROAM_RADIUS_GATEWAY = relay.gateway;
+		process.env.PI_ROAM_RADIUS_SHELL = SHELL;
 	});
 
 	afterEach(async () => {
 		await relay?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
-		delete process.env.P4_RADIUS_SHELL;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_SHELL;
 	});
 
 	it("connects again as the same server, the old link closed", async () => {

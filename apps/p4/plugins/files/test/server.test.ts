@@ -1,6 +1,6 @@
 // Files on the server (`files-object.ts`, `download.ts`, `places.ts`), on p4's real server with This device in the mode
-// the process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member and
-// on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
+// the process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member
+// and on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
 // ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
 // listing (`FolderListing`) folders first, then by name, hidden entries left out but a project's dotfiles (all with

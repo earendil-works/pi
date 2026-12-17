@@ -1,5 +1,5 @@
 // p4's real server (`testServer`, all built-ins unless given `leaveOut`) connected through the Radius plugin to the
-// stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), and what the cases do there: hold the Radius thing as someone,
+// stand-in (`radius.ts`, `PI_ROAM_RADIUS_GATEWAY`), and what the cases do there: hold the Radius thing as someone,
 // run a sync pass and wait for it, read the Radius machines living in Pi, delete or rename one by hand as the owner,
 // give a party a role, hold a Radius machine, and hold Radius's models in Pi.
 
@@ -107,7 +107,7 @@ export type RadiusWorld = {
 /** Starts the stand-in and a server whose Radius it is (not connected). */
 export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut" | "admin"> = {}): Promise<RadiusWorld> {
 	const radius = await startRadius();
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	const t = await testServer({ ...options, plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
@@ -192,7 +192,7 @@ export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut" | 
 				await t.close(context);
 			} finally {
 				await radius.close();
-				delete process.env.P4_RADIUS_GATEWAY;
+				delete process.env.PI_ROAM_RADIUS_GATEWAY;
 			}
 		},
 	};

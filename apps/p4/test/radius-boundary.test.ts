@@ -2,9 +2,10 @@
 // layer, the sign-in plugin and the things plugin offer general points (`PublicAddresses`, `RelayedIdentities`) and
 // never name Radius, so a Pi without the Radius plugin behaves as without this work, and another relay uses the same
 // points. The base files that named Radius for features of their own before (`KNOWN`: the restore command's
-// `--radius`, `pi.json`'s refused pin, the Radius gateway's address, the framing shell) are listed on purpose; a new
-// mention anywhere else fails until it is listed too. Any spelling counts (`isRadiusOwner`, `pi.radius_admission`),
-// only CSS's own names (`border-radius`, `borderRadius`, the tokens' `dimension-radius`) do not.
+// `--radius`, `pi.json`'s refused pin, the Radius gateway's address, the framing shell, their variables' old names) are
+// listed on purpose; a new mention anywhere else fails until it is listed too. Any spelling counts (`isRadiusOwner`,
+// `pi.radius_admission`), only CSS's own names (`border-radius`, `borderRadius`, the tokens' `dimension-radius`) do
+// not.
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -25,6 +26,7 @@ const KNOWN: ReadonlySet<string> = new Set([
 	"src/api/v1/worker.ts",
 	"src/bin.ts",
 	"src/config/pi-config.ts",
+	"src/renamed-env.ts",
 	"src/web/page.css",
 ]);
 
