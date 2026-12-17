@@ -98,7 +98,8 @@ Never `p4 restart` from the agent's own shell: it stops the server and with it t
   drain (5 s): the tool answers `{ kind: "replaced" }`, no failure; a rollout that already started goes on. Check the
   Plugins page for the latest record and apply again if something is still changed.
 - A source's credential is refused, never stored: credentials go in git's credential helper or the ssh agent.
-- A plugin package declares the p4 it runs on; a range that doesn't admit the running p4 refuses the install.
+- A plugin package declares the versions of Pi Roam it runs on; a range that doesn't admit the running Pi's version
+  refuses the install.
 
 ## Configuration
 
