@@ -1,6 +1,6 @@
 // The form of the agents' sign-in ask (`sign-in-form.tsx`) on page stand-ins, the server held where the agents reached
 // it: while it asks for a sign-in, its Sign in row in place, a finished sign-in kept through its Edit and then the
-// request answered; once it no longer asks (signed in or not), Done answers it; without Edit, or for a server not
+// request answered once connected. A server already connected offers Done. Without Edit, or for a server not
 // reached over HTTP, it says the person can't sign in here, Decline left; a reply that failed says so; for someone who
 // may not answer, nothing. The description names the server.
 
@@ -9,7 +9,13 @@ import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, type Static } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInValue,
+	standIn,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { componentOf, type RequestFormProps } from "@earendil-works/p4/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
@@ -21,6 +27,7 @@ import mcpWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const server = ids.thing("github", McpServerKind);
+const challenge: McpStatus = { kind: "signIn", problem: { message: messages.message("signInNeeded"), details: "" } };
 
 /** Auth's sign-in form, faked: Done hands attempt `a1` over. */
 function FakeSignIn({ onDone }: SignInFormProps) {
@@ -69,15 +76,14 @@ function props(
 function opened({
 	ticks = ["read", "use", "edit"],
 	transport = { kind: "http", url: "https://mcp.example/mcp" },
-	status = { kind: "signIn", problem: { message: messages.message("signInNeeded"), details: "" } },
+	status = standInValue<McpStatus>(challenge),
 	signedIn = false,
 }: {
 	readonly ticks?: string[];
 	readonly transport?: McpTransport;
-	readonly status?: McpStatus;
+	readonly status?: StandInValue<McpStatus>;
 	readonly signedIn?: boolean;
 } = {}): Promise<PageStandIns> {
-	const statusValue = standInValue<McpStatus>(status);
 	return pageStandIns(
 		{
 			builtIns: ["things"],
@@ -94,7 +100,7 @@ function opened({
 			serve: [
 				standIn(McpServerKind, ({ self, answer }) => ({
 					transport: () => constant(transport),
-					status: () => statusValue.watch(self),
+					status: () => status.watch(self),
 					tools: () => constant([]),
 					source: () => constant(null),
 					alias: () => constant(""),
@@ -129,22 +135,44 @@ describe("the sign-in ask's form", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	it("signs in through the server's Edit in place, then answers the request", async () => {
+	it("keeps the sign-in through Edit and answers only once the server connects", async () => {
 		const replies: Replies = [];
-		page = await opened();
+		const status = standInValue<McpStatus>(challenge);
+		page = await opened({ status });
 		page.render(<McpSignInForm {...props(replies)} />);
 		await page.user.click(await shown('[data-mcp-sign-in="ask"] [data-fake-done]'));
-		await waitFor(() => assert.deepEqual(replies, [{ kind: "answer", value: {} }]));
 		assert.deepEqual(
 			page.log.calls.flatMap(({ method, args }) => (method === "signIn" ? [args] : [])),
 			[{ attempt: "a1" }],
 		);
+		status.set({ kind: "connecting", problem: null });
+		await page.screen.findByText(messages.in(undefined)("connecting"));
+		assert.ok(document.querySelector("[data-mcp-sign-in-finish]") === null);
+		assert.deepEqual(replies, []);
+		status.set({ kind: "connected" });
+		await waitFor(() => assert.deepEqual(replies, [{ kind: "answer", value: {} }]));
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("offers Done once the server no longer asks, signed in or not", async () => {
+	it("leaves a failed reconnect unanswered and offers Done only after recovery", async () => {
 		const replies: Replies = [];
-		page = await opened({ status: { kind: "connected" }, signedIn: true });
+		const status = standInValue<McpStatus>(challenge);
+		page = await opened({ status });
+		page.render(<McpSignInForm {...props(replies)} />);
+		await page.user.click(await shown('[data-mcp-sign-in="ask"] [data-fake-done]'));
+		status.set({ kind: "failed", problem: { message: messages.message("failed"), details: "" } });
+		await page.screen.findByText(messages.in(undefined)("failed"));
+		assert.ok(document.querySelector("[data-mcp-sign-in-finish]") === null);
+		await page.screen.findByText("Decline");
+		status.set({ kind: "connected" });
+		await shown("[data-mcp-sign-in-finish]");
+		assert.deepEqual(replies, []);
+	});
+
+	it("offers Done for an already connected server, signed in or not", async () => {
+		const replies: Replies = [];
+		const status = standInValue<McpStatus>({ kind: "connected" });
+		page = await opened({ status, signedIn: true });
 		page.render(<McpSignInForm {...props(replies)} />);
 		await shown("[data-mcp-sign-in-done]");
 		assert.ok(document.querySelector("[data-mcp-sign-in]") === null, "no Sign in row");
@@ -152,9 +180,9 @@ describe("the sign-in ask's form", () => {
 		await waitFor(() => assert.deepEqual(replies, [{ kind: "answer", value: {} }]));
 		await page.close(context);
 		// Reached somewhere that needs no sign-in: nothing kept, and no Sign in row either.
-		page = await opened({ status: { kind: "connected" }, signedIn: false });
+		page = await opened({ status, signedIn: false });
 		page.render(<McpSignInForm {...props([])} />);
-		await shown("[data-mcp-sign-in-done]");
+		assert.equal((await shown("[data-mcp-sign-in-done]")).textContent, messages.in(undefined)("connected"));
 		assert.ok(document.querySelector("[data-mcp-sign-in]") === null, "no Sign in row");
 	});
 

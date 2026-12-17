@@ -180,7 +180,7 @@ describe("configure", () => {
 describe("asking for a sign-in", () => {
 	beforeEach(() => store.setRole({ workspace: h.workspace, party: agents(), role: "admin", source: by, by }, context));
 
-	it("asks the session's people to sign in at a server that asks for one, a person's answer settling it", async () => {
+	it("resolves on a person's acknowledgement even when the agents' next read still requires sign-in", async () => {
 		const guarded = await httpMcp();
 		try {
 			guarded.requireBearer("secret");
@@ -212,6 +212,8 @@ describe("asking for a sign-in", () => {
 				context,
 				{ principal: editor },
 			);
+			const after = await script(`return await tools.pi__mcp__server__read({ server: ${JSON.stringify(server)} });`);
+			assert.equal(after.status, "signIn");
 		} finally {
 			await guarded.close();
 		}

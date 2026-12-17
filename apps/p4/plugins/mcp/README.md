@@ -55,11 +55,12 @@ return found.structuredOutput;
 - `configure({ server, transport?, alias? })` and `reconnect({ server })`: Configure (people at Editor, agents at
   Admin; theirs on what they made). A new address drops the sign-in.
 - `ask_sign_in({ server, why })`: only while the status is `signIn` (a first connect waited for as `read` does).
-  Raises the request `pi.mcp.sign-in` in the session (`sign-in-request.ts`): its card in the asking conversation and in the Inbox of the session's Editors draws
-  the server's Sign in row (`sign-in-form.tsx`); the person signs in there, which answers it, or Done once the server
-  no longer asks, or Decline. The agent gets a status notice when it settles. The form signs in through
-  the server's own Edit, held as the person where the server lives: someone without Edit there sees "You can't sign
-  in to this server here."
+  Raises `pi.mcp.sign-in` in the session (`sign-in-request.ts`). The card in the asking conversation and the Inbox
+  of the session's Editors shows the server's Sign in row (`sign-in-form.tsx`). It uses the person's Edit on the
+  server. Someone without Edit there sees "You can't sign in to this server here."
+  The agent gets a status notice when the request settles. A `resolved` notice only means someone acknowledged
+  the request. Call `pi__mcp__server__read({ server })` with the same server ID and check for `connected` before
+  reporting success or using its tools.
 
 **The mcp.json switches' tools** (`pi__mcp__files`, `files-agent-tools.ts`), at Admin of the place:
 `make({ workspace?, switches? })` (one per place: Override here, starting from the one in effect), `read({ files })`,
@@ -90,7 +91,8 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
   the entries left out ("Not loaded", with why), and a file's server by address with its own Sign in. It never starts
   a session's worker: a session not running says so.
 - **An agent's ask to sign in** ("Sign in to <server>"): a card in the agent's conversation and a row in Waiting for
-  me, with the server's Sign in row in place; signing in answers it. Decline refuses it.
+  me. Signing in here answers the request once the server connects. A failed connection leaves the request open.
+  An already connected server offers Done. Decline refuses the request.
 - Share an MCP server as any thing to narrow or widen who uses its tools.
 
 ## Rules

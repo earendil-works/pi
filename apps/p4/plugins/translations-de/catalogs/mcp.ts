@@ -60,7 +60,6 @@ export const catalog = {
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",
 		signInRequestTitle: (name: string) => (name === "" ? "Bei einem MCP-Server anmelden" : `Bei ${name} anmelden`),
-		signInRequestDone: "Der Server ist angemeldet.",
 		signInRequestFinish: "Fertig",
 		signInRequestDecline: "Ablehnen",
 		signInRequestUnavailable: "Du kannst dich hier nicht bei diesem Server anmelden.",

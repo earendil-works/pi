@@ -58,7 +58,6 @@ export const messages = mcpPlugin.messages({
 		signOut: "Sign out",
 		// The agents' ask for a sign-in (`sign-in-form.tsx`).
 		signInRequestTitle: (name: string) => (name === "" ? "Sign in to an MCP server" : `Sign in to ${name}`),
-		signInRequestDone: "The server is signed in.",
 		signInRequestFinish: "Done",
 		signInRequestDecline: "Decline",
 		signInRequestUnavailable: "You can't sign in to this server here.",

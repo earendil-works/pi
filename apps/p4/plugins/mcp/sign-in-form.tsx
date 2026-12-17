@@ -1,8 +1,8 @@
 // The form of the agents' sign-in ask (`McpSignInRequest`), in the asking conversation's card and the Inbox's sheet
 // alike: the server held as the person where the agents reached it, only while the person may answer (a settled
 // request's card holds no live server, so no connection), its Sign in row in place while it asks for a sign-in
-// (`asksSignIn`, as its Settings decide), the finished sign-in answering the request in the same action. A server that
-// no longer asks (signed in from its Settings, or reached somewhere that needs none) offers Done; one the person may not
+// (`asksSignIn`, as its Settings decide). A sign-in here answers the request once the server connects. A server already
+// connected (signed in from its Settings, or reached somewhere that needs none) offers Done. One the person may not
 // sign in to (no Edit there, no web address, a sign-in source's) says so, leaving Decline. A reply that fails says so
 // under the buttons. The request grants nothing: the sign-in goes through the server's own Edit, admitted as for its
 // Settings. The description names the server through the target names, holding nothing live.
@@ -19,8 +19,8 @@ import {
 	useThing,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useCallback, useMemo } from "react";
-import { type McpServerId, McpServerKind } from "./contract.ts";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type McpServerId, McpServerKind, type McpStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { asksSignIn, MCP_FLOW } from "./own.ts";
 import type { McpSignInRequest } from "./sign-in-request.ts";
@@ -67,10 +67,7 @@ export function McpSignInForm(form: Props) {
 /** The server as Edit gives it. */
 type Edit = Access<typeof McpServerKind.contract, "edit">;
 
-/**
- * The server's sign-in for this request: its Sign in row while it asks for one (the finished sign-in kept, then the
- * request answered), Done once it no longer asks, else unavailable (no web address, a source's).
- */
+/** The server's Sign in row, connection status or Done, as the connection changes. */
 function SignInStep({
 	server,
 	name,
@@ -86,18 +83,31 @@ function SignInStep({
 	const status = useWatch(edit.status);
 	const transport = useWatch(edit.transport);
 	const source = useWatch(edit.source);
-	const { answer } = form;
+	const { answer, canAnswer, pending, refreshing } = form;
+	const url = transport?.kind === "http" && source === null ? transport.url : undefined;
+	const [kept, setKept] = useState<{ url: string; challenge: McpStatus }>();
 	const start = useCallback((method: string, context: Context) => edit.startSignIn({ method }, context), [edit]);
 	const finish = useCallback(
 		async (attempt: AttemptId, context: Context) => {
+			if (url === undefined || status?.kind !== "signIn") return;
 			await edit.signIn({ attempt }, context);
-			await answer({}, context);
+			setKept({ url, challenge: status });
 		},
-		[answer, edit],
+		[edit, status, url],
 	);
+	// Keeping the credential starts a reconnect. The watch can still show the original challenge when signIn returns.
+	// A new challenge, a failure or a change of address ends this attempt without answering.
+	useEffect(() => {
+		if (!kept) return;
+		const connected = kept.url === url && status?.kind === "connected";
+		if (kept.url === url && (status === kept.challenge || status?.kind === "connecting")) return;
+		if (connected && refreshing) return;
+		setKept(undefined);
+		if (connected && canAnswer && !pending) void answer({});
+	}, [kept, url, status, refreshing, canAnswer, pending, answer]);
 	if (status === undefined || transport === undefined || source === undefined) return null;
-	if (transport?.kind !== "http" || source !== null) return <Unavailable form={form} />;
-	if (!asksSignIn(status)) {
+	if (url === undefined) return <Unavailable form={form} />;
+	if (status.kind === "connected") {
 		return (
 			<Replies
 				done={
@@ -107,7 +117,14 @@ function SignInStep({
 				}
 				form={form}
 			>
-				<Text data-mcp-sign-in-done="">{t("signInRequestDone")}</Text>
+				<Text data-mcp-sign-in-done="">{t("connected")}</Text>
+			</Replies>
+		);
+	}
+	if (!asksSignIn(status)) {
+		return (
+			<Replies form={form}>
+				<Text data-mcp-status={status.kind}>{t(status.kind)}</Text>
 			</Replies>
 		);
 	}

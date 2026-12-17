@@ -50,6 +50,11 @@ import { McpSignInRequest } from "./sign-in-request.ts";
 /** Where a server's id comes from, as the tools' descriptions say it. */
 const SERVER_FROM = `\`server\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
+/** The request's receipt and settlement say nothing about the live connection. */
+const CHECK_CONNECTION =
+	`A \`resolved\` notice means someone acknowledged the request. Call ${agentTool(McpServerKind.name, "read")} ` +
+	"with the same `server` before reporting success or using its tools. Only `connected` means the server is ready.";
+
 /** How a transport is written, as the tools' descriptions say it. */
 const TRANSPORT_NOTE =
 	'`transport` is `{ kind: "http", url }` (Streamable HTTP at an http or https address) or `{ kind: "stdio", ' +
@@ -90,8 +95,8 @@ export const AGENT_TOOLS: KindToolsDeclaration = {
 		"configure, ask a person to sign in).",
 	instructions:
 		"A server's own tools are in the code-mode namespace `mcp__<alias>` once it connects; read its status with " +
-		"`read`. When the status is `signIn`, ask a person with `ask_sign_in`: you never sign in yourself, and a " +
-		"settled ask comes back as a notice in this conversation.",
+		"`read`. When the status is `signIn`, ask a person with `ask_sign_in`. You never sign in yourself. " +
+		CHECK_CONNECTION,
 	tools: ({ here }) => [make(here), read(), configure(), reconnect(), askSignIn(here)],
 };
 
@@ -198,8 +203,8 @@ function askSignIn(here: SessionObjects["here"]) {
 		description:
 			`Asks the people of this session to sign in at an MCP server (${SERVER_FROM}) whose status is \`signIn\` ` +
 			"(one still connecting the first time is waited for a few seconds): its Sign in button shows in this " +
-			"conversation and their Inbox. Returns `{ request, status }` at once; you may go on working. A notice comes " +
-			`back when it settles; ${agentTool(Workspace.name, "requests")} reads it.`,
+			"conversation and their Inbox. Returns `{ request, status }` at once. This conversation gets a notice when " +
+			`the request settles. ${agentTool(Workspace.name, "requests")} reads its status. ${CHECK_CONNECTION}`,
 		parameters: obj({
 			server: Server,
 			why: described(str({ min: 1, max: 4000 }), "What you need the server for, so a person can judge it."),
