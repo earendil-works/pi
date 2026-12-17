@@ -50,7 +50,7 @@ export function SessionMap(props: MapProps) {
 
 /** The session's frame: Global's copies, then what lives in it. */
 function SessionFrame({ map, session }: { readonly map: MapProps; readonly session: WorkspaceId }) {
-	const { pi, step, track, placed, facts } = map;
+	const { step, track, placed, facts } = map;
 	const { t } = useMessages(messages);
 	const labelId = useId();
 	const iconOf = useKindIcon();

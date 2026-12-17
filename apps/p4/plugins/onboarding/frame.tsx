@@ -180,17 +180,15 @@ export function TourBar() {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
 	return (
-		<>
-			<TitleBarItem>
-				<ButtonLink
-					data-tour-close=""
-					hierarchy="tertiary"
-					href={href(homePath([], HomeApp))}
-					iconStart={<CloseIcon />}
-				>
-					{t("close")}
-				</ButtonLink>
-			</TitleBarItem>
-		</>
+		<TitleBarItem>
+			<ButtonLink
+				data-tour-close=""
+				hierarchy="tertiary"
+				href={href(homePath([], HomeApp))}
+				iconStart={<CloseIcon />}
+			>
+				{t("close")}
+			</ButtonLink>
+		</TitleBarItem>
 	);
 }
