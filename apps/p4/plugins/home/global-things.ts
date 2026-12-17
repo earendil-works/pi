@@ -2,14 +2,16 @@
 // plugin's page): the things living in Pi the reader is let in on, each with its
 // kind's icon and whether it is in effect, and apart from them the model providers (the floor's slot, the strip's new
 // square). In effect is decided per kind Home knows: the Radius thing while the Pi is signed in to Radius (then with a
-// tick), the backup while it is on and has a target; every other thing is in effect.
+// tick), the backup while it is on and has a target; every other thing is in effect. Home's floor leaves out what
+// stands for a model provider shown already (`useFloorThings`).
 
 import { type IdOf, idOf, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
+import { McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { ModelProviderV5 } from "@earendil-works/p4/v1/providers";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
-import { useKindIcon, useMessages, useThing, useThings } from "@earendil-works/p4/v1/web";
+import { useHeldEach, useKindIcon, useMessages, useThing, useThings } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useMemo } from "react";
 import { messages } from "./messages.ts";
 
@@ -123,4 +125,28 @@ function ordered(things: readonly GlobalThing[]): readonly GlobalThing[] {
 	const [moved] = sorted.splice(defaults, 1);
 	sorted.splice(Math.min(DEFAULTS_AT, sorted.length), 0, moved);
 	return sorted;
+}
+
+/** What the floor reads of an MCP server: the sign-in source it is reached through. */
+const SOURCE = ["source"] as const;
+
+/**
+ * Global's `things` as Home's floor shows them: Radius as its model provider alone (the provider's square with
+ * Radius's mark), so without the Pi's Radius account; and without an MCP server reached through a plugin's sign-in
+ * (its `source`: only that plugin's server code makes one, at the source's address, so it is that plugin's tools, part
+ * of what the provider brought: Radius's), which waits off the floor until its source is read. A server added by
+ * hand has no source and stays. By kind and by the server's own data, so Home names no other plugin's thing.
+ */
+export function useFloorThings(pi: WorkspaceId, things: readonly GlobalThing[]): readonly GlobalThing[] {
+	const servers = useMemo(() => things.filter((thing) => thing.kind === McpServerKind.name), [things]);
+	const params = useMemo(() => servers.map((server) => ({ workspace: pi, thing: server.thing })), [servers, pi]);
+	const sources = useHeldEach(McpServerKind.contract, params, SOURCE);
+	return useMemo(() => {
+		const plugins = new Set<ThingId>();
+		servers.forEach((server, index) => {
+			const held = sources[index];
+			if (held?.kind !== "ready" || held.held.data.source !== null) plugins.add(server.thing);
+		});
+		return things.filter((thing) => thing.kind !== RadiusAccount.name && !plugins.has(thing.thing));
+	}, [things, servers, sources]);
 }

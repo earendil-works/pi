@@ -11,7 +11,7 @@ import { type AppProps, useComponent, useHeld, useMe, usePageSlot, useWorkspace 
 import { ModelPicker } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
 import { type Entrance, FirstRun } from "./first-run.tsx";
-import { useGlobalThings } from "./global-things.ts";
+import { type GlobalThing, useFloorThings, useGlobalThings } from "./global-things.ts";
 import styles from "./home.module.css";
 import { RoamIntro } from "./intro.tsx";
 import { ReturningHome } from "./returning-home.tsx";
@@ -63,19 +63,16 @@ function HomeView({ entrance }: { readonly entrance: Entrance }) {
 	const decided = owner && providers ? firstUse : me === undefined ? undefined : false;
 	if (first === undefined && decided !== undefined) setFirst(decided);
 	const global = useGlobalThings(pi ?? PI_WORKSPACE);
+	const floor = useFloorThings(pi ?? PI_WORKSPACE, global.kind === "ready" ? global.things : NO_THINGS);
 	if (pi === undefined || global.kind !== "ready" || first === undefined) return null;
 	return first ? (
-		<FirstRun
-			entrance={entrance}
-			pi={pi}
-			providers={global.providers}
-			radius={global.radius}
-			things={global.things}
-		/>
+		<FirstRun entrance={entrance} pi={pi} providers={global.providers} radius={global.radius} things={floor} />
 	) : (
 		<ReturningHome pi={pi} providers={global.providers} radius={global.radius} things={global.things} />
 	);
 }
+
+const NO_THINGS: readonly GlobalThing[] = [];
 
 /**
  * Whether the intro plays: `deciding` while what decides it loads, `play` with its end, `played` once it ended here,

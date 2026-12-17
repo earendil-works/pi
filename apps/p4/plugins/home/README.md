@@ -13,8 +13,9 @@ app, Global's things and the Pi's models. It is the Pi's default app until an ow
 - **The first run**: one screen, the choice open from the start: the app tiles (Coding, Craft an app), Coding asking,
   Global's things around an empty slot and the model provider choice beside them (Radius and OpenRouter first, then
   the common providers and All model providers); a signed-in provider's mark flies into the slot, Global's things come
-  in, and Session defaults takes the model new sessions start with. Restore a Pi from its backup while the Pi is new
-  (a line at the page's foot).
+  in, and Session defaults takes the model new sessions start with. The floor ends on a full row, Session defaults
+  right under the slot, and shows Radius as its model provider only (not the Radius account, nor the MCP server its
+  sign-in reaches). Restore a Pi from its backup while the Pi is new (a line at the page's foot).
 - **The returning Home**: the welcome with other plugins' chips (the onboarding's Show me around), every listed app (Show all past
   six), Global's things as a strip (each opening its own act), and Models: the providers with Disconnect, Session
   defaults, Sign in, and Radius's rows (open this Pi from anywhere, backups, machines).

@@ -290,7 +290,7 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 				if (!flies) await step.wait(M.appear, "motion");
 				await step.wait(M.landBeat, "motion");
 				await step.commit({ floor: "disclosed" });
-				await step.wait(disclosureLength(things.length + 1), "motion");
+				await step.wait(disclosureLength(things), "motion");
 				await step.commit({ floor: "settled" });
 				const origin = view.origin;
 				await connect(step, origin);
