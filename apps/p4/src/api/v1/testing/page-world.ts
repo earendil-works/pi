@@ -1,6 +1,7 @@
 // A page test's world (`pageWorld`): a test server with the plugins under test, a workspace Team and the page's person.
-// The chrome and the home app are left out: a plugin of the test brings the page's root. The data a case writes through
-// the things layer as server code reaches the page through the things layer's World, as in a Pi.
+// The chrome and the home app (with the onboarding, which contributes Home's parts) are left out: a plugin of the test
+// brings the page's root. The data a case writes through the things layer as server code reaches the page through the
+// things layer's World, as in a Pi.
 
 import {
 	type Context,
@@ -159,7 +160,7 @@ export async function pageWorld(options: {
 	const page = await openPage(
 		{
 			plugins: [...options.plugins, TEST_PLACES],
-			leaveOut: ["chrome", "home"],
+			leaveOut: ["chrome", "home", "onboarding"],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			allowWarnings: options.allowWarnings,
