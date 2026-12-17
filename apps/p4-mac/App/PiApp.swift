@@ -1,11 +1,11 @@
 // The app target: only the entry point and the app's assets (the icon, the accent colour). Everything else is in the
 // PiKit package (PiKit/). Windows showing the page of a Pi, each on its Pi, its scene value, which SwiftUI restores at
-// relaunch: a new window shows the default Pi; File › New Window opens another (Pi is a multi-window app), the windows
-// of one Pi sharing its one sign-in. The menu bar item (PiKit's MenuBarItem.swift, made by the app's delegate) lists
-// the Pis with their switches, the default Pi's Radius sign-in, the updates and Quit; its sign-in opens the person's
-// browser (PiKit's BrowserSignIn.swift). At launch SwiftUI opens the default window unless it restored windows; a
-// launch at login closes it (the background, PiKit's Background.swift); the app starts the Pis left switched on
-// (PiAppDelegate.swift), lists this Mac's Pis (PiDirectory.swift), and updates itself through Sparkle when its build
+// relaunch: a new window shows the default Pi; File › New Window opens another (Pi Roam is a multi-window app), the
+// windows of one Pi sharing its one sign-in. The menu bar item (PiKit's MenuBarItem.swift, made by the app's delegate)
+// lists the Pis with their switches, the default Pi's Radius sign-in, the updates and Quit; its sign-in opens the
+// person's browser (PiKit's BrowserSignIn.swift). At launch SwiftUI opens the default window unless it restored
+// windows; a launch at login closes it (the background, PiKit's Background.swift); the app starts the Pis left switched
+// on (PiAppDelegate.swift), lists this Mac's Pis (PiDirectory.swift), and updates itself through Sparkle when its build
 // has a feed (PiKit's Updater.swift). The pages' downloads go into one list for every window (PiKit's Downloads.swift).
 
 import AppKit
@@ -27,7 +27,7 @@ struct PiApp: App {
 	}
 
 	var body: some Scene {
-		WindowGroup("Pi", id: "pi", for: PiWindow.Value.self) { $value in
+		WindowGroup("Pi Roam", id: "pi", for: PiWindow.Value.self) { $value in
 			PiWindow(value: $value)
 				.environment(delegate.localPis)
 				.environment(delegate.appMove)

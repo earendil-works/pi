@@ -2,7 +2,7 @@
 // for them comes with a second language).
 #include "Shared.xcconfig"
 
-PRODUCT_NAME = Pi
+PRODUCT_NAME = Pi Roam
 // An app target is isolated to the main actor by default, as Xcode's app template sets it.
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 // The strings of the app's Swift code are extracted into string catalogs, as Xcode's app template sets it.
@@ -11,7 +11,7 @@ SWIFT_EMIT_LOC_STRINGS = YES
 // The development identifier, so it never collides with an installed app: the released app is com.earendil.pi
 // (ERNDL-1084, Identifiers).
 PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev
-INFOPLIST_KEY_CFBundleDisplayName = Pi
+INFOPLIST_KEY_CFBundleDisplayName = Pi Roam
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
 // Two kinds of request reach the system through this app. The page asks for the camera and the microphone through

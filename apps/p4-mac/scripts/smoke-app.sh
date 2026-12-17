@@ -1,13 +1,13 @@
 #!/bin/bash
-# Checks that a packaged Pi.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env -i`: no
-# Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the builder's.
-# CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from DEVELOPMENT_TEAM
-# (scripts/release-env.sh: the environment, else apps/p4-mac/.env). It needs `swiftc`, perl and the checkout of the
-# app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm run build`): the
-# probe, p4's socket client and the release test come from the checkout, so a checkout of another commit (by
-# build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the release test
-# reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of p4's build,
-# `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
+# Checks that a packaged Pi Roam.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env
+# -i`: no Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the
+# builder's. CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from
+# DEVELOPMENT_TEAM (scripts/release-env.sh: the environment, else apps/p4-mac/.env). It needs `swiftc`, perl and the
+# checkout of the app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm
+# run build`): the probe, p4's socket client and the release test come from the checkout, so a checkout of another
+# commit (by build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the
+# release test reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of
+# p4's build, `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
 #
 #   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
 #      (scripts/pins/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier
@@ -25,14 +25,15 @@
 #      on the copy's Node, fits an image and runs a code-mode script;
 #   4. p4's release test (apps/p4/test/release) runs against the copy's p4, on the copy's Node.
 #
-#   ./scripts/smoke-app.sh build/Pi.app   DEVELOPMENT_TEAM: the Team ID a release must be signed by (CI: 6R72WLY85S)
+#   ./scripts/smoke-app.sh "build/Pi Roam.app"   DEVELOPMENT_TEAM: the Team ID a release must be signed by
+#                                               (CI: 6R72WLY85S)
 #
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
+	echo "usage: smoke-app.sh <Pi Roam.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd -P)"

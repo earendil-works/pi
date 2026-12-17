@@ -20,7 +20,7 @@ import Testing
 			from: Data(#"{"commit":"c","committedAt":"2026-12-09T00:00:00Z","node":"v26.13.1"}"#.utf8)))
 
 	private static let payload = URL(
-		filePath: "/Applications/Pi.app/Contents/Resources/runtime", directoryHint: .isDirectory)
+		filePath: "/Applications/Pi Roam.app/Contents/Resources/runtime", directoryHint: .isDirectory)
 
 	private static let environment = ["PATH": "/opt/tools/bin:/usr/bin"]
 

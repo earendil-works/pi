@@ -7,7 +7,7 @@
 # them under the umask 022 macOS gives (a build machine with another umask builds an app this list refuses). sign-app.sh
 # signs nothing unless the framework holds exactly these entries with these contents and modes. A Sparkle version
 # changes this list, from a Release build:
-#   ./scripts/pinned-files.sh <Pi.app>/Contents/Frameworks Sparkle.framework
+#   ./scripts/pinned-files.sh <Pi Roam.app>/Contents/Frameworks Sparkle.framework
 folder 755 Sparkle.framework/
 link Versions/Current/Autoupdate Sparkle.framework/Autoupdate
 link Versions/Current/Resources Sparkle.framework/Resources

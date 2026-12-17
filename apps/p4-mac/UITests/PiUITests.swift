@@ -208,7 +208,7 @@ final class PiUITests: XCTestCase {
 	}
 
 	func testFileNewWindowOpensAnotherWindowShowingThePi() throws {
-		// Owner, 2026-12-02: Pi is a multi-window app; it had one window and no File menu.
+		// Owner, 2026-12-02: Pi Roam is a multi-window app; it had one window and no File menu.
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
 		// On the front window's Pi.
@@ -494,7 +494,7 @@ final class PiUITests: XCTestCase {
 		let bar = barHeight
 		app.menuBars.menuItems["Enter Full Screen"].click()
 		wait(until: "in full screen") { [window] in window.exists && window.frame.height > windowed.height + 50 }
-		let appMenu = app.menuBars.menuBarItems["Pi"]
+		let appMenu = app.menuBars.menuBarItems["Pi Roam"]
 		// The pointer in the middle: the menu bar away, the window buttons hidden.
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
 		wait(until: "the menu bar away") { !appMenu.isHittable }

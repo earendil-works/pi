@@ -90,14 +90,14 @@
 		A2677FBEEC09B377FE1C5325 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				CB1A0A72A73515680C2DF0D8 /* Pi.app */,
+				CB1A0A72A73515680C2DF0D8 /* Pi Roam.app */,
 				9EBA34FED4959A5240D2206B /* PiUITests.xctest */,
 				8AF99DB193FBFE00BA8E891A /* PiAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		CB1A0A72A73515680C2DF0D8 /* Pi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pi.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CB1A0A72A73515680C2DF0D8 /* Pi Roam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Pi Roam.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		9EBA34FED4959A5240D2206B /* PiUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PiUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8AF99DB193FBFE00BA8E891A /* PiAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PiAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 
@@ -127,7 +127,7 @@
 				D29341989A53B0C39919217D /* PiKit */,
 			);
 			productName = Pi;
-			productReference = CB1A0A72A73515680C2DF0D8 /* Pi.app */;
+			productReference = CB1A0A72A73515680C2DF0D8 /* Pi Roam.app */;
 			productType = "com.apple.product-type.application";
 		};
 		93592B0CA233522B68D5D6BD = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };

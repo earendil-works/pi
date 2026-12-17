@@ -39,7 +39,7 @@ import Testing
 	@Test func theBundlesPayloadIsItsRuntimeFolderWithAManifest() throws {
 		let folder = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: folder) }
-		let bundle = folder.appending(path: "Pi.app", directoryHint: .isDirectory)
+		let bundle = folder.appending(path: "Pi Roam.app", directoryHint: .isDirectory)
 		let runtime = bundle.appending(path: "Contents/Resources/runtime", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
 		let app = try #require(Bundle(url: bundle))

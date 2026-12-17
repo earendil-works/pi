@@ -1,11 +1,12 @@
-# Pi for macOS (Pi Roam)
+# Pi Roam for macOS
 
-The macOS app of Pi Roam: native windows that show the page of a Pi running on this Mac, or of one of the Radius account
-the default Pi is signed in to, each signed in as its owner, with the window buttons, Back and Forward, Home and the Pi
-switcher floating over the page and the page told where they are (its safe areas); File > New Window opens another, the
-switcher switches a window to another of this Mac's Pis or of the account's. The plan and the decisions are in
-ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's `WebView`, macOS 26.2 or
-newer (the first with WebKit 26.2, whose Navigation API Pi Roam's page needs), Apple Silicon only.
+The macOS app of Pi Roam, `Pi Roam.app`: native windows that show the page of a Pi running on this Mac, or of one of
+the Radius account the default Pi is signed in to, each signed in as its owner, with the window buttons, Back and
+Forward, Home and the Pi switcher floating over the page and the page told where they are (its safe areas); File > New
+Window opens another, the switcher switches a window to another of this Mac's Pis or of the account's. The plan and the
+decisions are in ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's
+`WebView`, macOS 26.2 or newer (the first with WebKit 26.2, whose Navigation API Pi Roam's page needs), Apple Silicon
+only.
 
 ## Build and run
 
@@ -14,8 +15,8 @@ Start a Pi from this checkout (in `apps/p4`, with Node 26.3.1 or newer: `node --
 
 ```sh
 cd apps/p4-mac
-xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi.app
-open build/dd/Build/Products/Debug/Pi.app
+xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi Roam.app
+open "build/dd/Build/Products/Debug/Pi Roam.app"
 ```
 
 Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
@@ -37,7 +38,7 @@ below.
 ```sh
 xcodebuild test -scheme Pi -testPlan UITests             # the UI tests (or ⌘U in Xcode: the scheme Pi's test plan)
 xcodebuild test -scheme Pi -testPlan UITests -only-testing:PiUITests/PiUITests/<test>
-xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
+xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi Roam.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
@@ -136,10 +137,10 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 ## Performance
 
 ```sh
-xcodebuild test -scheme Pi -testPlan Performance -derivedDataPath build/apptests   # launch time and memory of build/Pi.app (else TEST_RUNNER_PI_APP=<app>)
+xcodebuild test -scheme Pi -testPlan Performance -derivedDataPath build/apptests   # launch time and memory of build/Pi Roam.app (else TEST_RUNNER_PI_APP=<app>)
 ```
 
-It needs `build/Pi.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac. The plan
+It needs `build/Pi Roam.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac. The plan
 runs only `testLaunchPerformance()` of `AppTests/LaunchTests.swift`, which says how it runs; the `PackagedApp` plan
 runs the two start tests beside it. XCTest prints each metric's average, relative standard deviation and values over 5
 launches that attach to a running Pi: `Duration (ApplicationFirstFramePresentationResponsive)` ends when the app
@@ -150,8 +151,8 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 ## Package
 
 ```sh
-scripts/package-app.sh       # build/Pi.app as it ships: Pi Roam's build, payload, unsigned app, signature, smoke test
-scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 150 MB
+scripts/package-app.sh             # build/Pi Roam.app as it ships: build, payload, unsigned app, signed, smoke test
+scripts/dmg.sh "build/Pi Roam.app"  # build/dist/Pi-Roam.dmg of the signed app (volume "Pi Roam"), at most 150 MB
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
@@ -232,16 +233,19 @@ start one with `pi-roam`).
 
 - **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`,
   `Relaunch.swift`). From a read-only volume (its mounted disk image, or a path macOS translocated it to) it first
-  offers to move itself to Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner,
-  2026-12-05): from the DMG the runtime is copied across volumes, file by file with every hash checked, where from
-  Applications it is one APFS clone (the figures: `AppLocation.swift`). The move copies the app with `ditto`, takes the
-  quarantine off every file (else macOS translocates it again), renames it into place (a copy of itself there, the
-  same bundle id, goes to the Trash unless it runs; any other app there, as p2's `Pi.app`, is left as it is and stops
-  the move, the alert naming it as the Finder does and saying to move it to the Trash or rename it, then open Pi
-  again (owner, 2026-12-15); both asked again once the copy is ready), starts it once this one quit and ejects the
-  disk image; an app still running a minute after it was to quit is neither relaunched nor ejected. Not Now, or a move
-  that failed or stopped, goes on with the start from where the app is; so does a moved app that could not be set to
-  start from Applications, which the alert says apart.
+  offers to move itself to Applications (`/Applications/Pi Roam.app`, else `~/Applications/Pi Roam.app`) and relaunch
+  from there (owner, 2026-12-05): from the DMG the runtime is copied across volumes, file by file with every hash
+  checked, where from Applications it is one APFS clone (the figures: `AppLocation.swift`). The move copies the app with
+  `ditto`, takes the quarantine off every file (else macOS translocates it again), renames it into place (a copy of
+  itself there, the same bundle id, goes to the Trash unless it runs; any other app there, another bundle id under the
+  name `Pi Roam.app`, is left as it is and stops the move, the alert naming it as the Finder does and saying to move it
+  to the Trash or rename it, then open Pi Roam again (owner, 2026-12-15); both asked again once the copy is ready),
+  starts it once this one quit and ejects the disk image; an app still running a minute after it was to quit is neither
+  relaunched nor ejected. Not Now, or a move that failed or stopped, goes on with the start from where the app is; so
+  does a moved app that could not be set to start from Applications, which the alert says apart. Once the copy is in
+  place, a `Pi.app` there of this app from before the rename (the same bundle id) goes to the Trash too, unless it runs;
+  p2's `Pi.app` (another bundle id) and anything else of that name are never touched, and a `Pi.app` that could not go
+  stays without stopping anything (`AppLocation.move`).
 - **When.** The default Pi at launch unless the person left it switched off, and every Pi left switched on at a launch
   at login ("In the background"); any Pi of this Mac when the person asks: a pick of a Pi that does not run (as the
   directory last saw it) in a menu of Pis (the switcher, the Dock's menu, the menu bar item), whose window opens at once
@@ -367,11 +371,13 @@ of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/conf
 top-level workflow, so a publish reached from any other workflow is refused.
 
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
-`Pi.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `p4-build.tar`, which `build` and
+`Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `p4-build.tar`, which `build` and
 `publish-roam` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run),
-`Pi-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg`
-(30 days), `Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default retention).
+`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app)
+and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default
+retention). The files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`),
+and one name serves the build, CI and dl.
 
 ### The contents report
 
@@ -396,7 +402,7 @@ There is no secret scan of the app (owner, 2026-12-10): what it holds comes from
 scanning covers, and from npm, which is public; the build job has no secret.
 
 To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
-`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh build/Pi.app
+`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh "build/Pi Roam.app"
 <folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/pins/pins.env`), and
 so do the scripts' tests (`scripts/test-scripts.sh`).
 
@@ -422,6 +428,13 @@ where Sparkle cannot replace the app, yet a failed check counts as its last).
   away, or is never shown, if its update does. Another update replaces the waiting one, its question too, and gets its
   own week. The week counts while the app runs: Sparkle's installer installs the update whenever the app ends, so no
   update waits across a launch.
+- **An installed `Pi.app` stays `Pi.app`:** an update installs the new build where the app is, under the name it has
+  there (Sparkle finds `Pi Roam.app` in the update by its bundle id, `Autoupdate/SUInstaller.m`). Sparkle's renaming
+  of an installed app (`SPARKLE_NORMALIZE_INSTALLED_APPLICATION_NAME`) is a setting of Sparkle's own build, off in the
+  framework the app embeds, with no Info.plist key, and it would take the installed app's own name, `Pi`. The app's
+  menu bar name and its alerts say Pi Roam all the same; the Finder shows the file's name. Moving the new DMG's app to
+  Applications puts `Pi Roam.app` there and the old `Pi.app` in the Trash, unless it runs ("Starting the Pi", "Where
+  the app runs").
 - **Settings:** Sparkle's keys in `App/Info.plist`. The feed and the key come from the build (`PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY`, Xcode build settings), so a Debug build, or a package built without them, has no updater and
   no such menu items; a feed that is no http(s) URL with a host, or a key Sparkle refuses, leaves the updater
@@ -449,10 +462,13 @@ as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC toke
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
   macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
   there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
-  bundle), a delta from each of the 7 newest older builds (`Pi<new>-<old>.delta`) and the signed feed, which keeps the 7
-  newest versions (owner, 2026-12-08). It checks what that made on its own: the signatures, the other items exactly as
-  listed, each delta applied to its old app gives the new app file for file, exactly one delta from each downloaded
-  build. The sizes go to the job's summary;
+  bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions
+  (owner, 2026-12-08). It names a delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so
+  `appcast.sh` renames each `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It
+  checks what that made on its own: the signatures, the other items exactly as listed, each delta applied to its old
+  app gives the new app file for file, exactly one delta from each downloaded build. The sizes go to the job's summary.
+  A build is `Pi-Roam-<version>.dmg` on the channel; the builds from before the rename stay listed as
+  `Pi-<version>.dmg`, holding `Pi.app`, and get deltas to the renamed app as any older build;
 - `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
   `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
   (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves

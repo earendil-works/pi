@@ -63,9 +63,9 @@ struct HeldKey {
 	}
 
 	/// Fails unless the frontmost app is the app under test: the one running from the build beside this runner
-	/// (`Pi.app` in the same products folder), not another build or an installed one, which may share its id.
+	/// (`Pi Roam.app` in the same products folder), not another build or an installed one, which may share its id.
 	private static func appUnderTestIsFrontmost() throws {
-		let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "Pi.app").standardizedFileURL
+		let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "Pi Roam.app").standardizedFileURL
 		let front = NSWorkspace.shared.frontmostApplication?.bundleURL?.standardizedFileURL
 		guard front == built else {
 			let elsewhere = front?.path ?? "no app"

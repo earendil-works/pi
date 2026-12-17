@@ -25,7 +25,7 @@ on:
         required: true
         type: string
       retention-days:
-        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-unsigned.zip)
+        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-Roam-unsigned.zip)
         required: true
         type: number
     outputs:

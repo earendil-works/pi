@@ -31,11 +31,20 @@ stand_in_channel() {
 	current=none
 }
 
-# Makes $scratch/stage-<version>/Pi.app of minute $1, for macOS $2 (26.2 by default), carrying the public key $3 (the
-# channel's by default) and following the feed $4 (the channel's by default); its path is then $app. It is signed by
-# sign_sparkle_app (lib.sh) and packed by dmg.
+# The app's name, and the name of minute $1's DMG: Pi Roam's, or with $before_rename set the ones a channel's builds had
+# before the rename, `Pi.app` in `Pi-<version>.dmg`.
+app_name() {
+	if [ -n "${before_rename:-}" ]; then echo Pi.app; else echo "Pi Roam.app"; fi
+}
+dmg_name() {
+	if [ -n "${before_rename:-}" ]; then echo "Pi-$(version "$1").dmg"; else echo "Pi-Roam-$(version "$1").dmg"; fi
+}
+
+# Makes $scratch/stage-<version>/<app_name> of minute $1, for macOS $2 (26.2 by default), carrying the public key $3
+# (the channel's by default) and following the feed $4 (the channel's by default); its path is then $app. It is signed
+# by sign_sparkle_app (lib.sh) and packed by dmg.
 app() {
-	app="$scratch/stage-$(version "$1")/Pi.app"
+	app="$scratch/stage-$(version "$1")/$(app_name)"
 	sparkle_app "$app"
 	mkdir -p "$app/Contents/Resources"
 	echo "build $(version "$1")" >"$app/Contents/Resources/build.txt"
@@ -46,17 +55,17 @@ app() {
 	plutil -replace SUFeedURL -string "${4:-$feed}" "$app/Contents/Info.plist"
 }
 
-# Packs the app of minute $1 into $scratch/Pi-<version>.dmg as dmg.sh does.
+# Packs the app of minute $1 into $scratch/<dmg_name> as dmg.sh does.
 dmg() {
 	local stage
 	stage="$scratch/stage-$(version "$1")"
 	ln -s /Applications "$stage/Applications"
 	local dmg attempt said
-	dmg="$scratch/Pi-$(version "$1").dmg"
+	dmg="$scratch/$(dmg_name "$1")"
 	rm -f "$dmg"
 	# hdiutil create fails now and then on CI's runner ("Resource busy"): tried again, its last answer said.
 	for attempt in 1 2 3 4 5; do
-		said="$(hdiutil create -volname Pi -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
+		said="$(hdiutil create -volname "Pi Roam" -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
 		[ "$attempt" != 5 ] || fail "hdiutil create: $said"
 		rm -f "$dmg"
 		sleep 2
@@ -74,7 +83,7 @@ build() {
 # appcast.sh on the DMG of minute $1 for the channel at $current, into $scratch/out-$1 (removed first).
 appcast() {
 	rm -rf "$scratch/out-$1"
-	SPARKLE_PRIVATE_KEY="$secret" scripts/appcast.sh "$tools" "$scratch/Pi-$(version "$1").dmg" "$feed" "$current" \
+	SPARKLE_PRIVATE_KEY="$secret" scripts/appcast.sh "$tools" "$scratch/$(dmg_name "$1")" "$feed" "$current" \
 		"$scratch/out-$1"
 }
 
@@ -88,21 +97,22 @@ publish() {
 			*) cp "$1/archives/$name" "$channel/files/$name" ;;
 		esac
 	done <"$1/upload"
-	current="$(head -1 "$1/upload" | sed 's/^Pi-\(.*\)\.dmg$/\1/')"
+	current="$(head -1 "$1/upload" | sed 's/^Pi-Roam-\(.*\)\.dmg$/\1/')"
 }
 
-# A channel with the builds of minutes 0 to $1 - 1: the first published by appcast.sh, the others by one run of
-# generate_appcast over all of them (as appcast.sh would after each, in one run instead of one each).
+# A channel with the builds of minutes 0 to $1 - 1, all from before the rename (Pi.app): the first published by
+# appcast.sh (Pi-Roam-<version>.dmg), the others by one run of generate_appcast over all of them (Pi-<version>.dmg, as
+# appcast.sh published them before the rename after each, in one run instead of one each).
 channel_with() {
 	local minute said archives="$scratch/out-0/archives"
 	stand_in_channel
-	build 0
-	expect_success appcast 0 >/dev/null
+	before_rename=1 build 0
+	before_rename=1 expect_success appcast 0 >/dev/null
 	publish "$scratch/out-0"
 	[ "$1" -gt 1 ] || return 0
 	for ((minute = 1; minute < $1; minute++)); do
-		build "$minute"
-		mv "$scratch/Pi-$(version "$minute").dmg" "$archives/"
+		before_rename=1 build "$minute"
+		mv "$scratch/$(before_rename=1 dmg_name "$minute")" "$archives/"
 	done
 	mkdir -p "$scratch/home"
 	said="$(printf '%s' "$secret" | CFFIXED_USER_HOME="$scratch/home" "$tools/generate_appcast" --ed-key-file - \
@@ -127,9 +137,10 @@ test_the_channels_first_build_gets_a_feed_of_one_signed_item() {
 	build 0
 	before="$(ls "$HOME/Library/Caches/Sparkle_generate_appcast" 2>/dev/null || true)"
 	expect_success_saying "has no feed yet: the channel's first build" appcast 0
-	[ "$(cat "$scratch/out-0/upload")" = "$(printf 'Pi-%s.dmg\nappcast.xml' "$(version 0)")" ] || fail "upload list"
+	[ "$(cat "$scratch/out-0/upload")" = "$(printf 'Pi-Roam-%s.dmg\nappcast.xml' "$(version 0)")" ] || fail "upload list"
 	publish "$scratch/out-0"
-	[ "$(listed | cut -f1-3)" = "$(printf 'item\t%s\t%sPi-%s.dmg' "$(version 0)" "${feed%/*}/files/" "$(version 0)")" ] ||
+	[ "$(listed | cut -f1-3)" = \
+		"$(printf 'item\t%s\t%sPi-Roam-%s.dmg' "$(version 0)" "${feed%/*}/files/" "$(version 0)")" ] ||
 		fail "feed: $(listed)"
 	[ "$(ls "$HOME/Library/Caches/Sparkle_generate_appcast" 2>/dev/null || true)" = "$before" ] ||
 		fail "generate_appcast's cache in the user's home changed"
@@ -140,8 +151,8 @@ test_a_build_gets_a_delta_from_each_of_the_seven_newest_builds_and_the_feed_keep
 	channel_with 7
 	build 7
 	expect_success appcast 7 >/dev/null
-	for minute in 6 5 4 3 2 1 0; do expected+="Pi$(version 7)-$(version "$minute").delta"$'\n'; done
-	[ "$(cat "$scratch/out-7/upload")" = "Pi-$(version 7).dmg"$'\n'"${expected}appcast.xml" ] ||
+	for minute in 6 5 4 3 2 1 0; do expected+="Pi-Roam$(version 7)-$(version "$minute").delta"$'\n'; done
+	[ "$(cat "$scratch/out-7/upload")" = "Pi-Roam-$(version 7).dmg"$'\n'"${expected}appcast.xml" ] ||
 		fail "upload: $(cat "$scratch/out-7/upload")"
 	publish "$scratch/out-7"
 	[ "$(listed | awk -F '\t' '$1 == "item" { print $2 }' | tr '\n' ' ')" = \
@@ -151,16 +162,37 @@ test_a_build_gets_a_delta_from_each_of_the_seven_newest_builds_and_the_feed_keep
 		"$(for minute in 0 1 2 3 4 5 6; do printf '%s ' "$(version "$minute")"; done)" ] || fail "deltas: $(listed)"
 }
 
+test_after_the_rename_a_build_gets_deltas_from_builds_of_both_names_named_as_dl_takes_them() {
+	local file minute expected
+	channel_with 2
+	build 2
+	expect_success appcast 2 >/dev/null
+	publish "$scratch/out-2"
+	build 3
+	expect_success appcast 3 >/dev/null
+	expected="Pi-Roam-$(version 3).dmg"$'\n'
+	for minute in 2 1 0; do expected+="Pi-Roam$(version 3)-$(version "$minute").delta"$'\n'; done
+	[ "$(cat "$scratch/out-3/upload")" = "${expected}appcast.xml" ] || fail "upload: $(cat "$scratch/out-3/upload")"
+	publish "$scratch/out-3"
+	# Every file the feed lists by a name dl takes: the builds of both names, the deltas of both apps' names.
+	while read -r file; do
+		[[ "$file" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "the feed lists $file"
+		[ -f "$channel/files/$file" ] || fail "the feed lists $file, which the channel does not hold"
+	done < <(listed | cut -f3 | sed "s|^${feed%/*}/files/||")
+	listed | cut -f3 | grep -q "/Pi-$(version 1).dmg$" ||
+		fail "the build from before the rename is not listed: $(listed)"
+}
+
 test_a_build_on_the_channel_that_changed_is_refused() {
 	channel_with 1
-	printf 'x' | dd of="$channel/files/Pi-$(version 0).dmg" bs=1 seek=4096 conv=notrunc 2>/dev/null
+	printf 'x' | dd of="$channel/files/Pi-Roam-$(version 0).dmg" bs=1 seek=4096 conv=notrunc 2>/dev/null
 	build 1
-	expect_failure "Pi-$(version 0).dmg's signature does not verify" appcast 1
+	expect_failure "Pi-Roam-$(version 0).dmg's signature does not verify" appcast 1
 }
 
 test_a_feed_whose_signature_fails_is_refused() {
 	channel_with 1
-	sed -i '' 's|<title>Pi</title>|<title>Pj</title>|' "$channel/appcast.xml"
+	sed -i '' 's|<title>|<title>x|' "$channel/appcast.xml"
 	build 1
 	expect_failure "the channel's feed $feed does not verify" appcast 1
 }
@@ -170,7 +202,8 @@ test_a_feed_listing_a_build_elsewhere_is_refused_though_signed() {
 	sed -i '' "s|${feed%/*}/files/|https://elsewhere.example/files/|" "$channel/appcast.xml"
 	sign_feed
 	build 1
-	expect_failure "https://elsewhere.example/files/Pi-$(version 0).dmg is not a file of ${feed%/*}/files/" appcast 1
+	expect_failure "https://elsewhere.example/files/Pi-Roam-$(version 0).dmg is not a file of ${feed%/*}/files/" \
+		appcast 1
 }
 
 test_a_feed_listing_a_build_by_a_bare_name_is_refused_though_signed() {
@@ -178,7 +211,7 @@ test_a_feed_listing_a_build_by_a_bare_name_is_refused_though_signed() {
 	sed -i '' "s|${feed%/*}/files/||" "$channel/appcast.xml"
 	sign_feed
 	build 1
-	expect_failure "Pi-$(version 0).dmg is not a file of ${feed%/*}/files/" appcast 1
+	expect_failure "Pi-Roam-$(version 0).dmg is not a file of ${feed%/*}/files/" appcast 1
 }
 
 test_a_feed_with_a_signature_of_another_form_is_refused_though_signed() {
@@ -186,7 +219,7 @@ test_a_feed_with_a_signature_of_another_form_is_refused_though_signed() {
 	sed -i '' '1,/sparkle:edSignature="/s/sparkle:edSignature="/sparkle:edSignature="--help /' "$channel/appcast.xml"
 	sign_feed
 	build 1
-	expect_failure "Pi-$(version 0).dmg's signature --help " appcast 1
+	expect_failure "Pi-Roam-$(version 0).dmg's signature --help " appcast 1
 }
 
 test_a_feed_listing_a_version_twice_is_refused_though_signed() {
@@ -220,7 +253,7 @@ test_a_build_carrying_another_key_is_refused() {
 	channel_with 1
 	build 1 26.2 "$key"
 	# generate_appcast leaves it unsigned.
-	expect_failure "Pi-$(version 1).dmg's signature - is not in Sparkle's form" appcast 1
+	expect_failure "Pi-Roam-$(version 1).dmg's signature - is not in Sparkle's form" appcast 1
 }
 
 test_a_build_following_another_feed_is_refused() {
@@ -283,7 +316,7 @@ test_a_dmg_that_never_mounts_fails_said() {
 	stand_in_channel
 	build 0
 	flaky_hdiutil 9
-	PATH="$scratch/bin:$PATH" expect_failure "/Pi-$(version 0).dmg in 3 tries" appcast 0
+	PATH="$scratch/bin:$PATH" expect_failure "/Pi-Roam-$(version 0).dmg in 3 tries" appcast 0
 }
 
 test_a_key_that_is_no_sparkle_key_is_refused_unsaid() {
@@ -291,7 +324,7 @@ test_a_key_that_is_no_sparkle_key_is_refused_unsaid() {
 	channel_with 1
 	build 1
 	for not_key in "not a key but secret" "$(printf 'A%.0s' {1..88})" "$(printf 'A%.0s' {1..41})==="; do
-		said="$(SPARKLE_PRIVATE_KEY="$not_key" scripts/appcast.sh "$tools" "$scratch/Pi-$(version 1).dmg" "$feed" \
+		said="$(SPARKLE_PRIVATE_KEY="$not_key" scripts/appcast.sh "$tools" "$scratch/$(dmg_name 1)" "$feed" \
 			"$current" "$scratch/out" 2>&1)" && fail "succeeded with the key $not_key"
 		grep -qF "SPARKLE_PRIVATE_KEY is no Sparkle key" <<<"$said" || fail "did not refuse the key: $said"
 		! grep -qF -- "$not_key" <<<"$said" || fail "said the key: $said"

@@ -41,9 +41,9 @@
 # failed signing does not hold back the pieces, nor the reverse.
 # The app travels from build to release as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them),
 # uploaded and downloaded as it is (`archive: false`, `skip-decompress`); release checks its sha256 against build's,
-# then every entry, before it unpacks it. Pi.zip (the stapled app) and Pi.dmg go to verify the same way. The artifacts
-# named `pi-env-*` in a run are p4-release's daemons, which its release job downloads by that pattern: no job here
-# uploads one. p4's build travels from p4-build to build and publish-roam as one tar, `p4-build.tar`, the same way
+# then every entry, before it unpacks it. Pi-Roam.zip (the stapled app) and Pi-Roam.dmg go to verify the same way. The
+# artifacts named `pi-env-*` in a run are p4-release's daemons, which its release job downloads by that pattern: no job
+# here uploads one. p4's build travels from p4-build to build and publish-roam as one tar, `p4-build.tar`, the same way
 # (scripts/unpack-build.sh).
 #
 # What this does not stop: whoever controls the build job (this commit's code, its npm dependencies, the runner image)
@@ -285,11 +285,15 @@ jobs:
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
+      # The app's path as app-zip.sh unpacked it, which the steps below take.
       - name: Unpack the app
+        id: unpack
         env:
           ZIP: ${{ needs.build.outputs.artifact }}
           SHA256: ${{ needs.build.outputs.sha256 }}
-        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
+        run: |
+          app="$(./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app")"
+          echo "path=$app" >> "$GITHUB_OUTPUT"
 
       - name: Create the signing keychain
         env:
@@ -303,9 +307,10 @@ jobs:
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
           PI_FEED_URL: ${{ needs.pick.outputs.feed }}
           PI_SPARKLE_PUBLIC_KEY: ${{ env.RELEASE_SPARKLE_PUBLIC_KEY }}
+          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
-          ./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/Pi-signed.zip"
+          ./scripts/sign-app.sh "$APP"
+          ./scripts/app-zip.sh pack "$APP" "$RUNNER_TEMP/Pi-Roam-signed.zip"
 
       # The certificate is there only while something is signed, not through the notary service's waits.
       - name: Delete the signing keychain
@@ -318,13 +323,15 @@ jobs:
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
-        run: ./scripts/notarize.sh submit "$RUNNER_TEMP/Pi-signed.zip"
+        run: ./scripts/notarize.sh submit "$RUNNER_TEMP/Pi-Roam-signed.zip"
 
       - name: Staple the app
         id: app
+        env:
+          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/notarize.sh staple "$RUNNER_TEMP/app/Pi.app"
-          sha256="$(./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/out/Pi.zip")"
+          ./scripts/notarize.sh staple "$APP"
+          sha256="$(./scripts/app-zip.sh pack "$APP" "$RUNNER_TEMP/out/Pi-Roam.zip")"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Create the signing keychain again
@@ -333,14 +340,16 @@ jobs:
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: ./scripts/keychain.sh create "$RUNNER_TEMP/dmg.keychain-db"
 
-      # The DMG holds the stapled app, so a copy dragged out of it opens offline (ERNDL-1384).
+      # The DMG holds the stapled app, so a copy dragged out of it opens offline (ERNDL-1384). Its path as dmg.sh's last
+      # line names it, `<path>: <n> bytes` (`build/dist/Pi.dmg` before the rename); the workflow's own name from then on.
       - name: Make and sign the DMG
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
+          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi.app"
-          mv build/dist/Pi.dmg "$RUNNER_TEMP/out/Pi.dmg"
+          made="$(./scripts/dmg.sh "$APP" | tee /dev/stderr | tail -n 1)"
+          mv "${made%: * bytes}" "$RUNNER_TEMP/out/Pi-Roam.dmg"
 
       - name: Delete the signing keychain again
         if: always() && steps.scripts.outcome == 'success'
@@ -351,19 +360,19 @@ jobs:
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
-        run: ./scripts/notarize.sh submit "$RUNNER_TEMP/out/Pi.dmg"
+        run: ./scripts/notarize.sh submit "$RUNNER_TEMP/out/Pi-Roam.dmg"
 
       - name: Staple the DMG
         id: dmg
         run: |
-          ./scripts/notarize.sh staple "$RUNNER_TEMP/out/Pi.dmg"
-          sha256="$(shasum -a 256 "$RUNNER_TEMP/out/Pi.dmg" | cut -c1-64)"
+          ./scripts/notarize.sh staple "$RUNNER_TEMP/out/Pi-Roam.dmg"
+          sha256="$(shasum -a 256 "$RUNNER_TEMP/out/Pi-Roam.dmg" | cut -c1-64)"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Upload the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/out/Pi.zip
+          path: ${{ runner.temp }}/out/Pi-Roam.zip
           archive: false
           retention-days: 30
           if-no-files-found: error
@@ -371,7 +380,7 @@ jobs:
       - name: Upload the DMG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/out/Pi.dmg
+          path: ${{ runner.temp }}/out/Pi-Roam.dmg
           archive: false
           retention-days: 30
           if-no-files-found: error
@@ -393,14 +402,14 @@ jobs:
       - name: Download the app
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Pi.zip
+          name: Pi-Roam.zip
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
       - name: Download the DMG
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Pi.dmg
+          name: Pi-Roam.dmg
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
@@ -410,13 +419,15 @@ jobs:
           APP_SHA256: ${{ needs.release.outputs.app-sha256 }}
           DMG_SHA256: ${{ needs.release.outputs.dmg-sha256 }}
         run: |
-          ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi.zip" "$APP_SHA256" "$RUNNER_TEMP/app"
-          echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi.dmg" | shasum -a 256 -c -
+          app="$(./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam.zip" "$APP_SHA256" "$RUNNER_TEMP/app")"
+          echo "path=$app" >> "$GITHUB_OUTPUT"
+          echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi-Roam.dmg" | shasum -a 256 -c -
 
       - name: Check them as Gatekeeper does
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
-        run: ./scripts/verify-release.sh "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/in/Pi.dmg"
+          APP: ${{ steps.unpack.outputs.path }}
+        run: ./scripts/verify-release.sh "$APP" "$RUNNER_TEMP/in/Pi-Roam.dmg"
 
       # Also after a failed step: the contents report below runs on this Node.
       - name: Read the payload's Node version
@@ -447,7 +458,8 @@ jobs:
       - name: Check every signature and run the app's Pi
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
-        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
+          APP: ${{ steps.unpack.outputs.path }}
+        run: ./scripts/smoke-app.sh "$APP"
 
       # What the release holds, file by file, checked against the lists of pinned code, and its diff against the last
       # signed build (any channel), in the job's summary with the DMG's and the zip's sizes. Also after a failed step,
@@ -458,9 +470,10 @@ jobs:
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/contents" Pi-contents \
-            "$RUNNER_TEMP/in/Pi.dmg" "$RUNNER_TEMP/in/Pi.zip"
+          ./scripts/contents.sh "$APP" "$RUNNER_TEMP/contents" Pi-contents \
+            "$RUNNER_TEMP/in/Pi-Roam.dmg" "$RUNNER_TEMP/in/Pi-Roam.zip"
 
       - name: Upload the contents report
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
@@ -527,7 +540,7 @@ jobs:
         if: steps.channel.outputs.publish == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Pi.dmg
+          name: Pi-Roam.dmg
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
@@ -535,7 +548,7 @@ jobs:
         if: steps.channel.outputs.publish == 'true'
         env:
           DMG_SHA256: ${{ needs.release.outputs.dmg-sha256 }}
-        run: echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi.dmg" | shasum -a 256 -c -
+        run: echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi-Roam.dmg" | shasum -a 256 -c -
 
       - name: Get Sparkle's tools
         if: steps.channel.outputs.publish == 'true'
@@ -548,7 +561,7 @@ jobs:
           FEED: ${{ needs.pick.outputs.feed }}
           CURRENT: ${{ steps.channel.outputs.current }}
         run: |
-          ./scripts/appcast.sh "$RUNNER_TEMP/sparkle/bin" "$RUNNER_TEMP/in/Pi.dmg" "$FEED" "$CURRENT" \
+          ./scripts/appcast.sh "$RUNNER_TEMP/sparkle/bin" "$RUNNER_TEMP/in/Pi-Roam.dmg" "$FEED" "$CURRENT" \
             "$RUNNER_TEMP/appcast"
           unset SPARKLE_PRIVATE_KEY
           cat "$RUNNER_TEMP/appcast/summary.md" >> "$GITHUB_STEP_SUMMARY"

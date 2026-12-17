@@ -53,7 +53,7 @@ import Testing
 		let folder = FileManager.default.temporaryDirectory.appending(path: "launch-\(UUID().uuidString)")
 			.resolvingSymlinksInPath()
 		defer { try? FileManager.default.removeItem(at: folder) }
-		let app = folder.appending(path: "volume/Pi.app", directoryHint: .isDirectory)
+		let app = folder.appending(path: "volume/Pi Roam.app", directoryHint: .isDirectory)
 		let applications = folder.appending(path: "Applications", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
 		try FileManager.default.createDirectory(at: applications, withIntermediateDirectories: true)
