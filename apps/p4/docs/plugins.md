@@ -151,7 +151,7 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says
   "needs install" for every plugin using a `package.json` that changed; one install of it serves them all.
 - **A plugin repository's `package.json`** lists `@earendil-works/p4` as a peer and a dev dependency (types and tests;
-  the running Pi Roam's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or
+  the running Pi's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or
   the other host packages (target §2, "Host packages"). Its `name` plays no role in Pi Roam. Its `tsconfig.json` extends
   `@earendil-works/p4/tsconfig.plugin.json` and its `biome.json` (`"root": true`) `@earendil-works/p4/biome.plugin.json`:
   Pi Roam's own compiler options and Biome rules, shipped with Pi Roam (`config/`; `test/plugin-kit.test.ts` keeps them

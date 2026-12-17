@@ -25,8 +25,8 @@ and the values it applied. Remote Pis come first (owner, 2026-12-01): the channe
 window's channel (ERNDL-1088, its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other).
 
 **Signing in** is Pi Roam's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with
-the macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a browser on Pi Roam
-does. The window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link
+the macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a browser does.
+The window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link
 from the channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at
 first). A page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6),
 numbered as the app's `hello` it answers and told by number as `ready` is (one answering an older `hello` is a document

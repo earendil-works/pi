@@ -96,7 +96,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   path>`), which is its lock as the socket file is on POSIX: the first listen holds it, the kernel frees it when its
   holder exits, so no guard is needed. Pipe names are the whole machine's, so any local user may take that name first:
   the start is refused then, naming the pipe (a denial of service, as the UI's port allows on every system). Such a
-  process cannot answer as Pi Roam: after it listens, the holder writes a new key beside its socket path
+  process cannot answer as the Pi: after it listens, the holder writes a new key beside its socket path
   (`server.key`), and a client sends a nonce first, checks the holder's HMAC of it under that key, and only then sends
   its request; a holder that can't prove itself is `unproven`, nothing it says is used and no pid of its is signalled.
   Other users may open the holder's pipe read-only (a pipe's default access list), never write to it, and the holder
@@ -372,13 +372,13 @@ request and label are made of, for a request, a staging and each `pi.json` gener
 can't be looked at, for any reason, keeps its written path and is refused by the staging with the reason, never
 failing the start, the file's follow or a request), versions (`versions.ts`, semver in the base, which facets can't import), and the
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
-`@earendil-works/p4` peer range admits this Pi Roam; a git ref exactly, through `git ls-remote` with full ref names) and
-fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
-`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
-and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
-reads them, each package's Pi Roam peer range and dependencies (no host package, at any install top either), no `.npmrc`
-at an install top; no text the preview shows from the package (a manifest's fields, a warning) holds a control
-character. Nothing of the package runs and no
+`@earendil-works/p4` peer range admits this Pi's version; a git ref exactly, through `git ls-remote` with full ref
+names) and fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's
+`fetchPlugin` writes `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at
+most 100,000 entries and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker
+as the selection reads them, each package's `@earendil-works/p4` peer range and dependencies (no host package, at any
+install top either), no `.npmrc` at an install top; no text the preview shows from the package (a manifest's fields, a
+warning) holds a control character. Nothing of the package runs and no
 dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside `process.execPath`; git
 and tar from the system, each checked once per server (a check its caller stopped is not kept). The commands
 (`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed

@@ -131,7 +131,7 @@ Elanor, below; a built-in plugin's contract is a copy too): a file of
 another plugin imported by relative path, or a package bundled from its dependencies, is a second module instance, so
 plugins meet only through what the base serves: component tokens, registries, named React contexts (`namedContext`)
 and the contracts Chord binds by name and version. A plugin repository declares `@earendil-works/p4` as a peer and a dev dependency (its type check and tests),
-never in `dependencies`: the running Pi Roam's instance is the one it gets.
+never in `dependencies`: the running Pi's instance is the one it gets.
 
 Every facet is `export default defineFacet((host, self) => { ... })`. A plugin imports Pi Roam through the base's entry
 points and the built-in plugins' contracts, never relatively into another plugin or the base's `src/`; built-ins and
@@ -2978,7 +2978,7 @@ refresh? }` ("Models last refreshed" with Refresh for Manage, `refresh` its `run
 the part runs the refresh in an action of its own and shows its failure where it says). `usableModels(models, source)`
 (`/v1/server/providers`) is the check a catalog's models pass (each one Pi Roam can use, each id once). `AccountCatalog`
 (`/v1/server/providers`) is the stored shape of a login's catalog (`{ models, checkedAt, catalogAt?, source? }`,
-`checkedAt` Pi Roam's clock at the save, 0 for never), Pi Roam's own: an adapter copies pi-ai's `ModelsStoreEntry` into
+`checkedAt` the Pi's clock at the save, 0 for never), Pi Roam's own: an adapter copies pi-ai's `ModelsStoreEntry` into
 it field by field.
 `CheckSchedule` (`/v1/server/providers`) is a background check's timer: `dueAt(at)`, `dueIn(ms)`, `pause()`,
 `resume()` and `run(check, ctx)`, the loop that runs `check` whenever it is due and not paused, woken when either
@@ -5768,7 +5768,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   before its first link) and the arrival address of Global Radius's Settings face (`settings`). For the desktop apps,
   which list and open the owner's other Pis through this Pi's sign-in (the bearer never leaves the Pi):
   `radius-pis` answers the owner's own Pis in the sign-in's organization as Radius lists them (`GET /v1/pi/servers`;
-  shared Pis are left out, as a Pi of Pi Roam opens its page through Radius to its owner only), each with its server id,
+  shared Pis are left out, as a Pi opens its page through Radius to its owner only), each with its server id,
   name, status and `hostBridge` (its page speaks the host bridge, known while it is online), or `notEnabled` (Radius
   doesn't offer Pi to the person); `radius-open { server, path }` answers the one-minute grant Radius mints that opens
   `path` of that Pi on its Radius origin (`POST /v1/pi/servers/{organization}/{server}/open`), `notFound` or
@@ -5838,16 +5838,16 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline and
   trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or gateway
   signs in (the sign-in's verified
-  principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to Pi Roam on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
+  principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to the Pi on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
   the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
   for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
   owner's channels (principal id and organization), Radius users' (of any organization), guests' (an admission) and
   anonymous joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service accounts,
-  streams and Pi clients' channels are refused, 1008) to Pi Roam's own page are opened, each marked with its principal. Pi Roam's answer to a
-  joiner's channel carries `x-radius-admit: <its channel id>` once Pi Roam signed that admission's identity in
+  streams and Pi clients' channels are refused, 1008) to the Pi's own page are opened, each marked with its principal. The Pi's answer to a
+  joiner's channel carries `x-radius-admit: <its channel id>` once the Pi signed that admission's identity in
   (`("pi.radius.admission", <id>)`, recorded in memory by `RelayedIdentitySource.joined` before the answer and taken
   out by it; a page's or a forward's own header of that name never passes). A channel naming one of This device's forwards (the ports plugin's, below)
-  goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never Pi Roam's own
+  goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never the Pi's own
   port): the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008).
   The relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
   `x-radius-public-forward-origin`, a literal `{forward}`), which Pi Roam fills with a forward's id. The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
@@ -8505,7 +8505,7 @@ address, desktop and phone alike:
   it) is told by
   `navigation.activation`, which needs Chrome 123; on Chrome 102 to 122 the page goes to the entry under the stack, as
   after a reload. The one limit: the page sees only its own site's entries (`navigation.entries()`), so Forward past a
-  stack's entry reaches only a page of Pi Roam's own origin; another site's page after it is reached through the
+  stack's entry reaches only a page of the Pi's own origin; another site's page after it is reached through the
   browser's history menu (Forward goes to the entry under the stack, since a stack's entry that is truly the last must
   not stay). An address replaced or a state updated in place on the open stack's entry keeps the stack. A callback (an
   opener's `ended`, the sheets' subscribers) never runs while the operation that produced it is mid-update: it is called
@@ -9019,7 +9019,7 @@ an agent):
 | Written | Kind | Pinned | Key (`PluginSourceKey`) |
 | --- | --- | --- | --- |
 | `npm:@acme/polls@1.2.0` | npm, exact version | yes | `npm:@acme/polls` |
-| `npm:@acme/polls@^1.2`, `@1.x` | npm, range | follows the newest match this Pi Roam runs | same |
+| `npm:@acme/polls@^1.2`, `@1.x` | npm, range | follows the newest match this Pi runs | same |
 | `npm:@acme/polls@next`; `npm:@acme/polls` | npm, dist-tag (`latest` when none is written) | follows the tag | same |
 | `git:github.com/acme/suite@v3`; `…@<40 hex>` | git, a tag; a commit | yes | `git:github.com/acme/suite` |
 | `git:github.com/acme/suite@main`; no ref | git, a branch; the remote's `HEAD` | follows it | same |
@@ -9043,14 +9043,14 @@ named `npm-polls-5x2kq7c4ma3ft` or `git-suite-…/polls` in Chord; people see ea
 reserved: a top folder so named in any other root is left out. A source holds repositories only: a folder of several
 (`folderKind`) is refused for the owner ("add each repository, or put them in your plugin folder").
 
-Versions are the base's (`semver`): a plugin package declares the Pi Roam it runs on as the peer range of
-`@earendil-works/p4` (a range that doesn't admit the running Pi Roam, prereleases included, refuses the install; none is
-a warning). In `/v1`: `PluginSourceKey`, `SOURCE_TEXT_MAX` (4,096 characters: a source's text where it crosses a wire),
-`SourceLayer` (`admin`, `file`, `app`), `Artifact` (what a source resolved to: an npm version, a git commit with the ref
-it came from, a folder) and `shownVersion` (an npm version, a git tag, or a short commit), `UpdateCheck` (`current`,
-`available` with a newer one this Pi Roam can't run beside it, `blocked`, `failed`), `SourceOutcome` and `Rollout` (what
-a change did to each source, and how its batch rolled out), and `changelogSince` (What's new: a CHANGELOG's entries
-above a version's `## [x.y.z]` heading).
+Versions are the base's (`semver`): a plugin package declares the versions of Pi Roam it runs on as the peer range of
+`@earendil-works/p4` (a range that doesn't admit the running Pi's version, prereleases included, refuses the install;
+none is a warning). In `/v1`: `PluginSourceKey`, `SOURCE_TEXT_MAX` (4,096 characters: a source's text where it crosses a
+wire), `SourceLayer` (`admin`, `file`, `app`), `Artifact` (what a source resolved to: an npm version, a git commit with
+the ref it came from, a folder) and `shownVersion` (an npm version, a git tag, or a short commit), `UpdateCheck`
+(`current`, `available` with a newer one this Pi can't run beside it, `blocked`, `failed`), `SourceOutcome` and
+`Rollout` (what a change did to each source, and how its batch rolled out), and `changelogSince` (What's new: a
+CHANGELOG's entries above a version's `## [x.y.z]` heading).
 
 The list has three layers, merged by key, admin over file over app: the device policy's sources, the Pi's `pi.json`
 `plugins.sources` (a relative folder from the file's folder; followed live: each generation makes the list again, and
@@ -9105,25 +9105,26 @@ The agents' tools over them are section 6's ("The control plugin's tools").
 
 On the Plugins page (`plugins/chrome/plugins-page.tsx`, `add-plugin.tsx`, `source-section.tsx`): a plugin's row says
 "Update available: 1.3.0" when its source's last check found one; a source with no plugin to show it (installing,
-failed, missing, refused, needing another Pi Roam) has a row of its own at the list's top, saying how it stands;
-**Update all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply); the
-list ends with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how each
-stands, the offered ones each a checkbox on by default, the trust line "Its server code runs on the server's machine
-with access to all of this Pi's data", Install; a refusal or a source added already said in the sheet; a page's lookup
-sends no `base`, so a relative folder is refused), **Check for updates** (its last run, "Checking…" while one runs) and
-the switch **Check automatically** (read only, "Set in <file>", while the Pi's `pi.json` sets it). A plugin's own view
-(`plugin-view.tsx`, after its state) and a pluginless source's own sheet show the **Source** section (`SourceSection`;
-`PluginSource { plugin, changelog }` finds a plugin's own): the label and the version running, where it is listed ("Added here", "Listed in <file>", "Required by device
-policy", "also added here" when it shadows the app's row), pinned or following, the other plugins of the source,
-"Requested 1.3.0, running 1.2.0" when they differ, how it stands, its last check, and its acts, each its own action:
-**Update to 1.3.0** (what the check found), **Retry** (failed, missing, pending) and **Remove** (a source added here
-only; `ConfirmSheet` naming the plugins that stop; removed from a plugin's view, the page goes back to the list). What
-a change couldn't do (a removal's, an update's, a retry's, Update all's), and the plugins needing a removed source's
-(`neededBy`), stay above the list and in a plugin's view until dismissed (the page slot `SourceNotice`), since the
-section and its buttons go with the source and its offers; a removal that didn't go through says why under its button. In a plugin's view **What's new** follows: "Updated from 1.2.0" (the record's `boundary` for the plugin, set by
-an update) and the CHANGELOG's entries above its `## [1.2.0]` heading (`changelogSince`, over the CHANGELOG the view
-read), the whole CHANGELOG with "Earlier versions aren't marked" when no such heading exists. Sheets are `SheetFrame`s with their own history entry:
-Back closes them.
+failed, missing, refused, needing another version of Pi Roam) has a row of its own at the list's top, saying how it
+stands; **Update all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply);
+the list ends with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how
+each stands, the offered ones each a checkbox on by default, the trust line "Its server code runs on the server's
+machine with access to all of this Pi's data", Install; a refusal or a source added already said in the sheet; a page's
+lookup sends no `base`, so a relative folder is refused), **Check for updates** (its last run, "Checking…" while one
+runs) and the switch **Check automatically** (read only, "Set in <file>", while the Pi's `pi.json` sets it). A plugin's
+own view (`plugin-view.tsx`, after its state) and a pluginless source's own sheet show the **Source** section
+(`SourceSection`; `PluginSource { plugin, changelog }` finds a plugin's own): the label and the version running, where
+it is listed ("Added here", "Listed in <file>", "Required by device policy", "also added here" when it shadows the app's
+row), pinned or following, the other plugins of the source, "Requested 1.3.0, running 1.2.0" when they differ, how it
+stands, its last check, and its acts, each its own action: **Update to 1.3.0** (what the check found), **Retry**
+(failed, missing, pending) and **Remove** (a source added here only; `ConfirmSheet` naming the plugins that stop;
+removed from a plugin's view, the page goes back to the list). What a change couldn't do (a removal's, an update's, a
+retry's, Update all's), and the plugins needing a removed source's (`neededBy`), stay above the list and in a plugin's
+view until dismissed (the page slot `SourceNotice`), since the section and its buttons go with the source and its
+offers; a removal that didn't go through says why under its button. In a plugin's view **What's new** follows: "Updated
+from 1.2.0" (the record's `boundary` for the plugin, set by an update) and the CHANGELOG's entries above its
+`## [1.2.0]` heading (`changelogSince`, over the CHANGELOG the view read), the whole CHANGELOG with "Earlier versions
+aren't marked" when no such heading exists. Sheets are `SheetFrame`s with their own history entry: Back closes them.
 
 The device policy's own sources (npm, git, one repository's folder; a folder of repositories is a root of its own) are
 installed at the start before discovery (`SourcesBase.prepare`): each whose case needs a fetch (not installed yet, a

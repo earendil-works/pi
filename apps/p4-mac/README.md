@@ -464,9 +464,9 @@ Each window shows one Pi and can be switched to another in place:
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
     days offline: the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge (a
     p2 Pi) listed but not showable. Signed out, its listing offers the default Pi's sign-in; Radius not offering Pi to
-    the account is a listing of its own, and so is a default Pi without the Radius commands (an older Pi Roam). While
-    the default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis in a failed
-    listing.
+    the account is a listing of its own, and so is a default Pi without the Radius commands (an older version of
+    Pi Roam). While the default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis
+    in a failed listing.
 
   A Pi known both on This Mac and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has is left out
   of the menus (a stale id at worst shows a Pi twice until it runs again), and `pi(id)` of its Radius identity finds the
@@ -640,7 +640,7 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   bytes or fewer together.
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
-  page), so the window never shows the page by itself when that never comes: a Pi Roam without the host bridge plugin or
+  page), so the window never shows the page by itself when that never comes: a Pi without the host bridge plugin or
   with one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers
   Reload and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a
   second failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show
