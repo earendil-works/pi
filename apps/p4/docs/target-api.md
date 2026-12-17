@@ -1701,15 +1701,18 @@ or a thing; removing a place or a thing."):
 - **Every field is described where the model reads it:** both tools' parameters and rows carry a description per
   field in their schemas (`described(schema, text)`, `/v1`), which code mode renders beside each field's type in the
   declaration `api()` shows (`role: … /* Your effective role at this workspace */`).
-- **The `where` section:** `You are in session "Fix deploy" (s1), in project "webshop" (w1).` (`right below Pi` at the
-  top), then the make tools the model may use there: `You may make things here with pi__markdown_documents__document__make.`: of
-  the kinds the session's `makes` offers, each whose `<agent form>__make` the request offers the model directly, or
-  that its scripts can call while the model is offered code mode; sorted; no such sentence when there are none (a
-  conversation offered no tools hears of none). It reads a `Locate` of the session the extension holds for the
-  worker's life, and the session's `Workspace` from the open harness's objects (`SessionHarness`, `objects.here`;
-  none while no holding is applied): it changes on a rename or a move of the session or its parent, a change of what
-  the agents may make there (a role, a plugin installed or removed, an `override` thing made there) and a make tool
-  offered or withdrawn, each a prompt cache cost once (a document made changes nothing). Until that `Locate` is live (a
+- **The `where` section:** `You are in session s1, in project w1.` (`in no workspace` right below the root), by kind
+  and id, never by name: a rename (a session's automatic first one too) would change the leading prompt, which a model
+  that takes no system message mid-conversation (Gemini, Bedrock) gets rebuilt, missing the provider's cache for the
+  whole conversation; the agent reads names from `pi__things__workspace__workspaces`. Then the make tools the model
+  may use there: `You may make things here with pi__markdown_documents__document__make.`: of the kinds the session's
+  `makes` offers, each whose `<agent form>__make` the request offers the model directly, or that its scripts can call
+  while the model is offered code mode; sorted; no such sentence when there are none (a conversation offered no tools
+  hears of none). It reads a `Locate` of the session the extension holds for the worker's life, and the session's
+  `Workspace` from the open harness's objects (`SessionHarness`, `objects.here`; none while no holding is applied): it
+  changes on a move of the session or its parent, a change of what the agents may make there (a role, a plugin
+  installed or removed, an `override` thing made there) and a make tool offered or withdrawn, each a prompt cache cost
+  once (a document made changes nothing). Until that `Locate` is live (a
   cold worker's first request) it keeps the text the model read last (`shownText` of `/v1/worker/harness`), none at a
   conversation's very first request: a section that disappears and comes back makes Durable send the whole prompt
   again. Things in reach stay out of the prompt (they would change it at every
