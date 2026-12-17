@@ -1,4 +1,4 @@
-import type { Component } from "./tui.ts";
+import type { ChildLineRange, Component } from "./tui.ts";
 
 export const LAYOUT_NODE = Symbol.for("@earendil-works/pi-tui/layout-node");
 
@@ -30,7 +30,13 @@ export interface ScrollLayoutState {
 	readonly overscroll: "chain" | "contain";
 	readonly viewportHeight: number;
 	getContentWidth(width: number): number;
-	updateLayout(contentHeight: number, viewportHeight: number, requestRender: () => void): void;
+	updateLayout(
+		contentHeight: number,
+		viewportHeight: number,
+		requestRender: () => void,
+		contentWidth?: number,
+		childRanges?: readonly ChildLineRange[],
+	): void;
 }
 
 export interface ScrollLayoutNode {

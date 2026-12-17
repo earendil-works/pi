@@ -2,7 +2,7 @@ import type { ScrollView } from "./components/scroll-view.ts";
 import { allocateStackSizes, visibleStackEntries } from "./components/stack.ts";
 import { getLayoutNode } from "./layout-node.ts";
 import { cropKittyImageLine, getKittyImageMetadata, getMaxKittyImageRows, isImageLine } from "./terminal-image.ts";
-import { type Component, CURSOR_MARKER, compositeTuiLine } from "./tui.ts";
+import { type ChildLineRange, type Component, CURSOR_MARKER, Container, compositeTuiLine } from "./tui.ts";
 import {
 	extractAnsiCode,
 	getActiveBackgroundAnsi,
@@ -154,7 +154,17 @@ function layoutComponent(
 		);
 		const contentHeight = childBox.rect.height;
 		const viewportHeight = height === undefined ? contentHeight : Math.max(0, Math.floor(height));
-		node.state.updateLayout(contentHeight, viewportHeight, context.requestRender);
+		let childRanges: readonly ChildLineRange[] | undefined;
+		if (node.component instanceof Container) {
+			childRanges = node.component.getChildLineRanges();
+		} else if (childBox.children.length > 0) {
+			childRanges = childBox.children.map((child) => ({
+				component: child.component,
+				start: child.rect.y - childBox.rect.y,
+				height: child.rect.height,
+			}));
+		}
+		node.state.updateLayout(contentHeight, viewportHeight, context.requestRender, contentWidth, childRanges);
 		translateBox(childBox, previousScrollTop - node.state.scrollTop);
 		const scrollView = node.state as ScrollView;
 		if (node.state.primary || !context.primaryScrollView) context.primaryScrollView = scrollView;

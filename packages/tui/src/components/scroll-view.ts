@@ -1,5 +1,5 @@
 import { LAYOUT_NODE, type ScrollLayoutNode } from "../layout-node.ts";
-import { type Component, Container } from "../tui.ts";
+import { type ChildLineRange, type Component, Container } from "../tui.ts";
 
 export type ScrollViewScrollbar = "hidden" | "auto" | "always";
 
@@ -37,6 +37,8 @@ export class ScrollView extends Container {
 	private transientScrollbarVisible = false;
 	private scrollbarActive = false;
 	private scrollbarHideTimer: NodeJS.Timeout | undefined;
+	private lastContentWidth: number | undefined;
+	private lastChildRanges: readonly ChildLineRange[] | undefined;
 
 	constructor(component: Component, options: ScrollViewOptions = {}) {
 		super();
@@ -186,10 +188,64 @@ export class ScrollView extends Container {
 		}
 	}
 
-	updateLayout(contentHeight: number, viewportHeight: number, requestRender: () => void): void {
-		this.contentHeight = Math.max(0, Math.floor(contentHeight));
+	private remapScrollTopForWidthChange(
+		prevContentHeight: number,
+		nextContentHeight: number,
+		nextChildRanges: readonly ChildLineRange[] | undefined,
+	): number {
+		if (this.lastChildRanges && nextChildRanges && this.lastChildRanges.length > 0 && nextChildRanges.length > 0) {
+			let anchor: ChildLineRange | undefined;
+			for (const range of this.lastChildRanges) {
+				if (range.height > 0 && this.currentScrollTop < range.start + range.height) {
+					anchor = range;
+					break;
+				}
+			}
+			if (!anchor) {
+				for (let i = this.lastChildRanges.length - 1; i >= 0; i--) {
+					if (this.lastChildRanges[i]!.height > 0) {
+						anchor = this.lastChildRanges[i];
+						break;
+					}
+				}
+			}
+			if (anchor) {
+				const nextAnchor = nextChildRanges.find((range) => range.component === anchor.component);
+				if (nextAnchor) {
+					const prevOffset = Math.max(0, Math.min(anchor.height - 1, this.currentScrollTop - anchor.start));
+					const nextOffset =
+						nextAnchor.height === anchor.height
+							? prevOffset
+							: Math.round((prevOffset / anchor.height) * nextAnchor.height);
+					return nextAnchor.start + nextOffset;
+				}
+			}
+		}
+		if (prevContentHeight > 0) {
+			return Math.round((this.currentScrollTop / prevContentHeight) * nextContentHeight);
+		}
+		return this.currentScrollTop;
+	}
+
+	updateLayout(
+		contentHeight: number,
+		viewportHeight: number,
+		requestRender: () => void,
+		contentWidth?: number,
+		childRanges?: readonly ChildLineRange[],
+	): void {
+		const prevContentHeight = this.contentHeight;
+		const nextContentHeight = Math.max(0, Math.floor(contentHeight));
+		const widthChanged =
+			this.lastContentWidth !== undefined && contentWidth !== undefined && contentWidth !== this.lastContentWidth;
+		if (widthChanged && !this.followingEnd && this.currentScrollTop > 0 && prevContentHeight > 0) {
+			this.currentScrollTop = this.remapScrollTopForWidthChange(prevContentHeight, nextContentHeight, childRanges);
+		}
+		this.contentHeight = nextContentHeight;
 		this.currentViewportHeight = Math.max(0, Math.floor(viewportHeight));
 		this.requestRenderCallback = requestRender;
+		if (contentWidth !== undefined) this.lastContentWidth = contentWidth;
+		this.lastChildRanges = childRanges;
 		const maxScrollTop = Math.max(0, this.contentHeight - this.currentViewportHeight);
 		if (this.followingEnd) this.currentScrollTop = maxScrollTop;
 		else this.currentScrollTop = Math.max(0, Math.min(this.currentScrollTop, maxScrollTop));

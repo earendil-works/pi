@@ -526,6 +526,13 @@ export function dispatchMouseToChildLines(
 /**
  * Container - a component that contains other components
  */
+/** Line range of a single child component within a container. */
+export interface ChildLineRange {
+	component: Component;
+	start: number;
+	height: number;
+}
+
 export class Container implements Component {
 	children: Component[] = [];
 	private childLines?: ChildLines;
@@ -574,6 +581,22 @@ export class Container implements Component {
 	[RENDER_CHILD_LINES](width: number): ChildLines {
 		this.childLines = renderChildLines(this.children, width, this.childLines);
 		return this.childLines;
+	}
+
+	/** Returns the start line and height of each direct child from the most recent render, if available. */
+	getChildLineRanges(): ChildLineRange[] | undefined {
+		if (!this.childLines) return undefined;
+		const ranges: ChildLineRange[] = [];
+		let start = 0;
+		for (let i = 0; i < this.childLines.entries.length; i++) {
+			const component = this.childLines.children[i];
+			const height = entryHeight(this.childLines.entries[i]!);
+			if (component) {
+				ranges.push({ component, start, height });
+			}
+			start += height;
+		}
+		return ranges;
 	}
 }
 

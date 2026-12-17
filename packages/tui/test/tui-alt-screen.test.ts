@@ -22,7 +22,7 @@ import {
 	resetCapabilitiesCache,
 	setCapabilities,
 } from "../src/terminal-image.ts";
-import { CURSOR_MARKER, renderFakeCursor, type TuiMouseEvent } from "../src/tui.ts";
+import { CURSOR_MARKER, Container, renderFakeCursor, type TuiMouseEvent } from "../src/tui.ts";
 import { TuiAltScreen } from "../src/tui-alt-screen.ts";
 import { stripTerminalSequences, visibleWidth } from "../src/utils.ts";
 import { defaultEditorTheme } from "./test-themes.ts";
@@ -2383,6 +2383,72 @@ describe("TuiAltScreen", () => {
 		terminal.sendInput("\x1b[5~"); // PageUp scrolls the transcript again
 		await terminal.waitForRender();
 		assert.ok(tui.viewportTop < topWithoutMenu);
+		tui.stop();
+	});
+
+	it("preserves anchored message scroll position when terminal width resizes (#13255)", async () => {
+		const terminal = new VirtualTerminal(20, 4);
+		const tui = new TuiAltScreen(terminal);
+		const document = new Container();
+		// Each message wraps to 3 lines at width 20 and 1 line at width 60
+		document.addChild(new Text("MSG0: alpha bravo charlie delta echo foxtrot", 0, 0));
+		document.addChild(new Text("MSG1: alpha bravo charlie delta echo foxtrot", 0, 0));
+		document.addChild(new Text("MSG2: target message to keep in view on resize", 0, 0));
+		document.addChild(new Text("MSG3: alpha bravo charlie delta echo foxtrot", 0, 0));
+		document.addChild(new Text("MSG4: alpha bravo charlie delta echo foxtrot", 0, 0));
+		document.addChild(new Text("MSG5: alpha bravo charlie delta echo foxtrot", 0, 0));
+		document.addChild(new Text("MSG6: alpha bravo charlie delta echo foxtrot", 0, 0));
+		document.addChild(new Text("MSG7: alpha bravo charlie delta echo foxtrot", 0, 0));
+		const transcript = new ScrollView(document, { follow: "end", primary: true });
+		tui.setLayoutRoot(transcript);
+		tui.start();
+		await terminal.waitForRender();
+
+		// Scroll up to the start of MSG2 (MSG0 and MSG1 each take 3 lines at width 20 -> line 6)
+		const rangesBefore = document.getChildLineRanges();
+		assert.ok(rangesBefore && rangesBefore.length === 8);
+		transcript.scrollTo(rangesBefore[2]!.start);
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.ok(terminal.getViewport()[0]!.startsWith("MSG2:"));
+
+		// Widen terminal so earlier messages unwrap to fewer lines
+		terminal.resize(60, 4);
+		await terminal.waitForRender();
+		assert.ok(
+			terminal.getViewport()[0]!.startsWith("MSG2:"),
+			`Expected MSG2 at top after widening, got: ${JSON.stringify(terminal.getViewport())}`,
+		);
+
+		// Narrow terminal back so earlier messages re-wrap to more lines
+		terminal.resize(20, 4);
+		await terminal.waitForRender();
+		assert.ok(
+			terminal.getViewport()[0]!.startsWith("MSG2:"),
+			`Expected MSG2 at top after narrowing, got: ${JSON.stringify(terminal.getViewport())}`,
+		);
+		tui.stop();
+	});
+
+	it("preserves proportional scroll position for single-child text on width resize (#13255)", async () => {
+		const terminal = new VirtualTerminal(20, 4);
+		const tui = new TuiAltScreen(terminal);
+		const longText = Array.from({ length: 10 }, (_, i) => `item${i}: 0123456789abcdef0123456789`).join("\n");
+		const transcript = new ScrollView(new Text(longText, 0, 0), { follow: "end", primary: true });
+		tui.setLayoutRoot(transcript);
+		tui.start();
+		await terminal.waitForRender();
+
+		// Scroll into the wrapped document (30 lines at width 20 -> line 10)
+		transcript.scrollTo(10);
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.strictEqual(transcript.scrollTop, 10);
+
+		// Widen to 60 columns (unwraps to 10 lines -> proportional scrollTop = Math.round(10 / 30 * 10) = 3)
+		terminal.resize(60, 4);
+		await terminal.waitForRender();
+		assert.strictEqual(transcript.scrollTop, 3);
 		tui.stop();
 	});
 });
