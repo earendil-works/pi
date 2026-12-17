@@ -145,7 +145,7 @@ function page(nonce: string, stylesheets: readonly string[], body: string, scrip
 		'<html lang="en">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
-		"<title>Pi</title>",
+		"<title>Pi Roam</title>",
 		...[...stylesheets, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		"<main>",
 		`<p id=status>${messages("signingIn")}</p>`,

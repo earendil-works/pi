@@ -304,7 +304,7 @@ final class PackagedApp {
 extension XCUIApplication {
 	/// Whether the app shows p4's page within `seconds` (in the accessibility tree only once the cover went).
 	func showsPage(within seconds: TimeInterval) -> Bool {
-		windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
+		windows.firstMatch.webViews["Pi Roam"].waitForExistence(timeout: seconds)
 	}
 }
 

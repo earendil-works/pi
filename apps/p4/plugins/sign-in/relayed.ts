@@ -189,7 +189,7 @@ function page(path: string, nonce: string): string {
 		'<html lang="en">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
-		"<title>Pi</title>",
+		"<title>Pi Roam</title>",
 		`<p id=status>${messages("signingIn")}</p>`,
 		`<script nonce="${nonce}">`,
 		"const status = document.getElementById('status');",

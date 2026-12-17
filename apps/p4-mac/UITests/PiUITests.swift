@@ -86,9 +86,9 @@ final class PiUITests: XCTestCase {
 	}
 
 	/// p4's page in `window`, uncovered: the web view is out of the accessibility tree while covered, and its label is
-	/// the document's title, which p4's page always has (`<title>Pi</title>`, apps/p4/src/server.ts).
+	/// the document's title, which p4's page always has (`<title>Pi Roam</title>`, apps/p4/src/server.ts).
 	private func p4Page(in window: XCUIElement) -> XCUIElement {
-		window.webViews["Pi"]
+		window.webViews["Pi Roam"]
 	}
 
 	/// Clicks at `y` points below the window's top edge, at the horizontal centre of `element`.
