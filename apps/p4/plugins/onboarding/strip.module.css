@@ -1,7 +1,6 @@
 /* Global's map (strip.tsx), in Home's look: no frame, the floor six medium squares across (0.375rem
- * apart, Home's floor gap), its dim cells as Home's dim squares, the session's frame below, then the caption as Home's lines under its
- * floor (a 1rem swatch in a narrow column beside the words; the slot's dashed coral one while the slot stands). The
- * floor centred, the title and the caption from its left edge (the caption may run wider). On `places` the floor gets a ring in the information blue;
+ * apart, Home's floor gap), its dim cells as Home's dim squares, the session's frame below, then the caption, a plain line under its
+ * floor. The floor centred, the title and the caption from its left edge (the caption may run wider). On `places` the floor gets a ring in the information blue;
  * on the first screen the map waits for the logo to build, then draws itself in: a fade and a small grow (a fade alone
  * with reduced motion). Home's sizes where Elanor has none (in rem); Elanor's tokens, the logo's among them. */
 
@@ -52,10 +51,6 @@
 }
 
 .caption {
-	display: grid;
-	grid-template-columns: 1.25rem minmax(0, 1fr);
-	align-items: start;
-	gap: var(--semantic-dimension-space-padding-large);
 	/* From the floor's left edge, wider than the floor: its lines stay a line or two. */
 	align-self: start;
 	margin-inline-start: max(0px, calc((100% - var(--floor)) / 2));
@@ -73,20 +68,6 @@
 	text-wrap: pretty;
 	-webkit-user-select: text;
 	user-select: text;
-}
-
-.swatch {
-	justify-self: center;
-	inline-size: 1rem;
-	block-size: 1rem;
-	margin-block-start: 0.1875rem;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
-}
-
-.swatch[data-slot] {
-	border: 1.5px dashed var(--semantic-color-logo-symbol-2);
-	background: color-mix(in oklch, var(--semantic-color-logo-symbol-2) 14%, transparent);
 }
 
 @keyframes line-rise {

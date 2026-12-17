@@ -3,7 +3,7 @@
 // reference's choices did. Once one is signed in, its card's mark flies into the box's slot as on Home (`GlobalStage`;
 // a phone, reduced motion or a sign-in with no card make it appear in place), the choice staying until it landed; then
 // this step places it (`stage.place`), at once when one was there on arrival. Placed: Home's Models card (each provider
-// with its models' count and Disconnect, Sign in for another) with Session defaults' model rows: Next waits for a model
+// with its models' count and Disconnect, Add another provider) with Session defaults' model rows: Next waits for a model
 // picked. The last provider disconnected, the step starts over at the choice.
 
 import { Button } from "@earendil-works/elanor-react";
@@ -205,8 +205,8 @@ function MarkLanding({
 /**
  * Who is connected, as Home's Models card: each provider's row (its mark, name, models' count and Disconnect, asked
  * first as Home's: the provider deleted), Session defaults' model rows (Next waits for a pick: what to do said above
- * them while none is; in the craft track, once one is, the model new sessions start with), and Sign in for another
- * provider (Home's, for who may make one). Switching is picking another provider's model: nothing to disconnect first.
+ * them while none is; in the craft track, once one is, the model new sessions start with), and Add another
+ * provider (Home's Sign in, for who may make one). Switching is picking another provider's model: nothing to disconnect first.
  */
 function Connected({
 	pi,
@@ -275,7 +275,7 @@ function Connected({
 			{maker ? (
 				<div className={styles.acts}>
 					<Button data-tour-sign-in="" hierarchy="secondary" onClick={() => setAdding(true)}>
-						{t("signIn")}
+						{t("addProvider")}
 					</Button>
 				</div>
 			) : null}

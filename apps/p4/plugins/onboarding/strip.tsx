@@ -2,8 +2,8 @@
 // things the walk reached (`useBoxThings`): the model providers with their marks, This device, Session defaults,
 // coding tools, AGENTS.md files and skills, each once its step is done or its thing placed (the card's hero morphed
 // into it, sharing its name `thing-<step>`); the cells nothing fills yet dim, as Home's. A title above them (`title`);
-// below them the session and its project framed (its `children`), then the step's caption as Home's lines under its
-// floor, a swatch beside the words. On the provider step, while none is connected or one is on its way, the slot stands
+// below them the session and its project framed (its `children`), then the step's caption, a plain line under its
+// floor. On the provider step, while none is connected or one is on its way, the slot stands
 // first, the flight's target (`GlobalStage`), and the provider lands there. A square opens the step that brought its
 // thing in (`open`), back or forward. The floor gets a ring on `places` (the reference lit Global's label) and on the
 // first screen draws itself in once the logo has built (`GlobalStage.built`).
@@ -105,7 +105,6 @@ export function GlobalBox({ step, track, placed, open, title, caption, children 
 			{caption === undefined ? null : (
 				// Keyed by its step, so each step's line rises in, as the card does.
 				<div className={styles.caption} data-tour-caption="" key={step}>
-					<span aria-hidden="true" className={styles.swatch} data-slot={withSlot ? "" : undefined} />
 					<p>{caption}</p>
 				</div>
 			)}

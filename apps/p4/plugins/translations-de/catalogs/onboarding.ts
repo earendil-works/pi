@@ -23,7 +23,7 @@ export const catalog = {
 		slotLabel: "Ein Modellanbieter: das Ding, das du hinzufügst",
 		modelsCount: (count: number) => `${count} Modelle`,
 		disconnect: "Trennen",
-		signIn: "Anmelden",
+		addProvider: "Weiteren Anbieter hinzufügen",
 		disconnectTitle: (name: string) => `${name} trennen?`,
 		disconnectNote:
 			"Sitzungen, die seine Modelle nutzen, arbeiten erst weiter, wenn ein anderer Modellanbieter gewählt ist.",

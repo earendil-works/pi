@@ -166,7 +166,9 @@ function RadiusCard({
 	const manage = held?.can.manage;
 	const action = useAction(held);
 	const mark = useRef<HTMLSpanElement>(null);
-	const modelsOff = held !== undefined && held.data.account.status === "signedIn" && !held.data.models;
+	// Both fields read on every render: the hold warns about a read field a render never touches.
+	const signedIn = held?.data.account.status === "signedIn";
+	const modelsOff = held !== undefined && !held.data.models && signedIn;
 	const turnOn: SignInPressState | undefined =
 		manage === undefined || !modelsOff
 			? undefined
