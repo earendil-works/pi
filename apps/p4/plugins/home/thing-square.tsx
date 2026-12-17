@@ -240,13 +240,24 @@ export type ProviderSquareProps = {
 	readonly active: boolean;
 	readonly arrival: ProviderArrival;
 	readonly onOpen?: () => void;
+	/** What a press does, for assistive tech (none: its name alone). */
+	readonly pressLabel?: string;
 	readonly morph?: string;
 	readonly caption?: SquareCaption;
 	readonly size?: SquareSize;
 };
 
 /** A model provider's square: its own mark on the canvas, arriving as `arrival` says. */
-export function ProviderSquare({ thing, active, arrival, onOpen, morph, caption, size }: ProviderSquareProps) {
+export function ProviderSquare({
+	thing,
+	active,
+	arrival,
+	onOpen,
+	pressLabel,
+	morph,
+	caption,
+	size,
+}: ProviderSquareProps) {
 	return (
 		<Cell
 			caption={caption}
@@ -258,7 +269,7 @@ export function ProviderSquare({ thing, active, arrival, onOpen, morph, caption,
 				"data-mark": markShapeOf(thing.kind),
 			}}
 			press={{
-				"aria-label": thing.name,
+				"aria-label": pressLabel ?? thing.name,
 				"data-provider-square": "",
 				"data-thing-id": thing.thing,
 				onClick: onOpen,

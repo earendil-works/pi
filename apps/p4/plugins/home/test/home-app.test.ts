@@ -260,6 +260,34 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.wait(present("[data-home-defaults]"));
 				await browser.screenshot(join(SHOTS, `home-connected-${form}.png`));
+				// The landed provider pressed: the choice again, Back to Session defaults; another provider landing takes the
+				// slot, the first joins the floor.
+				const first = await browser.evaluate<string>(
+					`document.querySelector("[data-floor] [data-provider-square]").getAttribute("data-thing-id")`,
+				);
+				const again = async () => {
+					await browser.wait(present(`[data-provider-square][role="button"]`));
+					await browser.evaluate(`document.querySelector("[data-floor] [data-provider-square]").click()`);
+					await browser.wait(present(`[data-act="choose"] [data-provider="radius"]`));
+				};
+				await again();
+				await browser.evaluate(press("Back"));
+				await browser.wait(present(`[data-home-app][data-phase="connected"] [data-act="defaults"]`));
+				await again();
+				// SAFETY: the page signed in as a person (`freshPi`).
+				const second = await testModelProvider(
+					page.server,
+					{ workspace: pi, by: page.as as Person, name: "Faux 2" },
+					context,
+				);
+				await browser.wait(present(`[data-floor] [data-provider-square][data-thing-id="${second}"]`));
+				await browser.wait(present(`[data-home-app][data-phase="connected"] [data-act="defaults"]`));
+				assert.equal(
+					await browser.evaluate(present(`[data-floor] [data-thing-id="${first}"]`)),
+					true,
+					"the first on the floor",
+				);
+				await browser.screenshot(join(SHOTS, `home-another-${form}.png`));
 				// Continue opens the app that asked; Back is home, now the returning Home.
 				await browser.evaluate(press("Continue"));
 				await browser.wait(`location.search === "?app=pi.coding.app"`);
