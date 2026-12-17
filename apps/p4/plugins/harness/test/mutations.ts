@@ -551,8 +551,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a send is refused at its write once the work ended during its lookup",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry);",
-		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry);",
+		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
+		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
 		tests: RUNTIME,
 	},
 	{
@@ -1212,10 +1212,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: readers drop the sender block by position",
 		file: `${H}/contract.ts`,
-		find: "return parts.slice(1, parts.length - expansions);",
-		replace: "return parts.slice(0, parts.length - expansions);",
+		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+		replace: "return parts.slice(inputChat(entry) === undefined ? 0 : 1, parts.length - expansions);",
 		tests: CONTRACT,
 		fails: "the block dropped, the typed words kept",
+	},
+	{
+		rule: "chat mode: readers drop the chat digest by position, right after the sender block",
+		file: `${H}/contract.ts`,
+		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+		replace: "return parts.slice(1, parts.length - expansions);",
+		tests: CONTRACT,
+		fails: "only the said text",
 	},
 	{
 		rule: "ERNDL-1485: the senders section is installed right after code mode's",

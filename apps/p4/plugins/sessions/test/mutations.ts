@@ -520,11 +520,27 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1485: a send's author is its admitted person; a request id each sender's own",
 		file: `${S}/agent-conversation.ts`,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
-		find: "requestId: `sessions:${author.person}:${requestId}`",
+		find: "const request = `sessions:${author.person}:${requestId}`;",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in place, a template literal there.
-		replace: "requestId: `sessions:${requestId}`",
+		replace: "const request = `sessions:${requestId}`;",
 		tests: [`${S}/test/agent-conversation.test.ts`],
 		fails: "one input per sender",
+	},
+	{
+		rule: "chat mode: a send to the people is a chat entry, never an input",
+		file: `${S}/agent-conversation.ts`,
+		find: 'if (to === "people" && !mentionsOwnAgent(mentions, session)) {',
+		replace: "if (false) {",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "a chat entry, no input",
+	},
+	{
+		rule: "chat mode: the chat a send passed on to the agent is heard",
+		file: `${S}/agent-conversation.ts`,
+		find: "if (chat !== undefined) await markHeard(opened, chat.upTo, ctx);",
+		replace: "",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "the chat passed on once",
 	},
 	{
 		rule: "ERNDL-1485: the session's own worker and the server send nothing through the feed",

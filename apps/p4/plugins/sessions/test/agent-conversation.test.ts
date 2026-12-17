@@ -39,7 +39,7 @@ import {
 	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ConversationKey, conversationKey, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
+import { ConversationKey, conversationKey, INPUT_ENTRY, inputChat } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION, refused, within } from "@earendil-works/p4/v1/testing";
 import {
 	type CompactionStatus,
@@ -63,9 +63,12 @@ import {
 	SETTINGS,
 } from "../../../test/harness-world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
+import { digestText, MAX_DIGEST_MESSAGES } from "../chat.ts";
 import {
 	AgentConversation,
 	type AgentThingId,
+	type ChatData,
+	ChatEntry,
 	EntriesPage,
 	EntriesQuery,
 	ImageRef,
@@ -464,6 +467,100 @@ describe("how a send reaches a working agent", () => {
 			assert.deepEqual(modes(view), ["steer", "followUp"]);
 			gate.resolve();
 		});
+	});
+});
+
+describe("chat mode", () => {
+	/** The main conversation's entries once the agent is idle, oldest first. */
+	async function entries() {
+		const harness = await w.harness(context);
+		await harness.durable.waitForIdle(context);
+		const root = await harness.durable.root(context);
+		return (await root.entries({ order: "ascending" }, 200, undefined, context)).items;
+	}
+
+	it("a send to the people is a chat entry, shown at once and starting no run; a retry writes it once", async () => {
+		const ann = await s.n.person("Ann");
+		await feeding(ann, async (feed, ctx) => {
+			const chat = { parts: ["lunch?"], whenBusy: "steer" as const, to: "people" as const, requestId: "c1" };
+			await feed.submit(chat, ctx);
+			await feed.submit(chat, ctx);
+			const view = await viewWith(feed, 1, ctx);
+			assert.deepEqual(
+				view.entries.map(({ kind }) => kind),
+				[ChatEntry.kind],
+				"a chat entry, no input",
+			);
+		});
+		const [entry, ...rest] = await entries();
+		assert.equal(rest.length, 0, "one entry: no input, no answer");
+		assert.equal(entry?.model, undefined, "nothing the model reads");
+		const data = entry?.data as ChatData;
+		assert.deepEqual(
+			{ ...data, sentAt: typeof data.sentAt },
+			{
+				author: { kind: "person", person: ann.person, name: "Ann" },
+				said: "lunch?",
+				mentions: [],
+				sentAt: "number",
+			},
+		);
+	});
+
+	it("the next send to the agent carries the chat since it last heard, after its sender block; the next one none", async () => {
+		const ann = await s.n.person("Ann");
+		const ben = await s.n.person("Ben");
+		FAUX.setResponses([fauxAssistantMessage("booked"), fauxAssistantMessage("you're welcome")]);
+		const say = (person: P4Principal, text: string, to: "agent" | "people", requestId: string) =>
+			feeding(person, (feed, ctx) => feed.submit({ parts: [text], whenBusy: "steer", to, requestId }, ctx));
+		await say(ann, "lunch?", "people", "c1");
+		await say(ben, "at noon", "people", "c2");
+		await say(ann, "book a table", "agent", "a1");
+		await entries();
+		await say(ben, "thanks", "agent", "a2");
+		const inputs = (await entries()).filter(({ kind }) => kind === INPUT_ENTRY);
+		const digest = digestText(
+			[
+				{ name: "Ann", said: "lunch?" },
+				{ name: "Ben", said: "at noon" },
+			],
+			0,
+		);
+		assert.deepEqual(
+			inputs.map((entry) => entry.model?.[0]?.content),
+			[
+				[
+					{ type: "text", text: `<sender kind="person" person="${ann.person}" name="Ann"/>` },
+					{ type: "text", text: digest },
+					{ type: "text", text: "book a table" },
+				],
+				[
+					{ type: "text", text: `<sender kind="person" person="${ben.person}" name="Ben"/>` },
+					{ type: "text", text: "thanks" },
+				],
+			],
+			"the chat passed on once",
+		);
+		assert.deepEqual(
+			inputs.map((entry) => inputChat(entry)),
+			[{ messages: 2 }, undefined],
+			"counted in the entry",
+		);
+	});
+
+	it("keeps at most the newest 100 messages for the agent, counting the ones left out", async () => {
+		const ann = await s.n.person("Ann");
+		FAUX.setResponses([fauxAssistantMessage("ok")]);
+		await feeding(ann, async (feed, ctx) => {
+			for (let at = 1; at <= MAX_DIGEST_MESSAGES + 2; at++)
+				await feed.submit({ parts: [`m${at}`], whenBusy: "steer", to: "people", requestId: `c${at}` }, ctx);
+			await feed.submit({ parts: ["sum it up"], whenBusy: "steer", requestId: "a1" }, ctx);
+		});
+		const input = (await entries()).find(({ kind }) => kind === INPUT_ENTRY);
+		const digest = (input?.model?.[0]?.content as { text: string }[])[1]!.text;
+		assert.match(digest, /\(2 earlier messages left out\)\nAnn: m3\n/);
+		assert.match(digest, /Ann: m102\n<\/chat>$/);
+		assert.deepEqual(inputChat(input), { messages: MAX_DIGEST_MESSAGES });
 	});
 });
 

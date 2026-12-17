@@ -6,6 +6,7 @@
 import { githubTags, repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
 import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
+import { ChatEntry } from "@earendil-works/p4/v1/sessions";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { listedCalls } from "./cards.ts";
@@ -222,6 +223,8 @@ const KNOWN = {
 	compaction: "pi.compaction",
 	reset: "pi.reset",
 	system: "pi.system",
+	// A person's message to the people here (chat mode): a message row as an input's.
+	chat: ChatEntry.kind,
 } as const;
 
 /** A script's call's row key, the same live and settled. */
@@ -312,7 +315,8 @@ export function committedRows(
 				assistantRows(entry, results, activity, rows, cache, calls, duplicateAnswerTimes, revealEntry);
 				break;
 			case KNOWN.input:
-			case KNOWN.user: {
+			case KNOWN.user:
+			case KNOWN.chat: {
 				activity.flush();
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "user", key, entry })));

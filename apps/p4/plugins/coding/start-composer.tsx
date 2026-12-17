@@ -38,7 +38,6 @@ import {
 	type LocationChoiceOrNull,
 	type SendPart,
 	SessionWorkspace,
-	type WhenBusy,
 } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
@@ -74,6 +73,7 @@ import {
 	Composer,
 	type ComposerHandle,
 	type FilesAtSend,
+	type SendHow,
 	TranscriptColumn,
 } from "@earendil-works/p4/v1/web/transcript";
 import {
@@ -254,8 +254,8 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		location,
 	});
 	const whenKnown = useWhenKnown(start.kind === "waiting" ? undefined : start);
-	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
-	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context, files?: FilesAtSend) => {
+	// A session not made yet has no run to steer or wait for, nor people to chat with: `how` means nothing here.
+	const send = async (parts: readonly SendPart[], _how: SendHow, context: Context, files?: FilesAtSend) => {
 		// The place of this send, as the person saw it when sending; the screen it was sent from.
 		const asked = where;
 		const closing = screen.current.signal;

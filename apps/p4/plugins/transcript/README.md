@@ -18,7 +18,8 @@ their own entries and tool cards.
   (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session frame's header items and side
   entries).
 - **Commands**: Stop run, Compact context…, Detail level…, and the composer's keys Send message (Enter), Queue message
-  (Alt+Enter) and Stop the agent (Escape).
+  (Alt+Enter), Send to Pi in chat mode, to people otherwise (Mod+Enter), Turn chat mode on or off (Mod+Shift+Enter)
+  and Stop the agent (Escape).
 
 ## For people
 
@@ -31,7 +32,12 @@ their own entries and tool cards.
 - **Detail level** (Answers only, Standard, With thinking, Every step): set in your own settings or with Detail
   level… in the command menu.
 - **Writing.** "Message Pi…": Send (Enter) steers a working agent, taken at its next step; Queue (Alt+Enter, or Send's
-  menu by right click or long press) waits until its run ended. Your queued messages have Edit and Cancel. `@` names
+  menu by right click or long press) waits until its run ended.
+- **Chat mode**, each person's own, in a session's main conversation: the switch right after Attach (or
+  Mod+Shift+Enter). While on, messages go to the people here ("Message the people here… @Pi asks Pi") and show with
+  "Chat" below them; mentioning @Pi, Mod+Enter or Send's menu's Send to Pi sends one to Pi, which then also reads what
+  was said since it last heard. Off, Mod+Enter or Send to people sends one to the people. It starts on when someone
+  else is in the session the first time you open it on a device, off when you are alone, and only you change it. Your queued messages have Edit and Cancel. `@` names
   people, things and files; `/` offers prompt templates and `/compact`. The draft is kept per device across page
   loads.
 - **Files**: pasted, dropped on the conversation or picked with Attach, each uploads at once into the session's

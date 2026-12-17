@@ -250,8 +250,9 @@ been permanently removed in the meantime, stop the server and remove the old ind
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
-`submit({ parts, whenBusy, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
-`steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
+`submit({ parts, whenBusy, to?, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
+`steer`, at its next step, or `followUp`, once the run ended; `to`, chat mode's `people` or the default `agent`:
+"Chat mode" below), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
 queue), `returned` (followed state: the caller's queued messages Stops withdrew, live, from the conversation's
 `ReturnsDoc`) and `take({ item })` (each taken back once), `abort()` (Stop), `compact({ instructions? })` (Configure:
@@ -265,7 +266,7 @@ waiting `compact` answers as for any aborted one), a blocking one, which its run
 fail the run, by stopping the conversation as Stop does (the run "Stopped", a hand-asked compaction with it); one no
 longer listed is left as it ended; an automatic one cancelled may start again at the run's next step, as in pi). One
 local object per conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its
-contract is at version 10: a page's holder
+contract is at version 11: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
@@ -574,6 +575,35 @@ app's Share sheet, which gives `Share` who is here: their rows first and marked)
 alone. Both come
 through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`, a chip in the session's dock
 above the composer.
+
+### Chat mode
+
+With more than one person in a session, people talk to each other in its transcript and Pi acts only when asked
+([ERNDL-952 Chat mode](https://linear.app/earendil/issue/ERNDL-952)). Whom a message goes to is the sender's own
+choice, not the session's: two people may be in different modes at once.
+
+- **The choice** (`transcript/chat-mode.tsx`): per person, session and device, a stored page slot. It is decided once,
+  the first time the person's composer shows the session's main conversation: on when someone else is here then
+  (`SessionPresence`, waiting until it counts the reader), off when they are alone. From then on only the person
+  switches it: Anna talking to Pi alone stays in direct mode when Ben joins, and Ben starts in chat mode. A subagent's
+  composer has none.
+- **The composer**: a switch right after Attach (pressed while on), Mod+Shift+Enter (`pi.transcript.chat-mode`) in the
+  field; while on, the field says "Message the people here… @Pi asks Pi". Send and Enter go as the mode says; Send
+  other (Mod+Enter, `pi.transcript.send-other`) and Send's menu ("Send to Pi", "Send to people") the other way. The
+  composer's `send(parts, how, ctx)` gets `how: SendHow`, `{ whenBusy, to }`.
+- **The send** (`AgentConversation.submit`'s `to`, `SendTo`; left out: `agent`): `people` writes a chat message, a
+  `ChatEntry` (`pi.sessions.chat`, data `ChatData`: the person, the said text, the mentions at their places as sent,
+  `sentAt`) as a display-only Durable write, so it shows at once, also while the agent works, and starts no run; a
+  retry of its request id writes nothing again. A chat message mentioning the session's own agent (the party type's
+  `{ kind: "agent", session }`, `@Pi`) goes to the agent instead.
+- **What the agent hears** (`sessions/chat.ts`): every person's input to the agent, in either mode, carries the chat it
+  hasn't heard yet, a `<chat>` block of a line per message by name (`digestText`), placed by the harness right after
+  the sender block (`OpenHarness.submit`'s `chat`, `ChatDigest`; the entry's `chat: { messages }`, read with
+  `inputChat`; `saidParts` drops it by position). What waits is kept in the conversation's `ChatDoc`, written in the
+  chat entry's own commit: at most 100 messages (`MAX_DIGEST_MESSAGES`), the ones dropped counted in the digest. A
+  digest is marked heard after its input was submitted: a failed send passes nothing on, two sends at once may both
+  carry it. The senders prompt section says how to read the block.
+- **The transcript** draws a chat message as its person's message (`saidOf`, a `user` row) with the note "Chat" below.
 
 ### Read marks
 

@@ -267,9 +267,41 @@
 	display: contents;
 }
 
-/* Attach, the first of the controls (Max's spec): Send and the parts' buttons keep to the end. */
+/* Attach, the first of the controls (Max's spec): Send and the parts' buttons keep to the end. Chat mode's switch,
+ * where the composer has one, stands right after it and keeps the rest to the end in its place. */
 .attach {
 	margin-inline-end: auto;
+}
+
+.attach:has(+ .chatToggle) {
+	margin-inline-end: 0;
+}
+
+.chatToggle {
+	--chat-toggle-edge: transparent;
+
+	margin-inline-end: auto;
+}
+
+/* On: the neutral fill of a switch left on (the coding rail's toggles), never the accent. The fill is a background,
+ * which forced colours drop: an edge says it then, and for a person who asks for more contrast. Elanor's icon button
+ * has no border and sizes its border box, so the edge moves nothing. */
+.chatToggle[aria-pressed="true"] {
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-toggle-edge);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-icon-primary);
+}
+
+@media (prefers-contrast: more) {
+	.chatToggle[aria-pressed="true"] {
+		--chat-toggle-edge: var(--semantic-color-border-primary);
+	}
+}
+
+@media (forced-colors: active) {
+	.chatToggle[aria-pressed="true"] {
+		--chat-toggle-edge: Highlight;
+	}
 }
 
 /* Send's menu trigger: no box of its own, so Send stays a control of the row. */

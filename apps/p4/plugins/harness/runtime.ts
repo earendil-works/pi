@@ -337,7 +337,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		locations,
 		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
-		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry }, context) => {
+		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat }, context) => {
 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
 				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
@@ -354,7 +354,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			const draft = inputDraft(author, expanded.text, placed, entry);
+			const draft = inputDraft(author, expanded.text, placed, entry, chat);
 			return (await target.submit({ ...draft, requestId, whenBusy }, context)).id;
 		},
 	};

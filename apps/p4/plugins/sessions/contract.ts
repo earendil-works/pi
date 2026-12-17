@@ -11,6 +11,7 @@ import {
 	editor,
 	type IdOf,
 	int,
+	type JsonValue,
 	listOf,
 	lit,
 	map,
@@ -42,7 +43,7 @@ import {
 	SentMention,
 	ToolsAllowlist,
 } from "@earendil-works/p4/v1/harness";
-import { defineMentionType, MentionPart } from "@earendil-works/p4/v1/mentions";
+import { defineMentionType, MentionPart, type MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -626,15 +627,57 @@ export const WhenBusy = oneOf("steer", "followUp");
 export type WhenBusy = Static<typeof WhenBusy>;
 
 /**
+ * Whom a person's message goes to (chat mode, per person): `agent`, the conversation's agent, as every input; `people`,
+ * the people in the session, as a chat message the agent doesn't act on (a `ChatEntry`), unless it mentions the
+ * session's own agent (`@Pi`), which sends it to the agent. Either way a message the agent gets carries the chat it
+ * hasn't heard yet (`ChatDigest`).
+ */
+export const SendTo = oneOf("agent", "people");
+
+/** Whom a person's message goes to (see `SendTo`). */
+export type SendTo = Static<typeof SendTo>;
+
+/**
  * A message to send: its parts in order (words and mentions; the said text they make, at most `SAID_MAX` long and not
- * blank), how it reaches the agent while it works (`whenBusy`) and an id the client chose (a retried send with the
- * same id is taken once).
+ * blank), how it reaches the agent while it works (`whenBusy`), whom it goes to (`to`, left out: the agent) and an id
+ * the client chose (a retried send with the same id is taken once).
  */
 export const Send = obj({
 	parts: arr(SendPart, { min: 1, max: 1_000 }),
 	whenBusy: WhenBusy,
+	to: opt(SendTo),
 	requestId: str({ min: 1, max: 200 }),
 });
+
+/**
+ * A chat message's mention as the entry stores it: its type and subject as sent (never expanded: a page checks the
+ * subject by its type's schema before it draws the chip), its label and where its words are in the said text.
+ */
+export type ChatMention = {
+	readonly type: MentionTypeName;
+	readonly subject: JsonValue;
+	readonly label: string;
+	readonly at: number;
+	readonly end: number;
+};
+
+/**
+ * A chat message's data (`ChatEntry`): its person, what they said with their mentions at their places, and when it
+ * was sent. A stored format (entries are never migrated): only optional fields may join it.
+ */
+export type ChatData = {
+	readonly author: { readonly kind: "person"; readonly person: PersonId; readonly name: string };
+	readonly said: string;
+	readonly mentions: ChatMention[];
+	readonly sentAt: EpochMs;
+};
+
+/**
+ * A person's message to the people in a session (chat mode): an entry of the conversation that carries no model
+ * message, so the agent doesn't act on it; it reads it in the digest of the next input a person sends it. The transcript
+ * draws it as that person's message.
+ */
+export const ChatEntry = sessionsPlugin.entry<ChatData>("chat");
 
 /** How long the said text of a message may be, in UTF-16 units (a mention counts as `@<label>`). */
 export const SAID_MAX = 1_000_000;
@@ -677,7 +720,7 @@ export const COMPACT_COMMAND = "compact";
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
+ * every message, a turn, a steering message, a queued follow-up, a chat message to the people: `to`), `withdraw` (Send: a queued message taken back, only
  * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
  * into a draft once, on any device), `abort` (Stop), `compact` (Configure: the earlier context summarized now, the
  * summary placed at once when idle, else at the run's next step) and `cancelCompaction` (Stop: one running compaction
@@ -687,8 +730,8 @@ export const COMPACT_COMMAND = "compact";
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 10,
+	// An older holder waits `contract_mismatch` (a page from before reloads). 11: a send's `to` (chat mode).
+	version: 11,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

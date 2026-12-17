@@ -25,7 +25,6 @@ import {
 	type AgentKind,
 	ConversationChoice,
 	type SendPart,
-	type WhenBusy,
 } from "@earendil-works/p4/v1/sessions";
 import { type Access, ErrorLine, type Held, useAction, useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import {
@@ -51,11 +50,13 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { DecideChatMode, useChatMode } from "./chat-mode.tsx";
 import { compactAsked } from "./compact-command.ts";
 import {
 	Composer,
 	type ComposerHandle,
 	type ComposerProps,
+	type SendHow,
 	type SessionComposerHandle,
 	type SessionComposerProps,
 } from "./contract.web.ts";
@@ -205,7 +206,7 @@ function Wired(
 		[compactor, compacting],
 	);
 	const send = useCallback(
-		async (parts: readonly SendPart[], whenBusy: WhenBusy, ctx: Context) => {
+		async (parts: readonly SendPart[], { whenBusy, to }: SendHow, ctx: Context) => {
 			// Without Configure the text goes to the agent as typed.
 			const asked = compactAsked(parts);
 			if (asked !== undefined && compact !== undefined) {
@@ -217,7 +218,7 @@ function Wired(
 			// An archived subagent is restored before it gets the message (a refused restore sends nothing).
 			if (restore?.kind === "archived") await restore.archive.archiveAgent({ conversation, archived: false }, ctx);
 			// The send's request id (the worker drops a repeat of it), no stored id.
-			return sender.submit({ parts: [...parts], whenBusy, requestId: uuidv7() }, ctx);
+			return sender.submit({ parts: [...parts], whenBusy, to, requestId: uuidv7() }, ctx);
 		},
 		[sender, restore, conversation, compact],
 	);
@@ -240,9 +241,16 @@ function Wired(
 	);
 	useCompactContext(compact, setRefused);
 	const reader = useMe();
+	const person = reader?.kind === "person" ? reader.person : undefined;
 	// The reader's own queued messages a Stop withdrew come back into this draft.
 	const draft = conversationDraft(session, conversation);
-	useTakenBack(session, conversation, sender, reader?.kind === "person" ? reader.person : undefined, draft);
+	useTakenBack(session, conversation, sender, person, draft);
+	// Chat mode, the reader's own: in the main conversation only (a subagent's has a name), where people talk.
+	const mode = useChatMode(session, person);
+	const main = known !== undefined && known.name === null;
+	const chat = main ? mode : undefined;
+	// A subagent's composer names it.
+	const placeholder = name === undefined ? undefined : t("placeholderTo", name);
 	// Where the composer goes, a refused or failed agent thing or choice says so (the transcript's hold is ready).
 	const missing = hold.kind === "ready" ? own : hold;
 	if (missing?.kind === "failed") return <ErrorLine text={missing.error} />;
@@ -255,6 +263,9 @@ function Wired(
 				<ModelCommands models={shownModels} onChange={choice.choose} value={choice.chosen ?? null} />
 			)}
 			<MakeDefaultCommand models={shownModels} value={choice.chosen} workspace={session} />
+			{main && mode === undefined && person !== undefined ? (
+				<DecideChatMode person={person} session={session} />
+			) : null}
 			{configure === undefined ? null : (
 				<LocationCommand conversation={conversation} kind="conversation" session={session} />
 			)}
@@ -266,7 +277,8 @@ function Wired(
 				stop={busy ? stop : undefined}
 				footer={footer}
 				notice={notice}
-				placeholder={name === undefined ? undefined : t("placeholderTo", name)}
+				placeholder={chat?.on === true ? t("placeholderChat") : placeholder}
+				chat={chat}
 				header={header}
 				ref={onField}
 			/>

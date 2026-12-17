@@ -28,6 +28,9 @@ location, and gives places Session defaults, what new sessions made below them s
 - **Read marks** (mark `pi.sessions.read-at`): per person and session, the newest answer they have seen; a session with
   a newer answer is unread for them.
 - **Who is here**: every page showing a session counts as being there; the coding app shows the people present.
+- **Chat mode**: a person's message to the people in a session (`ChatEntry`) that the agent doesn't act on; the next
+  message a person sends the agent carries what was said since it last heard (a `<chat>` block after the sender
+  block). Whom a message goes to is each person's own choice in their composer (the transcript plugin's).
 - **Page parts** other plugins place: the folder picker (`LocationPicker`), where a session runs (`SessionLocation`), a
   session row's status mark (`SessionMark`), the first-login ask (`FirstLogin`), and the move dialog's line "Work in
   the new place's folder".
@@ -100,6 +103,8 @@ await tools.pi__sessions__session__edit({ thinking: "high" });
 - An archived session's work freezes: nobody reaches it until it is restored, then it resumes where it was. Removing
   one removes its worker, its data and its transcripts for good.
 - Only its sender takes a queued message back; Stop returns every person's queued typed messages to their composers.
+- A chat message mentioning the session's own agent (`@Pi`) goes to the agent. The agent hears the chat with the next
+  message any person sends it, at most the newest 100 messages, the rest counted.
 - Agents sending to other sessions is planned:
   [ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726).
 

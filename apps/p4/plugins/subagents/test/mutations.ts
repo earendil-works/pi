@@ -173,8 +173,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a subagent's composer names it",
 		file: "plugins/transcript/session-composer.tsx",
-		find: 'placeholder={name === undefined ? undefined : t("placeholderTo", name)}',
-		replace: "placeholder={undefined}",
+		find: 'const placeholder = name === undefined ? undefined : t("placeholderTo", name);',
+		replace: "const placeholder = undefined;",
 		tests: PAGE_STAND_INS,
 		fails: "its composer names it",
 	},

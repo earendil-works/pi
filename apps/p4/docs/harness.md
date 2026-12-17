@@ -368,7 +368,8 @@ await host.root(async (root) =>
 A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
-starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
+starts with a sender block, and that a person's input may carry a `<chat>` block right after it (chat mode: what people
+said to each other since the agent last heard, `OpenHarness.submit`'s `chat`; `sessions.md`, "Chat mode"). The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
 tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
 its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). The docs plugin's `identity`
 section (`plugins/docs/identity-section.ts`, also always installed) tells it what it is (Pi, the agent of Pi Roam, in

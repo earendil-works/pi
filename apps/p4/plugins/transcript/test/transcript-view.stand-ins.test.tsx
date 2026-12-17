@@ -9,7 +9,8 @@
 // kind of sender; a failed answer a notice, never an alert; an empty conversation its start; a reference in another
 // block resolved on commit and on reopening; a compaction one marker breathing while it runs (its Cancel for a reader
 // with Stop, naming its task, a later task in the same marker a Cancel of its own), a stop a marker at the start;
-// another plugin's entry kind drawn by its renderer, none for a kind none draws; tool cards' words and results, live,
+// another plugin's entry kind drawn by its renderer, none for a kind none draws; a chat message as its person's message,
+// marked Chat; tool cards' words and results, live,
 // then settled; a call's result after the turn's answer or in place. Scrolling, geometry, paint, the reader's motion
 // setting, the production build's renders and the real link's timing stay in the browser: `transcript-view.test.ts`
 // (ERNDL-1768).
@@ -656,6 +657,21 @@ describe("the transcript on page stand-ins", () => {
 			document.querySelector('[data-transcript-entry="probe.unknown"]') === null,
 			"nothing for a kind none draws",
 		);
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("draws a chat message as its person's message, marked Chat", async () => {
+		await world();
+		await probe().chat({ from: { kind: "person", person: leo, name: "Leo" }, text: "lunch?" }, context);
+		await probe().chat({ from: READER, text: "at noon" }, context);
+		w!.show();
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user]").length, 2));
+		const [leos, own] = [...document.querySelectorAll("[data-transcript-user]")];
+		assert.equal(leos?.getAttribute("data-transcript-user"), "person");
+		assert.ok(leos?.textContent?.includes("Leo"), "under Leo's sender line");
+		assert.ok(leos?.textContent?.includes("lunch?"));
+		assert.ok(leos?.textContent?.includes("Chat"), "marked Chat");
+		assert.equal(own?.getAttribute("data-transcript-user"), "own");
 		assert.deepEqual(w!.page.errors, []);
 	});
 
