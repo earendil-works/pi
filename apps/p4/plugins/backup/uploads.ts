@@ -74,10 +74,15 @@ export const Uploads = backupPlugin.local("uploads", {
 });
 
 /**
- * A session's current upload: its id and the upload; `finishing` once `finish` asked for its result (it can no longer
- * be aborted). It stays current until its write settled, whatever ended it.
+ * A session's current upload: its id, the upload and the target it was begun for; `finishing` once `finish` asked for
+ * its result (it can no longer be aborted). It stays current until its write settled, whatever ended it.
  */
-type Current = { readonly upload: UploadId; readonly streamed: StreamedUpload; finishing: boolean };
+type Current = {
+	readonly upload: UploadId;
+	readonly streamed: StreamedUpload;
+	readonly target: BackupTargetId | undefined;
+	finishing: boolean;
+};
 
 /**
  * A session's lane: what it runs one at a time (`tail`, the last queued; `queued`, how many are queued or running) and
@@ -93,13 +98,25 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 		const targets = self.registry(BackupTargets);
 		// Uploads begin only while backup is on and a lock on it isn't being applied (`effectsOpen`).
 		const open = effectsOpen(self, BackupKind.name);
+		/** Whether uploads for `target` may run: backup on, no lock on it being applied, `target` the chosen one. */
+		const active = (target: BackupTargetId | undefined) =>
+			store.enabled.value && open.value && store.target.value?.target === target;
 		/** Refuses an upload while backup is off or a lock on it is being applied, or once `target` isn't the chosen one. */
 		const checkActive = (target: BackupTargetId | undefined) => {
-			if (!store.enabled.value || !open.value || store.target.value?.target !== target)
+			if (!active(target))
 				throw refusal(BACKUP_PAUSED, "backup is off or its target changed", messages.message("pausedOff"));
 		};
 		/** Each session's lane (see the file's head). */
 		const lanes = new Map<SessionId, Lane>();
+		// Backup turned off (a lock's push among the ways), a lock on it being applied, or another target chosen: every
+		// upload still taking chunks stops now, so no slot is published for a target or a switch that no longer allows it.
+		const stopInactive = () => {
+			for (const { current } of lanes.values())
+				if (current !== undefined && !current.finishing && !active(current.target)) current.streamed.abort();
+		};
+		self.on(store.enabled, stopInactive);
+		self.on(store.target, stopInactive);
+		self.on(open, stopInactive);
 		self.open(
 			async () => lanes,
 			(all) => {
@@ -143,10 +160,17 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 		};
 		/** The owner's target, open; refused with why when there is none or it does not open now. */
 		const openTarget = (ctx: Ctx<P4Principal>) => openOwnersTarget(store.target.value, targets.value, ctx);
-		/** Session `session`'s current upload `upload`, still taking chunks: a session never reaches another's. */
+		/**
+		 * Session `session`'s current upload `upload`, still taking chunks: a session never reaches another's. One whose
+		 * backup went off, or whose target isn't the chosen one any more, is stopped and refused.
+		 */
 		const taking = (session: SessionId, upload: UploadId): Current => {
 			const current = lanes.get(session)?.current;
 			if (current?.upload !== upload || current.finishing) throw invalid("args", "backup: no such upload");
+			if (!active(current.target)) {
+				current.streamed.abort();
+				checkActive(current.target);
+			}
 			return current;
 		};
 		const begin = async (lane: Lane, slot: Static<typeof BeginArgs>, ctx: Ctx<P4Principal>): Promise<Begun> => {
@@ -190,7 +214,7 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			// Answered without the body (the slot is taken, the history ends elsewhere), or failed before asking for it.
 			if (upload.answered) return { kind: "result", result: putResultOf(await upload.result) };
 			// An upload's id is made here.
-			const current: Current = { upload: uuidv7() as UploadId, streamed: upload, finishing: false };
+			const current: Current = { upload: uuidv7() as UploadId, streamed: upload, target: chosen, finishing: false };
 			lane.current = current;
 			const ended = () => {
 				if (lane.current !== current) return;
@@ -208,6 +232,8 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			begin: (slot, ctx) => inLane(slot.session, (lane) => begin(lane, slot, ctx)),
 			append: async ({ session, upload, bytes: chunk }) => {
 				await taking(session, upload).streamed.push(chunk);
+				// Stopped while the chunk waited (backup went off meanwhile): refused, never taken as written.
+				taking(session, upload);
 				return null;
 			},
 			finish: async ({ session, upload }) => {

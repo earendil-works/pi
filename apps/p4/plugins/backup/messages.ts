@@ -43,6 +43,7 @@ export const messages = backupPlugin.messages({
 		policyWaitsForTarget: "Waits for a valid target.",
 		policyNameOrganization: "Name the organization: a Radius target in a file must say whose account it is.",
 		policyTargetFailed: "The target didn't open.",
+		policyMachineByKey: 'Name the folder\'s machine by key: { "thing": "<kind>:<key>" }.',
 		folder: "A folder",
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",

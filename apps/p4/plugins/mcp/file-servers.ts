@@ -548,7 +548,9 @@ class Place {
 		if (this.#closed) return;
 		if (env === undefined) return this.#idle(NO_MACHINE);
 		const binding = await this.#bound(env);
-		if (this.#closed) return;
+		// The switches changed while the environment or binding was awaited: the reconcile scheduled with that change
+		// reads under the new ones, never this one under those it began with.
+		if (this.#closed || !sameSwitches(servers.switches, switches)) return;
 		if (this.#read === undefined) {
 			const generation = this.#readGeneration;
 			const machine = switches.machineFile
@@ -739,3 +741,8 @@ async function readText(env: ExecutionEnv, path: string, context: Context): Prom
 
 /** A file that isn't there. */
 const MISSING: Text = { kind: "missing" };
+
+/** Whether two switches say the same (`undefined`: none held). */
+function sameSwitches(a: McpFilesSwitches | undefined, b: McpFilesSwitches | undefined): boolean {
+	return a?.machineFile === b?.machineFile && a?.projectFile === b?.projectFile;
+}

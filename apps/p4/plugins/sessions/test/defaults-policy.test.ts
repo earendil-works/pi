@@ -2,19 +2,22 @@
 // server (the harness's built-ins): a model's provider named by key resolves to the keyed thing's id; a location's
 // machine named as This device's seeded thing resolves to its id and the folder is placed on it; a scratch choice
 // names its machine by id as written; a name that isn't a thing's, and a folder its machine doesn't have, are left out
-// with their reasons; Shared and Opens with go as given; `apply` writes them in one commit and `read` answers them.
+// with their reasons; Shared and Opens with go as given; the file's form keeps a model choice's bounds (a provider id
+// too long is left out in the compile, never handed to the joint write); `apply` writes them in one commit and `read`
+// answers them.
 // One server for the file: every case reads or writes Pi's one defaults thing, each case setting what it reads.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { checkValue, BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { keyedThingId, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { homeFolder } from "../../../test/home-folder.ts";
 import { harnessBuiltIns } from "../../../test/support.ts";
 import { valueHooksOf } from "../../../test/things/kind-server.ts";
+import { DEFAULTS_FILE_FIELDS } from "../defaults-policy.ts";
 
 let t: TestServer;
 let hooks: Awaited<ReturnType<typeof valueHooksOf>>;
@@ -81,6 +84,12 @@ describe("Pi's session defaults from the files", () => {
 			[converted?.model, converted?.location].map((one) => (one?.kind === "leftOut" ? one.why.key : one?.kind)),
 			["policyNotAThing", "defaultsFolderNotPlaced"],
 		);
+	});
+
+	it("keep a model choice's bounds in the file's form: a provider id too long is left out in the compile", () => {
+		const model = { provider: "p".repeat(201), model: "m", thinking: "medium" };
+		assert.notEqual(checkValue(DEFAULTS_FILE_FIELDS.model, model), undefined);
+		assert.equal(checkValue(DEFAULTS_FILE_FIELDS.model, { ...model, provider: "p".repeat(200) }), undefined);
 	});
 
 	it("are written in one commit and read as stored", async () => {

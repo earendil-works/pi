@@ -89,16 +89,20 @@ export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhig
 export const ThinkingLevel = oneOf(...THINKING_LEVELS);
 
 /**
- * A model choice's fields but its provider (`ModelChoice`'s): what another form of a choice takes too (a config file
- * naming the provider by key).
+ * A model choice's fields (`ModelChoice`'s), bounds included: what another form of a choice builds on (a config file
+ * naming the provider by key keeps the provider's bound beside it).
  */
-export const MODEL_CHOICE_REST = { model: str<ModelId>({ max: 200 }), thinking: ThinkingLevel };
+export const MODEL_CHOICE_FIELDS = {
+	provider: str<ProviderId>({ max: 200 }),
+	model: str<ModelId>({ max: 200 }),
+	thinking: ThinkingLevel,
+};
 
 /**
  * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
  * the thinking level.
  */
-export const ModelChoice = obj({ provider: str<ProviderId>({ max: 200 }), ...MODEL_CHOICE_REST });
+export const ModelChoice = obj(MODEL_CHOICE_FIELDS);
 
 /** A model choice (see `ModelChoice`). */
 export type ModelChoice = Static<typeof ModelChoice>;

@@ -1,9 +1,9 @@
 // The Pi's backup from the config files (`backup-policy.ts`, the backup kind's `policy.value`; plugin tier, beside the
 // sessions and environments plugins): read as stored (the target without its id); a folder target's machine named by
-// key resolves, a Radius target without its organization is left out, `enabled: true` waits for a target the files set
-// that isn't valid (left out or waiting) and goes once one is pushed; `apply` writes off, then the target, then on, an
-// unreachable target failing and taking `enabled: true` with it; and through the Pi's own pi.json, a lock on
-// `enabled` refuses the owner's change of it.
+// key resolves (a malformed reference leaves the target out, nothing beside it), a Radius target without its
+// organization is left out, `enabled: true` waits for a target the files set that isn't valid (left out or waiting)
+// and goes once one is pushed; `apply` writes off, then the target, then on, an unreachable target failing and taking
+// `enabled: true` with it; and through the Pi's own pi.json, a lock on `enabled` refuses the owner's change of it.
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
@@ -61,6 +61,18 @@ describe("the Pi's backup from the files", () => {
 					enabled: { kind: "converted", value: true },
 				},
 				"a target pushed already: on goes",
+			);
+		});
+	});
+
+	it("leaves out a target whose machine reference is malformed, and nothing beside it: off still goes", async () => {
+		await withBackup(async (world) => {
+			const { hooks, thing } = await hooksOf(world);
+			const target = given({ type: "folder", settings: { machine: {}, path: world.folder } });
+			const got = await hooks.convert(thing, { target, enabled: given(false) });
+			assert.deepEqual(
+				[got?.target?.kind === "leftOut" && got.target.why.key, got?.enabled],
+				["policyMachineByKey", { kind: "converted", value: false }],
 			);
 		});
 	});

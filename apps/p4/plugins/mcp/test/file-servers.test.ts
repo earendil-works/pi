@@ -19,7 +19,8 @@
 // kept for its key; none starts before the Settings servers' keys are known, and a key given twice counts once. A read
 // made stale while it ran (its switch turned off) is dropped, never reused. A switch turned off (or the hold lost)
 // withdraws a place's servers at once, before any await: none listed, a call refused, also one waiting out a connect
-// or a tool's call waiting for its first listing; an attempt still finding its environment starts no program.
+// or a tool's call waiting for its first listing; an attempt still finding its environment starts no program, nor does
+// a place that read under switches that went off while it found its environment.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -439,6 +440,24 @@ describe("a switch turned off", () => {
 		await eventually(
 			async () => envs,
 			(asked) => asked >= 2,
+		);
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: false }, signIns: {} });
+		gate.resolve();
+		holdEnvs = undefined;
+		await placeState(work, (state) => state.kind === "read" && state.files.every((read) => read.off));
+		assert.deepEqual(files.runsAt(work), []);
+		assert.deepEqual(await started(), [], "no program started");
+	});
+
+	it("starts nothing a place read under switches that went off while it found its environment", async () => {
+		await projectFile(work, { local: fake() });
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: true }, signIns: {} });
+		const gate = Promise.withResolvers<void>();
+		holdEnvs = { after: 0, gate: gate.promise };
+		files.sync(locations);
+		await eventually(
+			async () => envs,
+			(asked) => asked >= 1,
 		);
 		files.want({ thing: FILES, switches: { machineFile: false, projectFile: false }, signIns: {} });
 		gate.resolve();
