@@ -1,6 +1,6 @@
 // The owner's restore (`RestoreBackup`), on a new Pi only, unframed (Home's restore act holds it under its own head):
-// what a restore does, where the backup is (a folder on one of the Pi's machines, or the Pi's Radius account, signed in
-// to there when it isn't yet), whose backup, the old Pi's recovery key, then Restore. The key is optional, hidden as a
+// what a restore does, where the backup is (a folder on one of the Pi's machines, or the Pi's Radius account while the
+// Pi is signed in to Radius: signing in is the Radius plugin's), whose backup, the old Pi's recovery key, then Restore. The key is optional, hidden as a
 // credential's field is, with Show; forgotten when the owner changes where or whose; a key that opens none of the
 // backup's logins refuses the restore. The Pis found are shown by the machine each ran on, when it last backed up and
 // how many sessions a restore takes: what a person tells two Pis of one machine apart by, where a device id would be a
@@ -27,8 +27,7 @@ import {
 	Stack,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type IdOf, idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
-import { flowOf } from "@earendil-works/p4/v1/auth";
+import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
@@ -51,7 +50,6 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { SignInPress } from "@earendil-works/p4/v1/web/auth";
 import { ProviderMark } from "@earendil-works/p4/v1/web/providers";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -193,7 +191,7 @@ function Steps({
 		setSource(next);
 		setOffered(undefined);
 		if (next === "folder" && folder !== null) void lookInFolder(folder);
-		if (next === "radius" && radius.kind === "signedIn") void lookInRadius();
+		if (next === "radius") void lookInRadius();
 	};
 	const restore = (target: TargetChoice, device: string) =>
 		restoring.run((ctx) =>
@@ -221,11 +219,7 @@ function Steps({
 						<Choice
 							data={{ "data-backup-restore-radius": "" }}
 							mark={Mark === undefined ? undefined : <Mark providerType="radius" />}
-							sub={
-								radius.kind === "signedIn"
-									? t("restoreRadiusSignedIn", radius.user, radius.organization)
-									: t("restoreRadiusSignedOut")
-							}
+							sub={t("restoreRadiusSignedIn", radius.user, radius.organization)}
 							value="radius"
 						>
 							{t("radius")}
@@ -241,8 +235,6 @@ function Steps({
 						}}
 						pi={pi}
 					/>
-				) : radius.kind === "signedOut" ? (
-					<RadiusSignIn onSignedIn={() => void lookInRadius()} pi={pi} radius={radius.id} />
 				) : null}
 			</Stack>
 			{offered === undefined ? null : offered.backups.length === 0 ? (
@@ -539,87 +531,22 @@ function KeyField({
 /** What the restore reads of the Radius thing: its sign-in. */
 const ACCOUNT = ["account"] as const;
 
-/** The Pi's Radius sign-in as the restore offers it: none (no Radius thing here), signed out (its id), or signed in. */
+/** The Pi's Radius sign-in as the restore offers it: none (not signed in, or no Radius thing here), or signed in. */
 type RadiusSignInState =
 	| { readonly kind: "none" }
-	| { readonly kind: "signedOut"; readonly id: IdOf<typeof RadiusAccount> }
 	| { readonly kind: "signedIn"; readonly user: string; readonly organization: string };
 
 /** Pi `pi`'s Radius sign-in (`none` while it loads, and while the Radius plugin is off). */
 function useRadius(pi: WorkspaceId): RadiusSignInState {
 	const listed = useThings(pi, { kind: RadiusAccount });
 	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
-	const id = row === undefined ? undefined : idOf(RadiusAccount, row);
-	const hold = useThing(RadiusAccount, pi, id, ACCOUNT);
-	if (id === undefined || hold.kind !== "ready") return { kind: "none" };
+	const hold = useThing(RadiusAccount, pi, row === undefined ? undefined : idOf(RadiusAccount, row), ACCOUNT);
+	if (hold.kind !== "ready") return { kind: "none" };
 	const { account } = hold.held.data;
 	return account.status === "signedIn"
 		? { kind: "signedIn", user: account.user, organization: account.organization }
-		: { kind: "signedOut", id };
+		: { kind: "none" };
 }
-
-/** The Radius sign-in's methods the restore offers: the browser's (the tab comes back by itself). */
-const OAUTH = ["oauth"] as const;
-
-/**
- * Sign in to Radius, Pi `pi`'s Radius thing `radius` signed in with the finished attempt, then `onSignedIn`; while the
- * browser tab is out it says to finish there. Nothing while the auth plugin is off.
- */
-function RadiusSignIn({
-	pi,
-	radius,
-	onSignedIn,
-}: {
-	readonly pi: WorkspaceId;
-	readonly radius: IdOf<typeof RadiusAccount>;
-	readonly onSignedIn: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const Press = useComponent(SignInPress);
-	const hold = useThing(RadiusAccount, pi, radius, NO_READ);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const manage = held?.can.manage;
-	const signingIn = useAction(held);
-	if (Press === undefined) return null;
-	return (
-		<Stack align="stretch" gap="xSmall">
-			<Press
-				flow={flowOf(RadiusAccount)}
-				methods={OAUTH}
-				name={t("radius")}
-				onDone={(attempt) => {
-					if (manage === undefined) return;
-					void signingIn
-						.run((ctx) => manage.signIn({ attempt }, ctx))
-						.then((done) => {
-							if (done.kind === "done") onSignedIn();
-						});
-				}}
-			>
-				{(press) =>
-					press.kind === "none" ? (
-						<Text className={styles.sub}>{press.why}</Text>
-					) : (
-						<Button
-							className={styles.go}
-							data-backup-restore-sign-in={press.kind}
-							disabled={press.kind !== "rest" || manage === undefined || signingIn.pending}
-							hierarchy="secondary"
-							onClick={press.kind === "rest" ? press.start : undefined}
-							pending={press.kind === "waiting" || (press.kind === "rest" && press.pending)}
-						>
-							{press.kind === "waiting" ? t("restoreSigningIn") : t("restoreSignIn")}
-						</Button>
-					)
-				}
-			</Press>
-			<ErrorLine text={signingIn.error} />
-		</Stack>
-	);
-}
-
-/** What the sign-in reads of the Radius thing: nothing (its `signIn` is a call). */
-const NO_READ = [] as const;
 
 /** A restore pulling: how far it is (`done` of `total` sessions looked at), what it means meanwhile, and Cancel. */
 function Pulling({

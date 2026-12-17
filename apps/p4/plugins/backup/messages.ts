@@ -56,10 +56,7 @@ export const messages = backupPlugin.messages({
 		restoreChoose: "Choose",
 		restoreOtherMachine: "On a computer not added yet?",
 		restoreAddMachine: "Add a machine",
-		restoreRadiusSignedOut: "Sign in to see its backups",
 		restoreRadiusSignedIn: (user: string, organization: string) => `Signed in as ${user} (${organization})`,
-		restoreSignIn: "Sign in to Radius",
-		restoreSigningIn: "Finish signing in to Radius in the new tab",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
 		/**

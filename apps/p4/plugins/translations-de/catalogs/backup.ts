@@ -58,10 +58,7 @@ export const catalog = {
 		restoreChoose: "Auswählen",
 		restoreOtherMachine: "Auf einem Computer, der noch fehlt?",
 		restoreAddMachine: "Rechner hinzufügen",
-		restoreRadiusSignedOut: "Melde dich an, um seine Sicherungen zu sehen",
 		restoreRadiusSignedIn: (user: string, organization: string) => `Angemeldet als ${user} (${organization})`,
-		restoreSignIn: "Bei Radius anmelden",
-		restoreSigningIn: "Schließe die Anmeldung bei Radius im neuen Tab ab",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
 		restoreBackup: (at: number | null, days: number, sessions: number) =>
