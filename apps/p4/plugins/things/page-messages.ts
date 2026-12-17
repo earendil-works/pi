@@ -180,6 +180,7 @@ export const page = thingsPlugin.messages(
 			inviteLink: "The invite link",
 			inviteLinkFor: (note: string) => `The invite link (${note})`,
 			copy: "Copy",
+			qrCodeLabel: "The invite link as a QR code",
 			// Share (target §11, §18): its people, role menus, Why?, Add people, the links, Private.
 			share: "Share",
 			// The commands on a hosted view's target (`target-commands.tsx`).

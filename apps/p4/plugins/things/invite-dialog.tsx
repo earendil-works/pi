@@ -62,6 +62,7 @@ import { type PreviewLine, previewLines } from "./invite-preview.ts";
 import { useKindsData } from "./kinds-data.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PickSheet } from "./pick-sheet.tsx";
+import { qrCode } from "./qr-code.ts";
 import { FoldRow } from "./rows.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { INFO } from "./workspace-info.ts";
@@ -213,10 +214,36 @@ export function Invite({
 						</CopyButton>
 						<Text className={styles.muted}>{t("inviteLinkOnce")}</Text>
 						{made.local ? <LocalOnly /> : null}
+						<QrImage text={made.url} />
 					</Stack>
 				)}
 			</div>
 		</SheetFrame>
+	);
+}
+
+/**
+ * The link as a QR code a phone scans: dark on light in every theme (scanners read a dark code on a light ground), in
+ * its quiet zone of 4 modules.
+ */
+function QrImage({ text }: { readonly text: string }) {
+	const { t } = useMessages(page);
+	const modules = useMemo(() => qrCode({ text }), [text]);
+	const size = modules.length + 8;
+	const path = modules
+		.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])))
+		.join("");
+	return (
+		<svg
+			aria-label={t("qrCodeLabel")}
+			className={styles.qr}
+			data-things-invite-qr=""
+			role="img"
+			shapeRendering="crispEdges"
+			viewBox={`0 0 ${size} ${size}`}
+		>
+			<path d={path} />
+		</svg>
 	);
 }
 
