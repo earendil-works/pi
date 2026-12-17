@@ -3,6 +3,11 @@
 	"version": "1.10.0",
 	"description": "p4: one Pi per person (the server, its command `p4`, and the API plugins import)",
 	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/earendil-works/pi.git",
+		"directory": "apps/p4"
+	},
 	"bin": {
 		"p4": "dist/p4.js"
 	},
@@ -74,7 +79,6 @@
 		"config",
 		"dist",
 		"schemas",
-		"docs/recipes/rc-counter",
 		"examples",
 		"plugins",
 		"!plugins/*/test",

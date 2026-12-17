@@ -8,8 +8,8 @@
 # `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its caller gave.
 #
 #   daemons  every system's pi-env daemon, built from the commit (env-daemons.yml): what an npm release of it ships in
-#            pi-env's bin/ (build-binaries.yml's publish-npm takes the same artifacts), and what release-local.ts
-#            refuses to build without.
+#            pi-env's bin/, and what release-local.ts refuses to build without. build-binaries.yml builds them once for
+#            the whole run (its publish-npm takes the same artifacts) and passes `daemons-built`: none built again.
 #   release  the checkout installed with model data, the daemons in packages/env/bin/ with mode 755 again (artifacts
 #            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
 #            in a temporary folder and runs the release test against it, its device policy case included
@@ -34,6 +34,13 @@ on:
         required: false
         type: boolean
         default: false
+      daemons-built:
+        description: >-
+          The caller's run already built the pi-env daemons of `sha` (artifacts pi-env-*): build none again (one run
+          refuses a second upload of an artifact's name)
+        required: false
+        type: boolean
+        default: false
     outputs:
       sha256:
         description: The sha256 of the kept tarball (empty unless keep-tarball), which the publisher checks
@@ -54,6 +61,7 @@ env:
 
 jobs:
   daemons:
+    if: ${{ !inputs.daemons-built }}
     # Workspace-relative as env.yml and build-binaries.yml call it: actionlint refuses GitHub's `$/` form yet, and a
     # job's reusable workflow is read from this run's commit, never from a runner's files.
     uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
@@ -65,6 +73,8 @@ jobs:
 
   release:
     needs: daemons
+    # The daemons built here, or by the caller (`daemons-built`: this run's skipped job).
+    if: ${{ !cancelled() && (needs.daemons.result == 'success' || (inputs.daemons-built && needs.daemons.result == 'skipped')) }}
     runs-on: ubuntu-latest
     # The build of p4 and its packages, two installs from the registry and the release test: a few minutes (the test's
     # cases about 25 seconds on a laptop's Linux container), each case bounded at 15 minutes by test:release.
