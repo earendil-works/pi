@@ -176,5 +176,6 @@ export const catalog = {
 		accessShared: (count: number) =>
 			count === 1 ? "Geteilt mit 1 Person oder Gruppe" : `Geteilt mit ${count} Personen oder Gruppen`,
 		hereShare: "Teilen",
+		hereShareSession: "Personen zu dieser Sitzung einladen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

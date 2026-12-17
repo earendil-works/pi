@@ -1,6 +1,7 @@
 // Who else is here (`session-here.tsx`): a chip in the conversation's dock above the composer, on the coding app's own
-// session screen, at the phone's width (400 px) and a desktop's (1300 px): the owner's page on Deploy fix shows nothing
-// while alone; Leo and Kim, each with a tab of their own (a host linked to the page's server, holding the session's
+// session screen, at the phone's width (400 px) and a desktop's (1300 px): the owner's page on Deploy fix shows the
+// share stand-in while alone (a person-add glyph, its label and tooltip "Invite people to this session", shown
+// on hover), its press opening the Share sheet; a Viewer alone sees nothing; Leo and Kim, each with a tab of their own (a host linked to the page's server, holding the session's
 // `SessionPresence` as a page does), show as "Kim, Leo · 2 with access", its label "Kim and Leo are here · …"; its press opens the Share sheet,
 // one list with the people here first and marked (the owner first, "(you)"), Ann, not here, after them (then the
 // session's own agents); Leo's tab closing (its link dropped) takes him out, and Kim losing her role takes her out and
@@ -92,6 +93,10 @@ const herePart = (w: CodingWorld) =>
 			[...part.children].map((e) => e.textContent).filter((text) => text !== "").join(" "); })()`,
 	);
 
+/** Whether the chip shows its share stand-in. */
+const standIn = (w: CodingWorld) =>
+	w.page.browser.evaluate<boolean>(`document.querySelector("[data-coding-here-share]") !== null`);
+
 /** The chip's label. */
 const label = (w: CodingWorld) =>
 	w.page.browser.evaluate<string>(`document.querySelector("[data-coding-here]").getAttribute("aria-label")`);
@@ -117,7 +122,12 @@ for (const { name, viewport } of LOOKS) {
 				const { browser } = w.page;
 				await w.page.open(deployFix(w));
 				await browser.wait(DOCK);
-				assert.equal(await shown(w), null, "alone: nothing");
+				// Alone, nobody given a role: the share stand-in.
+				await browser.wait(`document.querySelector("[data-coding-here-share]") !== null`);
+				assert.equal(await label(w), "Invite people to this session");
+				await browser.wait(COMPOSER);
+				await browser.settled("[data-coding-session]");
+				await browser.screenshot(join(SHOTS, `here-alone-${name}.png`));
 				const leo = await guest(w, "Leo");
 				const kim = await guest(w, "Kim");
 				const leos = await tab(w, leo, w.deployFix);
@@ -128,6 +138,7 @@ for (const { name, viewport } of LOOKS) {
 					"Kim and Leo are here · Shared with 2 people or groups",
 				);
 				assert.equal(await herePart(w), "Kim, Leo");
+				assert.equal(await standIn(w), false, "the stand-in gives way to the people");
 				await browser.wait(COMPOSER);
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `here-dock-${name}.png`));
@@ -199,7 +210,8 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(`document.querySelector("[data-things-share]") !== null`);
 				await leos.close(context);
 				leos = undefined;
-				await browser.wait(`document.querySelector("[data-coding-here]") === null`);
+				// The chip gives way to the stand-in: the owner alone again, the session giving nobody a role.
+				await browser.wait(`document.querySelector("[data-coding-here-share]") !== null`);
 				assert.equal(
 					await browser.evaluate<boolean>(`document.querySelector("[data-things-share]") !== null`),
 					true,
@@ -213,6 +225,36 @@ for (const { name, viewport } of LOOKS) {
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await leos?.close(context);
+				await w.close();
+			}
+		});
+
+		it("opens Share from the stand-in while alone", async () => {
+			const w = await world(viewport);
+			try {
+				const { browser } = w.page;
+				await w.page.open(deployFix(w));
+				await browser.wait(`document.querySelector("[data-coding-here-share]") !== null`);
+				await browser.wait(COMPOSER);
+				await browser.settled("[data-coding-session]");
+				// Hovered, its tooltip says what it does.
+				const at = await browser.evaluate<{ x: number; y: number }>(
+					`(() => { const box = document.querySelector("[data-coding-here]").getBoundingClientRect();
+						return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
+				);
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+				// Shown once it faded in: its words there, at full opacity, no animation left.
+				await browser.wait(`[...document.querySelectorAll("[data-side]")].some((e) =>
+					e.textContent === "Invite people to this session" && getComputedStyle(e).opacity === "1" &&
+					e.getAnimations({ subtree: true }).length === 0)`);
+				await browser.screenshot(join(SHOTS, `here-alone-tooltip-${name}.png`));
+				await browser.click("[data-coding-here]");
+				await browser.wait(`document.querySelector("[data-things-share]") !== null`);
+				await browser.wait(`document.querySelector("[data-things-add-people]") !== null`);
+				await browser.settled("[data-things-share]");
+				await browser.screenshot(join(SHOTS, `here-alone-sheet-${name}.png`));
+				assert.deepEqual(browser.errors, []);
+			} finally {
 				await w.close();
 			}
 		});
@@ -302,6 +344,10 @@ for (const { name, viewport } of LOOKS) {
 				const { browser } = w.page;
 				await w.page.open(deployFix(w));
 				await browser.wait(DOCK);
+				// Alone: no stand-in for a reader who may not share.
+				await browser.wait(`document.querySelector("[data-transcript-loading]") === null`);
+				await browser.settled("[data-coding-session]");
+				assert.equal(await shown(w), null, "alone without Share: nothing");
 				leos = await tab(w, await guest(w, "Leo"), w.deployFix);
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
 				assert.equal(await label(w), "Leo is here · Shared with 1 person or group");

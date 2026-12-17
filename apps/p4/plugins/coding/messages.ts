@@ -209,5 +209,7 @@ export const messages = codingPlugin.messages({
 		accessShared: (count: number) =>
 			count === 1 ? "Shared with 1 person or group" : `Shared with ${count} people or groups`,
 		hereShare: "Share",
+		// The chip's label while the reader is alone and the session gives nobody a role (its stand-in).
+		hereShareSession: "Invite people to this session",
 	},
 });

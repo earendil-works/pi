@@ -6,8 +6,10 @@
 // is not the session's: the place above that gives it carries it (the rail's mark). Its label and tooltip say it in a
 // sentence (`SessionPresence` gives a count and the first four by name, never everyone); everyone's names and roles
 // are Share's, which its press opens (Share's whole list of who is here is held only while the sheet shows).
-// Nothing while the reader is alone and the session gives nobody a role. The sheet stays open once the chip goes: a
-// sheet hidden while open would keep its history entry for Back to spend.
+// While the reader is alone and the session gives nobody a role, a stand-in for a reader who may share it (Admin): a
+// person-add glyph alone (its label and tooltip "Invite people to this session"), its press opening the same sheet, so
+// letting people in is one press from the composer; for anyone else nothing. The sheet stays open once the chip goes: a sheet hidden while open would keep its
+// history entry for Back to spend.
 
 import { Chip, Tooltip } from "@earendil-works/elanor-react";
 import type { PersonId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -16,6 +18,7 @@ import {
 	ErrorLine,
 	GroupIcon,
 	LockIcon,
+	PersonAddIcon,
 	Share,
 	SheetFrame,
 	useHeld,
@@ -49,6 +52,9 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 	// The reader holds the presence too: counted once among them.
 	const others = count - 1;
 	const granted = access?.count ?? 0;
+	// Nobody else here and nobody given a role: the stand-in, for a reader who may share.
+	const alone = others <= 0 && granted === 0;
+	const standIn = alone && presence.kind === "ready" && access?.shares === true;
 	const named = (first ?? [])
 		.filter((row) => row.person !== reader)
 		.slice(0, NAMED)
@@ -58,10 +64,11 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 		...(access?.private ? [t("accessPrivate")] : []),
 		...(others > 0 ? [t("hereNamed", list.format(rest > 0 ? [...named, t("hereMore", rest)] : named), others)] : []),
 		...(granted > 0 ? [t("accessShared", granted)] : []),
+		...(standIn ? [t("hereShareSession")] : []),
 	].join(" · ");
 	return (
 		<>
-			{others > 0 || granted > 0 ? (
+			{!alone || standIn ? (
 				<Tooltip.Root>
 					<Tooltip.Trigger
 						render={
@@ -69,6 +76,7 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 								className={styles.here}
 								data-coding-here={String(others)}
 								data-coding-here-granted={String(granted)}
+								data-coding-here-share={standIn ? "" : undefined}
 								render={<button aria-label={label} onClick={() => sheet.open(SHEET)} type="button" />}
 								variant="soft"
 							/>
@@ -92,6 +100,13 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 									<GroupIcon />
 								</span>
 								{t("accessCount", granted)}
+							</span>
+						) : null}
+						{standIn ? (
+							<span className={styles.herePart} data-coding-here-part="share">
+								<span aria-hidden className={styles.hereGlyph}>
+									<PersonAddIcon />
+								</span>
 							</span>
 						) : null}
 					</Tooltip.Trigger>
