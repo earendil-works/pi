@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { editor, obj, Pi, plugin } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { recommendedAt } from "@earendil-works/p4/v1/web/kit";
@@ -20,20 +20,20 @@ const OTHER = ids.view("acme.boards.app");
 const Team = plugin("acme.team").workspace("team", { leaf: false, make: { atLeast: editor }, input: obj({}) });
 
 /**
- * Contributions in plugin order, as facets give them: the coding plugin's, then a team plugin recommending notes,
+ * Contributions in plugin order, as facets give them: the coding plugin's, then a team plugin recommending documents,
  * sessions and teams in a team and teams at Pi.
  */
 const ENTRIES: readonly RecommendedEntry[] = [
 	{ place: Pi, app: CODING, kinds: [Project, SessionWorkspace] },
 	{ place: Team, app: CODING, kinds: [Project, SessionWorkspace] },
-	{ place: Project, kinds: [SessionWorkspace, NotesKind] },
-	{ place: Team, kinds: [NotesKind] },
+	{ place: Project, kinds: [SessionWorkspace, DocumentKind] },
+	{ place: Team, kinds: [DocumentKind] },
 	{ place: Team, kinds: [SessionWorkspace] },
 	{ place: Pi, kinds: [Team] },
 	{ place: Team, kinds: [Team] },
 ];
 
-const ALL = [Project.name, SessionWorkspace.name, NotesKind.name, Team.name];
+const ALL = [Project.name, SessionWorkspace.name, DocumentKind.name, Team.name];
 
 describe("Recommended", () => {
 	const places = byPlace(ENTRIES);
@@ -47,23 +47,23 @@ describe("Recommended", () => {
 		assert.deepEqual(recommendedAt(places, Team.name, CODING, ALL), [
 			Project.name,
 			SessionWorkspace.name,
-			NotesKind.name,
+			DocumentKind.name,
 			Team.name,
 		]);
 		assert.deepEqual(recommendedAt(places, Pi.name, CODING, ALL), [Project.name, SessionWorkspace.name, Team.name]);
 	});
 
 	it("an entry naming an app counts only while that app draws; one naming none everywhere", () => {
-		const elsewhere = [NotesKind.name, SessionWorkspace.name, Team.name];
+		const elsewhere = [DocumentKind.name, SessionWorkspace.name, Team.name];
 		assert.deepEqual(recommendedAt(places, Team.name, undefined, ALL), elsewhere);
 		assert.deepEqual(recommendedAt(places, Team.name, OTHER, ALL), elsewhere);
-		assert.deepEqual(recommendedAt(places, Project.name, undefined, ALL), [SessionWorkspace.name, NotesKind.name]);
-		assert.deepEqual(recommendedAt(places, Project.name, CODING, ALL), [SessionWorkspace.name, NotesKind.name]);
+		assert.deepEqual(recommendedAt(places, Project.name, undefined, ALL), [SessionWorkspace.name, DocumentKind.name]);
+		assert.deepEqual(recommendedAt(places, Project.name, CODING, ALL), [SessionWorkspace.name, DocumentKind.name]);
 	});
 
 	it("only what makes offers, never greyed: a kind the reader can't make here is left out", () => {
-		assert.deepEqual(recommendedAt(places, Team.name, CODING, [NotesKind.name, Team.name]), [
-			NotesKind.name,
+		assert.deepEqual(recommendedAt(places, Team.name, CODING, [DocumentKind.name, Team.name]), [
+			DocumentKind.name,
 			Team.name,
 		]);
 		assert.deepEqual(recommendedAt(places, Project.name, CODING, []), []);

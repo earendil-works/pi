@@ -11,6 +11,7 @@ import {
 	MenuIcon,
 	PersonIcon,
 	PiMark,
+	ShapesIcon,
 	useLinkHref,
 	useMessages,
 	useMessageText,
@@ -23,9 +24,13 @@ import { MeModalRoute } from "./contract.web.ts";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";
 import { AppsSheet } from "./page-sheets.tsx";
+import { PLUGINS_PAGE, useOwner } from "./plugins-chip.tsx";
 import { useSwitcherEntries } from "./switcher.ts";
 
-/** The corner button on a phone: it opens the apps sheet (Home, the apps, the person's own modal route). */
+/**
+ * The corner button on a phone: it opens the apps sheet (Home, the apps, the person's own modal route, an owner's
+ * Plugins).
+ */
 export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
@@ -48,8 +53,8 @@ export function PhoneCorner({ page }: { readonly page: PageShown }) {
 }
 
 /**
- * The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓) and the person's own modal route
- * over the page shown.
+ * The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓), the person's own modal route over
+ * the page shown and an owner's Plugins (the Plugins page is no listed app).
  */
 export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
@@ -59,6 +64,7 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const modalRouteHref = useModalRouteHref();
 	const popup = usePopup();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
+	const owner = useOwner();
 	return (
 		<div className={styles.corner}>
 			<Menu.Root popup={popup}>
@@ -103,6 +109,16 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 							>
 								{t("me")}
 							</Menu.LinkItem>
+							{owner ? (
+								<Menu.LinkItem
+									closeOnClick
+									data-corner-plugins=""
+									href={href(PLUGINS_PAGE)}
+									icon={<ShapesIcon />}
+								>
+									{t("plugins")}
+								</Menu.LinkItem>
+							) : null}
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>

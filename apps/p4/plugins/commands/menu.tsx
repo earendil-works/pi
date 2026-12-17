@@ -6,11 +6,14 @@
 // opened before the app drew its views fills in; each with its keys; typing ranks them by `rankLabel`, then lists "Go
 // to" below them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes none (its schema takes `undefined`):
 // the menu has no args to give. A page a handler answered draws its choices with `CommandGroup` and `CommandItem` and
-// reads the query with `useCommandMenuQuery`. Escape goes up one page, and from the bottom one closes the menu; Back
-// closes it whole (one sheet). Each command's ⋯ has "Change keys…": the person's settings at Keyboard shortcuts, showing
-// that command (`openKeysFor`).
+// reads the query with `useCommandMenuQuery`, sets it with `useCommandMenuInput` (a continue: a folder's path to list
+// its subfolders) and adds chips of its own with `useCommandMenuChip`. The field starts with a chip per page of the
+// stack (its title, the row picked to open it), then the top page's own chips; Backspace in the empty field takes the
+// last chip away (the page's last own, else the page: up one), a chip's press takes it and those after it away, and
+// Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet). Each command's ⋯ has
+// "Change keys…": the person's settings at Keyboard shortcuts, showing that command (`openKeysFor`).
 
-import { IconButton, SearchDialog } from "@earendil-works/elanor-react";
+import { Chip, IconButton, SearchDialog } from "@earendil-works/elanor-react";
 import { checkValue, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
@@ -34,7 +37,7 @@ import {
 	useOverlayCommandScope,
 	useRoute,
 } from "@earendil-works/p4/v1/web/kit";
-import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
+import { createContext, type KeyboardEvent, type ReactNode, use, useCallback, useMemo, useRef, useState } from "react";
 import { OpenMenu } from "./contract.web.ts";
 import { type GoTo, type GoToItem, useGoTo } from "./go-to.tsx";
 import { FirstKeyCaps } from "./key-caps.tsx";
@@ -42,18 +45,23 @@ import { openKeysFor } from "./keys-section.tsx";
 import styles from "./menu.module.css";
 import { CommandGroupPart, MenuContext, type Menu as MenuPick, MenuRow, useMenu } from "./menu-parts.tsx";
 import { messages } from "./messages.ts";
-import { MenuQuery } from "./own.web.ts";
+import { MenuInput, type MenuInputValue, MenuQuery } from "./own.web.ts";
 
-/** A page in the menu's stack: the root page, or one a handler answered. */
-export type MenuEntry = { readonly kind: "root" } | { readonly kind: "page"; readonly page: ReactNode };
+/**
+ * A page in the menu's stack: the root page, or one a handler answered or a control opened, with its title (its chip;
+ * none for a page a key's handler answered: the base hands the menu no title).
+ */
+export type MenuEntry =
+	| { readonly kind: "root" }
+	| { readonly kind: "page"; readonly page: ReactNode; readonly title: string | undefined };
 
 /** What the menu is drawn with: where the focus was as it opened (`null`: nothing focused), its pages, its moves. */
 export type CommandMenuViewProps = {
 	readonly focused: Element | null;
 	readonly stack: readonly MenuEntry[];
 	readonly pick: MenuPick["pick"];
-	/** Escape: up one page; from the bottom one, the menu closes. */
-	readonly back: () => void;
+	/** Keeps the stack's first `depth` pages, the root page for none: a chip taken away. */
+	readonly back: (depth: number) => void;
 	/** Closes the menu whole. */
 	readonly close: () => void;
 };
@@ -63,25 +71,22 @@ export function CommandMenuView(props: CommandMenuViewProps) {
 	const { t } = useMessages(messages);
 	const top = props.stack.at(-1) ?? ROOT;
 	const own = useOverlayCommandScope();
-	const menu = useMemo<MenuPick>(() => ({ pick: props.pick }), [props.pick]);
-	const { back, close } = props;
+	// One map of continues for the menu's life: rows add theirs as they are drawn.
+	const [continues] = useState(() => new Map<Element, () => void>());
+	const menu = useMemo<MenuPick>(() => ({ pick: props.pick, continues }), [props.pick, continues]);
+	const { close } = props;
 	return (
 		<MenuContext value={menu}>
-			<SearchDialog.Root
-				onOpenChange={(next, details) => {
-					if (next) return;
-					if (details.reason === "escape-key") back();
-					else close();
-				}}
-				open
-			>
-				{/* Keyed by its depth: each page starts with an empty query. */}
+			<SearchDialog.Root onOpenChange={(next) => (next ? undefined : close())} open>
+				{/* Keyed by its depth and kind: each page starts with an empty query and no chip of its own. */}
 				<Popup
+					back={props.back}
 					focused={props.focused}
-					key={props.stack.length}
+					key={`${props.stack.length}:${top.kind}`}
 					label={t("search")}
 					placeholder={t("placeholder")}
 					scope={own}
+					stack={props.stack}
 					top={top}
 					closeLabel={t("close")}
 				/>
@@ -92,9 +97,11 @@ export function CommandMenuView(props: CommandMenuViewProps) {
 
 const ROOT: MenuEntry = { kind: "root" };
 
-/** The dialog's popup at one page: the field, the page's choices, the status. */
+/** The dialog's popup at one page: the field with its chips, the page's choices, the status. */
 function Popup(props: {
 	readonly top: MenuEntry;
+	readonly stack: readonly MenuEntry[];
+	readonly back: (depth: number) => void;
 	readonly focused: Element | null;
 	readonly scope: ReturnType<typeof useOverlayCommandScope>;
 	readonly label: string;
@@ -102,7 +109,11 @@ function Popup(props: {
 	readonly closeLabel: string;
 }) {
 	const [query, setQuery] = useState("");
-	const { top, scope } = props;
+	const [chips, setChips] = useState<readonly PageChip[]>(NO_CHIPS);
+	// The places `useCommandMenuChip` hands out, one per caller: the page's chips' order.
+	const places = useRef(0);
+	const { top, scope, stack, back } = props;
+	const menu = useMenu();
 	// The popup's element: a row's ⋯ draws its menu inside it, above the dialog's backdrop and inside its modal scope.
 	const [element, setElement] = useState<HTMLElement | null>(null);
 	const ref = useCallback(
@@ -112,6 +123,45 @@ function Popup(props: {
 		},
 		[scope],
 	);
+	const field = useRef<HTMLInputElement>(null);
+	const input = useMemo<MenuInputValue>(
+		() => ({
+			setQuery: (next) => {
+				const typed = field.current;
+				if (typed === null) return setQuery(next);
+				// Typed into the field as a person types (an input event with its input type): Base UI highlights the
+				// first result again only for typing, and the focus comes back to the field from a row pressed.
+				Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(typed, next);
+				typed.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: next }));
+				typed.focus();
+			},
+			chipPlace: () => places.current++,
+			showChip: (place, label, remove) => {
+				const shown = { place, label, remove };
+				setChips((now) => [...now.filter((each) => each.place !== place), shown].sort((a, b) => a.place - b.place));
+				return () => setChips((now) => now.filter((each) => each !== shown));
+			},
+		}),
+		[],
+	);
+	const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+		if (event.nativeEvent.isComposing) return;
+		const field = event.currentTarget;
+		if (event.key === "Backspace" && field.value === "") {
+			const last = chips.at(-1);
+			if (last !== undefined) last.remove();
+			else if (top.kind === "page") back(stack.length - 1);
+			else return;
+			event.preventDefault();
+		} else if (event.key === "Tab" && !event.shiftKey) {
+			const active = field.getAttribute("aria-activedescendant");
+			const row = active === null ? null : field.ownerDocument.getElementById(active);
+			const goOn = row === null || row.hasAttribute("data-disabled") ? undefined : menu.continues.get(row);
+			if (goOn === undefined) return;
+			event.preventDefault();
+			goOn();
+		}
+	};
 	return (
 		<SearchDialog.Popup
 			aria-label={props.label}
@@ -123,25 +173,105 @@ function Popup(props: {
 		>
 			<CommandScopeProvider scope={scope}>
 				<PopupElement value={element}>
-					<SearchDialog.Form onSubmit={(event) => event.preventDefault()}>
-						<SearchDialog.Input placeholder={props.placeholder} />
+					<SearchDialog.Form className={styles.form} onSubmit={(event) => event.preventDefault()}>
+						<FieldChips back={back} chips={chips} stack={stack} />
+						<SearchDialog.Input onKeyDown={onKeyDown} placeholder={props.placeholder} ref={field} />
 						<SearchDialog.Close aria-label={props.closeLabel} data-command-close="" />
 					</SearchDialog.Form>
 					<SearchDialog.Results>
 						<SearchDialog.List aria-label={props.label}>
-							<MenuQuery value={query}>
-								{top.kind === "root" ? (
-									<RootPage beneath={scope.scope} focused={props.focused} query={query} />
-								) : (
-									top.page
-								)}
-							</MenuQuery>
+							<MenuInput value={input}>
+								<MenuQuery value={query}>
+									{top.kind === "root" ? (
+										<RootPage beneath={scope.scope} focused={props.focused} query={query} />
+									) : (
+										top.page
+									)}
+								</MenuQuery>
+							</MenuInput>
 						</SearchDialog.List>
 						<SearchDialog.Status />
 					</SearchDialog.Results>
 				</PopupElement>
 			</CommandScopeProvider>
 		</SearchDialog.Popup>
+	);
+}
+
+/** One of the top page's own chips as it showed it: its place among them, its label, and how it is taken away. */
+type PageChip = { readonly place: number; readonly label: string; readonly remove: () => void };
+
+const NO_CHIPS: readonly PageChip[] = [];
+
+/**
+ * The field's chips: one per titled page of the stack, then the top page's own; a press on a page's takes it and the
+ * pages above it away (up to the page below it), on one of the page's own runs its removal and those of the own chips
+ * after it, the last first.
+ */
+function FieldChips(props: {
+	readonly stack: readonly MenuEntry[];
+	readonly chips: readonly PageChip[];
+	readonly back: (depth: number) => void;
+}) {
+	const { t } = useMessages(messages);
+	const { stack, chips, back } = props;
+	const removeFrom = (index: number) => () => {
+		for (const each of chips.slice(index).reverse()) each.remove();
+	};
+	return (
+		<>
+			{stack.map((entry, depth) =>
+				entry.kind === "page" && entry.title !== undefined ? (
+					<FieldChip
+						// A page is its place in the stack: the stack only grows and shrinks at its end.
+						// biome-ignore lint/suspicious/noArrayIndexKey: see above
+						key={depth}
+						kind="page"
+						label={chipLabel(entry.title)}
+						onPress={() => back(depth)}
+						removeLabel={t("removeChip", chipLabel(entry.title))}
+					/>
+				) : null,
+			)}
+			{chips.map((chip, index) => (
+				<FieldChip
+					key={chip.place}
+					kind="own"
+					label={chip.label}
+					onPress={removeFrom(index)}
+					removeLabel={t("removeChip", chip.label)}
+				/>
+			))}
+		</>
+	);
+}
+
+/** A page's title as its chip says it: without the ellipsis of the row that opened it ("Change location…"). */
+function chipLabel(title: string): string {
+	return title.endsWith("…") ? title.slice(0, -1) : title;
+}
+
+/**
+ * One chip of the field, a page's or the top page's own, Elanor's outline chip: its label and a `›` after it; a press
+ * takes it away, so does Backspace in the empty field after it.
+ */
+function FieldChip(props: {
+	readonly kind: "page" | "own";
+	readonly label: string;
+	readonly removeLabel: string;
+	readonly onPress: () => void;
+}) {
+	return (
+		<Chip.Root
+			className={styles.chip}
+			data-command-chip={props.kind}
+			// Out of the tab order: the dialog focuses its first tabbable element as it opens, which is the field's (the
+			// keyboard takes a chip away with Backspace).
+			render={<button aria-label={props.removeLabel} onClick={props.onPress} tabIndex={-1} type="button" />}
+		>
+			<Chip.Label>{props.label}</Chip.Label>
+			<Chip.Separator />
+		</Chip.Root>
 	);
 }
 
@@ -236,7 +366,10 @@ function RowMore({ command, title }: { readonly command: string; readonly title:
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end">
 					<Menu.Popup data-command-more-popup="">
-						<Menu.Item data-command-change-keys="" onClick={() => menu.pick(command, () => openKeysFor(command))}>
+						<Menu.Item
+							data-command-change-keys=""
+							onClick={() => menu.pick({ name: command, title: t("changeKeys") }, () => openKeysFor(command))}
+						>
 							{t("changeKeys")}
 						</Menu.Item>
 					</Menu.Popup>

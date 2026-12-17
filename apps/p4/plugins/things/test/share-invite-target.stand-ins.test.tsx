@@ -18,7 +18,7 @@ import {
 	PreviewedThing,
 	type ThingId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -33,23 +33,23 @@ import agentKitWeb from "../../../test/plugins/agent-kit/web.tsx";
 import { shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const one = ids.thing("one", NotesKind);
-const other = ids.thing("other", NotesKind);
+const one = ids.thing("one", DocumentKind);
+const other = ids.thing("other", DocumentKind);
 const kit = ids.thing("kit", KitKind);
 
 /** An invite's preview's things in its order: by thing. */
 const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
 
-/** The notes plugin's page facet (a note's ticks' words), and the registries it and they contribute to. */
-const NOTES = ["notes", "mentions", "transcript", "preferences"];
+/** The documents plugin's page facet (a document's ticks' words), and the registries it and they contribute to. */
+const DOCUMENTS = ["markdown-documents", "mentions", "transcript", "preferences"];
 
 /** The invite sheet's To choices (`PickSheet`). */
 const TARGETS = `[data-things-pick-sheet="target"]`;
 
-/** A note in Team the reader may read and share. */
-const note = (thing: ThingId, name: string): StandInThing => ({
+/** A document in Team the reader may read and share. */
+const doc = (thing: ThingId, name: string): StandInThing => ({
 	thing,
-	kind: NotesKind.name,
+	kind: DocumentKind.name,
 	name,
 	ticks: ["read"],
 	shares: true,
@@ -151,9 +151,9 @@ for (const viewport of [DESKTOP, PHONE])
 				"share-thing",
 				{ t: one },
 				{
-					tree: tree([note(one, "One"), note(other, "Other")]),
-					kinds: [NotesKind],
-					builtIns: NOTES,
+					tree: tree([doc(one, "One"), doc(other, "Other")]),
+					kinds: [DocumentKind],
+					builtIns: DOCUMENTS,
 					serve: [previews()],
 					viewport,
 				},
@@ -175,9 +175,9 @@ for (const viewport of [DESKTOP, PHONE])
 				"share",
 				{},
 				{
-					tree: tree([note(one, "One"), note(other, "Other")]),
-					kinds: [NotesKind],
-					builtIns: NOTES,
+					tree: tree([doc(one, "One"), doc(other, "Other")]),
+					kinds: [DocumentKind],
+					builtIns: DOCUMENTS,
 					serve: [previews()],
 					viewport,
 				},
@@ -189,7 +189,7 @@ for (const viewport of [DESKTOP, PHONE])
 			await chooseTarget(one);
 			await waitFor(() => assert.deepEqual([sheet().to, sheet().lines], ["One", 1]));
 			// One removed from Team.
-			page.behavior.setThings(TEAM, [note(other, "Other")]);
+			page.behavior.setThings(TEAM, [doc(other, "Other")]);
 			await present(`[data-things-invite-target-gone="${one}"]`);
 			assert.deepEqual(
 				sheet(),

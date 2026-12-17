@@ -15,7 +15,10 @@ import { FramedWidget } from "./widget-frame.tsx";
 import type { ShownVersion } from "./widget-route.ts";
 import styles from "./widgets.module.css";
 
-/** What the view reads: the newest version, its errors, the widget's state and who has it open, in the hold's first answer. */
+/**
+ * What the view reads: the newest version, its errors, the widget's state and who has it open, in the hold's first
+ * answer.
+ */
 export const WIDGET_READ = ["newest", "errors", "widgetState", "present"] as const;
 
 /** The widget view (`WidgetView`). */

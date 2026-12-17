@@ -7,10 +7,11 @@
 @import "@earendil-works/elanor-markdown/markdown.css";
 @import "katex/dist/katex.min.css" layer(katex);
 
-/* The page signed out (signed-out.tsx) or in a browser too old for it (too-old.tsx): Elanor's empty state kept off the
- * window's edges on a phone. */
+/* The page signed out (signed-out.tsx), in a browser too old for it (too-old.tsx) or with no root (no-root.tsx):
+ * Elanor's empty state kept off the window's edges on a phone. */
 .p4-signed-out,
-.p4-too-old {
+.p4-too-old,
+.p4-no-root {
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
 

@@ -195,8 +195,8 @@ for (const host of [
 	"~/.pi",
 	"~/.pi/p2",
 	"~/Library",
-	"~/Library/Application Support/Pi/Env",
-	"~/Library/Application Support/Pi/Tools/",
+	"~/Library/Application Support/Pi/env",
+	"~/Library/Application Support/Pi/tools/",
 	"~/.local/share/pi",
 	"~/.local/share/pi/tools",
 	"~/.local/state/pi/env",
@@ -213,7 +213,7 @@ test("sandbox configuration: a writable folder beside pi-env's is fine", () => {
 // The launcher resolves them on the host, by its home; a temporary home stands in for it, with XDG variables pi-env
 // follows nowhere. Each run loads Gondolin (a few seconds): one folder of each kind.
 for (const host of process.platform === "darwin"
-	? ["Library/Application Support/Pi", "Library/Logs/Pi/Env/logs"]
+	? ["Library/Application Support/Pi", "Library/Logs/Pi/env/logs"]
 	: [".local/share/pi", ".local/state/pi/env"])
 	test(`the launcher refuses a writable ~/${host}`, () => {
 		const home = mkdtempSync(join(tmpdir(), "p2-sandbox-home-"));

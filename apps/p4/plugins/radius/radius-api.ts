@@ -1,8 +1,10 @@
-// Radius's API as the owner (`RadiusApi`), for the plugin's server code, with the owner's access read at each call.
+// Radius's API as the owner (`RadiusApi`), for the plugin's server code, with the owner's access read at each call: the
+// owner's machines, and the owner's Pis with the grants that open them (for the desktop apps' commands, `commands.ts`).
 // Every answer is wire input, checked; a failed status's body goes only to the server's log, the bearer redacted.
 
 import {
 	arr,
+	bool,
 	type Context,
 	checkValue,
 	type FacetHost,
@@ -53,7 +55,11 @@ export function open<T>(schema: Schema<T>): Schema<T> {
 	return { ...schema, additionalProperties: true } as Schema<T>;
 }
 
-/** One server of `GET /v1/pi/servers?kind=env`'s answer (the fields read here). */
+/**
+ * One server of `GET /v1/pi/servers`'s answer (the fields read here): a machine (`kind: "env"`) or a Pi (`"pi"`),
+ * another person's when `shared`; `bridge` (`"pi-host"`) only while it is online and said its page speaks the host
+ * bridge.
+ */
 const ServerAnswer = open(
 	obj({
 		serverId: str(),
@@ -62,10 +68,12 @@ const ServerAnswer = open(
 		organization: open(obj({ id: str() })),
 		status: oneOf("online", "offline", "unknown"),
 		lastSeenAt: str(),
+		shared: opt(bool()),
+		bridge: opt(str()),
 	}),
 );
 
-/** `GET /v1/pi/servers?kind=env`'s answer (the fields read here). */
+/** `GET /v1/pi/servers`'s answer (the fields read here). */
 const ListAnswer = open(obj({ servers: arr(ServerAnswer) }));
 
 /** `POST /v1/pi/servers/enrollments`'s answer (the fields read here). */
@@ -118,6 +126,114 @@ export async function removeMachine(
 	if (!response.ok && response.status !== 404) throw await refused(response, bearer);
 }
 
+/**
+ * One of the owner's Pis as Radius lists it: its server id, the name it reported, its status, and whether its page
+ * speaks the host bridge (a p3 or p4 Pi), known only while it is online (`false` otherwise).
+ */
+export type ListedPi = {
+	readonly server: string;
+	readonly name?: string;
+	readonly status: "online" | "offline" | "unknown";
+	readonly hostBridge: boolean;
+};
+
+/** The owner's Pis, or that Radius doesn't offer Pi to the owner (its feature `pi_shell` is off for them). */
+export type PiListing = { readonly kind: "pis"; readonly pis: ListedPi[] } | { readonly kind: "notEnabled" };
+
+/**
+ * The owner's own Pis in the sign-in's organization, as Radius lists them (`GET /v1/pi/servers?kind=pi`): another
+ * person's Pis shared with the owner are left out, since a Pi opens its page through Radius to its owner only.
+ */
+export async function listPis(access: RadiusAccessValue, context: Context): Promise<PiListing> {
+	const answer = await piApiJson(access, "GET", "/v1/pi/servers?kind=pi", context);
+	if (answer.kind === "notEnabled") return answer;
+	if (answer.kind === "notFound") throw radiusError(messages.message("radiusFailed"), "Radius answered 404");
+	const pis = checked(ListAnswer, answer.value).servers.filter(
+		(server) =>
+			server.kind === "pi" &&
+			server.shared !== true &&
+			server.organization.id === access.organization &&
+			checkValue(RadiusServerId, server.serverId) === undefined,
+	);
+	return {
+		kind: "pis",
+		pis: pis.map((server) => ({
+			server: server.serverId,
+			...(server.name === undefined ? {} : { name: server.name }),
+			status: server.status,
+			hostBridge: server.bridge === "pi-host",
+		})),
+	};
+}
+
+/**
+ * A grant that opens one of the owner's Pis: a URL that opens its page on its Radius origin, valid about a minute; or
+ * none, as Radius answered (the feature off, or no Pi of the owner's with that id).
+ */
+export type PiGrant =
+	| { readonly kind: "grant"; readonly url: string }
+	| { readonly kind: "notEnabled" }
+	| { readonly kind: "notFound" };
+
+/** `POST /v1/pi/servers/{organization}/{server}/open`'s answer (the fields read here). */
+const GrantAnswer = open(obj({ url: str() }));
+
+/**
+ * A grant that opens `path` (an address of the Pi's page, `/` and no second `/` after it) of the owner's Pi `server`
+ * in the sign-in's organization.
+ */
+export async function openPi(
+	access: RadiusAccessValue,
+	server: string,
+	path: string,
+	context: Context,
+): Promise<PiGrant> {
+	const at = `/v1/pi/servers/${encodeURIComponent(access.organization)}/${encodeURIComponent(server)}/open`;
+	const answer = await piApiJson(access, "POST", `${at}?path=${encodeURIComponent(path)}`, context);
+	if (answer.kind !== "answer") return answer;
+	const { url } = checked(GrantAnswer, answer.value);
+	if (!URL.canParse(url)) throw radiusError(messages.message("radiusFailed"), "unexpected answer: no URL");
+	return { kind: "grant", url };
+}
+
+/** What Radius's Pi API answered: JSON, or a 404 of its feature gate (`notEnabled`) or of anything else. */
+type PiApiAnswer =
+	| { readonly kind: "answer"; readonly value: unknown }
+	| { readonly kind: "notEnabled" }
+	| { readonly kind: "notFound" };
+
+/** The error Radius answers (404) for its Pi API to a person whose feature `pi_shell` is off. */
+const PI_NOT_ENABLED = "pi_shell_not_enabled";
+
+/** A refusal's body as Radius words it (the field read here). */
+const RefusalBody = open(obj({ error: str() }));
+
+/** One request to Radius's Pi API as the owner; a refusal other than a 404 rejects with the problem. */
+async function piApiJson(
+	access: RadiusAccessValue,
+	method: "GET" | "POST",
+	path: string,
+	context: Context,
+): Promise<PiApiAnswer> {
+	const { response, bearer } = await radiusFetch(access, method, path, context);
+	if (response.ok) return { kind: "answer", value: await jsonOf(response) };
+	const body = await bodyOf(response);
+	if (response.status !== 404) throw refusal(response.status, body, bearer);
+	return errorOf(body) === PI_NOT_ENABLED ? { kind: "notEnabled" } : { kind: "notFound" };
+}
+
+/** The `error` of a refusal's `body` (wire input), if it names one. */
+function errorOf(body: string): string | undefined {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(body);
+	} catch {
+		return undefined;
+	}
+	// Checked against `RefusalBody` just now.
+	return checkValue(RefusalBody, parsed) === undefined ? (parsed as { error: string }).error : undefined;
+}
+
 /** The owner's machines as Radius's API lists them (`kind: "env"` only, with an id Radius gives machines). */
 async function listOwn(access: RadiusAccessValue | undefined, context: Context) {
 	const answer = checked(ListAnswer, await radiusJson(access, "GET", "/v1/pi/servers?kind=env", context));
@@ -144,6 +260,11 @@ async function radiusJson(
 ): Promise<unknown> {
 	const { response, bearer } = await radiusFetch(access, method, path, context, body);
 	if (!response.ok) throw await refused(response, bearer);
+	return jsonOf(response);
+}
+
+/** The JSON of Radius's `response`; one that isn't JSON is a problem. */
+function jsonOf(response: Response): Promise<unknown> {
 	return response.json().catch(() => {
 		throw radiusError(messages.message("radiusFailed"), "unexpected answer: not JSON");
 	});
@@ -175,7 +296,7 @@ const REQUEST_MS = 30_000;
 export async function radiusRequest(
 	gateway: string,
 	bearer: string,
-	method: "GET" | "POST" | "DELETE",
+	method: "GET" | "POST" | "PUT" | "DELETE",
 	path: string,
 	context: Context,
 	body?: object,
@@ -208,9 +329,18 @@ export async function radiusRequest(
  * log, the bearer redacted (a gateway echoing the request must not put it into a problem anyone sees).
  */
 async function refused(response: Response, bearer: string): Promise<Error> {
-	const body = (await response.text().catch(() => "")).slice(0, 500);
-	console.warn(`radius: Radius refused a request (${response.status}): ${redacted(body, bearer)}`);
-	const details = `Radius answered ${response.status}`;
-	if (response.status === 401) return radiusError(messages.message("sessionEnded"), details);
+	return refusal(response.status, await bodyOf(response), bearer);
+}
+
+/** The start of a refusal's body, as far as the log keeps it (none when it can't be read). */
+async function bodyOf(response: Response): Promise<string> {
+	return (await response.text().catch(() => "")).slice(0, 500);
+}
+
+/** Radius's refusal with `status` and `body` as a problem (see `refused`). */
+function refusal(status: number, body: string, bearer: string): Error {
+	console.warn(`radius: Radius refused a request (${status}): ${redacted(body, bearer)}`);
+	const details = `Radius answered ${status}`;
+	if (status === 401) return radiusError(messages.message("sessionEnded"), details);
 	return radiusError(messages.message("radiusFailed"), details);
 }

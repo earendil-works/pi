@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "de",
 	messages: {
-		plugin: "Subagenten",
 		kindTitle: "Subagenten",
 		hiddenLine:
 			"Hier deaktiviert: Agenten hier und darunter starten keine Subagenten (schon gesendete Nachrichten kommen an).",
@@ -17,6 +16,7 @@ export const catalog = {
 		idle: "Bereit",
 		runningCount: (count: number) => `${count} laufend`,
 		failedCount: (count: number) => `${count} fehlgeschlagen`,
+		allArchived: "alle archiviert",
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
 		closeList: "Subagenten schließen",
 		filter: "Nach Name filtern",

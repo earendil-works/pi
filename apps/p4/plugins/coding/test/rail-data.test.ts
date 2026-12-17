@@ -284,7 +284,7 @@ describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
 					await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.deployFix, ...facts }, ctx);
 				}, context);
 				await browser.wait(
-					`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='failed']") !== null`,
+					`document.querySelector("[data-coding-item='${w.deployFix}'] [data-session-mark='failed']") !== null`,
 				);
 				await frames(browser);
 				assert.equal(await browser.evaluate("window.alphaSorts"), 0);

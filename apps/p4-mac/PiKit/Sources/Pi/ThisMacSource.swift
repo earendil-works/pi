@@ -7,6 +7,13 @@
 // The default Pi is always listed, first: the app starts it, and no other. Its data directory is the one the app's
 // start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows and its start reach the same Pi;
 // its state is as p4 lists it, else `unknown`.
+//
+// Each Pi says the Radius server id it registered as (`radiusServer`), so the directory lists a Pi the Radius account
+// lists too only here (PiDirectory.swift). This source finds it, as it alone knows each Pi's data directory and state:
+// a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after `p4 list`), and its answer kept per
+// data directory in the user defaults (`radiusServers`), for the Pi once it stopped. A Pi that says it has none
+// (never linked) is forgotten; one that could not say (an older p4, a Pi that stopped meanwhile) keeps what was
+// kept. A stale id at worst shows a Pi twice until it runs again.
 
 import Foundation
 import OSLog
@@ -23,14 +30,23 @@ final class ThisMacSource: PiSource {
 	@ObservationIgnored private let p4: P4Command
 	/// The app's home folder, whose Pis folder holds the default Pi.
 	@ObservationIgnored private let home: URL
+	/// Where the Pis' Radius server ids are kept.
+	@ObservationIgnored private let defaults: UserDefaults
 
 	/// How long `p4 list` may take: it asks each Pi's sockets, at most a few seconds each when one does not answer.
 	static let deadline = Duration.seconds(10)
 
-	/// This Mac's Pis as `p4` lists them, the default Pi in the home folder `home` (the app's) always among them.
-	init(p4: P4Command, home: URL = .homeDirectory) {
+	/// This Mac's Pis as `p4` lists them, the default Pi in the home folder `home` (the app's) always among them, their
+	/// Radius server ids kept in `defaults`.
+	init(p4: P4Command, home: URL = .homeDirectory, defaults: UserDefaults = .standard) {
 		self.p4 = p4
 		self.home = home
+		self.defaults = defaults
+	}
+
+	/// This Mac's Pis, by their names.
+	func lists(_ id: Pi.ID) -> Bool {
+		if case .local = id { true } else { false }
 	}
 
 	func refresh() async {
@@ -40,13 +56,66 @@ final class ThisMacSource: PiSource {
 				throw ListFailure.ended(outcome.end, line: outcome.lastErrorLine)
 			}
 			let listed = try await Self.read(outcome.output)
-			listing = .loaded(Self.pis(listed, home: home))
+			let pis = Self.pis(listed, home: home)
+			await keepRadiusServers(of: pis)
+			listing = .loaded(withRadiusServers(pis))
 			Logger.pis.info("This Mac: \(listed.count, privacy: .public) Pis listed")
 		} catch {
 			let why = String(describing: error)
 			Logger.pis.error("This Mac: p4 list failed: \(why, privacy: .public)")
 			let before = listing.pis
-			listing = .failed(why: why, before.isEmpty ? Self.pis([], home: home) : before)
+			listing = .failed(why: why, before.isEmpty ? withRadiusServers(Self.pis([], home: home)) : before)
+		}
+	}
+
+	/// The user default that keeps the Pis' Radius server ids, by their data directories' paths.
+	static let radiusServersKey = "radiusServers"
+
+	/// Asks each running Pi of `pis` its Radius server id, all at once, and keeps the answers: an id kept, none
+	/// forgotten; a Pi that could not say keeps what was kept.
+	private func keepRadiusServers(of pis: [Pi]) async {
+		let asked = await withTaskGroup(of: (String, RadiusStatus?).self) { group in
+			for pi in pis where pi.state == .running {
+				guard let directory = Self.dataDirectory(of: pi) else { continue }
+				group.addTask {
+					do {
+						return (
+							directory.path(percentEncoded: false),
+							try await CommandChannel(dataDirectory: directory).radiusStatus()
+						)
+					} catch {
+						let why = String(describing: error)
+						Logger.pis.info(
+							"This Mac: \(pi.name, privacy: .public) said no server id: \(why, privacy: .public)")
+						return (directory.path(percentEncoded: false), nil)
+					}
+				}
+			}
+			var said: [String: RadiusStatus] = [:]
+			for await case (let path, let status?) in group { said[path] = status }
+			return said
+		}
+		let before = defaults.dictionary(forKey: Self.radiusServersKey) as? [String: String] ?? [:]
+		var kept = before
+		for (path, status) in asked { kept[path] = status.server }
+		if kept != before { defaults.set(kept, forKey: Self.radiusServersKey) }
+	}
+
+	/// `pis`, each with the Radius server id kept for its data directory.
+	private func withRadiusServers(_ pis: [Pi]) -> [Pi] {
+		let kept = defaults.dictionary(forKey: Self.radiusServersKey) as? [String: String] ?? [:]
+		return pis.map { pi in
+			var pi = pi
+			pi.radiusServer = Self.dataDirectory(of: pi).flatMap { kept[$0.path(percentEncoded: false)] }
+			return pi
+		}
+	}
+
+	/// The data directory of `pi`, a Pi of this Mac, as the app knows it (`piDataDirectory`): the key of its kept id.
+	nonisolated private static func dataDirectory(of pi: Pi) -> URL? {
+		switch pi.routes.first {
+		case .socket(let dataDirectory): piDataDirectory(dataDirectory)
+		case .radius, nil: nil
 		}
 	}
 

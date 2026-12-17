@@ -29,6 +29,7 @@ export const messages = thingsPlugin.messages({
 		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
 		notReachable: "This can't be reached from here.",
 		tickPresent: "Present",
+		tickRequest: "Request",
 		tickMake: "Make",
 		tickMove: "Move",
 		tickHide: "Disable",
@@ -36,11 +37,27 @@ export const messages = thingsPlugin.messages({
 		tickShare: "Share",
 		tickSetHome: "Set the home for everyone",
 		tickChange: "Manage the group",
+		requestPlaceUnavailable: "The workspace is unavailable.",
+		requestAskerUnavailable: "The person asking is no longer available.",
+		requestTypeUnavailable: "The request type is unavailable.",
+		requestLifetime: "The request cannot stay open that long.",
+		requestRecipients: "One or more recipients may not answer this request.",
+		requestNobody: "Nobody may answer this request.",
+		requestQuorum: "This request needs more answers than there are recipients.",
+		requestSettled: "This request is already settled.",
+		requestExpired: "This request has expired.",
+		requestNotReadable: "This request is no longer available.",
+		requestInputInvalid: "The request input is not valid.",
+		requestAnswerInvalid: "The answer is not valid.",
+		requestChooseAnswer: "Choose one of the offered answers.",
 		notOffered: "This person can't be added here: give them a role in a place you share first, or invite them.",
+		groupNotOffered: "This roster group is not available for new access. Choose another recipient.",
 		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed here.",
+		personPluginManaged: "This person is managed by a plugin.",
+		personLocallyManaged: "This person is managed in Pi.",
 		machineOwnerStays: "This Pi's own owner stays an owner: the owner link signs in as them.",
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a workspace whose agents hold a role outside it stays Private until those rows are gone.
@@ -68,6 +85,14 @@ export const messages = thingsPlugin.messages({
 		// A thing server code keeps with a key (`keyed-make.ts`) whose id an archived thing holds.
 		keptArchived: "This is archived. Restore it to use it again.",
 		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
+		// A thing kept from a config file (`kept.ts`): removed or moved only by editing the file, worded by its layer.
+		keptStaysPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
+		keptStaysAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
+		keptStaysOrganization: (file: string) => `Set by your organization in ${file}.`,
+		// A keeper's write decided from a state of its config file that changed meanwhile: the newer state decides.
+		staleConfig: "Its config file changed meanwhile: the newer state applies.",
+		keptOtherwise: "Another thing already has this id: it isn't kept from this file.",
+		keptChanged: "This is no longer kept from this file.",
 		requirementLost: "This could not be made: something it needs is no longer available to you. Try again.",
 		aThing: "A thing",
 		workspaces: "Workspaces",
@@ -103,6 +128,13 @@ export const messages = thingsPlugin.messages({
 					: "Set by device policy",
 		policyUnavailable: "The policy isn't applied yet. Try again in a moment.",
 		policyNotAppliedHere: "Not applied here",
+		policyBeingApplied: "Being applied",
+		policyNotApplied: (by: string): string =>
+			by === "pi"
+				? "pi.json can't be applied"
+				: by === "organization"
+					? "Your organization's policy can't be applied"
+					: "Device policy can't be applied",
 		policyLayerUnreadable: (by: string): string =>
 			by === "organization"
 				? "Your organization's policy can't be read: what it restricts isn't available."
@@ -110,7 +142,50 @@ export const messages = thingsPlugin.messages({
 		policyBadMatcher: "Not a web address with a host: the kind isn't available.",
 		policyWorkspaceKind: "Workspace kinds can't be restricted.",
 		policyNotRestrictable: "This kind can't be restricted.",
+		// A seeded kind's values and lock from the files (`policy-values.ts`), value-free.
+		policyValueNotSeeded: "Values and locks are only for a kind Pi keeps one thing of.",
+		policyNoSuchField: "This kind has no such field.",
+		policyFieldInvalid: "Not a valid value for this field.",
+		policyNoLock: "This kind takes values, no lock.",
+		policyNotAThing: 'Not a thing\'s name: write "<kind>:<key>" or "<kind>".',
+		policyFieldOverridden: (by: string): string =>
+			by === "admin"
+				? "Set by device policy instead."
+				: by === "organization"
+					? "Set by your organization's policy instead."
+					: "Set in pi.json instead.",
+		policyPushUnanswered: "The push didn't finish.",
+		policyNeedsRuns: (field: string): string =>
+			`This kind can only be kept from being made: nothing to ${field === "deny" ? "deny" : "allow"}, so it isn't available.`,
+		policyKept: (by: string): string =>
+			by === "pi"
+				? "Kept by pi.json."
+				: by === "organization"
+					? "Kept by your organization's policy."
+					: "Kept by device policy.",
+		policyKeptInside: (by: string): string =>
+			by === "pi"
+				? "Something in it is kept by pi.json: move it out first."
+				: by === "organization"
+					? "Something in it is kept by your organization's policy: move it out first."
+					: "Something in it is kept by device policy: move it out first.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
+		// A shared text's refusals (`thing-text.ts`).
+		textTooLong: "The text would be longer than it may be.",
+		// An agent's caret in a shared text (`TextEditor`): agents have no name of their own there.
+		textUnconfirmed: "Edits made while this page was away for long could not be confirmed and were not kept.",
+		textSplitsCharacter: "A replacement would split a character.",
+		textMoved: "The text was reorganised meanwhile: try again.",
+		textAgent: "Agent",
+		textNotFound: "A replacement's text is not in the text.",
+		textNotUnique: "A replacement's text is in the text more than once.",
 	},
 });
+
+/** The message key a refusal of the things layer carries (its `invalid`'s or `forbidden`'s details), if any. */
+export function refusalKey(error: unknown): unknown {
+	// Any thrown value: the layer's own refusals carry their message as their details (`invalid`'s third argument).
+	return (error as { readonly details?: { readonly message?: { readonly key?: unknown } } } | undefined)?.details
+		?.message?.key;
+}

@@ -23,7 +23,7 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { Attempt, AttemptId, FlowName, LoginSource, PromptId, SignInWay } from "./contract.ts";
+import { Attempt, AttemptId, FlowName, PromptId, SignInWay } from "./contract.ts";
 import { authPlugin } from "./plugin.ts";
 
 /** A browser's returned authorization code and state, with the issuer when the provider sent one. */
@@ -50,6 +50,9 @@ export type OAuthReturnHandler = {
  * `browserOrigin`.
  */
 export const OAUTH_CALLBACK_PATH = authPlugin.route("callback");
+
+/** The page of a return a flow serves itself (its own loopback listener), the same as Auth's callback answers. */
+export { type ReturnOutcome, returnPageHtml } from "./return-page.ts";
 
 /** Auth's pending browser returns: its callback delivers them, flows expect them (and deliver a pasted one). */
 export const OAuthReturnReceiver = authPlugin.registry<OAuthReturnHandler, OAuthReturnHandler | undefined>(
@@ -121,15 +124,11 @@ export const CredentialFlows = authPlugin.registry<
 	version: 4,
 });
 
-/**
- * A finished sign-in, adopted: its flow, the thing it signed in for (`null`: none), its credential, and where the
- * credential comes from when server code held it with a source (`hold`; none: used as stored).
- */
+/** A finished sign-in, adopted: its flow, the thing it signed in for (`null`: none) and its credential. */
 export const Adopted = obj({
 	flow: FlowName,
 	thing: union([ThingId, nul()]),
 	credential: unknown(),
-	source: opt(LoginSource),
 });
 
 /**
@@ -139,7 +138,7 @@ export const Adopted = obj({
  * and adopts a sign-in for its thing behind the thing's tick.
  */
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
-	version: 7,
+	version: 8,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
@@ -172,11 +171,8 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 		 * for another thing than `thing` when given (`null`: for none).
 		 */
 		adopt: method(obj({ attempt: AttemptId, flow: opt(FlowName), thing: opt(union([ThingId, nul()])) }), Adopted),
-		/**
-		 * Holds `credential` of `flow` as a finished sign-in of this person, for server code's own make, with where it
-		 * comes from (`source`: an environment variable its key follows; none: used as stored); its id.
-		 */
-		hold: method(obj({ flow: FlowName, credential: unknown(), source: opt(LoginSource) }), AttemptId),
+		/** Holds `credential` of `flow` as a finished sign-in of this person, for server code's own make; its id. */
+		hold: method(obj({ flow: FlowName, credential: unknown() }), AttemptId),
 	},
 });
 
@@ -206,19 +202,16 @@ export async function saveSignInCredential<Metadata>(
 		| { readonly value: unknown; readonly metadata: Metadata }
 		| Promise<{ readonly value: unknown; readonly metadata: Metadata }>,
 	ctx: Ctx<P4Principal>,
-): Promise<{ readonly token: string; readonly metadata: Metadata; readonly source?: LoginSource }> {
+): Promise<{ readonly token: string; readonly metadata: Metadata }> {
 	const signIns = await ctx.get(CredentialSignIns, { person });
 	const secrets = await ctx.get(Secrets, {});
-	const { credential, source } = await signIns.adopt(
-		{ attempt, flow, thing: binding === "thing" ? thing : null },
-		ctx,
-	);
+	const { credential } = await signIns.adopt({ attempt, flow, thing: binding === "thing" ? thing : null }, ctx);
 	const { value, metadata } = await prepare(credential);
 	ctx.abortSignal?.throwIfAborted();
 	const bytes = credentialBytes(value);
 	try {
 		const token = await secrets.put({ thing, value: bytes }, ctx);
-		return { token, metadata, ...(source === undefined ? {} : { source }) };
+		return { token, metadata };
 	} finally {
 		bytes.fill(0);
 	}

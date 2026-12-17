@@ -1,7 +1,7 @@
 // The rail's top "+ New" (target §20, "The rail"): a press starts a session at the rail's root (the start screen; the
-// add sheet where the root makes no session), and its ⋯ lists "New <kind>" for each kind the `Recommended` registry
-// puts first at the root in the coding app (a session: the start screen; another: the add sheet on its make form),
-// then "New thing…", the add sheet at the root. A menu on a desktop (Back closes it), the row sheet on a phone.
+// add sheet where the root makes no session). The ⋯ lists "New <kind>" for each kind the `Recommended` registry puts
+// first at the root in the coding app (a session: the start screen; another: the add sheet on its make form), then
+// "New Thing…", the add sheet at the root. A menu on a desktop (Back closes it), the row sheet on a phone.
 // The start opener is read here alone: it changes with each move in the app, and the rail around would render with it.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
@@ -22,7 +22,7 @@ import {
 	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useContext, useMemo, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
@@ -42,8 +42,8 @@ type NewEntry =
 /** What the add sheet opens on: the root's whole list, or one kind's make form. */
 type Adding = { readonly start: KindName | undefined };
 
-/** "+ New" and its ⋯ at the top of the rail over `model` (see the file's head); nothing where the root offers nothing. */
-export function RailNew({ model }: { readonly model: RailModel }) {
+/** The toolbar before search opens. Where the root offers nothing to make, search appears on its own. */
+export function RailNew({ model, searchAction }: { readonly model: RailModel; readonly searchAction: ReactNode }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const answer = model.source.useFacts(model.root);
@@ -52,7 +52,7 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 	const newSession = useNewSession();
 	const entries = useEntries(root);
 	const [adding, setAdding] = useState<Adding>();
-	if (!model.offersAny(root)) return null;
+	if (!model.offersAny(root)) return searchAction;
 	const startsSession = root?.makes.includes(SessionWorkspace.name) === true;
 	// A pick: a session starts on the start screen, any other kind on the add sheet.
 	const choose = (entry: NewEntry) => {
@@ -71,6 +71,7 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 				<AddIcon />
 				<span className={styles.name}>{t("new")}</span>
 			</button>
+			{searchAction}
 			{narrow ? (
 				<PhoneMore entries={entries} onChoose={choose} />
 			) : (
@@ -92,7 +93,7 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 
 /**
  * The ⋯'s entries at the root (`root`, its facts): the kinds `Recommended` puts first there in the coding app that the
- * reader may make, in its order, then "New thing…"; one array while they stay.
+ * reader may make, in its order, then "New Thing…"; one array while they stay.
  */
 function useEntries(root: LevelFacts | undefined): readonly NewEntry[] {
 	const { t } = useMessages(messages);
@@ -139,7 +140,7 @@ function DesktopMore({
 				render={
 					<IconButton
 						aria-label={t("newMore")}
-						className={styles.more}
+						className={styles.toolbarIcon}
 						data-coding-new-more=""
 						density="compact"
 						hierarchy="tertiary"
@@ -204,7 +205,7 @@ function PhoneMore({
 		<>
 			<IconButton
 				aria-label={t("newMore")}
-				className={styles.touch}
+				className={styles.toolbarIcon}
 				data-coding-new-more=""
 				hierarchy="tertiary"
 				onClick={() => setOpen(true)}

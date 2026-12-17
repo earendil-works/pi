@@ -27,7 +27,7 @@ import {
 	str,
 	type Tx,
 } from "@earendil-works/p4/v1";
-import { applyDeltaImmutable, assertDeltaOp, type DeltaOp } from "@earendil-works/p4/v1/server";
+import { assertDeltaOp, type DeltaOp } from "@earendil-works/p4/v1/server";
 import {
 	ERROR_MAX,
 	ERRORS_MAX,
@@ -195,13 +195,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			states,
 			changeState: async ({ widget, ops }, ctx) => {
 				const checked = checkedOps(ops);
-				// The bound, on what the change makes of the state as it is now: a change landing in between can pass it by
-				// one change's worth at most.
-				checkStateSize(applyDeltaImmutable((await states.get(widget, ctx))?.value ?? {}, checked));
+				// Applied and bounded in the one commit, on the state as that commit finds it: a refusal (a path to nothing,
+				// past the bound) throws and the commit is dropped, so changes landing together never pass the bound.
 				const revision = await states.change(
 					widget,
 					(draft) => {
 						for (const op of checked) applied(draft.value, op);
+						checkStateSize(draft.value);
 						draft.revision += 1;
 						return draft.revision;
 					},
@@ -209,16 +209,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				);
 				return { revision };
 			},
-			clear: async ({ widget }, ctx) => {
-				await self.tx(async (tx) => {
+			clear: ({ widget }, ctx) =>
+				self.tx(async (tx) => {
 					// The key's prefix: one statement.
 					tx.deleteWhere(versions, (row) => eq(row.widget, widget));
 					tx.delete(errors, { widget });
 					await tx.retire(states, widget);
 					return null;
-				}, ctx);
-				return null;
-			},
+				}, ctx),
 		};
 	});
 }
@@ -245,7 +243,7 @@ function checkStateSize(value: unknown): void {
 	const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
 	if (bytes <= STATE_BYTES_MAX) return;
 	const kib = Math.ceil(bytes / 1024);
-	throw invalid("args", `html-widgets: the state would be ${kib} KiB of JSON; at most 1024 KiB`, {
+	throw invalid("args", `html-widgets: the state would be ${kib} KiB of JSON; at most ${STATE_BYTES_MAX / 1024} KiB`, {
 		message: messages.message("stateTooLarge"),
 	});
 }
@@ -256,8 +254,8 @@ type Container = Record<string | number, unknown>;
 /**
  * Applies checked op `op` to `state`, a document draft's value, by plain assignments, deletions and array calls (a
  * draft refuses `defineProperty`, which Delta's own `apply` uses), so Chord records its own ops for them: the deltas
- * stored and sent. A path that doesn't lead anywhere (a missing key, an array where an object is due) refuses the
- * whole change.
+ * stored and sent. A path that doesn't lead anywhere (a missing key, an array where an object is due, an element past
+ * an array's end) refuses the whole change, as Delta's applier refuses it.
  */
 function applied(state: Container, op: DeltaOp): void {
 	if (op[0] === "r") return;
@@ -265,7 +263,7 @@ function applied(state: Container, op: DeltaOp): void {
 	if (op[0] === "p" || op[0] === "m") {
 		const list = at(state, path);
 		if (!Array.isArray(list)) throw stateRefused(`no array at ${JSON.stringify(path)}`);
-		if (op[0] === "p") list.splice(op[2], op[3], ...op[4]);
+		if (op[0] === "p") spliced(list, op[2], op[3], op[4]);
 		else {
 			const before = [...list];
 			if (op[2].length !== before.length) throw stateRefused(`the permutation doesn't fit ${JSON.stringify(path)}`);
@@ -277,13 +275,17 @@ function applied(state: Container, op: DeltaOp): void {
 	}
 	const parent = at(state, path.slice(0, -1));
 	const key = path[path.length - 1]!;
+	// An element of an array by its index, at most one past its end (Delta's rule: no holes, which JSON can't carry).
+	if (Array.isArray(parent) && (typeof key !== "number" || key > parent.length))
+		throw stateRefused(`no element at ${JSON.stringify(path)}`);
 	switch (op[0]) {
 		case "s":
 			parent[key] = op[2];
 			return;
 		case "d":
-			if (Array.isArray(parent)) parent.splice(Number(key), 1);
-			else delete parent[key];
+			if (!Array.isArray(parent)) delete parent[key];
+			else if (Number(key) < parent.length) parent.splice(Number(key), 1);
+			else throw stateRefused(`no element at ${JSON.stringify(path)}`);
 			return;
 		case "a":
 		case "t": {
@@ -294,11 +296,29 @@ function applied(state: Container, op: DeltaOp): void {
 	}
 }
 
-/** The container at `path` from `root`; refused where the path leads to none. */
+/** How many items one `splice` call inserts at most: well inside every engine's argument limit. */
+const SPLICE_CHUNK = 10_000;
+
+/**
+ * `list` with `remove` elements at `start` replaced by `items`, the items inserted in chunks: one `splice` call with
+ * all of them as arguments overflows the engine's argument limit past about 100,000 (Chord's applier does the same).
+ */
+function spliced(list: unknown[], start: number, remove: number, items: readonly unknown[]): void {
+	list.splice(start, remove);
+	for (let offset = 0; offset < items.length; offset += SPLICE_CHUNK)
+		list.splice(start + offset, 0, ...items.slice(offset, offset + SPLICE_CHUNK));
+}
+
+/** The container at `path` from `root`; refused where the path leads to none (an array's element only by index). */
 function at(root: Container, path: readonly (string | number)[]): Container {
 	let here: unknown = root;
 	for (const segment of path) {
-		if (typeof here !== "object" || here === null || !Object.hasOwn(here, segment)) {
+		if (
+			typeof here !== "object" ||
+			here === null ||
+			(Array.isArray(here) && typeof segment !== "number") ||
+			!Object.hasOwn(here, segment)
+		) {
 			throw stateRefused(`nothing at ${JSON.stringify(path)}`);
 		}
 		here = (here as Container)[segment];

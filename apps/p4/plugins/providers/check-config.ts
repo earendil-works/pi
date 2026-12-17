@@ -5,9 +5,9 @@
 
 import { checkValue, type MessageData } from "@earendil-works/p4/v1";
 import { isReference } from "./config-value.ts";
-import { COMPATIBLE_APIS } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { FileProvider, type FileProviderValue } from "./models-file-schema.ts";
+import { isCompatibleApi } from "./own.ts";
 
 /**
  * Whose configuration it is: a built-in kind's (its pi-ai provider `providerType` and the APIs that provider streams),
@@ -41,8 +41,8 @@ export function checkConfig(kind: CheckKind, config: unknown, from: CheckFrom): 
 	if (from.kind === "file" && !isProviderName(from.key)) {
 		return { kind: "refused", reason: messages.message("checkName") };
 	}
-	const problem = checkValue(FileProvider, config);
-	if (problem !== undefined) return { kind: "refused", reason: messages.message("checkSchema", problem) };
+	const problem = schemaProblem(config);
+	if (problem !== undefined) return { kind: "refused", reason: problem };
 	// Checked against `FileProvider` just above.
 	const entry = config as FileProviderValue;
 	const reason = ruleRefusal(kind, entry, from);
@@ -52,6 +52,15 @@ export function checkConfig(kind: CheckKind, config: unknown, from: CheckFrom): 
 		return { kind: "ok", config: applied, ignored: [messages.message("checkOauthIgnored")] };
 	}
 	return { kind: "ok", config: entry, ignored: [] };
+}
+
+/**
+ * Why `config` is not pi's provider entry (the open schema alone, no rule), as a value-free text; `undefined` when it
+ * is one: what a stored configuration is read again with, since pi-ai's schema may change under it.
+ */
+export function schemaProblem(config: unknown): MessageData | undefined {
+	const problem = checkValue(FileProvider, config);
+	return problem === undefined ? undefined : messages.message("checkSchema", problem);
 }
 
 /** The first of the rules `entry` breaks, as its refusal; `undefined` when it breaks none. */
@@ -66,15 +75,17 @@ function ruleRefusal(kind: CheckKind, entry: FileProviderValue, from: CheckFrom)
 		return messages.message("checkAdminLiteral");
 	}
 	const models = entry.models ?? [];
+	const overrides = Object.values(entry.modelOverrides ?? {});
+	// pi's model and override entries are open: a credential there would travel as configuration, shown and stored.
+	if ([...models, ...overrides].some((one) => CREDENTIAL_FIELDS.some((field) => Object.hasOwn(one, field)))) {
+		return messages.message("checkModelKey");
+	}
 	const seen = new Set<string>();
-	for (const model of models) {
-		if (seen.has(model.id)) return messages.message("checkModelTwice", model.id);
+	for (const [at, model] of models.entries()) {
+		if (seen.has(model.id)) return messages.message("checkModelTwice", at + 1);
 		seen.add(model.id);
 	}
-	const modelHeaders = [
-		...models.map((model) => model.headers),
-		...Object.values(entry.modelOverrides ?? {}).map((override) => override.headers),
-	];
+	const modelHeaders = [...models.map((model) => model.headers), ...overrides.map((override) => override.headers)];
 	if (modelHeaders.some((headers) => Object.values(headers ?? {}).some(isReference))) {
 		return messages.message("checkModelHeaders");
 	}
@@ -85,6 +96,9 @@ function ruleRefusal(kind: CheckKind, entry: FileProviderValue, from: CheckFrom)
 			return compatibleRefusal(entry, from);
 	}
 }
+
+/** The fields of pi's provider entry that hold a credential: a model or an override has none of them. */
+const CREDENTIAL_FIELDS = ["apiKey", "oauth"] as const;
 
 /** The rules of a built-in kind's configuration. */
 function builtInRefusal(
@@ -112,10 +126,10 @@ function builtInRefusal(
 	) {
 		return messages.message("checkEmpty");
 	}
-	for (const model of models) {
+	for (const [at, model] of models.entries()) {
 		const api = model.api ?? entry.api;
 		if (api !== undefined && !kind.apis.has(api) && !isCompatibleApi(api)) {
-			return messages.message("checkModelApi", model.id);
+			return messages.message("checkModelApi", at + 1);
 		}
 	}
 	return undefined;
@@ -124,6 +138,10 @@ function builtInRefusal(
 /** The rules of the compatible kind's configuration. */
 function compatibleRefusal(entry: FileProviderValue, from: CheckFrom): MessageData | undefined {
 	const models = entry.models ?? [];
+	const addresses = [entry.baseUrl, ...models.map((model) => model.baseUrl)];
+	if (addresses.some((address) => address !== undefined && !isHttpAddress(address))) {
+		return messages.message("checkAddress");
+	}
 	if (from.kind === "file" && models.length === 0) return messages.message("checkNoModels");
 	if (entry.api !== undefined && !isCompatibleApi(entry.api)) return messages.message("checkCompatibleApi");
 	for (const model of models) {
@@ -138,12 +156,13 @@ function compatibleRefusal(entry: FileProviderValue, from: CheckFrom): MessageDa
 	return undefined;
 }
 
-/** Whether `api` is one the compatible kind speaks. */
-function isCompatibleApi(api: string): boolean {
-	return (COMPATIBLE_APIS as readonly string[]).includes(api);
-}
-
 /** Whether `name` may name a provider in models.json: 1 to 200 characters, none a control character. */
 function isProviderName(name: string): boolean {
 	return name.length > 0 && name.length <= NAME_MAX && !/\p{Cc}/u.test(name);
+}
+
+/** Whether `address` is an http or https URL. */
+export function isHttpAddress(address: string): boolean {
+	const url = URL.parse(address);
+	return url !== null && (url.protocol === "http:" || url.protocol === "https:");
 }

@@ -10,7 +10,7 @@
 //   facades' plugin, `People` and `Directory`, the store staying), the time until every reader read its successor
 //   (their runs counted) and those runs; then the per-change median again and the heap per reader after it (nothing of
 //   the old path kept). The facades are served in every mode (host-lifetime objects; no reader holds them in `direct`).
-// Run by hand from packages/chord (not in CI), through heavy.sh:
+// Run by hand from packages/chord (not in CI), pinned to otherwise idle CPUs (`taskset`):
 //   node --conditions=source --expose-gc test/bench/query-facade.ts <direct|facade|chain> [n] [writes]
 import { performance } from "node:perf_hooks";
 import type { TelemetrySpan } from "@earendil-works/pi-telemetry";

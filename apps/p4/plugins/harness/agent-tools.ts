@@ -5,9 +5,10 @@
 // it: the thing's own (an MCP server's, its tools naming it), else its kind's or its interface's (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
 // that same agent (a selection changed while a script runs can reach this call before the script's own lookups);
 // `workspaces` the places they have a role in, each with that role and its path, and the ancestors of those places
-// where they have none, inert (named, nothing else); `open` shows a thing to the person who started the turn
+// where they have none, inert (named, nothing else); `open` shows a thing to the people viewing the session
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
-// or a workspace (`remove-tool.ts`); the section `where` says where the session is and what the agents may make there
+// or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
+// the section `where` says where the session is and what the agents may make there
 // with a make tool the model can use. Every field of an answer is described in its schema
 // (`described`): code mode shows the descriptions beside the fields' types. Each tool reads its lists once, as the
 // agents, in its call scope (`chord`): nothing stays followed after the call (`replay: "safe"`). `things` names each
@@ -20,6 +21,7 @@
 // cold worker) it keeps the text the model read last.
 
 import {
+	ATTENTION,
 	agentKind,
 	agentTool,
 	arr,
@@ -27,6 +29,7 @@ import {
 	type Ctx,
 	contribute,
 	described,
+	EpochMs,
 	type FacetHost,
 	forbidden,
 	invalid,
@@ -68,6 +71,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
+import { archiveTool, restoreTool } from "./archive-tool.ts";
 import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
@@ -162,6 +166,9 @@ export const PlaceRow = union([
 		),
 		role: described(Rung, "Your effective role at this workspace."),
 		path: PlacePath,
+		madeAt: described(EpochMs, "When it was made (epoch ms)."),
+		touchedAt: described(EpochMs, "Its last input or answer (epoch ms)."),
+		attention: described(oneOf(...ATTENTION), "`working`: a run is going on."),
 	}),
 	obj({
 		workspace: described(WorkspaceId, "The place's id."),
@@ -199,9 +206,17 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					description:
 						"What you can reach: things here and from above, and the workspaces you have a role in; " +
 						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-						"place or a thing.",
+						"place or a thing; archiving and restoring a place.",
 				},
-				tools: [things(session), workspaces(), openTool(session), renameTool(session), removeTool(session)],
+				tools: [
+					things(session),
+					workspaces(),
+					openTool(session),
+					renameTool(session),
+					removeTool(session),
+					archiveTool(session),
+					restoreTool(),
+				],
 				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none
 				// at a conversation's very first request): never a render error, never a section dropped and added again.
 				sections: [
@@ -398,7 +413,9 @@ async function placesBelow(
 ): Promise<PlaceRow[]> {
 	const root = under ?? PI_WORKSPACE;
 	const named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
-	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: root, kind: named, containers: false, makes: "" }));
+	const list = await unlessNotGiven(
+		ctx.get(RolePlaces, { under: root, kind: named, containers: false, makes: "", activity: true }),
+	);
 	if (list === undefined) throw noPlace(root);
 	const rows = await readOnce(list.list, ctx);
 	return byPath(kind === undefined ? withInert(rows, root) : placed(rows));
@@ -406,7 +423,15 @@ async function placesBelow(
 
 /** `RolePlaces`' rows as `workspaces` answers them: each kind in agent form. */
 function placed(rows: readonly RolePlaceRow[]): PlaceRow[] {
-	return rows.map(({ workspace, name, kind, role, path }) => ({ workspace, name, kind: agentKind(kind), role, path }));
+	// The list is asked with `activity`: every row carries it.
+	return rows.map(({ workspace, name, kind, role, path, activity }) => ({
+		workspace,
+		name,
+		kind: agentKind(kind),
+		role,
+		path,
+		...activity!,
+	}));
 }
 
 /**

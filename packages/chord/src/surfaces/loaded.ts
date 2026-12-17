@@ -7,6 +7,7 @@
 
 import type { Context } from "../context/index.ts";
 import { isChordError, type Principal } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import type {
 	CommittedReload,
 	Facet,
@@ -71,7 +72,8 @@ export class LoadedFacets {
 		const failed: PluginFailure[] = [];
 		const facets: PluginFacet<P>[] = [...core];
 		for (const [{ name: plugin }, each] of prepared) {
-			if (each.kind === "failed") failed.push({ plugin, error: each.error });
+			// The report is the app's to keep: an inert copy (a failed evaluation's error keeps its script's code).
+			if (each.kind === "failed") failed.push({ plugin, error: keptError(each.error) });
 			// Evaluated for this host's principal type: the facets are the app's (`Facet<P>` is invariant in `P`).
 			else facets.push({ name: plugin, facet: each.facet as unknown as Facet<P> });
 		}

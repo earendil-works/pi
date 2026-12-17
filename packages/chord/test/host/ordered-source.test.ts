@@ -440,6 +440,26 @@ describe("failures", () => {
 		expect(reports).toEqual(["down", "again"]);
 	});
 
+	it("keeps every failure of an episode with its stack as text: the code that made one is collected (hot swap)", async () => {
+		const runtime = new Runtime(rowsOf("abc"));
+		const { source, batch, reports } = await sourceOver(runtime);
+		const quiet = listener(batch);
+		source.open({ ...quiet, sourceFailed: () => {} });
+		await flushed();
+		runtime.fail(new Error("down"));
+		// The episode's second failure, reported no more: kept as the source's failure until its next value.
+		const code = (() => {
+			const token = { message: "still down" };
+			const fail = (): Error => new Error(token.message);
+			runtime.fail(fail());
+			return new WeakRef(token);
+		})();
+		await flushed();
+		expect(reports).toHaveLength(1);
+		await expectCollected(code);
+		expect(source.rows).toBeUndefined();
+	});
+
 	it("attaches again after follow-over's backoff when its attachment rejects or answers undefined", async () => {
 		const runtime = new Runtime(rowsOf("abc"));
 		runtime.refuse = "reject";
@@ -1685,4 +1705,32 @@ describe("the reports of an ordered source and its lists, on microtasks (ERNDL-1
 		]);
 		await w.host.close(context);
 	});
+});
+
+describe("a failure before the attachment resolved (hot swap)", () => {
+	for (const how of ["a failed call", "a failed end"] as const) {
+		it(`keeps ${how} as an inert copy while it attaches`, async () => {
+			const batch = new Batch(() => {}, undefined);
+			const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+			let observer: FollowObserver<unknown> | undefined;
+			const attach = (given: FollowObserver<unknown>): Promise<FollowAttachment<JsonValue[]>> => {
+				observer = given;
+				return gate.promise;
+			};
+			const source = new OrderedSource(fixed(attach as unknown as FollowAttach<JsonValue[]>), quietOwner(batch));
+			source.open({ ...listener(batch), sourceFailed: () => {} });
+			await flushed();
+			const code = (() => {
+				const code = { message: "transient" };
+				const make = (): Error => new Error(code.message);
+				if (how === "a failed call") observer!.advance({ kind: "failed", error: make() }, context);
+				else observer!.end({ kind: "failed", error: make() });
+				return new WeakRef(code);
+			})();
+			await expectCollected(code);
+			gate.resolve({ value: [], detach() {} });
+			await flushed();
+			source.detach();
+		});
+	}
 });

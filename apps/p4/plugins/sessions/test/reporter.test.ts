@@ -1,8 +1,9 @@
 // The reporter alone (`reporter.ts`), with a harness and an agent thing the test plays: a conversation is reported
 // once observed, never with an idle stand-in; a change before the attachment answered wins over the attachment's view;
 // an observer's `advance` only records (no harness call inside it); a streamed partial sends nothing and resolves no
-// location; locations are read again only after a move or a run starting or ending; a conversation whose attachment
-// failed is followed again at the next settings change; a change made while a report fails is sent once more.
+// location; locations are read again only after a move (a settings change), not when a run starts; a conversation
+// whose attachment failed is followed again at the next settings change; whether a task can run is in a whole report,
+// then sent only when it changes; a change made while a report fails is sent once more.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -48,6 +49,17 @@ function started(
 	const observers = new Map<number, Observer>();
 	let inside = false;
 	let readsInside = 0;
+	/** Durable's `wake().active` as the harness publishes it: the test sets it, the reporter's watch is told. */
+	let told: (() => Promise<void>) | undefined;
+	const active = {
+		value: false,
+		watch: async () => ({
+			start(listener: () => Promise<void>) {
+				told = listener;
+			},
+			stop() {},
+		}),
+	};
 	const own = {
 		report: async (report: Report) => {
 			reports.push(report);
@@ -67,6 +79,7 @@ function started(
 			return { machine: "m", folder: "/w" };
 		},
 		deadline: { value: {}, watch: async () => ({ start() {}, stop() {} }) },
+		active,
 		durable: {
 			observeConversation: async (id: number, observer: Observer) => {
 				const wrapped = {
@@ -102,6 +115,10 @@ function started(
 		reads,
 		advance,
 		readsInside: () => readsInside,
+		setActive: (value: boolean) => {
+			active.value = value;
+			void told?.();
+		},
 	};
 }
 
@@ -153,15 +170,14 @@ describe("the reporter's observations", () => {
 		assert.deepEqual(reads, []);
 	});
 
-	it("resolves locations again after a run starts or ends, and after a settings change", async () => {
+	it("resolves locations again after a settings change only, not when a run starts", async () => {
 		const { advance, reads, reporter } = started();
 		await settle();
 		assert.deepEqual([...reads].sort(), [MAIN, SUB]);
 		reads.length = 0;
 		advance(1, BUSY);
 		await settle();
-		assert.deepEqual([...reads].sort(), [MAIN, SUB], "a run started: its pin, and its followers'");
-		reads.length = 0;
+		assert.deepEqual(reads, [], "a run started: where it works is the settings'");
 		reporter.sync();
 		await settle();
 		assert.deepEqual([...reads].sort(), [MAIN, SUB], "a move");
@@ -182,6 +198,31 @@ describe("the reporter's observations", () => {
 			reports.at(-1)?.conversations?.map(({ conversation }) => conversation),
 			[SUB],
 		);
+	});
+
+	it("sends whether a task can run in a whole report, then only when it changes", async () => {
+		const { reports, setActive, advance } = started();
+		await settle();
+		assert.deepEqual(
+			reports.map((report) => [report.kind, report.active]),
+			[["whole", false]],
+		);
+		// A compaction asked by hand on the idle conversation: a task, no run.
+		setActive(true);
+		await settle();
+		assert.deepEqual(
+			reports.map((report) => [report.kind, report.active]),
+			[
+				["whole", false],
+				["changes", true],
+			],
+		);
+		advance(1, BUSY);
+		await settle();
+		assert.equal(reports.at(-1)?.active, undefined, "a run's change leaves an unchanged `active` out");
+		setActive(false);
+		await settle();
+		assert.equal(reports.at(-1)?.active, false);
 	});
 
 	// R3: a change while a report failed waited for the next change.

@@ -13,7 +13,7 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxToolCall, type Message } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { SearchIndex } from "../own.server.ts";
 import { SearchFeed, SearchHistory } from "../own.ts";
@@ -39,6 +39,11 @@ async function script(h: TestHarness, code: string): Promise<unknown> {
 		fauxAssistantMessage("Done."),
 	]);
 	assert.equal((await h.ask("Check the transcript.", context)).status, "done");
+	return scriptResult(h);
+}
+
+/** The latest script result, as the next request received it. */
+function scriptResult(h: TestHarness): unknown {
 	const result = h.results().findLast(({ tool }) => tool === "codemode");
 	assert.ok(result);
 	assert.equal(result.isError, false, result.text);
@@ -46,7 +51,7 @@ async function script(h: TestHarness, code: string): Promise<unknown> {
 }
 
 describe("Code Mode history", () => {
-	it("finds the original before compaction, reads an item, and finds the tail before a Durable handoff", async () => {
+	it("finds originals before compaction and after the model hands off to a fresh context", async () => {
 		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
 		const h = await testHarness(server, { plugins: [SEARCH] }, context);
 		harness = h;
@@ -55,8 +60,12 @@ describe("Code Mode history", () => {
 		const agent = await root.agent(context);
 		const names = ["history__search", "history__read"];
 		assert.ok(names.every((name) => agent.callable.some((tool) => tool.name === name)));
-		assert.ok(agent.tools.every(({ name }) => !names.includes(name) && !name.startsWith("history_")));
-		assert.ok(agent.callable.every(({ name }) => !name.includes("handoff")));
+		assert.ok(agent.tools.every(({ name }) => !names.includes(name)));
+		assert.ok(agent.tools.some(({ name }) => name === "history_handoff"));
+		assert.ok(
+			agent.callable.every(({ name }) => name !== "history_handoff"),
+			"handoff is never callable by tools",
+		);
 		await assert.rejects(server.host.get(SearchHistory, {}, context), /worker only/);
 
 		const early = "The zebrafish migration plan is the original.";
@@ -96,6 +105,7 @@ describe("Code Mode history", () => {
 		assert.equal((await h.ask("A zebrafish message still in context.", context)).status, "done");
 		const current = (await root.entries({}, 5, undefined, context)).items.find(({ kind }) => kind === INPUT_ENTRY);
 		assert.ok(current && current.id > marker.head);
+		assert.match(h.sections().get("history") ?? "", /earlier details.*still stored.*Search and read.*don't guess/);
 		await eventually(
 			() => index.bookmark(scope, context),
 			(at) => at !== null && at.through >= current.id,
@@ -122,20 +132,132 @@ describe("Code Mode history", () => {
 			},
 		);
 
-		await root.reset("Continue after the handoff.", context);
-		const reset = (await root.entries({}, 1, undefined, context)).items[0];
-		assert.ok(reset && reset.kind === "pi.reset");
-		assert.deepEqual(
-			await script(
-				h,
-				`
-			const tail = await tools.history__read({ mode: 'tail', count: 20 });
-			return { boundary: tail.boundary, hasEarlier: tail.entries.some(e => e.entry === ${current.id}),
-				onlyBefore: tail.entries.every(e => e.entry < tail.boundary) };
-		`,
-			),
-			{ boundary: reset.id, hasEarlier: true, onlyBefore: true },
+		const other = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const foreign = await other.commit(
+			(tx) =>
+				tx.appendEntry(other.id, {
+					kind: "pi.user",
+					model: [{ role: "user", content: "Not part of this conversation.", timestamp: 0 }],
+				}),
+			context,
 		);
+		const otherBefore = await other.context(context);
+		const handoff = "Continue after the handoff.\nGoal: verify the original plan.";
+		const recover = `
+			const found = await tools.history__search({ query: 'zebrafish' });
+			const original = await tools.history__read({ mode: 'items', entries: [${entry}, ${foreign.id}] });
+			const tail = await tools.history__read({ mode: 'tail', count: 20 });
+			return { boundary: found.before, found: found.hits.some(e => e.entry === ${entry}),
+				originals: original.entries.map(e => e.text), tailBoundary: tail.boundary,
+				hasEarlier: tail.entries.some(e => e.entry === ${current.id}),
+				onlyBefore: tail.entries.every(e => e.entry < tail.boundary) };
+		`;
+		let carried: Message[] = [];
+		h.respond([
+			fauxAssistantMessage([fauxToolCall("history_handoff", { text: handoff })], { stopReason: "toolUse" }),
+			({ messages }) => {
+				carried = messages.filter((message) => message.role !== "system");
+				return fauxAssistantMessage([fauxToolCall("codemode", { code: recover })], { stopReason: "toolUse" });
+			},
+			fauxAssistantMessage("Continued in a fresh context."),
+		]);
+		assert.equal((await h.ask("Hand this off now.", context)).status, "done", "the same run continues to an answer");
+		assert.deepEqual(
+			carried.map(({ role }) => role),
+			["user"],
+			"only the handoff text starts the next request",
+		);
+		assert.equal(carried[0]?.content, handoff);
+		assert.match(h.sections().get("history") ?? "", /earlier details.*still stored.*Search and read.*don't guess/);
+		const after = (await root.entries({}, 20, undefined, context)).items;
+		const resets = after.filter(({ kind }) => kind === "pi.reset");
+		assert.equal(resets.length, 1, "one Durable reset for the handoff");
+		const reset = resets[0]!;
+		assert.equal(reset.head, reset.id);
+		assert.equal(reset.model?.[0]?.content, handoff);
+		const acknowledgment = after
+			.flatMap((each) => each.model ?? [])
+			.find((message) => message.role === "toolResult" && message.toolName === "history_handoff");
+		assert.deepEqual(acknowledgment?.content, [
+			{ type: "text", text: "Handing off: a new context starts with your text." },
+		]);
+		assert.deepEqual(scriptResult(h), {
+			boundary: reset.id,
+			found: true,
+			originals: [early],
+			tailBoundary: reset.id,
+			hasEarlier: true,
+			onlyBefore: true,
+		});
+		assert.deepEqual(await other.context(context), otherBefore, "a handoff never changes another conversation");
+	});
+
+	it("keeps handoff out of Code Mode and refuses invalid notes without resetting", async () => {
+		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		harness = h;
+		const root = await (await h.harness(context)).durable.root(context);
+		const denied = await script(
+			h,
+			`
+			const names = (await searchTools('history_handoff')).map(tool => tool.name);
+			let refused = false;
+			try { await tools.history_handoff({ text: 'Not a valid caller.' }); } catch { refused = true; }
+			return { discoverable: names.includes('history_handoff'), refused };
+		`,
+		);
+		assert.deepEqual(denied, { discoverable: false, refused: true });
+		h.respond([
+			fauxAssistantMessage(
+				[
+					fauxToolCall("history_handoff", {}, { id: "missing" }),
+					fauxToolCall("history_handoff", { text: null }, { id: "null" }),
+					fauxToolCall("history_handoff", { text: false }, { id: "boolean" }),
+					fauxToolCall("history_handoff", { text: 42 }, { id: "number" }),
+					fauxToolCall("history_handoff", { text: "" }, { id: "empty" }),
+					fauxToolCall("history_handoff", { text: " \n\t" }, { id: "blank" }),
+					fauxToolCall("history_handoff", { text: "x".repeat(100_001) }, { id: "too-long" }),
+				],
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage("No handoff."),
+		]);
+		assert.equal((await h.ask("Check the handoff bounds.", context)).status, "done");
+		const entries = (await root.entries({}, 20, undefined, context)).items;
+		const results = entries
+			.flatMap((each) => each.model ?? [])
+			.filter((message) => message.role === "toolResult")
+			.filter(({ toolName }) => toolName === "history_handoff");
+		assert.deepEqual(
+			Object.fromEntries(results.map(({ toolCallId, isError }) => [toolCallId, isError])),
+			{ missing: true, null: true, boolean: true, number: true, empty: true, blank: true, "too-long": true },
+			"malformed handoff arguments are rejected without coercion",
+		);
+		assert.ok(entries.every(({ kind }) => kind !== "pi.reset"));
+		const oversized = results.find(({ toolCallId }) => toolCallId === "too-long")!;
+		const error = oversized.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+		assert.match(error, /non-blank string.*100,000 characters/);
+		assert.ok(error.length < 256, "an oversized handoff does not echo the rejected note back to the model");
+	});
+
+	it("only gives history guidance when Code Mode can search and read the earlier entries", async () => {
+		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		harness = h;
+		const root = await (await h.harness(context)).durable.root(context);
+		const ask = async () => {
+			h.respond([fauxAssistantMessage("Done.")]);
+			assert.equal((await h.ask("What can I use?", context)).status, "done");
+			return h.sections().has("history");
+		};
+		assert.equal(await ask(), true);
+		const agent = await root.agent(context);
+		const handoff = agent.tools.find(({ name }) => name === "history_handoff")!;
+		const read = agent.callable.find(({ name }) => name === "history__read")!;
+		await root.configure({ modelTools: [handoff] }, context);
+		assert.equal(await ask(), false, "no Code Mode");
+		await root.configure({ modelTools: null, tools: { remove: [read] } }, context);
+		assert.equal(await ask(), false, "Code Mode cannot read history");
 	});
 
 	it("labels recorded senders consistently in search hits and exact quotes", async () => {

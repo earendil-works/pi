@@ -35,7 +35,7 @@ export type BridgeMessage =
 	| { readonly kind: "ready" }
 	| { readonly kind: "answer"; readonly answer: FrameAnswer }
 	| { readonly kind: "send"; readonly id: string; readonly json: string }
-	| { readonly kind: "change"; readonly id: string; readonly ops: readonly unknown[] }
+	| { readonly kind: "change"; readonly id: string; readonly ops: unknown[] }
 	| { readonly kind: "presence-set"; readonly json: string };
 
 /**

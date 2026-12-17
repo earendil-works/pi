@@ -39,8 +39,9 @@ import {
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
 import { collected } from "../../../test/until.ts";
 import { CacheWarming, type SentRequest } from "../cache-warming.ts";
-import type { ModelProviderV4, ProviderId } from "../contract.ts";
+import type { ModelProviderV5, ProviderId } from "../contract.ts";
 import { heldProvider } from "../held-provider.ts";
+import { modelsSource } from "./provider-source.ts";
 
 /** The model provider's id, as `Models` knows it. */
 const P = "P" as ProviderId;
@@ -167,8 +168,13 @@ afterEach(() => {
 });
 
 /** The request `options` a held provider of `P` sent, answered `message`, then Durable's hook for it. */
-async function answered(message: AssistantMessage, options: SimpleStreamOptions = {}, provider = P): Promise<void> {
-	const request: SentRequest = { provider, model: MODEL, messages: SENT, options };
+async function answered(
+	message: AssistantMessage,
+	options: SimpleStreamOptions = {},
+	provider = P,
+	binding: SentRequest["binding"] = undefined,
+): Promise<void> {
+	const request: SentRequest = { provider, model: MODEL, messages: SENT, options, binding };
 	w.warming.sent({ result: async () => message } as unknown as AssistantMessageEventStream, request);
 	await settled();
 	await responded(message);
@@ -253,6 +259,7 @@ describe("what warming keeps of Durable's hooks", () => {
 			model: MODEL,
 			messages: SENT,
 			options: {},
+			binding: undefined,
 		});
 		await settled();
 		const handlers = w.warming.hooks![0]!.handlers as Partial<GenerationHooks>;
@@ -728,10 +735,10 @@ describe("a refresh's dispatch, after its auth", () => {
 					return { auth: { apiKey: "faux" } };
 				},
 			},
-		} as unknown as InterfaceHeld<typeof ModelProviderV4>;
+		} as unknown as InterfaceHeld<typeof ModelProviderV5>;
 		const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
 		const provider = heldProvider(held, {
-			models: () => [current.model],
+			...modelsSource(() => [current.model]),
 			code: async () => {
 				beforeCode?.();
 				return {
@@ -744,7 +751,7 @@ describe("a refresh's dispatch, after its auth", () => {
 				};
 			},
 			sent: (stream, request) => w.warming.sent(stream, request),
-			dispatchable: (signal, model) => w.warming.dispatchable(signal, model),
+			dispatchable: (signal, model, bound) => w.warming.dispatchable(signal, model, bound),
 		});
 		const models = createModels();
 		models.setProvider(provider);
@@ -786,6 +793,47 @@ describe("a refresh's dispatch, after its auth", () => {
 			gate.resolve();
 			await settled();
 			assert.deepEqual(dispatches, []);
+		});
+	}
+
+	for (const moved of [false, true]) {
+		it(`${moved ? "sends no" : "sends a"} refresh of a bound request whose fresh auth goes ${moved ? "to another" : "to its"} address`, async () => {
+			// A bound kind (the providers plugin's own): its auth's address may move with no new revision (a sign-in
+			// again on another account, Copilot's per-credential endpoint).
+			const dispatches: string[] = [];
+			const held = {
+				thing: P,
+				kind: "pi.providers.anthropic",
+				ref: {
+					info: { value: { providerName: "Anthropic", status: "signedIn" } },
+					promptCache: { value: { retention: "short", warm: true } },
+					authorize: async () => ({
+						auth: { apiKey: "k", baseUrl: moved ? "https://two.invalid" : "https://one.invalid" },
+					}),
+				},
+			} as unknown as InterfaceHeld<typeof ModelProviderV5>;
+			const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
+			const provider = heldProvider(held, {
+				...modelsSource(() => [MODEL]),
+				definition: () => ({ kind: "bound" as const, model: MODEL, revision: "r1", headers: undefined }),
+				code: async () => ({
+					...faux.provider,
+					chatApis: [MODEL.api],
+					streamSimple: (model, context, options) => {
+						dispatches.push(model.baseUrl);
+						faux.setResponses([fauxAssistantMessage("ok")]);
+						return faux.provider.streamSimple(model, context, options);
+					},
+				}),
+				sent: (stream, request) => w.warming.sent(stream, request),
+				dispatchable: (signal, model, bound) => w.warming.dispatchable(signal, model, bound),
+			});
+			const models = createModels();
+			models.setProvider(provider);
+			w.models.completeSimple = models.completeSimple.bind(models);
+			await answered(response(), {}, P, { at: { revision: "r1", destination: "https://one.invalid" } });
+			await after(SHORT_DELAY);
+			assert.deepEqual(dispatches, moved ? [] : ["https://one.invalid"]);
 		});
 	}
 

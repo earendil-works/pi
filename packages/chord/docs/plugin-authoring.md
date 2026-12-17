@@ -595,6 +595,11 @@ export const messages = defineMessages("bob.stats", {
   `installPlugin(source, root, kinds, ctx, options)` takes them. Refused: a root that is one repository (its
   `package.json` lists its plugins), a repository discovery reports a problem in (plugins overlapping through a link
   included), a plugin path the app has already, an existing directory, a ref or name starting with `-`.
+- The standalone `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` from `@earendil-works/chord/plugins`
+  is the fetch alone: the repository written into `dir` (a new folder), nothing discovered, named or installed, an npm
+  package refused before extraction when it unpacks to more than `maxUnpackedBytes` (its archive's bytes decompressed,
+  headers included). An app that shows a repository before trusting it checks the folder, then installs its dependencies
+  with `installDependencies` once the person agreed.
 - Removing is deleting the directory. To update, install another ref (a new directory) or delete and install again.
 
 ## Testing a plugin alone

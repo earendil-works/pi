@@ -1,8 +1,9 @@
 // The menus of Pis' content (PiMenuContent.swift), drawn by AppKit from SwiftUI as the Dock's is (`NSHostingMenu`): a
 // section per source in the directory's order, its header the source's title, then a line while it has no answer yet
 // or its last refresh failed and its Pis by name, a separator only between sources; in the switcher the window's Pi
-// checked, in File's and the Dock's menus none. A pick with ⌥ held, by its own event, opens a new window, without it
-// where the menu opens Pis.
+// checked, in File's and the Dock's menus none. A source's account signed out offers its sign-in, one not offered Pis
+// or unavailable is left out; a Radius Pi This Mac lists is This Mac's only; a Pi the app cannot show is disabled, with its line. A
+// pick with ⌥ held, by its own event, opens a new window, without it where the menu opens Pis.
 
 import AppKit
 import SwiftUI
@@ -81,6 +82,53 @@ import Testing
 			}
 		}
 		return drawn.last == "—" ? drawn.dropLast() : drawn
+	}
+
+	@Test func anAccountSignedOutOffersItsSignInOneNotOfferedPisOrUnavailableIsLeftOut() async throws {
+		let directory = PiDirectory(sources: [
+			Self.source("This Mac", .loaded([.standIn("default"), .standIn("dev")])),
+			Self.source(
+				"Radius",
+				.signedOut(signIn: RadiusSignIn(channel: CommandChannel(dataDirectory: URL(filePath: "/pis/default"))))),
+			Self.source("Elsewhere", .notEnabled),
+			Self.source("Older", .unavailable),
+		])
+		for pick in [PiMenuContent.Pick.window(.constant(.defaultPi)), .open(nil, .newWindow)] {
+			let menu = NSHostingMenu(rootView: PiMenuContent(directory: directory, pick: pick))
+			menu.update()
+			try await until("the menu filled") { menu.items.contains { $0.title == "Sign In to Radius…" } }
+			#expect(Self.drawn(menu.items) == ["This Mac", "default", "dev", "—", "Radius", "Sign In to Radius…"])
+			#expect(menu.items.first { $0.title == "Sign In to Radius…" }?.isEnabled == true)
+		}
+	}
+
+	@Test func aRadiusPiThisMacListsIsThisMacsOnlyOneTheAppCannotShowIsDisabledWithItsLine() async throws {
+		let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
+		let radius = { (server: String, name: String, showable: Bool) in
+			let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
+			return Pi(id: id, name: name, state: .running, routes: [id.presumedRoute()], showable: showable)
+		}
+		var dev = Pi.standIn("dev")
+		dev.radiusServer = server
+		let directory = PiDirectory(sources: [
+			Self.source("This Mac", .loaded([.standIn("default"), dev])),
+			Self.source(
+				"Earendil",
+				.loaded([
+					radius(server, "dev at Radius", true), radius("1c6a3d4f-2b3c-4d4e-9fa0-b1c2d3e4f5a6", "old", false),
+				])),
+		])
+		for pick in [PiMenuContent.Pick.window(.constant(.defaultPi)), .open(nil, .newWindow)] {
+			let menu = NSHostingMenu(rootView: PiMenuContent(directory: directory, pick: pick))
+			menu.update()
+			try await until("the menu filled") { menu.items.contains { $0.title == "old" } }
+			#expect(Self.drawn(menu.items) == ["This Mac", "default", "dev", "—", "Earendil", "old"], "\(pick)")
+			let old = try #require(menu.items.first { $0.title == "old" })
+			#expect(!old.isEnabled, "\(pick)")
+			#expect(old.subtitle == "This app can't show this Pi.", "\(pick)")
+			#expect(old.image?.accessibilityDescription == "Running", "its dot as any Pi's")
+			#expect(menu.items.first { $0.title == "dev" }?.isEnabled == true, "\(pick)")
+		}
 	}
 
 	@Test func aStartingPiIsToldFromARunningOneByItsDotsWords() async throws {

@@ -7,19 +7,19 @@
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them.
 // The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
-// the choice is kept per person on the device; the collapsed rail keeps its expand control over Pi's ⚙, ⚙ named in a
-// tooltip (the things switch left out), the list hidden with its scroll position and folds kept, the start screen's
+// the choice is kept per person on the device; the collapsed rail keeps Pi's ⚙ over its expand control, the control
+// staying where it was, ⚙ named in a tooltip (the things switch left out), the list hidden with its scroll position and folds kept, the start screen's
 // composer in place; the phone keeps its drawer. No history step as it collapses and opens, the control's place in the
 // foot, and the owner's Plugins chip at the bar's end, are page stand-ins' (`app-frame.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import { pluginFile } from "../../../test/support.ts";
 import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
 
@@ -277,7 +277,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps its expand control over Pi's ⚙ in the collapsed rail, ⚙ named in a tooltip, no things switch, no account (desktop)", async () => {
+	it("keeps Pi's ⚙ over its expand control in the collapsed rail, the control where it was, ⚙ named in a tooltip, no things switch, no account (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -285,24 +285,26 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const gear = await browser.evaluate<string>(
 				`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").getAttribute("aria-label")`,
 			);
+			const open = await browser.box(COLLAPSE);
 			await collapse(browser);
 			const [control, settings] = [
 				await browser.box(COLLAPSE),
 				await browser.box(`${SIDEBAR} [data-coding-pi-settings]`),
 			];
-			assert.ok(control.y + control.height <= settings.y, "the expand control over ⚙");
+			assert.deepEqual([control.x, control.y], [open.x, open.y], "the control where it was");
+			assert.ok(settings.y + settings.height <= control.y, "⚙ over the expand control");
 			assert.equal(
 				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
 				true,
 				"no things switch in the collapsed rail: no list to fill",
 			);
 			assert.equal(await browser.evaluate(none(`${SIDEBAR} [data-account]`)), true, "the account is the bar's");
-			// By the keyboard, from the control to the gear and back, the gear showing its name in a tooltip.
+			// By the keyboard, from the control up to the gear and back, the gear showing its name in a tooltip.
 			await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).focus()`);
-			await tab(browser);
+			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
 			await browser.wait(tip(gear));
-			await backTab(browser);
+			await tab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
 			assert.deepEqual(browser.errors, []);
 		} finally {
@@ -310,24 +312,26 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("scrolls a short compact rail to its focused gear without moving the main area at large text sizes", async () => {
+	it("scrolls a short compact rail to its focused control without moving the main area at large text sizes", async () => {
 		// The rail below the title bar shorter than its foot at twice the text size.
 		const w = await codingWorld({ ...DESKTOP, height: 220 });
 		try {
 			const { browser } = w.page;
-			await w.page.open("/-/~plugins?app=pi.coding.app");
+			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(shown(`${SIDEBAR} [data-coding-pi-settings]`));
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;
 			await collapse(browser);
-			// From the collapse control the gear is next, below it in the compact foot.
-			await tab(browser);
+			// Up to the gear above it in the compact foot, then back down to the control at the foot's bottom.
+			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
+			await tab(browser);
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
 			const scroll = await browser.evaluate<[number, number]>(`(() => {
 				const sidebar = document.querySelector("${SIDEBAR}");
 				return [sidebar.scrollTop, sidebar.closest("main").scrollTop];
 			})()`);
-			assert.equal(scroll[1], 0, "focusing the gear does not scroll the page's main area");
+			assert.equal(scroll[1], 0, "focusing the control does not scroll the page's main area");
 			assert.ok(scroll[0] > 0, "only the compact rail scrolls");
 			await browser.click(`${SIDEBAR} [data-coding-pi-settings]`);
 			await browser.wait(shown('[data-coding-pi-settings="on"]'));
@@ -423,7 +427,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const { browser, server } = w.page;
 			// A plugin whose web facet fails to build: the owner's chip says so from the page's start.
 			await mkdir(server.userRoot, { recursive: true });
-			await writeFile(join(server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await writeFile(await pluginFile(server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await server.apply(context);
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
 			const chip = `${END} [data-plugins-chip]`;
@@ -489,34 +493,42 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
-	it("aligns New with a session's mark and label (desktop)", async () => {
+	it("starts a root session's name at New's plus, and a project's rows under its name (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await openSession(w);
-			const row = `[data-coding-row="${w.loose}"]`;
-			await browser.wait(shown(`${row} [data-coding-row-name]`));
-			// An idle session's mark is its kept empty place, the link's icon box (its first `aria-hidden` child; the label
-			// has none): a status mark is drawn centred in it. New's "+" is measured by its path in page coordinates, not its
-			// button or SVG box, whose viewBox has empty space around the glyph.
-			type Columns = readonly [marker: number, label: number];
-			const [session, ...rows] = await browser.evaluate<[Columns, Columns]>(`(() => {
+			const loose = `[data-coding-row="${w.loose}"] [data-coding-row-name]`;
+			await browser.wait(shown(loose));
+			await browser.wait(shown(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`));
+			// A session has no lead: its name starts at its level's edge, where a place's icon (and New's "+")
+			// starts. One level in is one icon and its gap: a project's session starts under the project's name, as
+			// New's label does.
+			const [edge, plus, name, label, child] = await browser.evaluate<number[]>(`(() => {
 				const q = (s) => document.querySelector(s);
-				const ink = (svg) => {
-					const b = svg.getBBox();
-					return new DOMPoint(b.x + b.width / 2, b.y).matrixTransform(svg.getScreenCTM()).x;
-				};
-				const centre = (box) => { const b = box.getBoundingClientRect(); return b.left + b.width / 2; };
 				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
-				const row = q(${JSON.stringify(row)});
-				return [[centre(row.querySelector(':scope > [aria-hidden]')), left(row.querySelector('[data-coding-row-name]'))],
-					[ink(q('[data-coding-new] svg')), left(q('[data-coding-new] span'))]];
+				return [left(q(${JSON.stringify(loose)})), q('[data-coding-new] svg').getBoundingClientRect().left,
+					left(q(${JSON.stringify(`[data-coding-row="${w.p3}"] [data-coding-row-name]`)})), left(q('[data-coding-new] span')),
+					left(q(${JSON.stringify(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`)}))];
 			})()`);
-			for (const columns of rows) {
-				for (const i of [0, 1] as const) {
-					assert.ok(Math.abs(columns[i] - session[i]) < 0.5, `column ${i}: ${columns[i]} vs ${session[i]}`);
-				}
-			}
+			assert.ok(Math.abs(edge - plus) < 0.5, `a root session's name at ${edge}, New's "+" at ${plus}`);
+			assert.ok(Math.abs(label - name) < 0.5, `New's label at ${label}, the project's name at ${name}`);
+			assert.ok(Math.abs(child - name) < 0.5, `the project's session at ${child}, its name at ${name}`);
+			// The Archive empty: its note where an archived row's name would start, under "Archive".
+			await browser.click("[data-coding-archive-fold]");
+			await browser.wait(shown("[data-coding-archive-note]"));
+			const [note, archive] = await browser.evaluate<number[]>(`(() => {
+				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
+				return [left(document.querySelector("[data-coding-archive-note]")), left(document.querySelector("[data-coding-archive-name]"))];
+			})()`);
+			assert.ok(Math.abs(note - archive) < 0.5, `the note at ${note}, "Archive" at ${archive}`);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(`[data-coding-item="${w.loose}"]`)}).querySelector("button[data-coding-fold]")`,
+				),
+				null,
+				"a session has no fold",
+			);
 		} finally {
 			await w.close();
 		}

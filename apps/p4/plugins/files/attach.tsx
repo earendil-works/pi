@@ -1,6 +1,7 @@
 // How a file attached in a session's composer uploads (the transcript's `attach` part, target §18).
 // `Files.attach` lands a file in the uploads folder of the workspace its `Files` are held from; this part holds them
-// from the session, so the file lands in `~/.pi/p4/uploads/<session>/` on the machine the conversation works on.
+// from the session, so the file lands in `<uploads>/<session>/` on the machine the conversation works on (its uploads
+// folder, `MachineHost.uploads`: `~/Library/Application Support/Pi/uploads` on macOS).
 // Landed, it is a file mention labelled by the person's name of the file, never the stored one.
 // A new-session screen's composer holds its files and uploads them at its send through this part, rendered for the
 // session the send made: never before a session exists, as the place and location may still change. Where nothing

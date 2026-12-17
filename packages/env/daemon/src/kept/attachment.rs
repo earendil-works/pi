@@ -2,6 +2,7 @@
 //! `ptyWrite`, `ptyResize` and `ptyForeground` to the holder in arrival order. Cancelling the request, or the end of the
 //! connection, only detaches.
 
+use super::Stream;
 use crate::errors::Failure;
 use crate::exec::{Control, Message};
 use crate::frame::{self, ERROR, EVENT, Frame, REQUEST, RESULT};
@@ -9,8 +10,6 @@ use crate::output::{Gate, Output};
 use crate::pty::{Terminal, Terminals};
 use serde_json::{Value, json};
 use std::io::{BufReader, BufWriter};
-use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -75,7 +74,7 @@ impl Attachment {
 /// (`ECONNRESET`). With `kept`, the first event is `pty`'s `started` with the terminal's id; otherwise `attached`.
 pub fn follow(
     id: u32,
-    stream: UnixStream,
+    stream: Stream,
     request: Value,
     kept: Option<String>,
     output: &Arc<Output>,
@@ -101,7 +100,7 @@ pub fn follow(
             first.json["message"].as_str().unwrap_or(""),
         ));
     }
-    // Cancelling (either mode) detaches: shutting the socket down ends the reads below. The thread ends with the
+    // Cancelling (either mode) detaches: shutting the connection down ends the reads below. The thread ends with the
     // request's control.
     let stop = Arc::new(AtomicBool::new(false));
     {
@@ -112,7 +111,7 @@ pub fn follow(
                 for message in receiver {
                     if matches!(message, Message::Cancel | Message::Kill) {
                         stop.store(true, Ordering::SeqCst);
-                        let _ = stream.shutdown(Shutdown::Both);
+                        stream.shutdown();
                         return;
                     }
                 }
@@ -173,7 +172,7 @@ pub fn follow(
         }
     }
     terminals.lock().unwrap().remove(&id);
-    let _ = stream.shutdown(Shutdown::Both);
+    stream.shutdown();
     for asked in asking.lock().unwrap().take().unwrap_or_default() {
         output.control(Frame::new(ERROR, asked, has_ended().to_json()));
     }

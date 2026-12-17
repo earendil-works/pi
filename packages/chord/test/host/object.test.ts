@@ -17,6 +17,7 @@ import {
 import { broken, ChordError, type Principal } from "../../src/data/index.ts";
 import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { Attempt } from "../../src/host/attempt.ts";
+import { CALL_CHAIN } from "../../src/host/call-chain.ts";
 import {
 	type Admit,
 	allow,
@@ -42,7 +43,7 @@ import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart, type Message } from "../../src/link/internal.ts";
 import { watchStore } from "../../src/react/stores.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
-import { constant, type Watchable } from "../../src/state/index.ts";
+import { constant, type Watchable, type Writable } from "../../src/state/index.ts";
 import { query } from "../../src/store/query.ts";
 import { defineTable } from "../../src/store/table.ts";
 import {
@@ -2641,6 +2642,51 @@ describe('reload: old work finishes on old code (decision "Reload restarts every
 		expect(answer).toBe("v1 work -> v2 third");
 	});
 
+	it("an object old work creates: its opener's calls are old work during its first activation; then it keeps no chain", async () => {
+		const Fresh = local("app.fresh", {
+			version: 1,
+			params: { id: str() },
+			members: { ping: method(undefined, str()) },
+		});
+		let host: Host | undefined;
+		let opening: Context | undefined;
+		const app = (code: string, gate: Promise<void>) =>
+			defineFacet((h) => {
+				h.serve(Provider, () => ({
+					work: async (ctx: Ctx) => {
+						await gate;
+						return `${code} work -> ${await (await ctx.get(Fresh, { id: "a" })).ping(ctx)}`;
+					},
+					x: async () => `${code} x`,
+				}));
+				h.serve(Fresh, (_, self) => {
+					let answer = "none";
+					self.open(
+						async (context) => {
+							opening = context;
+							answer = await host!.root(async (root) => (await root.get(Provider, {})).x(root), context);
+						},
+						() => {},
+					);
+					return { ping: async () => `${code} fresh -> ${answer}` };
+				});
+			});
+		const gate = Promise.withResolvers<void>();
+		host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/app", facet: app("v1", gate.promise) }], context);
+		const provider = await host.get(Provider, {}, context);
+		const work = provider.work(context);
+		await flushed();
+		await host.reload([{ name: "@test/app", facet: app("v2", gate.promise) }], context);
+		gate.resolve();
+		// Fresh starts on the new code; its opener's call is the work's (old work), so it runs on the provider's old
+		// attempt, which waits for the work's drain (rule 2; as new work it would close a reload cycle).
+		expect(await work).toBe("v1 work -> v2 fresh -> v1 x");
+		// Live now: its contexts keep nothing of the work's call chain (nor the work's attempt and code).
+		expect(opening!.value(CALL_CHAIN)).toBeUndefined();
+		await host.close(context);
+	});
+
 	it("a root given the method's ctx (without its signal) is old work; one without it is new work", async () => {
 		let host: Host | undefined;
 		const viaRoot = (scope: (ctx: Ctx) => Context): Shape => ({
@@ -4229,4 +4275,246 @@ describe("what an object keeps (hold memory)", () => {
 		for (const reference of [...warm, ...held]) reference.release();
 		await host.close(context);
 	});
+});
+
+describe("how many copies an end makes (hot swap)", () => {
+	const Item = local("gc.item", { version: 1, params: { id: int() }, members: { n: int() } });
+
+	/** The copies `keptError` makes while `run` runs: each sets its stack text on a new error (counted, not timed). */
+	async function copiesWhile(run: () => Promise<void>): Promise<number> {
+		const defined = vi.spyOn(Object, "defineProperty");
+		try {
+			await run();
+			return defined.mock.calls.filter(([, key]) => key === "stack").length;
+		} finally {
+			defined.mockRestore();
+		}
+	}
+
+	it("releasing a healthy object copies nothing: its end's error is made inert", async () => {
+		const { host } = await loaded((h) => h.serve(Item, () => ({ n: constant(1) })));
+		const ref = await host.get(Item, { id: 1 }, context);
+		const copies = await copiesWhile(async () => {
+			ref.release();
+			await flushed();
+		});
+		expect(copies).toBe(0);
+		await host.close(context);
+	});
+
+	it("a live failure is copied once for every store of the object and its attempt", async () => {
+		let self: Self | undefined;
+		const { host } = await loaded((h) =>
+			h.serve(Item, (_, s) => {
+				self = s;
+				return { n: constant(1) };
+			}),
+		);
+		const ref = await host.get(Item, { id: 1 }, context);
+		const copies = await copiesWhile(async () => {
+			failLive(attempted, self!, new ChordError({ code: "unavailable", message: "boom" }));
+			await flushed();
+		});
+		expect([ref.state.value.kind, copies]).toEqual(["failed", 1]);
+		ref.release();
+		await host.close(context);
+	});
+});
+
+describe("what an object keeps of its creator (hot swap)", () => {
+	const Child = local("gc.child", { version: 1, params: { id: int() }, members: { n: int() } });
+	const Creator = local("gc.creator", {
+		version: 1,
+		params: { id: int() },
+		members: { n: int(), make: method(int()) },
+	});
+	/** With params: no host lifetime, so `load` does not wait for it. */
+	const Gate = local("gc.gate", { version: 1, params: { id: int() }, members: { n: int() } });
+
+	/**
+	 * `@gc/app`'s facet of generation `generation`: the creator, whose factory gets the child (a dependency made during
+	 * its activation) and whose `make` gets one with `ctx.get`; and a weak reference to what only its code keeps.
+	 */
+	function app(generation: number): { readonly facet: Facet<Principal>; readonly code: WeakRef<object> } {
+		const code = { generation };
+		const facet = defineFacet((h) =>
+			h.serve(Creator, ({ id }, self) => ({
+				n: self.derive([self.get(Child, { id }).n], ([child]) => child + code.generation),
+				make: async (other: number, ctx: Ctx) => {
+					await ctx.get(Child, { id: other });
+					return null;
+				},
+			})),
+		);
+		return { facet, code: new WeakRef(code) };
+	}
+
+	/** `@gc/child`'s facet, unchanged across the reloads: the child waits for the gate, which opens at `opened`. */
+	function child(opened: Promise<void>): Facet<Principal> {
+		return defineFacet((h) => {
+			// It lingers: an object a call got, released when the call settled, is still there for the test to hold.
+			h.serve(Child, (_, self) => ({ n: self.get(Gate, { id: 0 }).n }), { linger: 60_000 });
+			h.serve(Gate, (_, self) => {
+				self.open(
+					() => opened,
+					() => {},
+				);
+				return { n: constant(1) };
+			});
+		});
+	}
+
+	/** A host running `children` and `@gc/app` at its first generation, and a weak reference to that generation's code. */
+	async function started(
+		children: Facet<Principal>,
+	): Promise<{ readonly host: Host; readonly code: WeakRef<object> }> {
+		const host = createHost({ onError: () => {} });
+		const { facet, code } = app(0);
+		await host.load(
+			[
+				{ name: "@gc/child", facet: children },
+				{ name: "@gc/app", facet },
+			],
+			context,
+		);
+		return { host, code };
+	}
+
+	/** Reloads `@gc/app` to its next generation, `children` unchanged. */
+	async function reloaded(host: Host, children: Facet<Principal>): Promise<void> {
+		await host.reload(
+			[
+				{ name: "@gc/child", facet: children },
+				{ name: "@gc/app", facet: app(1).facet },
+			],
+			context,
+		);
+		await flushed();
+	}
+
+	it("a dependency outliving its creator keeps neither the creator nor its code (prompt's, providers' shape)", async () => {
+		const children = child(Promise.resolve());
+		const { host, code } = await started(children);
+		try {
+			const creator = await host.get(Creator, { id: 1 }, context);
+			expect(creator.n.value).toBe(1);
+			// The child stays, held elsewhere; its creator ends, and its plugin is reloaded.
+			const kept = await host.get(Child, { id: 1 }, context);
+			creator.release();
+			await flushed();
+			await reloaded(host, children);
+			await expectCollected(code);
+			expect(kept.n.value).toBe(1);
+			kept.release();
+		} finally {
+			await host.close(context);
+		}
+	});
+
+	it("an object a method gets keeps neither the call, nor its creator's restarted old attempt and code", async () => {
+		const children = child(Promise.resolve());
+		const { host, code } = await started(children);
+		try {
+			const creator = await host.get(Creator, { id: 1 }, context);
+			await creator.make(2, context);
+			// The object the call made, lingering after it: no new one.
+			const kept = await host.get(Child, { id: 2 }, context);
+			// The creator restarts on the new code (held, so its object stays).
+			await reloaded(host, children);
+			await expectCollected(code);
+			expect(kept.n.value).toBe(1);
+			kept.release();
+			creator.release();
+		} finally {
+			await host.close(context);
+		}
+	});
+
+	it("a child whose first activation is parked keeps its creator's chain until the park ends, then lets go", async () => {
+		const gate = Promise.withResolvers<void>();
+		const children = child(gate.promise);
+		const { host, code } = await started(children);
+		try {
+			// The creator's child parks on the gate; the test holds it, so it outlives its creator.
+			const creator = host.hold(Creator, { id: 1 }, context);
+			const kept = host.hold(Child, { id: 1 }, context);
+			await flushed();
+			expect(kept.state.value.kind).toBe("loading");
+			creator.release();
+			await flushed();
+			await reloaded(host, children);
+			// Still parked: its first activation is its creator's work (the limit, design §6). It goes on and lets go.
+			gate.resolve();
+			await waitFor(() => expect(kept.state.value.kind).toBe("live"));
+			await expectCollected(code);
+			kept.release();
+		} finally {
+			await host.close(context);
+		}
+	});
+
+	for (const made of ["self.get", "ctx.get"] as const) {
+		it(`a child (${made}) whose first admission is denied keeps its creator's chain until it is allowed`, async () => {
+			const Door = local("gc.door", { version: 1, params: {}, members: { open: bool() } });
+			const Guarded = remote("gc.guarded", {
+				version: 1,
+				hostAddress: () => Server(),
+				admission: obj({}),
+				params: { id: int() },
+				state: { n: int() },
+			});
+			const Maker = local("gc.maker", { version: 1, params: { id: int() }, members: { n: int(), make: method() } });
+			let door: Writable<boolean> | undefined;
+			const guarded = {
+				name: "@gc/guarded",
+				facet: defineFacet((h) => {
+					h.serve(Door, (_, self) => {
+						door = self.writable(false);
+						return { open: self.derive([door], ([open]) => open) };
+					});
+					h.serve(Guarded, () => ({ n: constant(1) }), {
+						admit: (_, __, self) =>
+							self.derive([self.get(Door, {}).open], ([open]) => (open ? allow({}) : deny("closed"))),
+					});
+				}),
+			};
+			const maker = (generation: number) => {
+				const code = { generation };
+				const facet = defineFacet((h) =>
+					h.serve(Maker, ({ id }, self) => ({
+						n: made === "self.get" ? self.get(Guarded, { id }).n : constant(code.generation),
+						make: async (ctx: Ctx) => {
+							await ctx.get(Guarded, { id }).catch(() => {});
+							return null;
+						},
+					})),
+				);
+				return { plugins: [guarded, { name: "@gc/maker", facet }], code: new WeakRef(code) };
+			};
+			const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+			try {
+				const code = await (async () => {
+					const { plugins, code } = maker(0);
+					await host.load(plugins, context);
+					return code;
+				})();
+				const creator = host.hold(Maker, { id: 1 }, context);
+				await flushed();
+				if (made === "ctx.get") await creator.make(context);
+				const kept = host.hold(Guarded, { id: 1 }, context);
+				await flushed();
+				expect(kept.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+				creator.release();
+				await flushed();
+				await host.reload(maker(1).plugins, context);
+				// Denied, never activated: its first activation is still its creator's work (the limit, design §6).
+				door!.set(true);
+				await waitFor(() => expect(kept.state.value.kind).toBe("live"));
+				await expectCollected(code);
+				kept.release();
+			} finally {
+				await host.close(context);
+			}
+		});
+	}
 });

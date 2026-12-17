@@ -857,18 +857,22 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					-1,
 					"out of the tab order once hidden",
 				);
-				// While the agent writes, a row replaced by a shorter one leaves its room: the end doesn't move.
+				// While the agent writes, a row replaced by a shorter one leaves its room, up to a quarter of the viewport
+				// (the rows come down by the rest: no screen of blank below them for the rest of the turn).
 				await w.writer(deploy, (probe) =>
 					probe.stream({ text: `${LONG}\n\nHeld long.`, deltas: 4, commit: false }, context),
 				);
 				await w.page.browser.wait(`document.body.textContent.includes("Held long.")`);
 				await frames(w.page.browser);
-				const long = await scrolled(w.page.browser);
 				await w.writer(deploy, (probe) => probe.stream({ text: "Short now.", deltas: 1, commit: false }, context));
 				await w.page.browser.wait(`!document.body.textContent.includes("Held long.")`);
 				await frames(w.page.browser);
 				const short = await scrolled(w.page.browser);
-				assert.ok(short.height >= long.height, `the room held: ${short.height} >= ${long.height}`);
+				const room = await read<number>(w, `${ROOM}.offsetHeight`);
+				assert.ok(
+					room > 0 && Math.abs(room - short.client / 4) <= 1,
+					`the room held a quarter of the viewport: ${room} of ${short.client}`,
+				);
 				// While the held room fills, no painted frame moves the rows down (the end stays where it was).
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [], window.paintedTops = [])");
 				const filling = `Short now.\n\n${LONG.replaceAll("Paragraph", "Filling paragraph").split("\n\n").slice(0, 10).join("\n\n")}`;
@@ -1422,6 +1426,43 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					const settled = (await scrolled(w.page.browser)).rows.map((row) => row.key).join();
 					await frames(w.page.browser, 2);
 					assert.equal((await scrolled(w.page.browser)).rows.map((row) => row.key).join(), settled);
+					if (id !== undefined)
+						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
+				});
+			}
+
+			// Seen live: a flick to the top of the loaded rows ran on to the conversation's start, page after page. The edge row
+			// was the row kept in place (it stays first as an earlier page arrives below it), and Chromium keeps no anchor at
+			// the first pixel: the reader stayed at the top of each new page, which asked for the next one.
+			for (const anchoring of ["the browser's", "by hand (Safari)"]) {
+				it(`a reader at the top of the loaded rows keeps their place as an earlier page arrives (${anchoring})`, async () => {
+					const id =
+						anchoring === "the browser's" ? undefined : await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
+					const long = await w.session(`At the top ${anchoring}`);
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					await w.show(long);
+					await frames(w.page.browser, 3);
+					await gateFrames(w.page, '"descending"');
+					await wheel(w.page.browser, -100_000);
+					await w.page.browser.wait(
+						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge === "loading"`,
+					);
+					const before = await rested(w);
+					assert.ok(before.top < before.client, `at the top: ${before.top} px`);
+					const first = before.rows.find((row) => row.key !== "edge" && row.top >= 0)!;
+					await releaseFrames(w.page);
+					await w.page.browser.wait(
+						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+					);
+					// By hand, the wheel's correction is written once its scroll rests.
+					await new Promise((resolve) => setTimeout(resolve, 300));
+					const after = await rested(w);
+					const kept = after.rows.find((row) => row.key === first.key);
+					assert.ok(
+						kept !== undefined && Math.abs(kept.top - first.top) <= 1,
+						`the first visible row kept its place (${first.top} px, then ${kept?.top ?? "not drawn"})`,
+					);
+					assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
 					if (id !== undefined)
 						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 				});

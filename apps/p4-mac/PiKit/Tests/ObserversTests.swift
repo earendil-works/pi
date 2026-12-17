@@ -34,6 +34,9 @@ extension OnScreen {
 			case .didExitFullScreen: NSWindow.didExitFullScreenNotification
 			case .willBeginSheet: NSWindow.willBeginSheetNotification
 			case .didEndSheet: NSWindow.didEndSheetNotification
+			case .didBecomeKey: NSWindow.didBecomeKeyNotification
+			case .didMiniaturize: NSWindow.didMiniaturizeNotification
+			case .didDeminiaturize: NSWindow.didDeminiaturizeNotification
 			}
 		}
 
@@ -43,6 +46,7 @@ extension OnScreen {
 			case .menuDidBeginTracking: (NSMenu.didBeginTrackingNotification, NSMenu())
 			case .menuDidEndTracking: (NSMenu.didEndTrackingNotification, NSMenu())
 			case .didBecomeActive: (NSApplication.didBecomeActiveNotification, NSApp)
+			case .didResignActive: (NSApplication.didResignActiveNotification, NSApp)
 			}
 		}
 

@@ -175,11 +175,11 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 			await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
 			return null;
 		},
-		compaction: async ({ step }, ctx) => {
+		compaction: async ({ step, task }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, MAIN);
 				if (step === "start") {
-					live.compactions = [{ taskId: 7 as never, trigger: "threshold", blocking: true, attempt: 1 }];
+					live.compactions = [{ taskId: (task ?? 7) as never, trigger: "threshold", blocking: true, attempt: 1 }];
 					return;
 				}
 				delete live.compactions;

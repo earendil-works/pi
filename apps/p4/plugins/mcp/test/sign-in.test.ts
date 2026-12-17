@@ -28,13 +28,23 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Attempt, AttemptId } from "@earendil-works/p4/v1/auth";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime, ThingRecords, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
+import { KeyedLine } from "../keyed-line.ts";
 import type { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
@@ -55,18 +65,21 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-sign-in-")));
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets the data directory, the connection the home.
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						dataDir: dir,
 						stateDir: dir,
 						home: dir,
 					}) as unknown as ServerRuntime,
-			}),
-		),
+			});
+		}),
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
@@ -344,6 +357,33 @@ describe("refreshing", () => {
 });
 
 describe("keeping the sign-in", () => {
+	it("selects nothing when its server is closed between the saved credential and the selection, and cleans it up", async (t) => {
+		const ann = await k.person("Ann");
+		const server = await makeAs(ann);
+		const attempt = await signedIn(ann, server);
+		// The selection's turn on the server's line comes right after the credential was saved: the thing is marked
+		// changing there first, as a change of its address would.
+		const run = KeyedLine.prototype.run;
+		let marked = false;
+		t.mock.method(KeyedLine.prototype, "run", async function (
+			this: KeyedLine<McpServerId>,
+			...args: Parameters<typeof run>
+		) {
+			if (!marked && args[0] === server) {
+				marked = true;
+				await (await k.host.get(Things, {}, context)).markRuns({ thing: server }, context);
+			}
+			return run.apply(this, args);
+		} as typeof run);
+		await assert.rejects(
+			k.holding(ann, k.pi, server, (ref, ctx) => withTicks(ref, "edit")!.signIn({ attempt }, ctx)),
+			{ code: "forbidden" },
+			"refused at the selection",
+		);
+		assert.equal((await stored(server)).token, "", "nothing selected");
+		assert.deepEqual(await bound(server), [], "the saved credential cleaned up");
+	});
+
 	it("refuses another flow's attempt", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeAs(ann);

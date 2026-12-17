@@ -1,5 +1,6 @@
-// How long ago something happened, as session lists show it (`TimeAgo`, target §20 "Sessions in lists").
-// One minute clock keeps every shown time current; its timer runs only while one is shown.
+// How long ago something happened, as session lists show it (`TimeAgo`, target §20 "Sessions in lists"): "now" under
+// a minute, else its largest whole unit. One minute clock keeps every shown time current; its timer runs only while
+// one is shown.
 
 import { type EpochMs, NO_TIME } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -8,16 +9,16 @@ import { messages } from "./messages.ts";
 
 /** How long ago `at` was, in a span with `props` (see the file's head); nothing for `NO_TIME`. */
 export function TimeAgo({ at, ...props }: { readonly at: EpochMs } & HTMLAttributes<HTMLSpanElement>) {
-	const { locale } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const now = useSyncExternalStore(minutes.subscribe, minutes.read, minutes.read);
 	if (at === NO_TIME) return null;
+	const minutesAgo = Math.floor((now - at) / MINUTE);
 	// Made without JSX: the page contract imports this file, and node reads it in plugins' tests.
-	return createElement("span", props, ago(now - at, locale));
+	return createElement("span", props, minutesAgo < 1 ? t("underAMinute") : ago(minutesAgo, locale));
 }
 
-/** A duration as its largest whole unit, narrow ("2m", "1h", "3d") in `locale`; under a minute, "0m". */
-function ago(ms: number, locale: string | undefined): string {
-	const minutes = Math.max(0, Math.floor(ms / MINUTE));
+/** At least a minute as its largest whole unit, narrow ("2m", "1h", "3d") in `locale`. */
+function ago(minutes: number, locale: string | undefined): string {
 	const [count, unit] =
 		minutes < 60
 			? [minutes, "minute"]

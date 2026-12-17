@@ -865,9 +865,9 @@ export type HarnessOptions<Tool extends ToolRegistration = ToolRegistration> = {
 	readonly models: Models | (() => Models);
 	/**
 	 * How model requests identify the app to providers, merged field by field over `DEFAULT_HARNESS_IDENTITY`
-	 * (`{ attribution: PI_ATTRIBUTION }`, provider attribution to pi). It applies to every request through the Harness's
-	 * models, including hooks and tools, and overrides the identity the `Models` was created with; a request's own
-	 * `identity` overrides it. Pass `{ attribution: null }` to send no attribution headers.
+	 * (`{ attribution: PI_ATTRIBUTION, client: "pi-durable" }`, provider attribution to pi). It applies to every request
+	 * through the Harness's models, including hooks and tools, and overrides the identity the `Models` was created with;
+	 * a request's own `identity` overrides it. Pass `{ attribution: null }` to send no attribution headers.
 	 */
 	readonly identity?: ClientIdentity;
 	readonly registry: RegistryReader<Tool>;
@@ -1136,6 +1136,8 @@ export interface HookApi extends DocumentReader {
 	readonly conversationId: ConversationId;
 	/** The current `HarnessOptions.models`, read at each access. */
 	readonly models: Models;
+	/** The conversation's agent as the asking task's phase resolved it, as `TaskRuntime.agent()`. */
+	agent(context: Context): Promise<Agent>;
 	memo<T extends JsonValue>(name: string, context: Context): Promise<T | undefined>;
 	memo<T extends JsonValue>(name: string, candidate: T, context: Context): Promise<T>;
 	/** A signal key's committed state in the asking task, as `TaskRuntime.readSignal()`. */

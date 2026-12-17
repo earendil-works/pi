@@ -1,10 +1,10 @@
 // What a subagent's row and view say in its states (target §9 "Subagents"; ERNDL-1428) on page stand-ins
-// (`subagents-stand-ins.tsx`): with every subagent archived there is no bar, and its composer says a send restores it
-// (at both widths); the main agent's instructions stay as written in its transcript after main moved. In a browser
-// (`states.test.ts`): the archived one's composer showing its model, never the pickers' loading skeletons (the
-// providers' model lists aren't served on stand-ins), one its worker never reported saying starting in the list "+N"
-// opens (the pills that fit the line are measured), an archived subagent's Files at its folder (a machine's), and the
-// desktop's run of main moved (ERNDL-1768).
+// (`subagents-stand-ins.tsx`): with every subagent archived the summary stays, saying so, its list open on the archived
+// ones, and its composer says a send restores it (at both widths); the main agent's instructions stay as written in its
+// transcript after main moved. In a browser (`states.test.ts`): the archived one's composer showing its model, never
+// the pickers' loading skeletons (the providers' model lists aren't served on stand-ins), one its worker never reported
+// saying starting in the list "+N" opens (the pills that fit the line are measured), an archived subagent's Files at
+// its folder (a machine's), and the desktop's run of main moved (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -40,7 +40,7 @@ const text = (selector: string) => document.querySelector(selector)?.textContent
 
 describe("a subagent's states on the page, on stand-ins", () => {
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-		it(`with every subagent archived there is no bar; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`with every subagent archived the summary stays; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const host = HOSTS[0]!;
 			w = await subagentsStandIns({ address: host.address(""), viewport }, context);
 			const { page, subagent, agent } = w;
@@ -48,8 +48,15 @@ describe("a subagent's states on the page, on stand-ins", () => {
 			const reviewer = await subagent("reviewer");
 			await present(`${host.root} [data-subagents-bar]`);
 			agent.archive(reviewer);
-			// Only archived ones left: no bar (the agents restore one when a person asks).
-			await waitFor(() => assert.ok(document.querySelector(`${host.root} [data-subagents-bar]`) === null, "no bar"));
+			// Only archived ones left: the summary stays, saying so, and its list opens on the archived ones.
+			const summary = await present(`${host.root} [data-subagents-summary]`);
+			await waitFor(() =>
+				assert.equal(summary.getAttribute("aria-label"), "Subagents: all archived", "the summary says so"),
+			);
+			await page.user.click(summary);
+			await present(`[data-subagents-archived] [data-subagents-row="reviewer"]`);
+			await page.user.keyboard("{Escape}");
+			await waitFor(() => assert.ok(document.querySelector("[data-subagents-list]") === null, "the list closed"));
 			await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
 			await present(`${host.root} [data-subagent-title="${reviewer}"]`);
 			await waitFor(() =>
@@ -59,6 +66,35 @@ describe("a subagent's states on the page, on stand-ins", () => {
 				),
 			);
 		});
+
+	it("the last subagent archived with the list open: the summary says so at once, the archived fold opens (desktop)", async () => {
+		const host = HOSTS[0]!;
+		w = await subagentsStandIns({ address: host.address(""), viewport: DESKTOP }, context);
+		const { page, subagent, agent } = w;
+		await present(`${host.root} [data-composer]`);
+		const reviewer = await subagent("reviewer");
+		const summary = await present(`${host.root} [data-subagents-summary]`);
+		await page.user.click(summary);
+		const fold = await present(`[data-subagents-list] [data-subagents-archived-fold]`);
+		assert.equal(fold.getAttribute("aria-expanded"), "false", "closed while one is not archived");
+		agent.archive(reviewer);
+		// The list stays open, its fold opening on the archived one; the summary says so without the run's hold.
+		await present(`[data-subagents-list] [data-subagents-archived] [data-subagents-row="reviewer"]`);
+		assert.equal(summary.isConnected, true, "the summary stayed");
+		assert.equal(summary.getAttribute("aria-label"), "Subagents: all archived");
+		assert.ok(document.activeElement !== null && document.activeElement !== document.body, "the focus is not lost");
+		// Restored: its name again, the fold closed.
+		agent.archive(reviewer, false);
+		await waitFor(() => assert.equal(summary.getAttribute("aria-label"), "reviewer"));
+		await waitFor(() =>
+			assert.equal(
+				document
+					.querySelector("[data-subagents-list] [data-subagents-archived-fold]")
+					?.getAttribute("aria-expanded"),
+				"false",
+			),
+		);
+	});
 
 	// The desktop's run stays in the browser.
 	it("the main agent's instructions stay as written once main moved (phone)", async () => {

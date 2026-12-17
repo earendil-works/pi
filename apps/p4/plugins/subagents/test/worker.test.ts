@@ -708,10 +708,9 @@ describe("tools allowlists", () => {
 				) as { tools: { name: string }[] }
 			).tools.map(({ name }) => name);
 		})();
-		// `list` gives the direct tools (this test's main agent has none but `subagent`, which it never gives; direct
-		// tools alone are the harness's settings test's), then codemode, then the namespaces.
-		assert.equal(offered[0], "codemode", `codemode, then namespaces: ${JSON.stringify(offered)}`);
-		const namespace = offered[1]!;
+		// Direct tools first (`subagent` is implicit), then Code Mode, then its namespaces.
+		assert.deepEqual(offered.slice(0, 2), ["history_handoff", "codemode"]);
+		const namespace = offered[2]!;
 		routed([
 			[
 				/spawn a scripter/,

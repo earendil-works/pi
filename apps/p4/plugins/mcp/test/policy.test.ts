@@ -1,0 +1,261 @@
+// What an MCP server reaches under device policy (`store.ts`, `sign-ins.ts`, target §4 "Policy"), on one test server
+// reading a device policy folder of the test's own (each case its own servers; a case that writes the policy puts it
+// back after it): a live transport change never makes a document, writes nothing for the same transport, and refuses
+// a keeper's change decided from a file's state no longer current; one to an address the policy doesn't allow is
+// refused, nothing written, and the thing's fact still the old address once its mark is settled; an allowed one is
+// written and settled at the new address; a source request bound to a document made again since is `gone`; a thing
+// a change left marked is recovered from its document, and one whose settle failed by the store's own recovery, also
+// when pended during the pause after another's (a server with no document stays closed); no connection runs and no sign-in is selected where the policy
+// holds the server back, and the connection tries again once it relaxes.
+
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, before, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { makeThing, ServerRuntime, ThingBlocks, Things } from "@earendil-works/p4/v1/server";
+import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
+import { McpConnection } from "../connection.ts";
+import { type McpServerId, McpServerKind } from "../contract.ts";
+import { mcpPlugin } from "../plugin.ts";
+import { McpStore, RECOVERY_PAUSE_MS } from "../store.ts";
+
+let server: TestServer;
+let admin: string;
+let pi: WorkspaceId;
+let made = 0;
+
+const A = { kind: "http", url: "https://a.example/mcp" } as const;
+const B = { kind: "http", url: "https://b.example/mcp" } as const;
+const CALLER = { kind: "caller" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+
+before(async () => {
+	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-policy-")));
+	server = await testServer({ admin: { folder: admin } }, context);
+	pi = await (await server.host.get(Things, {}, context)).pi({}, context);
+});
+
+after(async () => {
+	try {
+		await server.close(context);
+	} finally {
+		await rm(admin, { recursive: true, force: true });
+	}
+});
+
+/** A new MCP server in Pi at `transport`. */
+async function serverAt(transport: typeof A | typeof B): Promise<McpServerId> {
+	const things = await server.host.get(Things, {}, context);
+	const { thing } = await makeThing(
+		things,
+		McpServerKind,
+		{ workspace: pi, name: `s${++made}`, input: { transport }, by: BY },
+		context,
+	);
+	return thing as McpServerId;
+}
+
+/** The store, as server code holds it. */
+const store = () => server.host.get(McpStore, {}, context);
+
+/** Thing `thing`'s row as the judgements read it. */
+const judged = async (thing: McpServerId) => (await server.host.get(Things, {}, context)).judgedRow({ thing }, context);
+
+/** The policy's `allow` for MCP servers set to `urls` (none: no restriction), installed once the check reports it. */
+async function allow(urls: readonly string[] | undefined): Promise<void> {
+	const kinds = urls === undefined ? {} : { [McpServerKind.name]: { allow: urls.map((url) => ({ url })) } };
+	await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+	// `p4 config check` answers once every reporter reported the newest state: the store's policy among them.
+	const { config } = (await server.host.registry(ServerRuntime, context)).value;
+	const check = await config.check(within("the policy reported", context));
+	const entries = check.files.find(({ name }) => name === "pi.json")?.entries ?? [];
+	assert.equal(
+		entries.some(({ reporter }) => reporter === "pi.things.policy"),
+		urls !== undefined,
+		"the policy's restriction reported as written",
+	);
+}
+
+/** The message key a refusal carries. */
+const keyOf = (error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+	error.details?.message?.key;
+
+describe("a live transport change (`setTransport`)", () => {
+	it("never makes a document: a server not made, or whose document is gone, is `gone`", async () => {
+		const s = await store();
+		const missing = ids.thing("missing", McpServerKind) as McpServerId;
+		assert.equal(await s.setTransport({ server: missing, transport: A, writer: CALLER }, context), "gone");
+		assert.equal(await s.servers.get(missing, context), undefined, "nothing made");
+		const thing = await serverAt(A);
+		await s.clear({ server: thing }, context);
+		assert.equal(await s.setTransport({ server: thing, transport: B, writer: CALLER }, context), "gone");
+		assert.equal(await s.servers.get(thing, context), undefined, "nothing made again");
+	});
+
+	it("writes nothing for the same transport, the keeper's at any generation included", async () => {
+		const thing = await serverAt(A);
+		const s = await store();
+		assert.equal(await s.setToken({ server: thing, token: "t1", url: A.url }, context), true);
+		const before = await s.servers.get(thing, context);
+		const keeper = { kind: "keeper", keeper: mcpPlugin.name, file: "mcp.json", generation: 999 } as const;
+		assert.equal(await s.setTransport({ server: thing, transport: A, writer: keeper }, context), "unchanged");
+		assert.deepEqual(await s.servers.get(thing, context), before);
+	});
+
+	it("refuses the keeper's change decided from a file's state no longer current: the old address keeps its sign-in", async () => {
+		const thing = await serverAt(A);
+		const s = await store();
+		await s.setToken({ server: thing, token: "t1", url: A.url }, context);
+		const keeper = { kind: "keeper", keeper: mcpPlugin.name, file: "mcp.json", generation: 999 } as const;
+		await assert.rejects(
+			s.setTransport({ server: thing, transport: B, writer: keeper }, context),
+			(error: object) => {
+				assert.equal(keyOf(error), "staleConfig");
+				return true;
+			},
+		);
+		const kept = await s.servers.get(thing, context);
+		assert.deepEqual([kept?.transport, kept?.token], [A, "t1"], "nothing written");
+		const refused = await judged(thing);
+		assert.deepEqual(
+			[refused?.runsState, refused?.runs],
+			[1, { kind: "url", url: A.url }],
+			"its mark settled at the old address after the refused write",
+		);
+		assert.equal(await s.setTransport({ server: thing, transport: B, writer: CALLER }, context), "written");
+		const moved = await s.servers.get(thing, context);
+		assert.deepEqual([moved?.transport, moved?.token], [B, ""], "another address: signed out");
+		assert.deepEqual((await judged(thing))?.runs, { kind: "url", url: B.url }, "settled at the new address");
+	});
+
+	it("is `gone` for a source request bound to a document made again since", async () => {
+		const thing = await serverAt(A);
+		const s = await store();
+		assert.equal(
+			await s.setTransport({ server: thing, transport: B, writer: CALLER, life: "an older life" }, context),
+			"gone",
+			"bound to the document it read",
+		);
+		assert.deepEqual((await s.servers.get(thing, context))?.transport, A, "nothing written");
+	});
+
+	it("leaves a healthy thing alone at a recovery: nothing marked", async () => {
+		const thing = await serverAt(A);
+		const blocks = await server.host.get(ThingBlocks, { thing, kind: McpServerKind.name }, context);
+		const watch = await blocks.judged.watch(context);
+		const told: unknown[] = [];
+		watch.start(async (call) => void told.push(call));
+		await (await store()).recover({ server: thing }, context);
+		// A things write after the recovery: its commit is told after any the recovery made.
+		await (await server.host.get(Things, {}, context)).markRuns({ thing }, context);
+		await eventually(() => {
+			if (told.length === 0) throw new Error("the mark after the recovery not told yet");
+		});
+		assert.equal(told.length, 1, "the recovery marked nothing: only the test's own mark was told");
+		await watch.stop();
+		blocks.release();
+	});
+
+	it("recovers a thing a change left marked from its document", async () => {
+		const thing = await serverAt(A);
+		await (await server.host.get(Things, {}, context)).markRuns({ thing }, context);
+		assert.equal((await judged(thing))?.runsState, 2, "closed while marked");
+		await (await store()).recover({ server: thing }, context);
+		const row = await judged(thing);
+		assert.deepEqual([row?.runsState, row?.runs], [1, { kind: "url", url: A.url }], "settled from its document");
+	});
+});
+
+describe("the settles that failed (`pendingSettles`)", () => {
+	it("recover a server pended while another's recovery pauses, and keep marking nothing without a document", async (t) => {
+		// The recovery's pause (5 s), held until the case lets it pass: the mcp plugin's one sleep that long while none of
+		// its connections runs (its listener's pause is the other).
+		const pauses: (() => void)[] = [];
+		const schedule = globalThis.setTimeout;
+		t.mock.method(globalThis, "setTimeout", ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+			if (ms !== RECOVERY_PAUSE_MS || new Error().stack?.includes("/chord-plugins/mcp/") !== true)
+				return schedule(fn, ms, ...rest);
+			pauses.push(fn);
+			return schedule(() => {}, 0);
+		}) as typeof setTimeout);
+		const paused = (count: number) =>
+			eventually(() => {
+				if (pauses.length !== count) throw new Error(`the recovery's pauses: ${pauses.length}, not ${count}`);
+			});
+		const s = await store();
+		// x has no document: its recovery fails for good, the routine pausing after it.
+		const x = await serverAt(A);
+		await s.clear({ server: x }, context);
+		await s.recover({ server: x }, context);
+		await paused(1);
+		// y is pended during that pause, then gets its document back.
+		const y = await serverAt(A);
+		await s.clear({ server: y }, context);
+		await s.recover({ server: y }, context);
+		await s.make({ server: y, transport: A, source: "" }, context);
+		pauses.shift()!();
+		await eventually(async () => {
+			const row = await judged(y);
+			if (row?.runsState !== 1) throw new Error(`y pended during the pause, not recovered: ${row?.runsState}`);
+		});
+		assert.equal((await judged(x))?.runsState, 2, "x stays closed without a document");
+	});
+});
+
+describe("device policy", () => {
+	afterEach(() => allow(undefined));
+
+	it("refuses a change to an address it doesn't allow: nothing written, the fact still the old address", async () => {
+		const thing = await serverAt(A);
+		await allow([A.url]);
+		const blocks = await server.host.get(ThingBlocks, { thing, kind: McpServerKind.name }, context);
+		const watch = await blocks.judged.watch(context);
+		const told: unknown[] = [];
+		watch.start(async (call) => void told.push(call));
+		await assert.rejects(
+			(await store()).setTransport({ server: thing, transport: B, writer: CALLER }, context),
+			(error: object) => {
+				assert.equal(keyOf(error), "policyNotAllowed");
+				return true;
+			},
+			"refused by the policy",
+		);
+		assert.deepEqual((await (await store()).servers.get(thing, context))?.transport, A, "nothing written");
+		const row = await judged(thing);
+		assert.deepEqual([row?.runsState, row?.runs], [1, { kind: "url", url: A.url }], "settled at the old address");
+		// A later write's commit is told after any the refused one made.
+		await (await server.host.get(Things, {}, context)).markRuns({ thing }, context);
+		await eventually(() => {
+			if (told.length === 0) throw new Error("the later mark not told yet");
+		});
+		assert.equal(told.length, 1, "the refused change marked nothing");
+		await watch.stop();
+		blocks.release();
+	});
+
+	it("lets no connection run where it holds the server back, and lets it try again once relaxed", async () => {
+		const thing = await serverAt(A);
+		await allow([B.url]);
+		const connection = await server.host.get(McpConnection, { server: thing }, context);
+		const heldBack = (status: typeof connection.status.value) =>
+			status.kind === "failed" && status.problem.details === "notAllowed";
+		await until(connection.status, heldBack, within("held back by the policy", context));
+		await allow(undefined);
+		await until(connection.status, (status) => !heldBack(status), within("tried again once relaxed", context));
+		connection.release();
+	});
+
+	it("selects no sign-in where it holds the server back", async () => {
+		const thing = await serverAt(A);
+		await allow([B.url]);
+		await assert.rejects(
+			(await store()).setToken({ server: thing, token: "t1", url: A.url }, context),
+			{ code: "forbidden" },
+			"refused where the policy holds it back",
+		);
+		assert.equal((await (await store()).servers.get(thing, context))?.token, "", "not selected");
+	});
+});

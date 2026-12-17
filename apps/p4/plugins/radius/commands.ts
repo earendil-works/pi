@@ -1,45 +1,167 @@
-// The Radius sign-in's server commands (`ServerCommands`), for `p4` and the desktop apps.
-// They are the owner's, over the data directory's socket.
+// The Radius plugin's server commands (`ServerCommands`), for `p4` and the desktop apps. They are the owner's, over the
+// data directory's socket. The sign-in's: `radius-status`, `radius-login` (by device code; with `{ "way": "browser" }`
+// by the system browser, which Radius returns to the Pi's own callback) and `radius-logout`. The
+// owner's Pis through this Pi's sign-in, so a desktop app lists and opens them without a sign-in of its own and the
+// bearer never leaves the Pi: `radius-pis` and `radius-open`.
+//
+// `radius-status` also names what a desktop app needs beside the sign-in: the Radius server id this Pi registered as
+// (an app lists this Mac's Pis once, also when Radius lists them too) and the address of the Radius thing's Settings
+// face (where an app sends the owner to sign in).
 
-import type { Context, JsonValue, Problem, Reference } from "@earendil-works/p4/v1";
-import type { RadiusAccountSignIn } from "./account-sign-in.ts";
-import type { CommandSignInState } from "./command-sign-in.ts";
-import type { AccountState } from "./contract.ts";
+import {
+	type Context,
+	checkValue,
+	contribute,
+	type FacetHost,
+	invalid,
+	type JsonValue,
+	lit,
+	obj,
+	type P4Principal,
+	type Problem,
+	type Reference,
+	str,
+	until,
+} from "@earendil-works/p4/v1";
+import { OneThing, ServerCommands, Things } from "@earendil-works/p4/v1/server";
+import { RadiusAccountSignIn } from "./account-sign-in.ts";
+import type { CommandSignInState, CommandWay } from "./command-sign-in.ts";
+import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
+import { type AccountState, RadiusAccount, RadiusServerId } from "./contract.ts";
+import { radiusPlugin } from "./plugin.ts";
+import { listPis, openPi } from "./radius-api.ts";
+import { RadiusRemote } from "./remote.ts";
 
-/** A command over the sign-in: its name and what it does before the sign-in is answered. */
-export type RadiusCommand = {
+/** A command over the sign-in: its name and what it does with its arguments before the sign-in is answered. */
+type SignInCommand = {
 	readonly name: string;
-	act(signIn: Reference<typeof RadiusAccountSignIn>, context: Context): Promise<unknown>;
+	act(signIn: Reference<typeof RadiusAccountSignIn>, context: Context, args: JsonValue | undefined): Promise<unknown>;
 };
 
-/** The commands. */
-export const RADIUS_COMMANDS: readonly RadiusCommand[] = [
+/** The sign-in's commands. */
+const SIGN_IN_COMMANDS: readonly SignInCommand[] = [
 	{ name: "radius-status", act: async () => null },
-	{ name: "radius-login", act: (signIn, context) => signIn.startCommandSignIn({}, context) },
+	{ name: "radius-login", act: (signIn, context, args) => signIn.startCommandSignIn({ way: wayOf(args) }, context) },
 	{ name: "radius-logout", act: (signIn, context) => signIn.signOut({}, context) },
 ];
 
-/** The sign-in as a command answers it (see the file's head). */
-type Answer =
+/** The sign-in as a command answers it (see the file's head): a sign-in under way says its way and what it shows. */
+type SignInAnswer =
 	| { readonly status: "signedOut"; readonly problem: Problem | null }
-	| { readonly status: "signingIn"; readonly code: string; readonly uri: string; readonly expiresAt: number }
+	| {
+			readonly status: "signingIn";
+			readonly way: "code";
+			readonly code: string;
+			readonly uri: string;
+			readonly expiresAt: number;
+	  }
+	| { readonly status: "signingIn"; readonly way: "browser"; readonly url: string }
 	| Exclude<AccountState, { readonly status: "signedOut" }>;
 
-/** Runs `command` over `signIn`: the sign-in as it is then. */
-export async function runCommand(
-	command: RadiusCommand,
-	signIn: Reference<typeof RadiusAccountSignIn>,
-	context: Context,
-): Promise<JsonValue> {
-	await command.act(signIn, context);
-	return answerOf(signIn.account.value, signIn.commandSignIn.value);
+/**
+ * What a sign-in command answers: the sign-in, the Radius server id this Pi last registered as (`null`: none yet), and
+ * the address of the Radius thing's Settings face on this Pi's page.
+ */
+type StatusAnswer = SignInAnswer & { readonly server: string | null; readonly settings: string };
+
+/** What `radius-pis` and `radius-open` answer when the Pi isn't signed in to Radius (or must sign in again). */
+const SIGNED_OUT = { kind: "signedOut" } as const;
+
+/** `radius-open`'s arguments: the Pi's server id, and the address of its page to open (`/`, no second `/` after it). */
+const OpenArgs = obj({ server: RadiusServerId, path: str({ min: 1, max: 4096, pattern: "^/(?!/)" }) });
+
+/** Contributes the commands on `host`: one object per command, as a registry takes one contribution per object. */
+export function serveCommands(host: FacetHost<P4Principal>): void {
+	for (const command of SIGN_IN_COMMANDS) {
+		contribute(host, radiusPlugin.id(command.name), (self) => {
+			const signIn = self.get(RadiusAccountSignIn, {});
+			const remote = self.get(RadiusRemote, {});
+			const things = self.get(Things, {});
+			const account = self.get(OneThing, { kind: RadiusAccount.name });
+			self.contribute(ServerCommands, {
+				name: command.name,
+				run: async (context, args): Promise<StatusAnswer> => {
+					await command.act(signIn, context, args);
+					const thing = await until(account.thing, (id) => id !== "", context);
+					return {
+						...answerOf(signIn.account.value, signIn.commandSignIn.value),
+						server: remote.server.value,
+						// The thing's arrival address (`docs/page.md`, "The address and links"): the page resolves it.
+						settings: `/at/w/${await things.pi({}, context)}/t/${thing}/settings`,
+					};
+				},
+			});
+		});
+	}
+	contribute(host, radiusPlugin.id("radius-pis"), (self) => {
+		const signIn = self.get(RadiusAccountSignIn, {});
+		const access = self.registry(RadiusAccess);
+		self.contribute(ServerCommands, {
+			name: "radius-pis",
+			run: async (context) => {
+				const signedIn = signedInAs(signIn.account.value, access.value);
+				if (signedIn === undefined) return SIGNED_OUT;
+				const listing = await listPis(signedIn.access, context);
+				if (listing.kind === "notEnabled") return listing;
+				const { gateway, organization } = signedIn.access;
+				return { kind: "pis", gateway, organization: { id: organization, name: signedIn.name }, pis: listing.pis };
+			},
+		});
+	});
+	contribute(host, radiusPlugin.id("radius-open"), (self) => {
+		const signIn = self.get(RadiusAccountSignIn, {});
+		const access = self.registry(RadiusAccess);
+		self.contribute(ServerCommands, {
+			name: "radius-open",
+			run: async (context, args) => {
+				const { server, path } = checked(args);
+				const signedIn = signedInAs(signIn.account.value, access.value);
+				if (signedIn === undefined) return SIGNED_OUT;
+				return openPi(signedIn.access, server, path, context);
+			},
+		});
+	});
 }
 
 /** `account` and the commands' sign-in `command` in the commands' words. */
-function answerOf(account: AccountState, command: CommandSignInState): Answer {
+function answerOf(account: AccountState, command: CommandSignInState): SignInAnswer {
 	if (command.kind === "code") {
-		return { status: "signingIn", code: command.code, uri: command.uri, expiresAt: command.expiresAt };
+		return { status: "signingIn", way: "code", code: command.code, uri: command.uri, expiresAt: command.expiresAt };
 	}
+	if (command.kind === "browser") return { status: "signingIn", way: "browser", url: command.url };
 	if (account.status === "signedOut") return { status: "signedOut", problem: command.problem };
 	return account;
+}
+
+/**
+ * The sign-in's access and its organization's name while the Pi is signed in to Radius; none while it is signed out or
+ * must sign in again (it then has no access).
+ */
+function signedInAs(
+	account: AccountState,
+	access: RadiusAccessValue | undefined,
+): { readonly access: RadiusAccessValue; readonly name: string } | undefined {
+	return account.status === "signedIn" && access !== undefined ? { access, name: account.organization } : undefined;
+}
+
+/** `radius-login`'s arguments for the browser way; none ask for the device code. */
+const BrowserArgs = obj({ way: lit("browser") });
+
+/**
+ * The way `radius-login`'s `args` ask for: none the device code, `{ "way": "browser" }` the browser; refused otherwise (a
+ * trust boundary: the socket's arguments).
+ */
+function wayOf(args: JsonValue | undefined): CommandWay {
+	if (args === undefined) return "code";
+	const wrong = checkValue(BrowserArgs, args);
+	if (wrong !== undefined) throw invalid("args", `radius-login: ${wrong}`);
+	return "browser";
+}
+
+/** `radius-open`'s `args` as `OpenArgs` says, refused otherwise (a trust boundary: the socket's arguments). */
+function checked(args: JsonValue | undefined): { readonly server: string; readonly path: string } {
+	const wrong = checkValue(OpenArgs, args);
+	if (wrong !== undefined) throw invalid("args", `radius-open: ${wrong}`);
+	// Checked against `OpenArgs` just now.
+	return args as { server: string; path: string };
 }

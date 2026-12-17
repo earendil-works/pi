@@ -19,7 +19,8 @@
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
 #   3. Sparkle, inside out, by its real paths (scripts/pins/sparkle-code.txt), with no entitlements;
-#   4. the app, with App/Pi.entitlements (the camera and the microphone under the hardened runtime, ERNDL-1326);
+#   4. the app, with App/Pi.entitlements (the camera, the microphone and the personal data the agents' programs reach,
+#      under the hardened runtime, ERNDL-1326);
 #   5. codesign --verify --deep --strict.
 #
 #   ./scripts/sign-app.sh <Pi.app>

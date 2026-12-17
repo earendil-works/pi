@@ -29,7 +29,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import {
 	makeThing,
 	makeWorkspace,
@@ -480,11 +480,11 @@ describe("the make path", () => {
 		// Type tests only: never called.
 		const typed = (things: Reference<typeof Things>) => {
 			const by = BY;
-			// @ts-expect-error the notebook's text must be a string, also for trusted plugins
-			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: 42 } }, context);
+			// @ts-expect-error the document's Markdown must be a string, also for trusted plugins
+			makeThing(things, DocumentKind, { workspace: pi, name: "Shopping", by, input: { markdown: 42 } }, context);
 			// @ts-expect-error an input field the kind lacks
-			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
-			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
+			makeThing(things, DocumentKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
+			makeThing(things, DocumentKind, { workspace: pi, name: "Shopping", by, input: { markdown: "milk" } }, context);
 			const Project = testNames.workspace("project", {
 				leaf: false,
 				make: { atLeast: "editor", for: "people" },

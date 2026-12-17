@@ -1,19 +1,25 @@
 // `AgentConversation` on a session's worker (ERNDL-1267 tests 1 to 4; the sessions plugin serves it): admitted from the
 // caller's answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the
-// worker links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with
-// Read; Configure Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable
-// observation per conversation however many people read it, and a reload of the harness
-// plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
+// worker links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort and a
+// compaction's cancel, with Read; Configure Read; a withholding cuts a held feed live; an archived session admits
+// nobody); one Durable observation per conversation however many people read it, and a reload of the harness plugin
+// while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
 // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
 // (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused; to a working agent a
-// send steers or queues as its sender chose (`whenBusy`); a queued message
-// taken back by its sender alone (never a Stop holder), the rest of the queue running.
+// send steers or queues as its sender chose (`whenBusy`); a queued message taken back by its sender alone (never a Stop
+// holder), the rest of the queue running; a compaction asked by hand (Configure: an Editor's, never a Participant's)
+// summarizes with the asker's instructions and places its summary, and is answered once it ended: refused when there
+// is nothing to summarize, and with the error when its summary fails; one asked by hand at a time; a running compaction
+// cancelled (Stop): a background one or one asked by hand stops alone (the run going on to its answer, the `compact`
+// call answering, nothing stopped), a blocking one stops the run as a Stop does; one ended already, or a task that is
+// no compaction of the conversation, is left (a running run answers, nothing stopped).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	AssistantEntry,
 	bytes,
+	CompactionEntry,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -30,17 +36,22 @@ import {
 	unknown,
 	until,
 	type WithTicks,
+	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ConversationKey, conversationKey, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
-import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, refused, within } from "@earendil-works/p4/v1/testing";
 import {
+	type CompactionStatus,
 	type ConversationView,
 	fauxAssistantMessage,
+	LiveDoc,
+	type LiveState,
 	ROOT_CONVERSATION_ID,
 	type SubmissionId,
 } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { Message } from "@earendil-works/pi-ai";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -61,6 +72,7 @@ import {
 	type ImageReference,
 } from "../contract.ts";
 import { sessionsPlugin } from "../plugin.ts";
+import { StopsDoc } from "../stop.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: `AgentConversation` alone. */
@@ -143,16 +155,17 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
 }
 
 describe("admission by the agent thing's ticks", () => {
-	it("a Viewer gets the view, pages and images; a Participant also Send and Stop; an Editor no more here", async () => {
+	it("a Viewer gets the view, pages and images; a Participant also Send and Stop (abort, cancelCompaction); an Editor also Configure's compact", async () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const reading = ["entries", "image", "read", "view"];
 		const writing = [
 			"abort",
+			"cancelCompaction",
 			"entries",
 			"image",
 			"read",
-			"returns",
+			"returned",
 			"send",
 			"stop",
 			"submit",
@@ -164,9 +177,8 @@ describe("admission by the agent thing's ticks", () => {
 		assert.deepEqual(await grantedTo(ann), reading);
 		await s.n.role(session, agent, person, "participant");
 		assert.deepEqual(await grantedTo(ann), writing);
-		// Configure (Editor) is the agent thing's, not the conversation's.
 		await s.n.role(session, agent, person, "editor");
-		assert.deepEqual(await grantedTo(ann), writing);
+		assert.deepEqual(await grantedTo(ann), [...writing, "compact", "configure"].sort());
 	});
 
 	it("a None row cuts a held feed live; an archived session admits nobody", async () => {
@@ -580,7 +592,7 @@ describe("a Stop", () => {
 				(value) => queuedIds(value as ConversationView | null).length === 4,
 				within("four queued", ctx),
 			);
-			assert.deepEqual(await feed.returns({}, ctx), [], "nothing withdrawn yet");
+			assert.deepEqual(await until(feed.returned, () => true, ctx), [], "nothing withdrawn yet");
 			const stopping = withTicks(feed, "stop")!.abort(ctx);
 			await until(
 				feed.view,
@@ -590,7 +602,7 @@ describe("a Stop", () => {
 			// The run waits for the model, which hears no abort here: it answers, and the stop completes.
 			gate.resolve();
 			await stopping;
-			const mine = await feed.returns({}, ctx);
+			const mine = await until(feed.returned, (rows) => rows.length === 2, within("Ann's returned", ctx));
 			assert.deepEqual(
 				mine.map(({ said, mentions }) => [said, mentions.length]),
 				[
@@ -600,7 +612,7 @@ describe("a Stop", () => {
 				"Ann's, in queue order",
 			);
 			await feeding(bob, async (bobs, bobCtx) => {
-				const his = await bobs.returns({}, bobCtx);
+				const his = await until(bobs.returned, (rows) => rows.length === 1, within("Bob's returned", bobCtx));
 				assert.deepEqual(
 					his.map(({ said }) => said),
 					["Bob's"],
@@ -612,7 +624,7 @@ describe("a Stop", () => {
 			assert.equal(await feed.take({ item: mine[0]!.item }, ctx), true);
 			assert.equal(await feed.take({ item: mine[0]!.item }, ctx), false);
 			assert.deepEqual(
-				(await feed.returns({}, ctx)).map(({ said }) => said),
+				(await until(feed.returned, (rows) => rows.length === 1, within("one taken", ctx))).map(({ said }) => said),
 				["and test"],
 			);
 			// The next input places the kept news before it, and its run answers both.
@@ -625,6 +637,275 @@ describe("a Stop", () => {
 			const said = inputs.map((entry) => (entry.model?.[0]?.content as { text: string }[])[1]!.text);
 			assert.deepEqual(said, ["first", "CI passed", "again"]);
 		});
+	});
+	// Astra, review round 3: the abort empties the queue in its first commit and answers what it withdrew once the run
+	// stopped; a Stop call cancelled in between lost them.
+	it("keeps the withdrawn messages when the Stop's call is cancelled while the run stops", async () => {
+		const ann = await s.n.person("Ann");
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("one");
+			},
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ parts: ["first"], whenBusy: "steer", requestId: "r1" }, ctx);
+			await until(
+				feed.view,
+				(value) => (value as ConversationView | null)?.entries.some(({ kind }) => kind === INPUT_ENTRY) === true,
+				within("running", ctx),
+			);
+			await feed.submit({ parts: ["use pnpm"], whenBusy: "steer", requestId: "r2" }, ctx);
+			await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).length === 1,
+				within("queued", ctx),
+			);
+			const call = withCancel(ctx);
+			const stopping = withTicks(feed, "stop")!.abort(call.context);
+			// The abort's commit emptied the queue; Durable waits for the run, held by the model.
+			await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).length === 0,
+				within("withdrawn", ctx),
+			);
+			call.cancel();
+			await assert.rejects(stopping);
+			gate.resolve();
+			const mine = await until(feed.returned, (rows) => rows.length === 1, within("returned", ctx));
+			assert.deepEqual(
+				mine.map(({ said }) => said),
+				["use pnpm"],
+			);
+		});
+	});
+});
+
+describe("a compaction asked by hand", () => {
+	it("summarizes with the asker's instructions and places its summary", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		let asked = "";
+		FAUX.setResponses([
+			fauxAssistantMessage("one"),
+			fauxAssistantMessage("two"),
+			(request) => {
+				asked = JSON.stringify(request.messages);
+				return fauxAssistantMessage("the summary");
+			},
+		]);
+		await feeding(bob, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			// Everything but the newest token summarized: there is something to compact.
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			await withTicks(feed, "configure")!.compact({ instructions: "keep the test names" }, ctx);
+			await until(
+				feed.view,
+				(value) =>
+					(value as ConversationView | null)?.entries.some(({ kind }) => kind === CompactionEntry.kind) === true,
+				within("the summary placed", ctx),
+			);
+		});
+		assert.ok(asked.includes("keep the test names"), "the summary asked with the instructions");
+	});
+
+	it("is refused when there is nothing to summarize, no model asked", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		// The second response is what a summary request would take: still there after the refusal.
+		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("never asked")]);
+		await feeding(bob, async (feed, ctx) => {
+			await feed.submit({ parts: ["short"], whenBusy: "steer", requestId: "short" }, ctx);
+			await harness.durable.waitForIdle(ctx);
+			// The default policy keeps the newest 20,000 tokens as they are: a short conversation has nothing to cut.
+			await refused(withTicks(feed, "configure")!.compact({}, ctx), "invalid", "nothingToCompact");
+		});
+		assert.equal(FAUX.getPendingResponseCount(), 1, "no summary asked");
+	});
+
+	it("one asked by hand at a time: of two asked at once the later is refused, one summary asked", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			fauxAssistantMessage("one"),
+			fauxAssistantMessage("two"),
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("the summary");
+			},
+			fauxAssistantMessage("a second summary, never asked"),
+		]);
+		await feeding(bob, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			const compact = withTicks(feed, "configure")!.compact;
+			const first = compact({}, ctx);
+			// The first listed before the second is asked: which one is the earlier is the case's, not the link's.
+			await compactionsOnce(feed, ctx);
+			await refused(compact({}, ctx), "invalid", "compactionRunning");
+			gate.resolve();
+			await first;
+		});
+		assert.equal(FAUX.getPendingResponseCount(), 1, "one summary asked");
+	});
+
+	it("is refused with the error when its summary fails", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage("one"),
+			fauxAssistantMessage("two"),
+			// Not retried: an invalid key.
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "401 invalid api key" }),
+		]);
+		await feeding(bob, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			await refused(withTicks(feed, "configure")!.compact({}, ctx), "invalid", "compactionFailed");
+		});
+	});
+});
+
+describe("cancelling a running compaction", () => {
+	it("a background one stops alone, and the run goes on to its answer", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		const answered = answering(gate.promise, ["one", "two", "three"]);
+		FAUX.setResponses([answered, answered, answered, answered]);
+		await feeding(ann, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			// The background threshold at one token, the blocking one far above: the next request starts a background one.
+			await (await harness.durable.root(ctx)).configure(
+				{ compaction: { keepRecentTokens: 1, reserveTokens: 1000, backgroundTokens: 126_999 } },
+				ctx,
+			);
+			await feed.submit({ parts: ["third"], whenBusy: "steer", requestId: "third" }, ctx);
+			const [running] = await compactionsOnce(feed, ctx);
+			assert.deepEqual([running!.trigger, running!.blocking], ["threshold", false]);
+			await withTicks(feed, "stop")!.cancelCompaction({ task: running!.taskId }, ctx);
+			assert.equal((await harness.durable.waitForTask(running!.taskId, ctx)).state.outcome.status, "aborted");
+			await harness.durable.waitForIdle(ctx);
+			const view = await viewWith(feed, 1, ctx);
+			assert.deepEqual(answerTexts(view), ["one", "two", "three"], "the run answered");
+			assert.ok(!view.entries.some(({ kind }) => kind === CompactionEntry.kind), "no summary placed");
+		});
+		gate.resolve();
+	});
+
+	it("one asked by hand while a run goes on stops alone: its compact call answers, the run answers", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		const run = Promise.withResolvers<void>();
+		const answered = answering(gate.promise, ["one", "two", { text: "three", after: run.promise }]);
+		FAUX.setResponses([answered, answered, answered, answered]);
+		await feeding(bob, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			await feed.submit({ parts: ["third"], whenBusy: "steer", requestId: "third" }, ctx);
+			await runningOnce(feed, ctx);
+			const compacting = withTicks(feed, "configure")!.compact({}, ctx);
+			const [running] = await compactionsOnce(feed, ctx);
+			assert.equal(running!.trigger, "manual");
+			await withTicks(feed, "stop")!.cancelCompaction({ task: running!.taskId }, within("the cancel", ctx));
+			await compacting;
+			assert.equal((await harness.durable.waitForTask(running!.taskId, ctx)).state.outcome.status, "aborted");
+			assert.equal(await stops(harness, ctx), 0, "the conversation not stopped");
+			run.resolve();
+			await harness.durable.waitForIdle(ctx);
+			const view = await viewWith(feed, 1, ctx);
+			assert.deepEqual(answerTexts(view), ["one", "two", "three"], "the run answered");
+			assert.ok(!view.entries.some(({ kind }) => kind === CompactionEntry.kind), "no summary placed");
+		});
+		gate.resolve();
+		run.resolve();
+	});
+
+	it("a blocking one stops the run as a Stop does: stopped, not failed", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		const answered = answering(gate.promise, ["one", "two"]);
+		FAUX.setResponses([answered, answered, answered]);
+		await feeding(ann, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			// The blocking threshold at one token: the next request waits for its compaction.
+			await (await harness.durable.root(ctx)).configure(
+				{ compaction: { keepRecentTokens: 1, reserveTokens: 127_999, backgroundTokens: 0 } },
+				ctx,
+			);
+			await feed.submit({ parts: ["third"], whenBusy: "steer", requestId: "third" }, ctx);
+			const [running] = await compactionsOnce(feed, ctx);
+			assert.equal(running!.blocking, true);
+			await withTicks(feed, "stop")!.cancelCompaction({ task: running!.taskId }, ctx);
+			const stopped = await harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, ctx);
+			assert.equal(stopped?.run, undefined, "the run is over");
+			assert.equal(stopped?.runFailure?.reason, "aborted", "stopped, never a failure");
+			assert.equal(stopped?.compactions, undefined);
+			assert.equal(await stops(harness, ctx), 1, "stopped as a Stop stops it");
+		});
+		gate.resolve();
+	});
+
+	it("one that ended already is left as it ended: a running run goes on to its answer", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		const run = Promise.withResolvers<void>();
+		const answered = answering(gate.promise, ["one", "two", { text: "three", after: run.promise }]);
+		FAUX.setResponses([answered, answered, answered, answered]);
+		await feeding(bob, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			const compacting = withTicks(feed, "configure")!.compact({}, ctx);
+			const [running] = await compactionsOnce(feed, ctx);
+			gate.resolve();
+			await compacting;
+			await feed.submit({ parts: ["third"], whenBusy: "steer", requestId: "third" }, ctx);
+			await runningOnce(feed, ctx);
+			await withTicks(feed, "stop")!.cancelCompaction({ task: running!.taskId }, within("the cancel", ctx));
+			assert.equal(await stops(harness, ctx), 0, "the conversation not stopped");
+			run.resolve();
+			await harness.durable.waitForIdle(ctx);
+			const view = await viewWith(feed, 1, ctx);
+			assert.ok(
+				view.entries.some(({ kind }) => kind === CompactionEntry.kind),
+				"the summary stays",
+			);
+			assert.equal(answerTexts(view).at(-1), "three", "the run answered");
+		});
+		run.resolve();
+	});
+
+	it("a task listed as no compaction of this conversation (its run's own) is left: the run answers", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		const run = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				await run.promise;
+				return fauxAssistantMessage("one");
+			},
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ parts: ["first"], whenBusy: "steer", requestId: "first" }, ctx);
+			const { taskId } = await runningOnce(feed, ctx);
+			await withTicks(feed, "stop")!.cancelCompaction({ task: taskId }, within("the cancel", ctx));
+			assert.equal(await stops(harness, ctx), 0, "the conversation not stopped");
+			run.resolve();
+			await harness.durable.waitForIdle(ctx);
+			assert.deepEqual(answerTexts(await viewWith(feed, 1, ctx)), ["one"], "the run answered");
+		});
+		run.resolve();
 	});
 });
 
@@ -678,6 +959,78 @@ function modes(view: ConversationView | null): string[] {
 /** The ids of the queued items of `view`'s `pi.inbox` document, in order. */
 function queuedIds(view: ConversationView | null): SubmissionId[] {
 	return ((view?.docs["pi.inbox"] as { items?: { id: SubmissionId }[] } | undefined)?.items ?? []).map(({ id }) => id);
+}
+
+/** Two turns answered: earlier context a compaction can cut. */
+async function twoTurns(feed: Reader, harness: OpenHarness, ctx: Ctx<P4Principal>): Promise<void> {
+	for (const text of ["first", "second"]) {
+		await feed.submit({ parts: [text], whenBusy: "steer", requestId: text }, ctx);
+		await harness.durable.waitForIdle(ctx);
+	}
+}
+
+/** A run's answer: its words, held until `after` settles when given. */
+type Answer = string | { readonly text: string; readonly after: Promise<void> };
+
+/**
+ * A faux response for every request: a summary's held until `summary` settles, the others `texts` in order. The summary
+ * and a run's request may race each other: the request's system message tells them apart, not its place in the queue.
+ */
+function answering(summary: Promise<void>, texts: readonly Answer[]) {
+	let next = 0;
+	return async (request: { readonly messages: readonly Message[] }) => {
+		const [first] = request.messages;
+		const prompt = first?.role === "system" && typeof first.content === "string" ? first.content : "";
+		if (prompt.startsWith("You are a context summarization assistant")) {
+			await summary;
+			return fauxAssistantMessage("the summary");
+		}
+		const answer = texts[next++] ?? "more";
+		if (typeof answer === "string") return fauxAssistantMessage(answer);
+		await answer.after;
+		return fauxAssistantMessage(answer.text);
+	};
+}
+
+/** The words of `view`'s answers in order (an aborted partial's too, so a stopped run shows). */
+function answerTexts(view: ConversationView): string[] {
+	return view.entries
+		.filter(({ kind }) => kind === AssistantEntry.kind)
+		.map((entry) =>
+			(entry.model ?? [])
+				.flatMap((message) => (message.role === "assistant" ? message.content : []))
+				.flatMap((part) => (part.type === "text" ? [part.text] : []))
+				.join(""),
+		);
+}
+
+/** The `pi.live` document of `view` (a feed's view, read as the conversation view it is). */
+function liveOf(view: unknown): LiveState | undefined {
+	return (view as ConversationView | null)?.docs["pi.live"] as LiveState | undefined;
+}
+
+/** The run of `feed`'s conversation once one runs (`pi.live`'s). */
+function runningOnce(feed: Reader, ctx: Ctx<P4Principal>): Promise<NonNullable<LiveState["run"]>> {
+	return until(feed.view, (view) => liveOf(view)?.run !== undefined, within("a run running", ctx)).then(
+		(view) => liveOf(view)!.run!,
+	);
+}
+
+/** How many times p4 stopped the main conversation (`StopsDoc`). */
+async function stops(harness: OpenHarness, ctx: Ctx<P4Principal>): Promise<number> {
+	return (await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, ctx))?.count ?? 0;
+}
+
+/** The compactions running in `view` (its `pi.live` document's), in task order. */
+function compactionsOf(view: unknown): readonly CompactionStatus[] {
+	return liveOf(view)?.compactions ?? [];
+}
+
+/** The compactions running once one is. */
+function compactionsOnce(feed: Reader, ctx: Ctx<P4Principal>): Promise<readonly CompactionStatus[]> {
+	return until(feed.view, (value) => compactionsOf(value).length > 0, within("a compaction running", ctx)).then(
+		compactionsOf,
+	);
 }
 
 /** How many answers `view` holds. */

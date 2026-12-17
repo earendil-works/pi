@@ -6,7 +6,6 @@ import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import type { RailModel } from "./rail-model.ts";
-import { RailNew } from "./rail-new.tsx";
 import { RailSearch } from "./rail-search.tsx";
 
 /** The rail over `model` (see the file's head). */
@@ -15,8 +14,7 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const text = useMessageText();
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
-			<RailSearch>
-				<RailNew model={model} />
+			<RailSearch model={model}>
 				{model.sections.map(({ id, title, section: Section }) => (
 					<section className={styles.section} data-coding-section={id} key={id}>
 						{title === undefined ? null : (

@@ -27,7 +27,7 @@ export function ManageDialog({
 	return (
 		<SheetFrame onClose={sheet.close} title={named === undefined ? t("share") : t("shareOf", named)}>
 			<div data-things-manage="share">
-				<Share thing={thing} workspace={workspace} />
+				<Share inSheet thing={thing} workspace={workspace} />
 			</div>
 		</SheetFrame>
 	);

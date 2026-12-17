@@ -1,25 +1,31 @@
 // The words a person's comments not sent yet are about, highlighted where the document shows them (CSS custom
 // highlights: the page's DOM stays as React made it). The page has one highlight of that name, shared by every document
 // view open on it (two panes, two documents): each view adds its own ranges and takes back only those. Each comment's
-// words are found in the text of its own blocks only (from the block its place starts in to the one it ends in), the
-// match it was made on (`occurrence`); one whose words aren't found there (a selection across blocks, say) shows no
-// highlight and is still listed with its words.
+// words are found in the text of its own blocks only (from the block its place now starts in to the one it ends in),
+// the match its place is now: which match of its words in the Markdown of those blocks starts where its anchor does
+// and ends where it ends, so a copy of the words written before it takes nothing, and words after it never extend it.
+// One whose words don't fill its place any more (edited since) or aren't drawn as such (a selection across blocks)
+// shows no highlight and is still listed with its words.
 
 import { type RefObject, useLayoutEffect } from "react";
-import type { DraftComment } from "./comment-drafts.ts";
-import { BLOCK, BLOCK_END, spaced } from "./source-range.ts";
+import { QUOTE_MAX } from "./contract.ts";
+import { BLOCK, BLOCK_END, matchAt, spaced } from "./source-range.ts";
+
+/** A comment as highlighted: its place in the rendered Markdown now and its words. */
+export type Mark = { readonly start: number; readonly end: number; readonly selected: string };
 
 /** The highlight's name, which `documents.module.css` styles (`::highlight(pi-markdown-documents-comments)`). */
 const NAME = "pi-markdown-documents-comments";
 
 /**
  * Highlights `comments`' words in `content` while it shows them (none: nothing highlighted), found again once `drawn`,
- * the version drawn there, changes: the text is drawn after the comments are known (a reload finds them first).
+ * the Markdown drawn there (their places are in it), changes: the text is drawn after the comments are known (a
+ * reload finds them first).
  */
 export function useCommentHighlights(
 	content: RefObject<HTMLElement | null>,
-	comments: readonly DraftComment[],
-	drawn: number | undefined,
+	comments: readonly Mark[],
+	drawn: string | undefined,
 ): void {
 	useLayoutEffect(() => {
 		const element = content.current;
@@ -30,7 +36,7 @@ export function useCommentHighlights(
 		// The blocks' markers read once for all the comments.
 		const markers = [...element.querySelectorAll(`[${BLOCK}]`)];
 		const ranges = comments.flatMap((comment) => {
-			const range = rangeOf(element, markers, comment);
+			const range = rangeOf(element, markers, drawn, comment);
 			return range === undefined ? [] : [range];
 		});
 		const highlight = CSS.highlights.get(NAME) ?? new Highlight();
@@ -44,14 +50,29 @@ export function useCommentHighlights(
 }
 
 /**
- * The DOM range of `comment`'s words in `content` (its blocks' `markers`): match `occurrence` of them, overlapping
- * matches counted as the selection counted them, in the text of the blocks from the one its place starts in to the one
- * it ends in; `undefined` where not found.
+ * The DOM range of `comment`'s words in `content` (its blocks' `markers`, drawn from `markdown`), in the text of the
+ * blocks from the one its place starts in to the one it ends in: the match of its words its place is in the Markdown
+ * (overlapping matches counted as the selection counted them); `undefined` where none fills its place.
  */
-function rangeOf(content: HTMLElement, markers: readonly Element[], comment: DraftComment): Range | undefined {
+function rangeOf(
+	content: HTMLElement,
+	markers: readonly Element[],
+	markdown: string,
+	comment: Mark,
+): Range | undefined {
 	const first = markers.findLastIndex((marker) => Number(marker.getAttribute(BLOCK)) <= comment.start);
 	const last = markers.findIndex((marker) => Number(marker.getAttribute(BLOCK_END)) >= comment.end);
 	if (first < 0 || last < first) return undefined;
+	const from = Number(markers[first]!.getAttribute(BLOCK));
+	const to = Number(markers[last]!.getAttribute(BLOCK_END));
+	const match = matchAt(markdown.slice(from, to), comment.selected, comment.start - from);
+	// Its words must end where its anchor does (before it, where the words kept are the first `QUOTE_MAX` of a longer
+	// selection: then `cut` kept `QUOTE_MAX` code units, or one fewer where it stepped back before a surrogate pair):
+	// never painted past the anchor, onto words after a partial deletion left it shorter.
+	if (match === undefined) return undefined;
+	const matchEnd = from + match.end;
+	if (matchEnd > comment.end || (matchEnd < comment.end && comment.selected.length < QUOTE_MAX - 1)) return undefined;
+	const { occurrence } = match;
 	// The text nodes from the first block's marker to the marker after the last block, with where each starts in their
 	// joined text.
 	const stop = markers[last + 1];
@@ -65,7 +86,7 @@ function rangeOf(content: HTMLElement, markers: readonly Element[], comment: Dra
 		nodes.push({ node: node as Text, at: text.length });
 		text += node.nodeValue ?? "";
 	}
-	const found = nth(spaced(text), comment.selected, comment.occurrence);
+	const found = nth(spaced(text), comment.selected, occurrence);
 	if (found < 0) return undefined;
 	const start = pointAt(nodes, original(text, found));
 	const end = pointAt(nodes, original(text, found + comment.selected.length));

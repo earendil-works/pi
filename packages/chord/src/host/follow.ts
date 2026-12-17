@@ -7,6 +7,7 @@
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { type Batch, Source, type Subscriber, type WatchStart } from "../state/internal.ts";
@@ -231,9 +232,10 @@ export class FollowSource extends Source {
 			return;
 		}
 		if (kind === "attaching") {
-			// Before the attachment resolved only the last call counts (`attach`): one kept, the rest let go of.
+			// Before the attachment resolved only the last call counts (`attach`): one kept (a failure as an inert copy:
+			// the attachment may take long), the rest let go of.
 			this.#queued.length = 0;
-			this.#queued.push(call);
+			this.#queued.push(call.kind === "failed" ? { kind: "failed", error: keptError(call.error) } : call);
 			return;
 		}
 		if (!this.batch.running) {
@@ -302,7 +304,8 @@ export class FollowSource extends Source {
 	 */
 	#apply(call: WatchCall<JsonValue>): void {
 		if (call.kind !== "value") {
-			this.#failed = { error: call.error };
+			// Kept until its next value: its stack made text (its frames would keep the runtime's code).
+			this.#failed = { error: keptError(call.error) };
 			this.#ops = [];
 			this.#mark();
 			return;

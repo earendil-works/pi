@@ -49,9 +49,9 @@ import {
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, serveSelections, Things } from "@earendil-works/p4/v1/server";
+import { effectsOpen, ServerRuntime, serveSelections, Things } from "@earendil-works/p4/v1/server";
 import { SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BackupStatus, BackupTargetId } from "./contract.ts";
+import { BackupKind, BackupStatus, BackupTargetId } from "./contract.ts";
 import { stoppedMessage } from "./messages.ts";
 import { StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -269,6 +269,9 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 
 	contribute(host, backupPlugin.id("catch-up-run"), (self) => {
 		const store = self.get(BackupStore, {});
+		// Caught up only while backup is on and a lock on it isn't being applied: a gate closing stops the run.
+		const open = effectsOpen(self, BackupKind.name);
+		const active = self.derive([store.enabled, open], ([on, effects]) => on && effects);
 		const catchUp = self.get(CatchUp, {});
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -292,7 +295,7 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 			/** One pass over the sessions due, page by page: whether any is left for a later one. */
 			const run = async (runCtx: Context): Promise<"done" | "left"> => {
 				// Backup off: nothing to catch up; turning it on runs again.
-				if (!store.enabled.value) return "done";
+				if (!active.value) return "done";
 				let left = false;
 				let unreachable = false;
 				const wake = async (session: SessionId) => {
@@ -335,7 +338,7 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 					SESSION_MS,
 					runCtx,
 				);
-			const watches = [await store.target.watch(ctx), await store.enabled.watch(ctx)];
+			const watches = [await store.target.watch(ctx), await active.watch(ctx)];
 			try {
 				// A watch calls back on changes only: the run at the start is this one.
 				for (const watch of watches) watch.start(async () => restart());

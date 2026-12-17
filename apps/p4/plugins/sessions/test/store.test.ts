@@ -5,13 +5,16 @@
 // reports through the fence: an older worker's or an applied `seq` is stale (also when the worker is replaced between
 // the body and the commit's step), a new worker starts whole, the same one applies only the next change, a whole report
 // replaces what it no longer names, a report writes only the fence and the observed columns (the worker's count as
-// given; pending while at work or a wake is set), the times only move forward, an ended conversation's row and choices
-// go, and a report after A went is `gone`; the things a stored choice names (a location's machine, a model's provider)
-// follow every write of either and go with their rows, read by the thing and by the session; a store written before
+// given; pending while at work, a task can run or a wake is set), the times only move forward, an ended
+// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a
+// location's machine, a model's provider) follow every write of either and go with their rows, read by the thing and by the session; a store written before
 // home was the default (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows
 // read as written; and one written before Windows folders (the location columns' version 1) reads its POSIX folders as
-// written and stores a Windows folder beside them; one written before the subagents list (conversations at version 3)
-// lists its subagents by each row's own name, also when restored from a backup taken before.
+// written and stores a Windows folder beside them; one written before scratch folders (the defaults' cells at version
+// 2) reads a folder as a folder choice, its `null` as it was, and stores a scratch choice naming its machine; one
+// written before the subagents list (conversations at version 3)
+// lists its subagents by each row's own name, also when restored from a backup taken before; one written before
+// `active` (agents at version 4) reads its rows with no task that can run, their pending kept until a report.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
@@ -32,6 +35,7 @@ import {
 	nul,
 	obj,
 	openStore,
+	opt,
 	type P4Principal,
 	type PluginFacet,
 	Server,
@@ -49,8 +53,6 @@ import {
 	FileSystemSyncRemote,
 	NodeExecutionEnv,
 	openNodeSqliteDatabase,
-	ServerRuntime,
-	WorkerRunners,
 } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { EntryId } from "@earendil-works/pi-durable";
@@ -65,15 +67,15 @@ import {
 	RunState as RunStateSchema,
 	SessionDefaultsKind,
 } from "../contract.ts";
-import { RowsV1 as DefaultsRowsV1, DefaultsStore } from "../defaults.ts";
+import { RowsV1 as DefaultsRowsV1, RowsV2 as DefaultsRowsV2, DefaultsStore } from "../defaults.ts";
 import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";
 import {
-	Agents,
 	AgentsV2,
 	AgentsV3,
+	AgentsV4,
 	ConversationsV1,
 	ConversationsV2,
 	ConversationsV3,
@@ -81,7 +83,7 @@ import {
 	SettingsV1,
 	SettingsV2,
 } from "../tables.ts";
-import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
+import { SESSIONS, type SessionsServer, sessionsServer, storeBase } from "./sessions.ts";
 
 let s: SessionsServer;
 
@@ -120,6 +122,7 @@ const whole = (seq: number, more: Partial<Extract<Report, { kind: "whole" }>> = 
 	lastMessageAt: ids.epochMs(0),
 	answeredAt: ids.epochMs(0),
 	wakeAt: null,
+	active: false,
 	...more,
 });
 
@@ -537,6 +540,24 @@ describe("applying a report", () => {
 		await report(session, "w1", changes(4, { busy: 1 }));
 		assert.deepEqual(await pending(), [agent], "work in the foreground makes it pending");
 	});
+
+	it("is pending while Durable has a task that can run, also outside a run; a report leaving it out keeps it", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const pending = async () => (await s.store.agents.pending.page({}, 10, context)).items.map((r) => r.agentThing);
+		s.current.set(session, "w1");
+		await report(session, "w1", whole(1));
+		assert.deepEqual(await pending(), []);
+		// A compaction asked by hand on an idle conversation: no run, no wake, a task.
+		await report(session, "w1", changes(2, { active: true }));
+		assert.deepEqual(await pending(), [agent], "a task that can run makes it pending");
+		await report(session, "w1", changes(3, { lastMessageAt: ids.epochMs(5) }));
+		assert.deepEqual(await pending(), [agent], "a report leaving `active` out keeps it");
+		await report(session, "w1", changes(4, { active: false }));
+		assert.deepEqual(await pending(), [], "no task, no run, no wake: not pending");
+		await report(session, "w1", whole(5, { active: true }));
+		assert.deepEqual(await pending(), [agent], "a whole report carries it too");
+	});
 });
 
 describe("choices", () => {
@@ -721,9 +742,12 @@ describe("a subagent's tools and archive", () => {
 		s.current.set(session, "w1");
 		const sub = ids.conversation("7");
 		await report(session, "w1", whole(1, { conversations: [conversation(ROOT_CONVERSATION), conversation(sub)] }));
-		await s.store.setTools({ agentThing: agent, conversation: sub, tools: ["read", "pi__notes__notes"] }, context);
+		await s.store.setTools(
+			{ agentThing: agent, conversation: sub, tools: ["read", "pi__markdown_documents__document"] },
+			context,
+		);
 		const rows = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
-		assert.deepEqual(await rows(), [{ conversation: sub, tools: ["read", "pi__notes__notes"] }]);
+		assert.deepEqual(await rows(), [{ conversation: sub, tools: ["read", "pi__markdown_documents__document"] }]);
 		await s.store.setTools({ agentThing: agent, conversation: sub, tools: null }, context);
 		assert.deepEqual(await rows(), [{ conversation: sub, tools: null }]);
 	});
@@ -1183,7 +1207,11 @@ describe("a store written before Windows folders (location columns at version 1,
 			const sessionDefaults = ids.thing("d-old", SessionDefaultsKind);
 			const defaults = await host.get(DefaultsStore, {}, context);
 			const read = await defaults.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context);
-			assert.deepEqual(read.items[0]?.location, location, "the defaults' old folder reads as written");
+			assert.deepEqual(
+				read.items[0]?.location,
+				{ kind: "folder", location },
+				"the defaults' old folder reads as written, a folder choice",
+			);
 			const agentThing = ids.thing("a-old", AgentKind);
 			const agents = await host.get(AgentStore, {}, context);
 			const row = (await agents.agents.one.page({ agentThing }, 1, context)).items[0];
@@ -1196,8 +1224,11 @@ describe("a store written before Windows folders (location columns at version 1,
 			const windows = { machine: ids.thing("m1", MachineV1), folder: ids.folder("C:\\Users\\ann\\webshop") };
 			await agents.moveLocation({ agentThing, location: windows }, context);
 			await agents.moveLocation({ agentThing, conversation: ids.conversation("7"), location: windows }, context);
-			const changed = await defaults.setFields({ sessionDefaults, fields: { location: windows } }, context);
-			assert.deepEqual(changed.location, windows);
+			const changed = await defaults.setFields(
+				{ sessionDefaults, fields: { location: { kind: "folder", location: windows } } },
+				context,
+			);
+			assert.deepEqual(changed.location, { kind: "folder", location: windows });
 			const moved = (await agents.agents.one.page({ agentThing }, 1, context)).items[0];
 			assert.deepEqual(moved?.location, windows, "A's Windows folder is stored and read back");
 			const chosen = (await agents.settings.ofAgentThing.page({ agentThing }, 10, context)).items;
@@ -1207,6 +1238,70 @@ describe("a store written before Windows folders (location columns at version 1,
 });
 
 // Conversations version 4 (the subagents list): `subagent` from each row's own name, `forked` 0 for every older row.
+describe("a store written before scratch folders (the defaults' cells at version 2)", () => {
+	/** The old writer, at the store's own object name, so the table is the same one. */
+	const OldDefaults = sessionsPlugin.local("defaults-store", {
+		version: 2,
+		params: {},
+		members: { put: method(obj({ sessionDefaults: str(), folder: opt(str()) })) },
+	});
+	const old = defineFacet((host) => {
+		host.serve(OldDefaults, (_params, self) => {
+			const rows = self.table(DefaultsRowsV2);
+			return {
+				put: ({ sessionDefaults, folder }, ctx) =>
+					self.tx(async (tx) => {
+						const location =
+							folder === undefined ? null : { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+						tx.put(rows, {
+							sessionDefaults: ids.thing(sessionDefaults, SessionDefaultsKind),
+							defaults: { model: null, location, shared: true, opensWith: null },
+							machine: location?.machine ?? ids.thing("", MachineV1),
+							provider: ids.thing("", ModelProviderV2),
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: a folder reads as a folder choice, `null` stays (now a scratch folder on This device)", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-scratch-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		const folder = "/home/ann/webshop";
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			const writer = await host.get(OldDefaults, {}, context);
+			await writer.put({ sessionDefaults: "d-folder", folder }, context);
+			await writer.put({ sessionDefaults: "d-null" }, context);
+		});
+		await on(path, [THINGS, RUNTIME_BASE, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const defaults = await host.get(DefaultsStore, {}, context);
+			const read = async (id: string) =>
+				(
+					await defaults.defaults.ofSessionDefaults.page(
+						{ sessionDefaults: ids.thing(id, SessionDefaultsKind) },
+						1,
+						context,
+					)
+				).items[0]?.location;
+			const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+			assert.deepEqual(await read("d-folder"), { kind: "folder", location }, "a folder choice");
+			assert.equal(await read("d-null"), null, "null stays null");
+			const machine = ids.thing("m2", MachineV1);
+			const sessionDefaults = ids.thing("d-null", SessionDefaultsKind);
+			await defaults.setFields({ sessionDefaults, fields: { location: { kind: "scratch", machine } } }, context);
+			assert.deepEqual(await read("d-null"), { kind: "scratch", machine }, "a scratch choice stored beside them");
+			const named = await defaults.names.byMachine.page({ things: [machine] }, 10, context);
+			assert.deepEqual(
+				named.items.map((row) => row.sessionDefaults),
+				[sessionDefaults],
+				"a scratch choice names its machine",
+			);
+		});
+	});
+});
+
 describe("a store written before the subagents list (conversations at version 3)", () => {
 	const OldAgents = sessionsPlugin.local("store", {
 		version: 6,
@@ -1216,7 +1311,7 @@ describe("a store written before the subagents list (conversations at version 3)
 	/** The rows: main, a registered subagent (forked), an archived one, a former main, a row no registry names. */
 	const old = defineFacet((host) => {
 		host.serve(OldAgents, (_params, self) => {
-			const rows = self.table(Agents);
+			const rows = self.table(AgentsV4);
 			const choices = self.table(Settings);
 			const reported = self.table(ConversationsV3);
 			return {
@@ -1320,6 +1415,7 @@ describe("a store written before the subagents list (conversations at version 3)
 				lastMessageAt: ids.epochMs(0),
 				answeredAt: ids.epochMs(0),
 				wakeAt: null,
+				active: false,
 			};
 			assert.equal(
 				(await agents.report({ session: ids.session("s-old"), incarnation: "w1", report }, context)).kind,
@@ -1359,38 +1455,75 @@ describe("a store written before the subagents list (conversations at version 3)
 	});
 });
 
-/** The base's runtime with worker `w1` current for every session: its reports are applied. */
-const WORKER_W1 = {
-	name: "pi.server",
-	facet: defineFacet((facet) => {
-		facet.serve(ServerRuntime, {
-			compose: () =>
-				({
-					machine: { user: "ann", hostname: "test" },
-					currentWorker: () => "w1",
-				}) as unknown as ServerRuntime,
+describe("a store written before `active` (agents at version 4)", () => {
+	const OldAgents = sessionsPlugin.local("store", {
+		version: 7,
+		params: {},
+		members: { put: method(obj({ agentThing: str(), session: str() })) },
+	});
+	/** A row at work in the foreground, so pending: its worker's last report applied (`w1`, seq 1). */
+	const old = defineFacet((host) => {
+		host.serve(OldAgents, (_params, self) => {
+			const rows = self.table(AgentsV4);
+			return {
+				put: ({ agentThing, session }, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(rows, {
+							agentThing: ids.thing(agentThing, AgentKind),
+							session: ids.session(session),
+							createdAt: ids.epochMs(1),
+							model: null,
+							location: null,
+							machine: NO_MACHINE_ID,
+							provider: ids.thing("", ModelProviderV2),
+							incarnation: "w1",
+							seq: 1,
+							run: { kind: "busy" },
+							busy: 1,
+							pending: 1,
+							lastMessageAt: ids.epochMs(0),
+							answeredAt: ids.epochMs(0),
+							wakeAt: ids.epochMs(0),
+							standIn: "",
+							main: ROOT_CONVERSATION,
+						});
+						return null;
+					}, ctx),
+			};
 		});
-		facet.serve(WorkerRunners, { compose: () => undefined });
-	}),
-};
+	});
+
+	it("opens with today's code: an old row has no task that can run, its pending kept until a report", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-active-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-old", session: "s-old" }, context);
+		});
+		await on(path, [THINGS, WORKER_W1, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const agents = await host.get(AgentStore, {}, context);
+			const pending = async () =>
+				(await agents.agents.pending.page({}, 10, context)).items.map(({ agentThing }) => agentThing);
+			assert.deepEqual(await pending(), ["a-old"], "the row's pending as version 4 wrote it");
+			// The run ended; the report leaves `active` out, so the row keeps its migrated 0.
+			const report: Report = { kind: "changes", seq: 2, run: { kind: "idle" }, busy: 0 };
+			assert.equal(
+				(await agents.report({ session: ids.session("s-old"), incarnation: "w1", report }, context)).kind,
+				"applied",
+			);
+			assert.deepEqual(await pending(), [], "active is 0: nothing keeps it pending");
+		});
+	});
+});
+
+/** The base's runtime with worker `w1` current for every session: its reports are applied. */
+const WORKER_W1 = storeBase(() => "w1");
 
 /** No machine named (a location column's `machine` for none). */
 const NO_MACHINE_ID = "" as MachineId;
 
 /** The base's runtime as the sessions plugin reads it here: no runner, so the start pass waits. */
-const RUNTIME_BASE = {
-	name: "pi.server",
-	facet: defineFacet((facet) => {
-		facet.serve(ServerRuntime, {
-			compose: () =>
-				({
-					machine: { user: "ann", hostname: "test" },
-					currentWorker: () => undefined,
-				}) as unknown as ServerRuntime,
-		});
-		facet.serve(WorkerRunners, { compose: () => undefined });
-	}),
-};
+const RUNTIME_BASE = storeBase(() => undefined);
 
 /** A host on the store file at `path` with `facets` loaded, for `work`; closed after it. */
 async function on(

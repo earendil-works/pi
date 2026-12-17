@@ -12,7 +12,6 @@ import {
 	ErrorLine,
 	type Held,
 	useAction,
-	useMe,
 	useMessages,
 	useRegistry,
 	useScreenId,
@@ -510,8 +509,8 @@ function Conversation(
 }
 
 /**
- * Tells each card with `arrived` of its calls that end while this transcript is shown (`Arrivals`), with the reader and
- * the session area around it, both read when a call ends.
+ * Tells each card with `arrived` of its calls that end while this transcript is shown (`Arrivals`), with the session
+ * area around it, read when a call ends.
  */
 function useArrivals(
 	model: ConversationModel,
@@ -519,11 +518,10 @@ function useArrivals(
 	committed: readonly Row[],
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
 ): void {
-	const me = useMe();
 	const side = useSessionSide();
-	const latest = useRef({ me, side, cards });
+	const latest = useRef({ side, cards });
 	useLayoutEffect(() => {
-		latest.current = { me, side, cards };
+		latest.current = { side, cards };
 	});
 	const arrivals = useMemo(
 		() =>
@@ -531,11 +529,8 @@ function useArrivals(
 				session,
 				(tool) => latest.current.cards?.get(tool)?.value.card.arrived !== undefined,
 				(call) => {
-					const { me: reader, side: around, cards: now } = latest.current;
-					now?.get(call.name)?.value.card.arrived?.(call, {
-						reader: reader?.kind === "person" ? reader.person : undefined,
-						side: around,
-					});
+					const { side: around, cards: now } = latest.current;
+					now?.get(call.name)?.value.card.arrived?.(call, { side: around });
 				},
 			),
 		[session],
@@ -624,6 +619,12 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 			const content = contentOf(row.entry);
 			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
 		}
+		case "marker":
+			return {
+				kind: row.marks === "handoff" ? "handoff" : row.kind,
+				chars: row.handoffText?.length ?? 0,
+				images: [],
+			};
 		case "answer":
 			return { kind: row.kind, chars: answerOf(row.entry.model![0] as AssistantMessage).text.length, images: [] };
 		case "streaming": {

@@ -3,13 +3,14 @@
 // while it isn't open, so a pick never closes anything; an entry with a tab per piece always. On a desktop a "+" ends
 // each tab group's tabs and its pick opens from that group by the entry's placement (`AddViewButton`); on a phone a "+"
 // chip follows the strip's views and its pick is placed by the area's rule (`AddViewChip`). With nothing to offer there
-// is no "+". The menu is `/v1/web`'s: it closes when the page traverses, and keys pressed in it never reach the view
-// under it.
+// is no "+". The session's things are recalled from the button beside it on a desktop (`recall-things.tsx`). The
+// menu is `/v1/web`'s: it closes when the page traverses, and keys pressed in it never reach the view under it.
 
 import { Chip, IconButton } from "@earendil-works/elanor-react";
 import { AddIcon, Menu, useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import type { PaneGroupId } from "@earendil-works/p4/v1/web/layout";
 import type { ReactElement, ReactNode } from "react";
+import type { AddPick } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
@@ -27,14 +28,14 @@ export function AddViewButton({
 }: {
 	readonly group: PaneGroupId;
 	readonly entries: readonly SidePart[];
-	readonly onAdd: (part: string, group: PaneGroupId) => void;
+	readonly onAdd: (pick: AddPick, group: PaneGroupId) => void;
 }) {
 	const { t } = useMessages(messages);
 	if (entries.length === 0) return null;
 	return (
 		<AddViewMenu
 			entries={entries}
-			onAdd={(part) => onAdd(part, group)}
+			onAdd={(part) => onAdd({ kind: "part", part }, group)}
 			trigger={<IconButton aria-label={t("addView")} data-coding-add={group} hierarchy="tertiary" />}
 		>
 			<AddIcon />
@@ -48,13 +49,13 @@ export function AddViewChip({
 	onAdd,
 }: {
 	readonly entries: readonly SidePart[];
-	readonly onAdd: (part: string) => void;
+	readonly onAdd: (pick: AddPick) => void;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<AddViewMenu
 			entries={entries}
-			onAdd={onAdd}
+			onAdd={(part) => onAdd({ kind: "part", part })}
 			trigger={
 				<Chip.Root
 					aria-label={t("addView")}

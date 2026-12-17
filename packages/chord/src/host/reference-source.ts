@@ -8,13 +8,13 @@
 
 import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import {
 	type Batch,
 	type Dependent,
 	type DeriveSource,
-	handedOut,
 	NONE_START,
 	notReady,
 	Source,
@@ -295,7 +295,7 @@ export class ReferenceSource extends Source implements Dependent {
 			this.unfollow();
 		}
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
-		if (start.kind === "failed") watch.fail(handedOut(start.error), context);
+		if (start.kind === "failed") watch.fail(keptError(start.error), context);
 		return watch;
 	}
 
@@ -368,18 +368,18 @@ export class ReferenceSource extends Source implements Dependent {
 	 * value, its watches and subscribers get one failure call (once per failure) and stay open.
 	 */
 	fail(error: ChordError, context: Context): void {
-		// Kept: its stack made text now, so it keeps none of the failed instance's frames.
-		handedOut(error);
+		// It keeps an inert copy (nothing of the failed instance's frames or code), and its watches are told it.
+		const kept = keptError(error);
 		const state = this.#state;
 		if (state.kind === "held") {
 			if (state.failure !== NO_FAILURE) return;
-			this.#state = { kind: "held", value: state.value, failure: error, told: true };
+			this.#state = { kind: "held", value: state.value, failure: kept, told: true };
 		} else if (state.kind === "bound") {
-			if (!this.#keep(error)) return;
+			if (!this.#keep(kept)) return;
 		} else {
 			return;
 		}
-		this.#call({ kind: "failed", error }, context);
+		this.#call({ kind: "failed", error: kept }, context);
 	}
 
 	/**
@@ -396,8 +396,10 @@ export class ReferenceSource extends Source implements Dependent {
 	/** Fails with `error`, keeping `last` as its last good value: one failure call, and its dependents marked. */
 	#failWith(error: ChordError, last: JsonValue | undefined, context: Context): void {
 		this.#leave();
-		this.#state = { kind: "failed", error: handedOut(error), last };
-		this.#call({ kind: "failed", error }, context);
+		// It keeps an inert copy, and its watches are told it (a watch's call may wait for a busy listener).
+		const kept = keptError(error);
+		this.#state = { kind: "failed", error: kept, last };
+		this.#call({ kind: "failed", error: kept }, context);
 		this.changed();
 	}
 
@@ -410,7 +412,7 @@ export class ReferenceSource extends Source implements Dependent {
 	end(error: ChordError, kept: Kept | undefined): void {
 		this.#leave();
 		// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
-		this.#state = { kind: "ended", error, kept };
+		this.#state = { kind: "ended", error: keptError(error), kept };
 		this.#framed = undefined;
 		// A copy: an ending watch unsubscribes itself. Each subscriber dropped is a follow let go of (as
 		// `Source.endWatches` does); the leases and derives that follow it let go on their own.
@@ -443,7 +445,7 @@ export class ReferenceSource extends Source implements Dependent {
 			// failure call.
 			if (before === TOLD_NO_LAST) {
 				if (start.last !== undefined || this.ended) this.tellRecheck();
-			} else if (before !== TOLD) this.#call({ kind: "failed", error: handedOut(start.error) }, context);
+			} else if (before !== TOLD) this.#call({ kind: "failed", error: keptError(start.error) }, context);
 			return;
 		}
 		const after = start.value;
@@ -479,7 +481,7 @@ export class ReferenceSource extends Source implements Dependent {
 				this.#state = { kind: "held", value: start.value, failure, told: failure !== NO_FAILURE };
 				return true;
 			case "failed":
-				this.#state = { kind: "failed", error: handedOut(start.error), last: start.last };
+				this.#state = { kind: "failed", error: keptError(start.error), last: start.last };
 				return false;
 			case "none":
 				this.#state = UNBOUND;
@@ -567,5 +569,5 @@ export function keptOf(source: DeriveSource): Kept | undefined {
 	const start = source.start();
 	// A value's start is its source's own state, a `Kept` as it is (no object per member).
 	if (start.kind === "value") return start;
-	return start.kind === "failed" ? { kind: "failed", error: handedOut(start.error) } : undefined;
+	return start.kind === "failed" ? { kind: "failed", error: keptError(start.error) } : undefined;
 }

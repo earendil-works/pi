@@ -1,0 +1,332 @@
+// The device policy's plugins section on p4's real server (`src/plugin-policy.ts`, `src/root-set.ts`,
+// `src/required-plugins.ts`, target §28): `ownFolder: false` leaves the owner's plugin folder unlisted; a denied plugin
+// is listed, locked off with the file that denies it, whatever the Pi's own pi.json says; an admin's folder of
+// repositories loads, every plugin of it required; a required name no shipped or admin plugin holds refuses the start,
+// also when only an owner's copy has it; a required plugin's requirement is turned on (its row says by whom), and
+// denied it refuses the start with the chain; a denied name no plugin has is reported, and reported again once a plugin
+// has it. An admin's one-repository folder, and a git source into a copy, are installed and linked by the plugin
+// sources' start before discovery, required and recorded as the device policy's (a changed request it can't install
+// keeps the earlier copy serving); one the start can't install, with nothing earlier serving, refuses the start; its
+// folder gone, the next apply is refused by name while the set that runs stays, and the folder back, accepted. None of
+// the built-ins is loaded: each case starts a server of its own, on its own files.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it, type TestContext } from "node:test";
+import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } from "@earendil-works/p4/v1";
+import { ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
+import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
+import { RequiredRefused } from "../src/required-plugins.ts";
+import { folders, gitRepository, plugin as sourcePlugin } from "./plugin-sources/sources-server.ts";
+import { onlyBuiltIns } from "./support.ts";
+import { eventually } from "./until.ts";
+
+/** A folder of the case's own (real path, private), removed after it. */
+async function folder(t: TestContext, prefix: string): Promise<string> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	return dir;
+}
+
+/** A plugin folder `dir` named `name`, requiring `requires`, whose server facet does nothing. */
+async function plugin(dir: string, name: string, requires: readonly string[] = []): Promise<void> {
+	await mkdir(dir, { recursive: true });
+	await writeFile(
+		join(dir, "plugin.json"),
+		JSON.stringify({ name, version: "1.0.0", title: name, description: "A test's plugin.", requires }),
+	);
+	await writeFile(
+		join(dir, "server.ts"),
+		'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+	);
+}
+
+/** A case's Pi: its data folder (its config too: `pi.json` and the owner's `plugins/`) and its device policy's folder. */
+async function pi(t: TestContext): Promise<{ readonly dataDir: string; readonly admin: string }> {
+	const dataDir = join(await folder(t, "p4-admin-pi-"), "data");
+	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
+	return { dataDir, admin: await folder(t, "p4-etc-pi-") };
+}
+
+/** A server over `at` with none of the built-ins, closed after the case. */
+async function started(t: TestContext, at: { readonly dataDir: string; readonly admin: string }): Promise<TestServer> {
+	const server = await testServer(
+		{ dataDir: at.dataDir, admin: { folder: at.admin }, leaveOut: onlyBuiltIns(), bases: "installed" },
+		context,
+	);
+	t.after(() => server.close(context));
+	return server;
+}
+
+/** The start's refusal by the required set (it must refuse): its problems. */
+async function refusedStart(t: TestContext, at: { readonly dataDir: string; readonly admin: string }) {
+	const error = await started(t, at).then(
+		() => assert.fail("the start was refused"),
+		(error: unknown) => error,
+	);
+	assert.ok(error instanceof RequiredRefused, String(error));
+	return error.problems;
+}
+
+/** The server's runtime. */
+async function runtimeOf(server: TestServer): Promise<ServerRuntime> {
+	return (await server.host.registry(ServerRuntime, context)).value;
+}
+
+/** The row of the plugin named `name` now. */
+async function rowOf(server: TestServer, name: string) {
+	return (await runtimeOf(server)).plugins.rows().byName(name as PluginName);
+}
+
+/** Writes the device policy's `pi.json`: `plugins` its plugins section. */
+async function policy(admin: string, plugins: Record<string, unknown>): Promise<void> {
+	await writeFile(join(admin, "pi.json"), JSON.stringify({ plugins }));
+}
+
+describe("the owner's plugin folders", () => {
+	it("aren't listed under ownFolder: false, and the policy says so with its file", async (t) => {
+		const at = await pi(t);
+		await plugin(join(at.dataDir, "plugins", "mine"), "acme.mine");
+		await policy(at.admin, { ownFolder: false });
+		const server = await started(t, at);
+		const runtime = await runtimeOf(server);
+		assert.deepEqual(runtime.plugins.rows().all, [], "nothing of the owner's folder");
+		const attached = await runtime.plugins.policy({ advance: () => {}, end: () => {} }, context);
+		attached?.detach();
+		assert.deepEqual((attached?.value as PluginsPolicy).ownFolder, { on: false, origin: join(at.admin, "pi.json") });
+	});
+});
+
+describe("deny", () => {
+	it("lists a denied plugin locked off with its file, whatever the Pi's own pi.json says", async (t) => {
+		const at = await pi(t);
+		await plugin(join(at.dataDir, "plugins", "ssh"), "acme.ssh");
+		await writeFile(join(at.dataDir, "pi.json"), JSON.stringify({ plugins: { on: ["acme.ssh"] } }));
+		await policy(at.admin, { deny: ["acme.ssh"] });
+		const server = await started(t, at);
+		assert.deepEqual((await rowOf(server, "acme.ssh"))?.switch, {
+			kind: "locked",
+			on: false,
+			by: { kind: "denied", origin: { kind: "file", path: join(at.admin, "pi.json") } },
+		});
+	});
+
+	// Opus, W1 review: nothing showed the report made again after an installed discovery.
+	it("reports a denied name no plugin has, and again once a plugin has it", async (t) => {
+		const at = await pi(t);
+		await policy(at.admin, { deny: ["acme.later"] });
+		const server = await started(t, at);
+		const runtime = await runtimeOf(server);
+		const entries = async () =>
+			(await runtime.config.reports(context))
+				.find(({ name }) => name === "pi.json")
+				?.entries.filter(({ reporter }) => reporter === "pi.plugin-policy")
+				.map(({ at: pointer, status, text }) => [pointer, status, text]);
+		await eventually(entries, (now) => now?.some(([pointer]) => pointer === "/plugins/deny/0") === true);
+		await plugin(join(at.dataDir, "plugins", "later"), "acme.later");
+		await server.apply(context);
+		await eventually(entries, (now) => now?.some(([pointer]) => pointer === "/plugins/deny/0") === false);
+		assert.deepEqual(await entries(), [["/plugins/deny", "applied", "in force"]]);
+	});
+});
+
+describe("the admin's sources and required names", () => {
+	it("loads an admin's folder of repositories, every plugin of it required by its source", async (t) => {
+		const at = await pi(t);
+		const acme = await folder(t, "p4-acme-plugins-");
+		await plugin(join(acme, "tools"), "acme.tools");
+		await policy(at.admin, { sources: [acme], required: ["acme.tools"] });
+		const server = await started(t, at);
+		const row = await rowOf(server, "acme.tools");
+		assert.equal(row?.origin, "installed");
+		assert.deepEqual(row?.switch, {
+			kind: "required",
+			why: { kind: "admin", origin: { kind: "file", path: join(at.admin, "pi.json") } },
+		});
+	});
+
+	it("refuses the start for a required name nobody holds, and one only an owner's copy has", async (t) => {
+		const at = await pi(t);
+		await policy(at.admin, { required: ["acme.tools"] });
+		assert.deepEqual(await refusedStart(t, at), [
+			`acme.tools (required by ${join(at.admin, "pi.json")}), which isn't installed`,
+		]);
+		await plugin(join(at.dataDir, "plugins", "tools"), "acme.tools");
+		assert.deepEqual(
+			await refusedStart(t, at),
+			[`acme.tools (required by ${join(at.admin, "pi.json")}), which isn't installed`],
+			"an owner's copy doesn't count",
+		);
+	});
+
+	it("turns a required plugin's requirement on, by its name; denied, it refuses the start with the chain", async (t) => {
+		const at = await pi(t);
+		const acme = await folder(t, "p4-acme-plugins-");
+		await plugin(join(acme, "tools"), "acme.tools", ["acme.helper"]);
+		await plugin(join(at.dataDir, "plugins", "helper"), "acme.helper");
+		await writeFile(join(at.dataDir, "pi.json"), JSON.stringify({ plugins: { off: ["acme.helper"] } }));
+		await policy(at.admin, { sources: [acme] });
+		const server = await started(t, at);
+		assert.deepEqual((await rowOf(server, "acme.helper"))?.switch, {
+			kind: "required",
+			why: { kind: "required_by", parent: "acme.tools", seed: "acme.tools" },
+		});
+		await server.close(context);
+		await policy(at.admin, { sources: [acme], deny: ["acme.helper"] });
+		const [problem] = await refusedStart(t, at);
+		assert.match(problem!, /^acme\.tools \(from .*\) requires acme\.helper, which .*pi\.json denies$/);
+	});
+});
+
+describe("the admin's installed sources", () => {
+	it("installs an admin's one-repository folder at the start, required, recorded as the device policy's", async (t) => {
+		const at = await pi(t);
+		const one = await folder(t, "p4-acme-one-");
+		await plugin(one, "acme.one");
+		await policy(at.admin, { sources: [one] });
+		const server = await started(t, at);
+		const row = await rowOf(server, "acme.one");
+		assert.equal(row?.origin, "installed");
+		assert.equal(row?.switch?.kind, "required");
+		const listed = await readyListing(server);
+		assert.deepEqual(
+			listed.sources.map(({ layer, case: kind, running }) => ({ layer, kind, running })),
+			[{ layer: "admin", kind: "current", running: { kind: "dir", path: one } }],
+		);
+	});
+
+	it("installs an admin's git source into a copy; a changed request that can't be installed keeps that copy serving", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("tools", sourcePlugin("acme.gittools"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		assert.equal((await rowOf(first, "acme.gittools"))?.origin, "installed");
+		const [source] = (await readyListing(first)).sources;
+		assert.deepEqual(
+			[source?.layer, source?.case, source?.running?.kind === "git" ? source.running.commit : undefined],
+			["admin", "current", repository.head()],
+		);
+		await policy(at.admin, { sources: [`${repository.source}@heads/absent`] });
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		assert.ok((await rowOf(second, "acme.gittools")) !== undefined, "its earlier copy serves");
+	});
+
+	it("puts back the earlier copy of a changed request whose plugins would break the set, before anything loads", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("checked", sourcePlugin("acme.checked"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		const earlier = repository.head();
+		// The next commit requires a plugin nobody has: the required set refuses it.
+		await repository.commit({
+			"plugin.json": JSON.stringify({
+				name: "acme.checked",
+				version: "2.0.0",
+				title: "Checked",
+				description: "Checked.",
+				requires: ["acme.absent"],
+			}),
+		});
+		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		const [source] = (await readyListing(second)).sources;
+		assert.equal(
+			source?.running?.kind === "git" ? source.running.commit : undefined,
+			earlier,
+			"the earlier copy serves",
+		);
+		assert.ok((await rowOf(second, "acme.checked")) !== undefined);
+	});
+
+	it("marks a provisional copy failed when its plugins fail to load; the next start serves the earlier copy", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("loaded", sourcePlugin("acme.loaded"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		const earlier = repository.head();
+		// The next commit's server facet throws as it loads.
+		await repository.commit({
+			"server.ts":
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("boom"); });\n',
+		});
+		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+		await assert.rejects(first.restart(context));
+		const third = await started(t, at);
+		const [source] = (await readyListing(third)).sources;
+		assert.equal(
+			source?.running?.kind === "git" ? source.running.commit : undefined,
+			earlier,
+			"the earlier copy serves",
+		);
+		assert.ok((await rowOf(third, "acme.loaded")) !== undefined);
+	});
+
+	it("refuses the start when an admin's source can't be installed and no earlier copy serves", async (t) => {
+		const at = await pi(t);
+		const one = await folder(t, "p4-acme-one-");
+		await plugin(one, "acme.one");
+		// A repository that depends on p4 itself: the staging refuses it.
+		await writeFile(
+			join(one, "package.json"),
+			JSON.stringify({ name: "acme-one", version: "1.0.0", dependencies: { "@earendil-works/p4": "1.0.0" } }),
+		);
+		await policy(at.admin, { sources: [one] });
+		const error = await started(t, at).then(
+			() => assert.fail("the start was refused"),
+			(error: unknown) => error,
+		);
+		assert.ok(error instanceof SourcesRefused, String(error));
+		assert.equal(error.problems.length, 1);
+		assert.ok(error.problems[0]!.startsWith(`${one}: `), error.problems[0]);
+	});
+
+	// E's end-to-end case (ERNDL-1842 design, "an admin source moved"): a missing admin source never vanishes silently.
+	it("refuses an apply naming an admin source whose folder went, the set that runs staying; the folder back, accepted", async (t) => {
+		const at = await pi(t);
+		const parent = await folder(t, "p4-acme-moved-");
+		const one = join(parent, "one");
+		await plugin(one, "acme.one");
+		await policy(at.admin, { sources: [one] });
+		const server = await started(t, at);
+		assert.ok((await rowOf(server, "acme.one")) !== undefined);
+		await rename(one, join(parent, "away"));
+		const refused = await server.apply(context).then(
+			() => assert.fail("the apply was refused"),
+			(error: unknown) => error,
+		);
+		assert.ok(refused instanceof RequiredRefused, String(refused));
+		assert.deepEqual(refused.problems, [
+			`${one}, which ${join(at.admin, "pi.json")} loads, supplied no plugin (its link leads nowhere)`,
+		]);
+		assert.ok((await rowOf(server, "acme.one")) !== undefined, "the set that runs stays");
+		await rename(join(parent, "away"), one);
+		await server.apply(context);
+		assert.ok((await rowOf(server, "acme.one")) !== undefined);
+	});
+});
+
+/** The plugin sources' list once ready (after the startup commit). */
+async function readyListing(server: TestServer): Promise<Extract<SourcesListing, { kind: "ready" }>> {
+	const runtime = await runtimeOf(server);
+	const listed = await eventually(
+		async () => {
+			const attached = await runtime.plugins.sources.listed({ advance: () => {}, end: () => {} }, context);
+			attached?.detach();
+			return attached?.value;
+		},
+		(value) => value?.kind === "ready",
+	);
+	assert.ok(listed?.kind === "ready");
+	return listed;
+}

@@ -98,7 +98,7 @@ async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: work });
 					const session = await make(SessionWorkspace.name, project, "Fix", {
-						location: { machine, folder: work },
+						location: { kind: "folder", location: { machine, folder: work } },
 					});
 					made.path = [pi, project, session];
 					const owner = (await machineOwner(server, ctx)).person;

@@ -1,18 +1,18 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
 // `thingPage` calls go into one contribution to `pi.things.pages` (one entry per kind, its views and Settings holding
 // the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
-// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
-// workspace kinds' page entries (`workspacePage`, `pi.things.workspace-pages`) are there; a kind implementing an
-// interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
-// its look too; a kind's and a workspace kind's page register the views they are given, in that order (a kind declares
-// none); an interface's group heading is its owner's only (`headingOf`). The view and app
-// registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
-// all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
-// hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, "Not
-// available" when it is denied, the view with the live reference when ready, and stays up (never remounted) while
-// the thing loads again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference
-// (its ticks and info followed live), unavailable where the person is not, and unavailable live once taken out. Those
-// cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// plugin name keeps it; other languages' plugin texts (`PluginTexts`) compose by canonical locale and name, the first
+// by plugin winning; the things plugin's own texts and its workspace kinds' page entries (`workspacePage`,
+// `pi.things.workspace-pages`) are there; a kind implementing an interface takes a page entry as any kind, its views
+// getting its merged contract's reference; a kind registers without its look too; a kind's and a workspace kind's page
+// register the views they are given, in that order (a kind declares none); an interface's group heading is its owner's
+// only (`headingOf`). The view and app registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the
+// first listed app, and a second app, all-workspace, person or group view of one id is reported, the first by plugin
+// name keeping it. In a browser, on the hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws
+// nothing while the thing loads, "Not available" when it is denied, the view with the live reference when ready, and
+// stays up (never remounted) while the thing loads again after it was live; `useThing` and `useWorkspace` answer
+// loading, then ready with the reference (its ticks and info followed live), unavailable where the person is not, and
+// unavailable live once taken out. Those cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -32,7 +32,6 @@ import {
 	translationsFacet,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	type AppProps,
@@ -41,8 +40,9 @@ import {
 	groupView,
 	interfaceHeading,
 	type PersonViewProps,
+	PluginTexts,
+	type PluginTextsEntry,
 	personView,
-	pluginTitle,
 	Recommended,
 	type RouteShape,
 	type ThingSettingsProps,
@@ -56,7 +56,8 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
+import { headingOf, InterfaceHeadings, pluginIcon, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
+import { PLUGIN_ICONS } from "../../src/plugin-manifest.ts";
 import { servePageRegistries } from "../../src/things/page-registries.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
@@ -98,7 +99,6 @@ describe("a kind's page entry", () => {
 	it("collects a facet's kinds into one contribution; views and Settings hold the thing, the make step is kept", async () => {
 		const Make = () => null;
 		const facet = defineFacet((_host, self) => {
-			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), icon: View });
 			thingPage(self, Board, {
 				title: title("board"),
 				icon: View,
@@ -301,54 +301,54 @@ describe("a kind's views: the page's registration is the one list", () => {
 	it("a view's and a Settings part's `read`, a workspace view's, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
-			const parts = { title: title("notes"), icon: View };
-			const notes = { id: NotesView, title: title("notes"), area: "main" as const };
-			const Reads = ({ held }: ThingViewProps<typeof NotesKind, readonly ["list"]>) => {
-				void held.data.list.rows;
+			const parts = { title: title("board"), icon: View };
+			const board = { id: ids.view("test.board"), title: title("board"), area: "main" as const };
+			const Reads = ({ held }: ThingViewProps<typeof Board, readonly ["notes"]>) => {
+				void held.data.notes.text;
 				return null;
 			};
-			const SettingsReads = ({ held }: ThingSettingsProps<typeof NotesKind, readonly ["order"]>) => {
-				void held.data.order;
+			const SettingsReads = ({ held }: ThingSettingsProps<typeof Board, readonly ["title"]>) => {
+				void held.data.title;
 				return null;
 			};
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: Reads, read: ["list"] }] });
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: View, read: ["order", "list"] }] });
-			thingPage(self, NotesKind, { ...parts, views: [], settings: { component: SettingsReads, read: ["order"] } });
-			// @ts-expect-error a view reading `list` registered without it: its `data` would lack it
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: Reads }] });
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: Reads, read: ["notes"] }] });
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: View, read: ["title", "notes"] }] });
+			thingPage(self, Board, { ...parts, views: [], settings: { component: SettingsReads, read: ["title"] } });
+			// @ts-expect-error a view reading `notes` registered without it: its `data` would lack it
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: Reads }] });
 			// @ts-expect-error no such member
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: View, read: ["lists"] }] });
-			// @ts-expect-error a Settings part reading `order` registered without it
-			thingPage(self, NotesKind, { ...parts, views: [], settings: { component: SettingsReads } });
-			const held = useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["list"]);
-			if (held.kind === "ready") void held.held.data.list.rows;
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: View, read: ["note"] }] });
+			// @ts-expect-error a Settings part reading `title` registered without it
+			thingPage(self, Board, { ...parts, views: [], settings: { component: SettingsReads } });
+			const held = useThing(Board, ids.workspace("w"), ids.thing("t", Board), ["notes"]);
+			if (held.kind === "ready") void held.held.data.notes.text;
 			// @ts-expect-error a method is no state member
-			useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["add"]);
+			useThing(Board, ids.workspace("w"), ids.thing("t", Board), ["doRead"]);
 			const workspace = useWorkspace(ids.workspace("w"), ["info", "children"]);
 			if (workspace.kind === "ready") void workspace.held.data.children.rows;
 			// @ts-expect-error no such member
 			useWorkspace(ids.workspace("w"), ["kids"]);
 			// A read promises only what it surely reads (Astra): what each alternative of a conditional read reads, a
 			// widened read's members and a slot of several names as optional.
-			const at = [ids.workspace("w"), ids.thing("t", NotesKind)] as const;
+			const at = [ids.workspace("w"), ids.thing("t", Board)] as const;
 			const flag = Math.random() > 0.5;
-			const either = useThing(NotesKind, ...at, flag ? (["list"] as const) : (["list", "order"] as const));
+			const either = useThing(Board, ...at, flag ? (["notes"] as const) : (["notes", "title"] as const));
 			if (either.kind === "ready") {
-				void either.held.data.list.rows;
+				void either.held.data.notes.text;
 				// @ts-expect-error read by one alternative only
-				void either.held.data.order.length;
+				void either.held.data.title.length;
 			}
-			const widened: readonly ("list" | "order")[] = flag ? ["list"] : [];
-			const widely = useThing(NotesKind, ...at, widened);
+			const widened: readonly ("notes" | "title")[] = flag ? ["notes"] : [];
+			const widely = useThing(Board, ...at, widened);
 			if (widely.kind === "ready") {
-				void widely.held.data.list?.rows;
+				void widely.held.data.notes?.text;
 				// @ts-expect-error a widened read's member may be absent
-				void widely.held.data.list.rows;
+				void widely.held.data.notes.text;
 			}
-			const slot = useThing(NotesKind, ...at, [flag ? "list" : "order"] as const);
+			const slot = useThing(Board, ...at, [flag ? "notes" : "title"] as const);
 			if (slot.kind === "ready") {
 				// @ts-expect-error a slot of several names reads either
-				void slot.held.data.list.rows;
+				void slot.held.data.notes.text;
 			}
 			// A workspace view reads what its `read` names, never what its component would have (Astra, milestone 2).
 			const wide = { id: ids.view("test.wide"), title: title("wide") };
@@ -439,32 +439,43 @@ describe("a workspace kind's views: the page's registration is the one list", ()
 });
 
 describe("the things plugin's web facet", () => {
-	// Page audit round 2 (chrome-files): titles were kept by declared name alone, so the Plugins page, whose rows are
-	// folders, guessed a name from a folder and missed one named otherwise.
-	it("gives each plugin its heading by its declared name and by its folder, its own texts, and its workspace kinds' page entries", async () => {
-		const facet = defineFacet((_host, self) =>
-			pluginTitle(self, { plugin: ids.plugin("acme.board"), title: title("plugin"), icon: View }),
-		);
-		const page = await pageHost([{ name: "team/board", facet }]);
-		const titles = (await page.registry(PluginTitles, context)).value;
-		const keys = (by: ReadonlyMap<string, { readonly title: { readonly key: string } }>) =>
-			[...by].map(([key, { title: text }]) => [key, text.key]).sort();
-		assert.deepEqual(keys(titles.byName), [
-			["acme.board", "plugin"],
-			["pi.things", "workspaces"],
+	it("composes other languages' plugin texts by canonical locale and name, its own texts, and its workspace kinds' page entries", async () => {
+		const texts = (entries: readonly PluginTextsEntry[]) =>
+			defineFacet((_host, self) => self.contribute(PluginTexts, entries));
+		const page = await pageHost([
+			{ name: "a-de", facet: texts([{ locale: "de", plugins: { "pi.notes": { title: "Notizen" } } }]) },
+			{
+				name: "b-de",
+				facet: texts([
+					{
+						locale: "DE",
+						plugins: { "pi.notes": { title: "Notizbuch" }, "pi.files": { description: "Dateien." } },
+					},
+					{ locale: "not a locale!", plugins: { "pi.notes": { title: "x" } } },
+				]),
+			},
 		]);
+		const index = (await page.registry(PluginTexts, context)).value;
+		assert.deepEqual([...index.keys()], ["de"]);
 		assert.deepEqual(
-			keys(titles.byPath),
-			[
-				["pi.things", "workspaces"],
-				["team/board", "plugin"],
-			],
-			"a plugin's title by its folder",
+			Object.fromEntries(index.get("de")!),
+			{ "pi.notes": { title: "Notizen" }, "pi.files": { description: "Dateien." } },
+			"the first plugin's title kept",
 		);
+		const reported = JSON.stringify(errors);
+		assert.ok(reported.includes("pi.notes in de is contributed twice"), reported);
+		assert.ok(reported.includes('\\"not a locale!\\" is no locale'), reported);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
 		assert.deepEqual([...workspaceKinds.keys()].sort(), ["pi.things.pi"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("pi.things")?.get("en") !== undefined);
+	});
+
+	it("draws every icon of the manifests' set as its own, anything else as the shapes icon", () => {
+		for (const name of PLUGIN_ICONS) if (name !== "shapes") assert.notEqual(pluginIcon(name), pluginIcon(null), name);
+		assert.equal(pluginIcon("rocket_launch"), pluginIcon("shapes"));
+		// An inherited property of the set is no icon of it.
+		assert.equal(pluginIcon("constructor"), pluginIcon("shapes"));
 	});
 
 	it("composes Recommended by the place's workspace kind, each facet's array whole, in plugin order", async () => {

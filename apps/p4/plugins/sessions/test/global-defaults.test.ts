@@ -26,10 +26,17 @@ it("Global's Change default location… writes the folder its page offered", { s
 		}, context);
 		await page.open(await piSettings(page));
 		await browser.wait('document.querySelector("[data-things-list]") !== null');
-		await browser.click("[data-command-menu-button]");
+		// Open the menu by its shortcut: Cmd+K on Apple devices, Ctrl+K elsewhere.
+		const apple = await browser.evaluate<boolean>(`/^(Mac|iPhone|iPad|iPod)/.test(navigator.platform)`);
+		const key = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: apple ? 4 : 2 };
+		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
 		await browser.type("[data-command-menu] input", "Change default location");
 		await browser.click('[data-command-row="Change default location…"]');
-		await browser.click('[data-command-row="This device"]');
+		// The location page starts on This device, already picked in the field.
+		await browser.wait(
+			`Array.from(document.querySelectorAll("[data-command-chip]")).some(chip => chip.textContent === "This device")`,
+		);
 		await browser.type("[data-command-menu] input", "~/code");
 		await browser.click('[data-command-row="Use ~/code"]');
 		await server.host.root(
@@ -37,12 +44,15 @@ it("Global's Change default location… writes the folder its page offered", { s
 				const defaults = await ctx.get(SessionDefaultsKind.contract, { workspace: pi, thing });
 				// The write's end shows either in the defaults or in the page's failure notice: whichever comes first.
 				const result = await eventually(
-					async () => ({
-						folder: defaults.defaults?.value.location?.folder,
-						failure: await browser.evaluate<string | null>(
-							'document.querySelector("[data-command-failure]")?.textContent ?? null',
-						),
-					}),
+					async () => {
+						const location = defaults.defaults?.value.location;
+						return {
+							folder: location?.kind === "folder" ? location.location.folder : undefined,
+							failure: await browser.evaluate<string | null>(
+								'document.querySelector("[data-command-failure]")?.textContent ?? null',
+							),
+						};
+					},
 					(seen) => seen.failure !== null || seen.folder === folder,
 				);
 				assert.equal(result.failure, null, "the write wasn't refused");

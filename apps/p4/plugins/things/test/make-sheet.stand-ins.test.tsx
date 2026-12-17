@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, invalid, type Makes } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInAnswers, StandInPlace } from "@earendil-works/p4/v1/testing/page";
@@ -18,8 +18,8 @@ import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-/** What Team offers to make: places, notes and session defaults. */
-const MAKES: Makes = [PLACE, NotesKind.name, SessionDefaultsKind.name];
+/** What Team offers to make: places, documents and session defaults. */
+const MAKES: Makes = [PLACE, DocumentKind.name, SessionDefaultsKind.name];
 
 /** Pi > Team, where Anna is an Editor making `MAKES`. */
 const TREE: StandInPlace = {
@@ -67,7 +67,7 @@ const MAKING: StandInAnswers = ({ method }) =>
 async function opened(probe: string, params: Readonly<Record<string, string>>, viewport: Viewport) {
 	page = await thingsProbe(probe, params, {
 		tree: TREE,
-		kinds: [NotesKind, SessionDefaultsKind],
+		kinds: [DocumentKind, SessionDefaultsKind],
 		// A place's title, make form and Recommended (the places test plugin's), the session defaults' title and form
 		// (the sessions plugin's, with the registries it contributes to).
 		facets: [PLACES_PAGE],
@@ -138,20 +138,20 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await press("[data-things-make-go]:not([disabled])");
 			await waitFor(() => assert.equal(out.length, 1, "the make out"));
 			await press("[data-things-make-back]");
-			await press(`[data-things-make-choices] [data-things-make="${NotesKind.name}"]`);
-			await present(`[data-things-make-step="${NotesKind.name}"] [data-things-make-go][disabled]`);
+			await press(`[data-things-make-choices] [data-things-make="${DocumentKind.name}"]`);
+			await present(`[data-things-make-step="${DocumentKind.name}"] [data-things-make-go][disabled]`);
 			assert.equal(makes().length, 1, "one make call");
 		});
 	});
 
 	describe(`the add sheet's list, on stand-ins (${width})`, () => {
 		it("a sheet narrowed to a kind offers only it", async () => {
-			await opened("add", { of: "notes" }, viewport);
+			await opened("add", { of: "documents" }, viewport);
 			await present("[data-things-make-choices] [data-things-make]");
 			const kinds = new Set(
 				[...document.querySelectorAll<HTMLElement>("[data-things-make]")].map((e) => e.dataset.thingsMake),
 			);
-			assert.deepEqual([...kinds], [NotesKind.name]);
+			assert.deepEqual([...kinds], [DocumentKind.name]);
 		});
 
 		it("the open list reads the plugins' titles once, not per row", async () => {
@@ -160,7 +160,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const reads = () => (window as Window & { titleReads?: number }).titleReads ?? 0;
 			const before = reads();
 			await openList();
-			await present(`[data-things-make-choices] [data-things-make="${NotesKind.name}"]`);
+			await present(`[data-things-make-choices] [data-things-make="${DocumentKind.name}"]`);
 			assert.ok(reads() - before <= 1, `${reads() - before} reads`);
 		});
 
@@ -195,7 +195,7 @@ describe("the add sheet's held makes, on stand-ins (phone)", () => {
 		await typeName(" draft");
 		const draft = nameShown();
 		// Another page makes Team's Defaults first: the override kind leaves `makes`.
-		page!.behavior.setMakes(TEAM, [PLACE, NotesKind.name]);
+		page!.behavior.setMakes(TEAM, [PLACE, DocumentKind.name]);
 		await press("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 		await waitFor(() => assert.equal(out.length, 1, "the make out"));
 		out[0]!.refuse();

@@ -29,7 +29,8 @@ import { sessionsPlugin } from "./plugin.ts";
 /**
  * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
  * every reported conversation, the newest message's (an input or a final answer, never a run's step) and the newest
- * answer's times over the top-level conversations, and the next wake (`null`: none).
+ * answer's times over the top-level conversations, the next wake (`null`: none), and `active` (see
+ * `OpenHarness.active`).
  */
 const WholeReport = obj({
 	kind: lit("whole"),
@@ -40,6 +41,7 @@ const WholeReport = obj({
 	lastMessageAt: int<EpochMs>({ min: 0 }),
 	answeredAt: int<EpochMs>({ min: 0 }),
 	wakeAt: union([int<EpochMs>({ min: 0 }), nul()]),
+	active: bool(),
 });
 
 /** What changed since the report before: each field only when it changed; `ended` the conversations that ended. */
@@ -53,6 +55,7 @@ const ChangesReport = obj({
 	lastMessageAt: opt(int<EpochMs>({ min: 0 })),
 	answeredAt: opt(int<EpochMs>({ min: 0 })),
 	wakeAt: opt(union([int<EpochMs>({ min: 0 }), nul()])),
+	active: opt(bool()),
 });
 
 /** A report of the session's worker: whole (the first of a worker, and after `sendWhole`), or the changes. */
@@ -105,7 +108,7 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	// The worker and the server restart together (an older holder waits `contract_mismatch`).
-	version: 5,
+	version: 6,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

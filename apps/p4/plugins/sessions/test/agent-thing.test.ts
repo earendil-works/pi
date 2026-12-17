@@ -133,7 +133,8 @@ describe("the kind", () => {
 				context,
 				{ principal: ann },
 			);
-			assert.equal(location?.folder, s.home, `the version ${version} holder reads the location`);
+			const row = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0];
+			assert.equal(location?.folder, row?.location?.folder, `the version ${version} holder reads the location`);
 		}
 	});
 });
@@ -310,6 +311,7 @@ describe("reading it", () => {
 			lastMessageAt: ids.epochMs(0),
 			answeredAt: ids.epochMs(0),
 			wakeAt: null,
+			active: false,
 		});
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			const keys = (value: { rows: readonly ConversationInfo[] }) =>
@@ -343,6 +345,7 @@ describe("reading it", () => {
 				lastMessageAt: ids.epochMs(0),
 				answeredAt: ids.epochMs(0),
 				wakeAt: null,
+				active: false,
 			});
 			await until(
 				ref.conversations,
@@ -459,6 +462,7 @@ function wholeWith(conversations: ConversationInfo[]): Report {
 		lastMessageAt: ids.epochMs(0),
 		answeredAt: ids.epochMs(0),
 		wakeAt: null,
+		active: false,
 	};
 }
 
@@ -585,7 +589,9 @@ describe("one move, one placing", () => {
 			if (path === link) placings.push(path);
 			return original(path, ctx);
 		});
-		const session = await s.session("Robot", { location: { machine: device, folder: await s.folder("/first") } });
+		const session = await s.session("Robot", {
+			location: { kind: "folder", location: { machine: device, folder: await s.folder("/first") } },
+		});
 		const agentThing = await s.agentOf(session);
 		await s.n.role(session, agentThing, { kind: "person", person: ann.person }, "editor");
 		const moved = await s.n.holding(ann, session, agentThing, (agent, ctx) =>
@@ -720,6 +726,7 @@ describe("cost and memory", () => {
 			lastMessageAt: ids.epochMs(0),
 			answeredAt: ids.epochMs(0),
 			wakeAt: null,
+			active: false,
 		});
 		const names = (list: { readonly rows: readonly ConversationInfo[] }) =>
 			list.rows.map((row) => row.conversation).join();

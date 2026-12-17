@@ -15,7 +15,8 @@ import { thisDeviceConnector } from "./this-device.ts";
 
 export default defineFacet((host) => {
 	const mode = localMode(piEnvDaemons().local);
-	thingInterface(host, MachineV1);
+	// Device policy may restrict the kinds implementing it (an admin's entry for the interface binds them all).
+	thingInterface(host, MachineV1, { restrict: true });
 	thingServer(host, ThisDevice, {
 		implement: ({ thing, self }) => ({ status: machineStatus(self, thing) }),
 		deleted: (machine, ctx) => machineGone(machine, ctx),

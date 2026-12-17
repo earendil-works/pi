@@ -9,6 +9,10 @@
 // compared in constant time.
 //
 // The owner's sign-ins are carried over a restore to its owner (`RestoreCarryOvers`); `carried-wait.ts` waits for them.
+//
+// On a request a relay with identities verified (`RelayedIdentities`, Rule 2), a token is honoured only when its
+// sign-in is of the identity the relay names (provider and subject): a token of one person under another's relayed
+// identity, or under none, signs nobody in. Read off the row the check reads anyway: no read more.
 
 import {
 	and,
@@ -51,11 +55,12 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { carryOverPending, RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { carriedWait } from "./carried-wait.ts";
-import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
+import { RelayedIdentities, SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { OWNER } from "./owner.ts";
 import { peopleRows } from "./people-rows.ts";
 import { signInPlugin } from "./plugin.ts";
+import { type Relayed, relayedOf } from "./relayed.ts";
 
 /** How long a sign-in lives unused: 400 days. */
 const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
@@ -150,7 +155,7 @@ const CarriedSignIns = obj({ id: str({ min: 1 }), signIns: arr(CarriedSignIn) })
 
 /**
  * Carried sign-in `row` as the restored Pi's owner `owner`'s: their person and principal; the owner link's identity is
- * the owner's person, so the restored owner's here; another provider's subject (Radius's principal) stays.
+ * the owner's person, so the restored owner's here; another provider's subject (a service's principal) stays.
  */
 function restored(row: CarriedSignIn, owner: { readonly person: PersonId; readonly name: string }) {
 	const { person, name } = owner;
@@ -246,7 +251,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		 * write. A sign-in unknown while a restore's carried sign-ins may still be on their way is read again once they are
 		 * (`carried`): never refused while they may.
 		 */
-		const authenticate = async (token: string, context: Context): Promise<P4Principal | undefined> => {
+		const authenticate = async (token: string, context: Context): Promise<SignedIn | undefined> => {
 			const signIn = idOf(token);
 			// A trust boundary: `signIn` is the client's; the keyed read finds only a sign-in of that id.
 			if (signIn === undefined) return undefined;
@@ -260,7 +265,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				}, context);
 			const found = await carried.wait(read, (use) => use.kind === "none", context);
 			if (found.kind === "idle") closeLinks([signIn]);
-			return found.kind === "signed-in" ? found.principal : undefined;
+			return found.kind === "signed-in" ? found : undefined;
 		};
 		const revokeOf = async (persons: readonly PersonId[], ctx: Context): Promise<null> => {
 			const signIns = await self.tx(async (tx) => {
@@ -280,17 +285,19 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		// request): a single-use URL token is used up at its authentication, so the link check can't read its sign-in off
 		// it again.
 		const byUrlToken = new WeakMap<HttpRequest, SignInId>();
+		const relays = self.registry(RelayedIdentities);
 		self.contribute(Authenticators, async (request, context) => {
+			const relayed = relayedOf(relays.value, request);
 			const url = urlTokenOf(request, urlTokens);
 			if (url !== undefined) {
 				const row = await rowOf(url, context);
-				if (row === undefined) return undefined;
+				if (row === undefined || !honoured(relayed, row)) return undefined;
 				byUrlToken.set(request, url);
 				return issued(row.principal);
 			}
 			const token = requestToken(request);
-			const principal = token === undefined ? undefined : await authenticate(token, context);
-			return principal === undefined ? undefined : issued(principal);
+			const signedIn = token === undefined ? undefined : await authenticate(token, context);
+			return signedIn === undefined || !honoured(relayed, signedIn) ? undefined : issued(signedIn.principal);
 		});
 		// The base recorded the link under its sign-in before this hook: a sign-in ended in between closes it. The
 		// sign-in's row is read after the record (a revoke deletes its row first, then closes its links: either this read
@@ -360,6 +367,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 						query(SignInsTable)
 							.where((r) => and(eq(r.provider, provider), eq(r.subject, subject)))
 							.orderBy((r) => r.signIn, "asc"),
+					// Index `by_identity`, one provider's range: by subject, then id.
+					ofProvider: ({ provider }: { provider: string }) =>
+						query(SignInsTable)
+							.where((r) => eq(r.provider, provider))
+							.orderBy((r) => r.subject, "asc")
+							.orderBy((r) => r.signIn, "asc"),
 					// The key: every sign-in.
 					all: (_args: Record<never, never>) => query(SignInsTable),
 				},
@@ -390,7 +403,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				}, ctx);
 				return { signIn, token: `${signIn}.${secret}` };
 			},
-			verify: async (token, ctx) => (await authenticate(token, ctx)) ?? null,
+			verify: async (token, ctx) => (await authenticate(token, ctx))?.principal ?? null,
 			revoke: async ({ person, signIn }, ctx) => {
 				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the
 				// row says it ended one.
@@ -442,8 +455,21 @@ export function issuedHere(principal: P4Principal): boolean {
 	return (principal as Issued)[ISSUED] === true;
 }
 
-/** A sign-in's row as the authenticator reads it: its hash, principal and last use. */
-type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsedAt: EpochMs };
+/** A sign-in's row as the authenticator reads it: its hash, identity, principal and last use. */
+type SignInRow = SignedIn & { readonly hash: string; readonly lastUsedAt: EpochMs };
+
+/** A sign-in a token is of: its identity (provider and subject) and its principal. */
+type SignedIn = { readonly provider: string; readonly subject: string; readonly principal: P4Principal };
+
+/**
+ * Whether sign-in `signedIn` is honoured on a request `relayed` describes (Rule 2): always unrelayed; relayed, only
+ * when it is of the identity the relay names.
+ */
+function honoured(relayed: Relayed, signedIn: SignedIn): boolean {
+	if (relayed.kind === "unrelayed") return true;
+	const { identity } = relayed;
+	return identity !== undefined && identity.provider === signedIn.provider && identity.subject === signedIn.subject;
+}
 
 /**
  * What a use of `token` (naming sign-in `signIn`, whose row is `row`) at `now` is: no sign-in (none of that id, or
@@ -453,13 +479,14 @@ type SignInRow = { readonly hash: string; readonly principal: P4Principal; reado
 type Use =
 	| { readonly kind: "none" }
 	| { readonly kind: "idle" }
-	| { readonly kind: "signed-in"; readonly principal: P4Principal; readonly touch: boolean };
+	| ({ readonly kind: "signed-in"; readonly touch: boolean } & SignedIn);
 
 /** What a use of `token` is (see `Use`). */
 function useOf(token: string, signIn: SignInId, row: SignInRow | undefined, now: EpochMs): Use {
 	if (row === undefined || !matchesHash(token.slice(signIn.length + 1), row.hash)) return { kind: "none" };
 	if (now - row.lastUsedAt > SIGN_IN_IDLE_MS) return { kind: "idle" };
-	return { kind: "signed-in", principal: row.principal, touch: now - row.lastUsedAt > TOUCH_MS };
+	const { provider, subject, principal } = row;
+	return { kind: "signed-in", provider, subject, principal, touch: now - row.lastUsedAt > TOUCH_MS };
 }
 
 /** The id of the sign-in a token names (`signInOf`), none without a token. */

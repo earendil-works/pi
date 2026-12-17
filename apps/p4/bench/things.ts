@@ -27,8 +27,8 @@
 // the own answer per call at each depth, a workspace kind installed and removed with those 100 holders offered it.
 // Every number is recorded in the result format (`support/result.ts`, performance.md): a run's samples (a measure
 // repeated within a run) and each run's single readings make a metric's samples; counted work comes from the one
-// recorded run. Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`): node --conditions=source
-// --disable-warning=ExperimentalWarning bench/things.ts
+// recorded run. Run from apps/p4 with Node 26, on an otherwise idle machine (or `bench:compare`):
+//   node --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";

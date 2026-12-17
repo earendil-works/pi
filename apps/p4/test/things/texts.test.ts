@@ -15,39 +15,53 @@ import {
 	createHost,
 	createLanguage,
 	defineFacet,
+	formatTime,
 	type Language,
 	type MessageData,
 	type MessagesReport,
 	type P4Principal,
+	plugin,
 	Server,
 	type TranslationIndex,
 	Translations,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
-import { messages } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { messageOf } from "@earendil-works/p4/v1/web";
 import { messageText } from "../../src/things/texts.ts";
 
 import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from "../hooks-world.ts";
 
+/** How `written` shows a time: one options object, so Chord keeps one formatter for it per reader's language. */
+const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** A plugin's own catalog: plain messages and a function message with a time. */
+const messages = plugin("p4-test-texts").messages({
+	en: {
+		tickRead: "Read",
+		tickWrite: "Write",
+		order: "Order",
+		written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
+	},
+});
+
 const message = (key: string, ...params: MessageData["params"]): MessageData => ({
-	namespace: "pi.notes",
+	namespace: messages.namespace,
 	key,
 	params,
 });
 
-/** The notes plugin's own catalogs, and translations another plugin contributes (partial; one message throws). */
+/** The plugin's own catalogs, and translations another plugin contributes (partial; one message throws). */
 const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 let index: TranslationIndex;
 
 before(async () => {
 	const translator = defineFacet((_host, self) =>
 		self.contribute(Translations, [
-			{ namespace: "pi.notes", locale: "pt", messages: { tickRead: "Ler", tickWrite: "Escrever" } },
-			{ namespace: "pi.notes", locale: "pt-BR", messages: { tickRead: "Leitura" } },
+			{ namespace: messages.namespace, locale: "pt", messages: { tickRead: "Ler", tickWrite: "Escrever" } },
+			{ namespace: messages.namespace, locale: "pt-BR", messages: { tickRead: "Leitura" } },
 			{
-				namespace: "pi.notes",
+				namespace: messages.namespace,
 				locale: "de",
 				messages: {
 					tickRead: "Lesen",
@@ -61,7 +75,7 @@ before(async () => {
 	await host.load(
 		[
 			{ name: "chord.translations", facet: translationsFacet() },
-			{ name: "notes", facet: defineFacet((_host, self) => self.contribute(Translations, messages.translations)) },
+			{ name: "own", facet: defineFacet((_host, self) => self.contribute(Translations, messages.translations)) },
 			{ name: "translator", facet: translator },
 		],
 		context,
@@ -132,7 +146,7 @@ describe("the message an error carries (messageOf)", () => {
 		assert.equal(messageOf(undefined), undefined);
 		assert.equal(messageOf({ details: "text" }), undefined);
 		assert.equal(messageOf({ details: { message: "text" } }), undefined);
-		assert.equal(messageOf({ details: { message: { namespace: "pi.notes", key: "noNote" } } }), undefined);
+		assert.equal(messageOf({ details: { message: { namespace: messages.namespace, key: "noNote" } } }), undefined);
 		assert.equal(messageOf({ details: { message: { namespace: 1, key: "noNote", params: [] } } }), undefined);
 	});
 });

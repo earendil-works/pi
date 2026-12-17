@@ -34,10 +34,10 @@ describe("the text viewer", () => {
 			page.render(
 				<>
 					<div data-case="py">
-						<Viewer file={file("a.py", SOURCE)} place="pane" onStatus={onStatus} />
+						<Viewer file={file("a.py", SOURCE)} onStatus={onStatus} />
 					</div>
 					<div data-case="license">
-						<Viewer file={file("LICENSE", SOURCE)} place="pane" onStatus={onStatus} />
+						<Viewer file={file("LICENSE", SOURCE)} onStatus={onStatus} />
 					</div>
 				</>,
 			);
@@ -78,10 +78,10 @@ describe("the text viewer", () => {
 			page.render(
 				<>
 					<div data-case="second">
-						<Viewer file={file("a.py", SOURCE)} line={2} place="pane" onStatus={() => {}} />
+						<Viewer file={file("a.py", SOURCE)} line={2} onStatus={() => {}} />
 					</div>
 					<div data-case="past">
-						<Viewer file={file("b.py", SOURCE)} line={40} place="pane" onStatus={() => {}} />
+						<Viewer file={file("b.py", SOURCE)} line={40} onStatus={() => {}} />
 					</div>
 				</>,
 			);

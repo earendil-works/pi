@@ -12,7 +12,7 @@
 // - `outside`: a row added behind every window and taken out again (from the change until the host is idle again; in
 //   the whole modes a row named after the last row, which joins every list: until the last screen's frame, in total);
 // - the heap one more list object adds (over `screens - 5` after a warm-up of 5; six GCs 20 ms apart before a reading).
-// Medians (min and max) of 200 rounds after 20 warm ones. Without telemetry. Run through heavy.sh bench, both modes in
+// Medians (min and max) of 200 rounds after 20 warm ones. Without telemetry. Both modes in
 // one run, alternating. Run by hand from packages/chord (not in CI):
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/ordered-list.ts \
 //     ordered|sql|whole|whole-sql [rows] [screens]

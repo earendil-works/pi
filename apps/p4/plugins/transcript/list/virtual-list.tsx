@@ -11,12 +11,15 @@
 // than its last measurement (a pane resized, a side view opened or closed beside the list, a conversation shown again
 // in another pane) wrapped anew, which replaces no row by a shorter one: the held room moves with its height, so the
 // room as drawn stays, whatever order the rows are measured in (a drawn row at once, one scrolled into view later).
-// Once the turn is over the room closes as a disclosure does (Max's Ticker spec). The room's height has one writer,
-// outside React: the commit, and the observer between commits (a render React made from a newer state could otherwise
-// leave the observer's height in the DOM).
+// The room is at most a quarter of the viewport (`ROOM_AT_MOST`): a row that shrank by more brings the rows down by the
+// rest, so the end never stands as a screen of blank for the rest of a long turn. Once the turn is over the room closes
+// as a disclosure does (Max's Ticker spec). The room's height has one writer, outside React: the commit, and the
+// observer between commits (a render React made from a newer state could otherwise leave the observer's height in the
+// DOM).
 //
 // Content changing above the reader keeps the first visible row in place: the browser's `overflow-anchor` (the spacers
-// are never anchors), else by hand (Safari): a transform of the rows while a finger is down or a fling runs, written to
+// and the first row are never anchors), else by hand (Safari; Chromium at the first pixel, where it keeps none): a
+// transform of the rows while a finger is down, a fling runs or a wheel scrolls (its momentum too), written to
 // `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no oscillation at
 // an edge). A hidden list measures nothing.
 //
@@ -39,6 +42,17 @@ const OVERSCAN = 1.5;
 const EARLIER_WITHIN = 3;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
+
+/** A wheel's scroll rests once no wheel event came for this many milliseconds. */
+const WHEEL_REST = 150;
+
+/**
+ * The most room the end holds, in viewports. The room steadies the end against a shorter line or thought, a few lines;
+ * a row that shrank by more (a running call's output folded once it ended, a subagent's card settling) would leave a
+ * screen of blank below the rows for the rest of the turn (seen: the last row at the top, the rest of the screen empty).
+ * Past this the rows come down, as they would without the room.
+ */
+const ROOM_AT_MOST = 0.25;
 
 /** What the list draws and reports. */
 type Reveal = {
@@ -115,9 +129,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		held: 0,
 		/** The end's held room as last drawn (the bottom spacer's part past the rows). */
 		room: 0,
+		/** The scroller's height as last seen shown: what bounds the held room. */
+		view: 0,
 		pending: 0,
 		origin: 0,
 		touching: false,
+		/** A wheel's scroll goes on (Safari: its momentum too): the anchor is kept as a transform until it rests. */
+		wheeling: false,
+		wheelRest: 0 as ReturnType<typeof setTimeout> | 0,
 		/** The reader moves the list (a wheel, a finger, a key, the scroll bar) until the scroll comes to rest. */
 		user: false,
 		/** The last scroll was ours (a pin, a glide's step, a kept anchor), not the reader's or the browser's. */
@@ -194,7 +213,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			redraw((n) => n + 1);
 		}
 		if (current.length > 0) {
-			const first = current.rowAt(top);
+			// Never the first row: it stays first as an earlier page arrives below it (the transcript's edge), so a reader
+			// at the top would stay at the top of the new page, which loads the next one, up to the conversation's start.
+			const first = Math.max(current.rowAt(top), Math.min(1, current.length - 1));
 			s.anchor = { key: current.keys[first]!, top: current.offset(first) - top };
 		}
 		const { deferEarlier, onEarlier, reveal } = latest.current;
@@ -209,7 +230,13 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 
 	const pin = useCallback(() => {
 		const element = scroller.current;
+		const s = state.current;
 		if (element === null) return;
+		// The end is a place of its own: a correction held as a transform (`keep`) would leave the rows off it.
+		if (s.pending !== 0) {
+			s.pending = 0;
+			if (content.current !== null) content.current.style.transform = "";
+		}
 		const end = element.scrollHeight - element.clientHeight;
 		if (element.scrollTop !== end) {
 			state.current.programmatic = end;
@@ -233,12 +260,16 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		return true;
 	}, []);
 
-	/** Moves the scroll position by `delta` so the anchor stays: at once, or as a transform while a finger is down. */
+	/**
+	 * Moves the scroll position by `delta` so the anchor stays: at once, or as a transform while a finger is down or a
+	 * wheel's scroll goes on. Safari scrolls on its own thread: a position written meanwhile is undone by the scroll's
+	 * next step, which goes on from where it was, so the rows jump by the correction and back.
+	 */
 	const keep = useCallback((delta: number) => {
 		const s = state.current;
 		const element = scroller.current;
 		if (delta === 0 || element === null) return;
-		if (s.touching) {
+		if (s.touching || s.wheeling) {
 			s.pending += delta;
 			if (content.current !== null) content.current.style.transform = `translateY(${-s.pending}px)`;
 			return;
@@ -348,7 +379,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				s.following = false;
 				setAway(true);
 			} else if (s.following && s.glide === undefined) pin();
-			else if (byHand && s.anchor !== undefined && !putBack) {
+			// The browser keeps no anchor at the scroller's first pixel (Chromium): kept by hand there too.
+			else if ((byHand || element.scrollTop <= 0) && s.anchor !== undefined && !putBack) {
 				const index = current.indexOf(s.anchor.key);
 				if (index !== undefined)
 					keep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);
@@ -359,6 +391,19 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		[byHand, keep, pin, place, seek],
 	);
 
+	/** Measures `rows` now; whether that changed the layout. */
+	const measure = useCallback(
+		(rows: readonly HTMLElement[]) => {
+			let changed = false;
+			for (const row of rows) {
+				const box = row.getBoundingClientRect();
+				if (take(row, box.height, box.width)) changed = true;
+			}
+			return changed;
+		},
+		[take],
+	);
+
 	// After every layout: measure the rows that entered the DOM (a hidden list measures nothing, its rows read 0), and
 	// draw again if that changed the layout (the end's held room counts from its total); then `afterLayout`.
 	useLayoutEffect(() => {
@@ -367,16 +412,24 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (element === null) return;
 		// The column's room above its first row (the fade's height): where the rows' offsets start in the scroller.
 		if (content.current !== null) s.origin = Number.parseFloat(getComputedStyle(content.current).paddingBlockStart);
-		let changed = false;
-		if (element.clientHeight > 0) {
-			for (const row of s.entered) {
-				const box = row.getBoundingClientRect();
-				if (take(row, box.height, box.width)) changed = true;
-			}
-		}
+		const entered = [...s.entered];
 		s.entered.clear();
-		if (changed) redraw((n) => n + 1);
+		if (element.clientHeight > 0) {
+			s.view = element.clientHeight;
+			if (measure(entered)) redraw((n) => n + 1);
+		}
 		afterLayout();
+		// Measured again once the renders this commit's layout effects asked for are in, still before the frame paints: a
+		// row's own layout effect may change its height there (Elanor's Show more clamps a long message so). Kept as first
+		// read, a subagent's report at the end held its whole text's height until the observer's next callback, the range
+		// moved off the row meanwhile and back on, measuring it whole again every few frames: the list flickered, blank.
+		if (entered.length > 0)
+			queueMicrotask(() => {
+				if (scroller.current === null || scroller.current.clientHeight === 0) return;
+				if (!measure(entered.filter((row) => row.isConnected))) return;
+				redraw((n) => n + 1);
+				afterLayout();
+			});
 	});
 
 	/** Writes a transform held while a finger was down to the scroll position. */
@@ -389,7 +442,10 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (content.current !== null) content.current.style.transform = "";
 		s.programmatic = element.scrollTop + delta;
 		element.scrollTop += delta;
-	}, []);
+		// The rows drawn were placed with the held correction: placed again now, as the write may scroll nothing (the
+		// position at its end already, where the write is cut), and then no scroll event places them.
+		place();
+	}, [place]);
 
 	// One observer per list: the drawn rows' heights, and the scroller's own size. A hidden scroller (no height: a phone
 	// pane not shown) measures nothing (its rows would read 0) and draws nothing anew until it shows again.
@@ -406,6 +462,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			}
 			// Hidden, the rows report a size of 0: nothing is measured (nor drawn anew) until the list shows again.
 			if (hidden) return;
+			s.view = element.clientHeight;
 			let changed = false;
 			for (const entry of entries) {
 				const row = entry.target as HTMLElement;
@@ -422,14 +479,18 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			// While the agent writes, the end keeps the most room the rows had, as measured: an estimate never counts (a
 			// new row's estimate held would stay as empty room below it once it measured shorter, and the rows above the
 			// band are estimated anew as the estimator learns). A row wrapped anew at another width moved it (`take`).
-			if (latest.current.holding) s.held = Math.max(s.held, layoutRef.current.measuredTotal);
+			// The room is bounded (`roomOf`), and so is what is held: room given up for good never comes back.
+			if (latest.current.holding) {
+				const measured = layoutRef.current.measuredTotal;
+				s.held = Math.min(Math.max(s.held, measured), measured + s.view * ROOM_AT_MOST);
+			}
 			if (!changed) return;
 			// Follow the end (or keep the anchor) and place the rows now, before this frame paints: a redraw renders in a
 			// task after the paint, so a growing row would be painted below the viewport first. A drawn row's height
 			// moves neither spacer (they stand for the rows outside the range), so only a change of the end's held room
 			// draws again; `place` draws again itself when the range changes. The new room is written now too: followed
 			// against the old one, a row filling the room would move the rows up, and the redraw back down.
-			const room = Math.max(s.held - layoutRef.current.measuredTotal, 0);
+			const room = roomOf(s.held, layoutRef.current, s.view);
 			if (room !== s.room) {
 				if (held.current !== null) held.current.style.height = `${room}px`;
 				s.room = room;
@@ -440,10 +501,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		return observing;
 	}, [afterLayout, take]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
+	// Unmounted, nothing of the list waits: a queued placing frame would keep `place`, and through `latest` the props and
+	// what they close over (after an apply, the code of the generation the list was rendered by), while the browser holds
+	// its frames back.
 	useEffect(
 		() => () => {
 			state.current.glide?.stop();
 			clearTimeout(state.current.stay);
+			cancelAnimationFrame(state.current.frame);
 		},
 		[],
 	);
@@ -488,8 +553,21 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				s.touching = false;
 				if (!("onscrollend" in window)) settle();
 			};
+			// A wheel's scroll rests once no wheel event came for a while (Safari sends its momentum's as wheel events
+			// too). Not at `scrollend`: Safari's comes between a finger's lift and its momentum, whose next step undoes
+			// a write then.
+			const wheeled = () => {
+				reading();
+				if (!byHand) return;
+				s.wheeling = true;
+				clearTimeout(s.wheelRest);
+				s.wheelRest = setTimeout(() => {
+					s.wheeling = false;
+					settle();
+				}, WHEEL_REST);
+			};
 			const listeners: [string, () => void][] = [
-				["wheel", reading],
+				["wheel", wheeled],
 				["pointerdown", reading],
 				["keydown", reading],
 				[
@@ -504,7 +582,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				[
 					"scrollend",
 					() => {
-						if (s.touching) return;
+						if (s.touching || s.wheeling) return;
 						// Our scroll ending doesn't end the reader's move: under load a pin's scroll and its end come after
 						// the reader's wheel event, and the wheel's own scroll after them.
 						if (!s.ours) s.user = false;
@@ -520,6 +598,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				marks.disconnect();
 				cancelAnimationFrame(s.frame);
 				cancelAnimationFrame(s.revealFrame);
+				clearTimeout(s.wheelRest);
+				s.wheeling = false;
 				s.visit = undefined;
 				s.seeking?.abort.abort();
 				s.seeking = undefined;
@@ -529,17 +609,24 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				scroller.current = null;
 			};
 		},
-		[observer, settle, afterLayout],
+		[observer, settle, afterLayout, byHand],
 	);
 
 	const onScroll = () => {
 		const element = scroller.current;
 		const s = state.current;
 		if (element === null) return;
-		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
 		// Only the reader's own moves say where they want to be, and the chrome putting the reader's place back (`putBack`):
 		// ours (a glide's too), and the browser's anchoring as rows grow, don't.
 		s.ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
+		s.programmatic = undefined;
+		// A wheel's scroll held as a transform that reached an edge is written now, before the end is read: at the top, the
+		// rows the transform moved above it can't be scrolled to until it is (the edge stops the scroll anyway); at the end
+		// of the rows, which the transform moved up by the rows grown above, the scroll would go on past them into blank
+		// (seen: a screen of blank while scrolling down to a subagent's report, until the wheel rested).
+		const end = element.scrollHeight - element.clientHeight;
+		if (s.wheeling && s.pending > 0 && (element.scrollTop <= 0 || element.scrollTop + s.pending >= end)) settle();
+		const atEnd = end - element.scrollTop <= AT_END;
 		const putBack = puttingBack(element);
 		if ((s.user || putBack) && s.glide === undefined && !s.ours && s.following !== atEnd) {
 			s.following = atEnd;
@@ -549,7 +636,6 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				setStaying(false);
 			}
 		}
-		s.programmatic = undefined;
 		cancelAnimationFrame(s.frame);
 		const reading = s.user && !s.ours && element.dataset.restoring === undefined && s.glide === undefined;
 		const visit = latest.current.reveal?.visit;
@@ -617,7 +703,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 								data-reveal-entry={reveal?.visit.entry}
 								data-scroll-anchor={anchor}
 								ref={observeRow}
-								className={alias === undefined ? styles.row : `${styles.row} ${styles.rowWithAlias}`}
+								className={`${styles.row}${first + at === 0 ? ` ${styles.firstRow}` : ""}${alias === undefined ? "" : ` ${styles.rowWithAlias}`}`}
 							>
 								{alias === undefined ? null : (
 									<span aria-hidden="true" className={styles.anchorAlias} data-scroll-anchor={alias} />
@@ -678,21 +764,26 @@ type Drawn = {
  * for rows replaced by shorter ones, never for rows that are gone.
  */
 function drawnOf(
-	state: Omit<Drawn, "room"> & { readonly layout: Layout | undefined },
+	state: Omit<Drawn, "room"> & { readonly layout: Layout | undefined; readonly view: number },
 	layout: Layout,
 	holding: boolean,
 ): Drawn {
 	const held = holding ? state.held : 0;
 	const before = state.layout;
 	if (before === undefined || before === layout)
-		return { range: state.range, previous: state.previous, held, room: Math.max(held - layout.measuredTotal, 0) };
+		return { range: state.range, previous: state.previous, held, room: roomOf(held, layout, state.view) };
 	const kept = held > 0 ? Math.max(held - before.measuredRemoved(layout), 0) : 0;
 	return {
 		range: remap(state.range, before, layout),
 		previous: remap(state.previous, before, layout),
 		held: kept,
-		room: Math.max(kept - layout.measuredTotal, 0),
+		room: roomOf(kept, layout, state.view),
 	};
+}
+
+/** The room below the rows, `held` holding the rows' measured total of `layout`, in a scroller `view` high. */
+function roomOf(held: number, layout: Layout, view: number): number {
+	return Math.min(Math.max(held - layout.measuredTotal, 0), view * ROOM_AT_MOST);
 }
 
 /** `range`, indexes of `from`'s rows, as indexes of the same rows in `to` (by key; a row gone keeps its index). */

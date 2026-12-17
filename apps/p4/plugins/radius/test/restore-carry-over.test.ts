@@ -7,11 +7,14 @@
 // expired is refreshed, and a refresh naming another organization than the carried pin leaves the Pi asking for a
 // sign-in again; a record this plugin did not export fails its schema (the backup plugin drops it). A Pi whose sign-in
 // document is still version 1's (no record adopted yet) stays signed in as it was, and adopts a carried record.
+//
+// The two cases that sign nothing in share one server: they only read a signed-out Pi's carry-over. Every other case
+// signs a Pi's one Radius thing in (and changes the stand-in's grants), so it starts its own Radius and Pis.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import {
 	type Ctx,
 	checkValue,
@@ -47,11 +50,16 @@ import {
 	USER,
 	vaultSeeded,
 } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import type { CarriedSignIn } from "../account-sign-in.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type AccountState, RadiusAccount } from "../contract.ts";
 import { RadiusCredential } from "../credential.ts";
 import { radiusPlugin } from "../plugin.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
+
+/** Both Pis run Radius and its dependencies, including the backup plugin's real carry-over registry. */
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 
 /** The secrets plugin's records' owner on the things store: its name. */
 const SECRETS_OWNER = ids.plugin("pi.secrets");
@@ -60,22 +68,6 @@ let radius: StandInRadius;
 /** The new Pi, whose first start signed in, and the restored one. */
 let fresh: TestServer;
 let restored: TestServer;
-
-beforeEach(async () => {
-	radius = await startOAuthRadius();
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	fresh = await testServer({}, context);
-	restored = await testServer({}, context);
-});
-
-afterEach(async () => {
-	const errors = [...(fresh?.errors ?? []), ...(restored?.errors ?? [])];
-	await fresh?.close(context);
-	await restored?.close(context);
-	await radius?.close();
-	delete process.env.P4_RADIUS_GATEWAY;
-	assert.deepEqual(errors, []);
-});
 
 /** The Radius thing as a Manage holder holds it. */
 type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
@@ -148,9 +140,53 @@ async function credentials(t: TestServer): Promise<number> {
 	}, context);
 }
 
-describe("the Radius sign-in carried over a restore", () => {
+describe("the Radius sign-in's carry-over on a Pi never signed in", () => {
+	/** The one Pi of these cases, which none signs in. */
+	let t: TestServer;
+
+	before(async () => {
+		radius = await startOAuthRadius();
+		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		t = await testServer({ leaveOut }, context);
+	});
+
+	after(async () => {
+		const errors = [...(t?.errors ?? [])];
+		await t?.close(context);
+		await radius?.close();
+		delete process.env.P4_RADIUS_GATEWAY;
+		assert.deepEqual(errors, []);
+	});
+
+	afterEach(() => {
+		assert.deepEqual(t.errors, [], "the case's own errors");
+	});
+
 	it("is nothing while signed out", async () => {
-		assert.equal(await exported(fresh), null);
+		assert.equal(await exported(t), null);
+	});
+
+	it("refuses a record it did not export: its schema, which the backup plugin checks before any apply", async () => {
+		const { schema } = await carryOver(t);
+		assert.notEqual(checkValue(schema, { gateway: "" }), undefined);
+	});
+});
+
+describe("the Radius sign-in carried over a restore", () => {
+	beforeEach(async () => {
+		radius = await startOAuthRadius();
+		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		fresh = await testServer({ leaveOut }, context);
+		restored = await testServer({ leaveOut }, context);
+	});
+
+	afterEach(async () => {
+		const errors = [...(fresh?.errors ?? []), ...(restored?.errors ?? [])];
+		await fresh?.close(context);
+		await restored?.close(context);
+		await radius?.close();
+		delete process.env.P4_RADIUS_GATEWAY;
+		assert.deepEqual(errors, []);
 	});
 
 	it("signs the restored Pi in as the same person, with the carried credential, once also when applied again", async () => {
@@ -302,7 +338,7 @@ describe("the Radius sign-in carried over a restore", () => {
 		};
 		await restored.stop(context);
 		await asVersion1(restored.dataDir, { kind: "signedIn", identity });
-		restored = await testServer({ dataDir: restored.dataDir }, context);
+		restored = await testServer({ dataDir: restored.dataDir, leaveOut }, context);
 		const account = await accountUntil(restored, (a) => a.status !== "signedOut", "the upgraded Pi's sign-in");
 		assert.deepEqual(account, {
 			status: "signedIn",
@@ -322,11 +358,6 @@ describe("the Radius sign-in carried over a restore", () => {
 		assert.equal(adopted.principal, PRINCIPAL, "the carried record adopted: none was marked adopted");
 		assert.equal(await adopted.token(context), "access-2");
 		assert.equal(await credentials(restored), 1);
-	});
-
-	it("refuses a record it did not export: its schema, which the backup plugin checks before any apply", async () => {
-		const { schema } = await carryOver(restored);
-		assert.notEqual(checkValue(schema, { gateway: "" }), undefined);
 	});
 });
 

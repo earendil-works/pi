@@ -47,7 +47,7 @@ async function commented(w: HooksWorld, width: string): Promise<void> {
 		context,
 	);
 	await w.probe("view", { w: w.team, t: document, part: DocumentView });
-	await w.shows('[data-markdown-documents-text="1"] p');
+	await w.shows("[data-markdown-documents-text] p");
 	// "the first step" selected, as a drag would: across the bold.
 	await w.page.browser.evaluate(`(() => {
 		const p = document.querySelector("[data-markdown-documents-text] p");

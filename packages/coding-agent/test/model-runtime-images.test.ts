@@ -321,4 +321,133 @@ describe("ModelRuntime image generation", () => {
 		expect(runtime.getProvider("openrouter")?.generateImages).toBeDefined();
 		expect(runtime.getProvider("typesafe")?.classify).toBeDefined();
 	});
+
+	it("declares an image model on a custom provider", async () => {
+		const runtime = await createRuntime({
+			providers: {
+				studio: {
+					baseUrl: "https://studio.test/api/v1",
+					apiKey: "studio-key",
+					models: [
+						{
+							type: "image",
+							id: "flux",
+							api: "openrouter-images",
+							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						},
+					],
+				},
+			},
+		});
+		expect(runtime.getError()).toBeUndefined();
+		expect(runtime.getModels("studio")).toEqual([]);
+		const model = runtime.getModelOfType("image", "studio", "flux")!;
+		expect(model).toMatchObject({ type: "image", api: "openrouter-images", output: ["image"] });
+
+		// pi-ai's built-in openrouter-images implementation serves a provider that has none.
+		const urls: string[] = [];
+		const result = await runtime.generateImages(model, context, {
+			fetch: async (input) => {
+				urls.push(String(input));
+				return Response.json({ data: [{ b64_json: "aGk=", media_type: "image/png" }] });
+			},
+		});
+		expect(result.errorMessage).toBeUndefined();
+		expect(result.output).toEqual([{ type: "image", data: "aGk=", mimeType: "image/png" }]);
+		expect(urls).toEqual(["https://studio.test/api/v1/images"]);
+	});
+
+	it("overrides a chat model and an image model with the same id separately", async () => {
+		const runtime = await createRuntime({
+			providers: {
+				openrouter: {
+					modelOverrides: { "google/gemini-3-pro-image": { name: "Renamed chat" } },
+					imageModelOverrides: { "google/gemini-3-pro-image": { name: "Renamed image" } },
+				},
+			},
+		});
+		expect(runtime.getModelOfType("image", "openrouter", "google/gemini-3-pro-image")?.name).toBe("Renamed image");
+		expect(runtime.getModel("openrouter", "google/gemini-3-pro-image")?.name).toBe("Renamed chat");
+	});
+
+	it("rejects an image model on a classifier API", async () => {
+		const runtime = await createRuntime({
+			providers: {
+				studio: {
+					baseUrl: "https://studio.test/api/v1",
+					apiKey: "studio-key",
+					models: [{ type: "image", id: "flux", api: "typesafe-system-one" }],
+				},
+			},
+		});
+		expect(runtime.getError()).toContain('"typesafe-system-one" is a classifier API. Set "type": "classifier".');
+	});
+
+	it("falls back to built-in image APIs for extension image models without an implementation", async () => {
+		const runtime = await createRuntime();
+		runtime.registerProvider("ext-images", {
+			baseUrl: "https://ext.test/v1",
+			apiKey: "ext-key",
+			models: [
+				{
+					type: "image",
+					id: "flux",
+					name: "Flux",
+					api: "openrouter-images",
+					input: ["text"],
+					output: ["image"],
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				},
+			],
+		});
+		const urls: string[] = [];
+		const result = await runtime.generateImages(runtime.getModelOfType("image", "ext-images", "flux")!, context, {
+			fetch: async (input) => {
+				urls.push(String(input));
+				return Response.json({ data: [{ b64_json: "aGk=", media_type: "image/png" }] });
+			},
+		});
+		expect(result.errorMessage).toBeUndefined();
+		expect(urls).toEqual(["https://ext.test/v1/images"]);
+	});
+
+	it("uses the base provider's classifier for an API it lists, even with no model on it yet", async () => {
+		// A provider that discovers its models later (llama.cpp) starts with none; its own implementation
+		// must still win over pi-ai's generic one for a models.json entry on that api.
+		const runtime = await createRuntime({
+			providers: {
+				native: {
+					baseUrl: "https://native.test/v1",
+					models: [{ type: "classifier", id: "jev", api: "typesafe-system-one", contextWindow: 1000 }],
+				},
+			},
+		});
+		const calls: string[] = [];
+		runtime.registerNativeProvider(
+			createProvider({
+				id: "native",
+				auth: { apiKey: { name: "Native key", resolve: async () => ({ auth: {} }) } },
+				models: [],
+				classifiers: {
+					"typesafe-system-one": {
+						classify: async (model) => {
+							calls.push(model.id);
+							return {
+								api: model.api,
+								provider: model.provider,
+								model: model.id,
+								answers: {},
+								stopReason: "stop",
+								timestamp: 0,
+							};
+						},
+					},
+				},
+			}),
+		);
+		const model = runtime.getModelOfType("classifier", "native", "jev")!;
+		const result = await runtime.classify(model, classifierContext);
+		expect(result.errorMessage).toBeUndefined();
+		expect(calls).toEqual(["jev"]);
+	});
 });

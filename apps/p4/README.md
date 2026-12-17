@@ -18,8 +18,23 @@ p4 apply           build the plugins changed since the start or the last apply, 
                    base files changed since the start ("restart needed": `p4 restart` applies them)
 p4 list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
 p4 paths           where the Pi keeps its files (--json: as one JSON object)
+p4 config [check]  its config files: each layer's sources, what they may show, problems and what each owner did with
+                   each entry; check reads everything again and waits for the owners (exit 1 on a problem); --json
+p4 plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
+                   outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
+                   here, then `p4 plugin install <folder>` after a start); the guide is docs/writing-plugins.md
 p4 plugin check    check a plugin's repository (the working folder by default) as p4 would load it, no Pi asked: one
                    line per finding (--json: the findings), exit 1 on an error
+p4 plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
+                   another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and plugins.on
+p4 plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
+p4 plugin install <source> [--yes]
+                   install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it found
+                   and asks first (--yes: doesn't)
+p4 plugin remove|update|retry [<source>]
+                   remove an added source, update one (or every source with an update), try one again
+p4 plugin check-updates|sources [--json]
+                   every plugin source with its version and state; check-updates asks their registries first
 ```
 
 `--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps each kind
@@ -29,9 +44,9 @@ of file where its system puts it (the layout every Pi tool shares:
 | What | macOS | Linux |
 | --- | --- | --- |
 | config: `pi.json`, `plugins/` (what you write) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` |
-| data: its stores, sign-ins and sockets (the data directory) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` |
-| state: `logs/server.log` | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` |
-| cache: Node's compile cache | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` |
+| data: its stores, sign-ins and sockets (the data directory); `plugin-sources/` and `plugin-copies/` (`sources`, `copies`) | `~/Library/Application Support/Pi/pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` |
+| state: `logs/server.log` | `~/Library/Logs/Pi/pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` |
+| cache: Node's compile cache | `~/Library/Caches/Pi/pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` |
 
 On Linux (and every other POSIX system but macOS) an `XDG_*` variable that is an absolute path moves its kind; unset,
 its default is `~/.config`, `~/.local/share`, `~/.local/state` or `~/.cache`. On macOS no variable is read (an app
@@ -45,14 +60,32 @@ its cache in `cache/`), its plugins in `plugins/` there alone. An agent's tools 
 data and state directories alone; the config is not hidden, so an agent can work on your plugins (with `--dir` it is in
 the data directory, so hidden too).
 
-Every directory of a Pi is made private at each start and refused when its parent is not the owner's or root's, or
-writable by every user without the sticky bit (only that parent is checked, no ancestor above it: ERNDL-1059). A config
-directory or plugin root other users may write to (not only its group) is refused: it holds code the server runs, so
-check what is in it, then `chmod o-w` it. A socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
+Every directory of a Pi but its config is made private at each start and refused when its parent is not the owner's
+or root's, or writable by every user without the sticky bit (only that parent is checked, no ancestor above it:
+ERNDL-1059). The config is yours: p4 reads it and never writes, makes or `chmod`s anything there (a read-only folder
+home-manager made is fine); the one thing it makes is a missing plugin root, 0700, under a folder of yours it may
+write to. A config folder, config file or plugin root others may write to, or a group other than your own private
+group, is refused: it holds what the server reads and runs, so check what is in it, then `chmod o-w` (or `g-w`) it. A
+socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
 directory's sockets (`<data directory>/supervisor.sock`, the longest) are longer, p4 binds and connects them through a
 short link to the data directory, in the user's temporary folder on macOS and in `$XDG_RUNTIME_DIR` elsewhere (without
-it such a data directory is refused). Every Pi but the default takes a free port at its first start and keeps it
-(`pi.json`). `--port <n>` names the port for one start.
+it such a data directory is refused). A Pi listens on `pi.json`'s `port` when it names one; else every Pi but the
+default takes a free port at its first start and keeps it in its data directory (`port.json`). `--port <n>` names the
+port for one start.
+
+**Config files** (`pi.json`, and the files plugins declare: `mcp.json`, `models.json`, `keybindings.json`) are read
+from the Pi's config folder and from the machine's device policy: `/etc/pi/<file>` then `/etc/pi/<stem>.d/*.json` on
+Linux, `/Library/Application Support/Pi/…` and the managed preferences `com.earendil.pi` (key `Policy`, for
+`pi.json`) on macOS, the registry value `HKLM\SOFTWARE\Policies\Pi\Policy` on Windows. Device policy files must be
+root's (macOS: also the `admin` group's) and writable by nobody else, every link and folder on the way included. A
+device policy `pi.json` that doesn't read or validate refuses the start, with the file, the place in it and why. Its
+`plugins` section says which plugins load (`ownFolder`, `sources`, `allowSources`, `required`, `deny`; target §28): it
+is read at each start, so an edit applies at the next restart (the Plugins page says what would change). An admin's
+folder source must be root's alone on its whole path; for now a source must be a folder of plugin repositories (npm,
+git and single-repository sources of the device policy come with ERNDL-1737).
+Admins replace files atomically (a rename, a link swap, as NixOS and home-manager do): an edit seen half-written is
+waited out for half a second, never longer. `pi.json`, `keybindings.json` and `models.json` take `//` comments and
+trailing commas.
 
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
 on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spelling (`/home/anna`, `C:\Users\anna`).
@@ -126,11 +159,15 @@ first apply; a release records none, its code changes by an upgrade).
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
-  mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
-  model kind); `markdown-documents` (Markdown documents the agents and people write, every version kept, and a
-  person's comments on one sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
+  mentions stored in an input and expanded for the agent at send, people and agents as the first type);
+  `markdown-documents` (Markdown documents the agents and people write and edit live at once, and a
+  person's comments on one sent to the session's agent); `canvas` (shared boards people and agents sketch on together:
+  items with a box, a rotation and a style, who has a board open through Chord's presence, cursors and what is being
+  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `model-tools` (the agents'
+  `classify` and `generate_images` over the image and classifier models their model providers offer, with `models`
+  listing them, by two switches; Pi ships none); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
-  `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
+  the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it
   makes);
   `html-widgets` (HTML widgets the agent writes, every version kept, each shown in a sandboxed frame of its own origin
@@ -165,11 +202,10 @@ first apply; a release records none, its code changes by an upgrade).
   carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius
   machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the
   owner or public; the carriers registry by machine kind, which knows no relay); `providers`
-  (the model provider interface and its kinds, a login's source); `login-import` (the owner's API keys found on the
-  server's machine, in its login shell's environment or pi's auth.json, taken over as sign-ins; a key from a variable
-  keeps following it); `shell-env` (the login shell's environment on the server's machine, read and followed as its
-  startup files change); `secrets` (encrypted and sealed values, the default file vault and migration to macOS
-  Keychain or a plugin vault); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
+  (the model provider interface and its kinds); `shell-env` (the login shell's environment on the server's machine,
+  followed as its startup files change, for owners' `$NAME` key and header values); `secrets` (encrypted and sealed
+  values, the default file vault and migration to macOS Keychain or a plugin vault); `backup` (backup targets, uploads,
+  restore, and what a restore carries over on top of
   the restored Pi);
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
   at server startup and kept out of Radius backups);

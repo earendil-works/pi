@@ -16,7 +16,6 @@ export const PDF_VIEWER: FileViewer = {
 	title: messages.message("viewerPdf"),
 	extensions: ["pdf"],
 	holds: "bytes",
-	previews: true,
 	component: PdfViewer,
 };
 
@@ -32,7 +31,7 @@ function PdfViewer(props: FileViewerProps) {
 }
 
 /** PDF `file` in the browser's viewer. */
-function PdfFrame({ file, place, onStatus }: FileViewerProps) {
+function PdfFrame({ file, onStatus }: FileViewerProps) {
 	const { t } = useMessages(messages);
 	const url = useViewerLoad(file, pdfOf, onStatus);
 	const failed = url === null;
@@ -42,7 +41,7 @@ function PdfFrame({ file, place, onStatus }: FileViewerProps) {
 	if (url === undefined || url === null) return null;
 	return (
 		<iframe
-			className={place === "pane" ? `${styles.frame} ${styles.tall}` : styles.frame}
+			className={styles.frame}
 			data-files-pdf=""
 			onLoad={() => onStatus({ kind: "shown" })}
 			src={url}

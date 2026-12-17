@@ -5,7 +5,6 @@ import { commandsPlugin } from "./plugin.ts";
 /** The commands plugin's texts, by key. */
 export const messages = commandsPlugin.messages({
 	en: {
-		plugin: "Commands",
 		// The command menu (`menu.tsx`, `menu-parts.tsx`, `go-to.tsx`, `menu-button.tsx`).
 		open: "Command menu",
 		logKeys: "Log key presses",
@@ -18,6 +17,7 @@ export const messages = commandsPlugin.messages({
 		searching: "Searching…",
 		more: (title: string) => `More for ${title}`,
 		changeKeys: "Change keys…",
+		removeChip: (label: string) => `Back from ${label}`,
 		// A command that failed (`failure-notices.tsx`): its title, then why.
 		failed: (title: string, why: string) => `${title} didn't work: ${why}`,
 		// The keys editor (`keys-section.tsx`, `keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`,
@@ -29,8 +29,8 @@ export const messages = commandsPlugin.messages({
 		editorByKeys: "Search by pressing keys",
 		editorPressKeys: "Press keys…",
 		editorNoKey: "No key",
-		editorDefault: "Default",
 		editorFromPi: "From this Pi",
+		editorFromPolicy: "From device policy",
 		editorYours: "Yours",
 		editorRemoveKey: (key: string) => `Remove ${key}`,
 		editorAlso: (titles: string) => `Also on: ${titles}`,
@@ -45,10 +45,12 @@ export const messages = commandsPlugin.messages({
 		editorCancel: "Cancel",
 		editorSave: "Save",
 		editorPiProblem: (reason: string) => `This Pi's keybindings.json is skipped here: ${reason}`,
+		editorPolicyProblem: (reason: string) => `The device policy's keybindings.json is skipped here: ${reason}`,
 		editorYourProblem: (reason: string) => `Your change is skipped: ${reason}`,
-		editorPiBroken: (path: string, error: string) =>
-			`This Pi's ${path} can't be read: ${error}. Its last good content is in effect.`,
-		editorPiBrokenNone: (path: string, error: string) => `This Pi's ${path} can't be read: ${error}.`,
+		editorFileHeld: (path: string, problems: string) =>
+			`${path} can't be read: ${problems}. Its last good keys are in effect.`,
+		editorFileUnread: (path: string, problems: string) => `${path} can't be read: ${problems}.`,
+		editorFileKept: (path: string) => `${path} has an edit that can't be used; its last good keys are in effect.`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} skips ${command}: ${reason}`,
 		editorUnknown: "No plugin declares this command",
 		editorUnknownGroup: "Not declared by any plugin",
@@ -67,7 +69,14 @@ export const messages = commandsPlugin.messages({
 		editorBackToDefaults: "back to its defaults",
 		editorAdds: (keys: string) => `adds ${keys}`,
 		editorRemoves: (keys: string) => `removes ${keys}`,
-		editorInKeptViews: "in kept views",
-		editorWithArgs: (args: string) => `args ${args}`,
+		editorWithArgs: (value: string) => `→ ${value}`,
+		editorArgs: "Value",
+		editorArgsNone: "None: the command asks",
+		editorArgsJson: "The value the key gives the command, as JSON",
+		editorArgsJsonOptional: "The value the key gives the command, as JSON; empty for none",
+		editorArgsNeeded: "This command needs a value",
+		editorArgsRefused: (reason: string) => `The command doesn't take this value: ${reason}`,
+		editorShowAllKeys: (count: number) => `Show all ${count} keys`,
+		editorShowFewerKeys: "Show fewer keys",
 	},
 });

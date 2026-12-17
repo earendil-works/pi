@@ -1,8 +1,8 @@
-// A terminal's keys beside the page's commands (`terminal-view.tsx`'s kept scope, `keyboard-input.ts`'s ask of
-// `useCommandTakes`), in a browser on a desktop that says it is Windows (the platform emulated): in the terminal, a Ctrl
-// key the page binds (Ctrl+=, Bigger text) is the program's (the text size stays) and so is one it doesn't (Ctrl+R,
-// which `cat -v` shows as `^R`); outside the terminal, Ctrl+= makes the text bigger. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// A terminal's keys beside the page's commands (`terminal-view.tsx`'s scope keeping control keys, `keyboard-input.ts`'s
+// ask of `useCommandTakes`), in a browser on a desktop that says it is Windows (the platform emulated): in the terminal,
+// a control key the page binds (Ctrl+K, the command menu) is the program's (the menu stays closed) and so is one it
+// doesn't (Ctrl+R, which `cat -v` shows as `^R`); Ctrl+=, which types no control character, makes the text bigger there
+// as everywhere. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,7 +15,7 @@ import { noErrors, PANE, screenShows, shownLive, terminalsWorld, typeLine } from
 const CTRL = 2;
 
 describe("a terminal's keys off a Mac", { skip: BROWSER_SKIP }, () => {
-	it("keeps Ctrl chords for the program, a page command's too, and the page's command runs outside it", async () => {
+	it("keeps control keys for the program, a page command's too; Ctrl+= makes the text bigger there", async () => {
 		const w = await terminalsWorld(DESKTOP);
 		try {
 			const { page } = w;
@@ -33,14 +33,14 @@ describe("a terminal's keys off a Mac", { skip: BROWSER_SKIP }, () => {
 				await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
 				await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
 			};
-			const size = () => page.browser.evaluate<string>("document.documentElement.style.fontSize");
-			await press("=", "Equal", 187);
+			await press("k", "KeyK", 75);
 			await press("r", "KeyR", 82);
-			await screenShows(w, "^R");
-			assert.equal(await size(), "", "Ctrl+= in the terminal: the program's, the text size as it was");
-			// Outside the terminal (the transcript's pane), the page's Bigger text.
-			await page.browser.click("[data-transcript]");
-			await page.browser.wait(`document.activeElement?.closest("[data-terminal]") == null`);
+			await screenShows(w, "^K^R");
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-command-menu]") === null`),
+				true,
+				"Ctrl+K in the terminal: the program's, the menu closed",
+			);
 			await press("=", "Equal", 187);
 			await page.browser.wait(`document.documentElement.style.fontSize === "110%"`);
 			noErrors(w);

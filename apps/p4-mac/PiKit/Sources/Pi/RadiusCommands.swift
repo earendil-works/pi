@@ -1,0 +1,203 @@
+// The Radius plugin's server commands as the app reads them (`apps/p4/plugins/radius/commands.ts`), run on a Pi's
+// command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Four of
+// them: `radius-status`, which names the Radius server id the Pi registered as (This Mac's Pis say it,
+// ThisMacSource.swift); `radius-pis`, the default Pi's account's own Pis (RadiusSource.swift); `radius-open`, a
+// one-minute grant that opens one of them on its Radius origin (RadiusConnection.swift); and `radius-login` the
+// browser's way, which starts the default Pi's sign-in and gives Radius's authorize address for the person's browser
+// (`RadiusSignIn`): Radius sends the browser back to the Pi's own callback, which finishes it. An older default Pi
+// refuses the way (`failed`) or answers with a device code: no browser sign-in then.
+//
+// Their answers are wire input, a trust boundary: a value of another shape is refused (`unexpected`), a server id is a
+// lowercase UUID as Radius gives it (`RadiusServerId` in the plugin's `contract.ts`), a gateway an http(s) address
+// with a host, a grant and an authorize address https addresses with a host (http only on this Mac's loopback, for
+// stand-ins) and no user or password, a grant's origin the Pi's. In a listing, a Pi without a server id is left out
+// (logged), a status the app has no word for is `unknown`, a Pi whose host bridge is not said speaks none.
+
+import Foundation
+import OSLog
+
+/// What `radius-status` says beside the sign-in.
+struct RadiusStatus: Equatable, Sendable {
+	/// The Radius server id the Pi registered as; none before its first link.
+	let server: String?
+}
+
+/// How the person signs the default Pi in to Radius: in their browser, the default Pi starting the sign-in.
+struct RadiusSignIn: Hashable, Sendable {
+	/// The default Pi's command channel.
+	let channel: CommandChannel
+
+	/// Why the default Pi started no browser sign-in.
+	enum Refusal: Error, Equatable {
+		/// It answered another way, or no address the app opens: an older Pi.
+		case noBrowserWay
+	}
+
+	/// Starts a sign-in in the browser (`radius-login` the browser's way): Radius's authorize address to open there.
+	func start() async throws -> URL {
+		try await channel.radiusLogin()
+	}
+}
+
+/// What `radius-pis` answers.
+enum RadiusPis: Equatable, Sendable {
+	/// The Pi is not signed in to Radius, or must sign in again.
+	case signedOut
+	/// Radius does not offer Pi to the account.
+	case notEnabled
+	/// The account's own Pis, in the order Radius lists them.
+	case pis(RadiusAccount, [Listed])
+
+	/// A Pi as `radius-pis` lists it.
+	struct Listed: Equatable, Sendable {
+		/// Its Radius server id.
+		let server: String
+		/// The name it reported, if any.
+		let name: String?
+		/// Its state: online is running, offline stopped.
+		let state: Pi.State
+		/// Whether its page speaks the host bridge (a p3 or p4 Pi): known only while it is online.
+		let hostBridge: Bool
+	}
+}
+
+/// What `radius-open` answers.
+enum RadiusGrant: Equatable, Sendable {
+	/// The grant's address: it opens the Pi's page on the Pi's Radius origin, valid about a minute.
+	case grant(URL)
+	/// The Pi is not signed in to Radius, or must sign in again.
+	case signedOut
+	/// Radius does not offer Pi to the account.
+	case notEnabled
+	/// Radius has no Pi of the account's with that server id.
+	case notFound
+}
+
+/// The Radius account a Pi is signed in to.
+struct RadiusAccount: Equatable, Sendable {
+	/// Its gateway's address.
+	let gateway: String
+	/// Its organization's id.
+	let organization: String
+	/// Its organization's name.
+	let organizationName: String
+}
+
+extension CommandChannel {
+	/// Runs `radius-status`: the Pi's Radius server id.
+	@concurrent func radiusStatus() async throws -> RadiusStatus {
+		struct Answer: Decodable, Sendable {
+			let server: String?
+		}
+		let answer = try await run("radius-status", as: Answer.self)
+		guard answer.server.map(isRadiusServerID) ?? true else {
+			throw CommandChannelError.unexpected("radius-status named no Radius server id")
+		}
+		return RadiusStatus(server: answer.server)
+	}
+
+	/// Runs `radius-login` the browser's way: Radius's authorize address, for the person's browser.
+	@concurrent func radiusLogin() async throws -> URL {
+		struct Answer: Decodable, Sendable {
+			let status: String?
+			let way: String?
+			let url: String?
+		}
+		let answer = try await run("radius-login", args: ["way": "browser"], as: Answer.self)
+		guard answer.status == "signingIn", answer.way == "browser", let url = answer.url.flatMap(URL.init(string:)),
+			isRadiusAddress(url)
+		else { throw RadiusSignIn.Refusal.noBrowserWay }
+		return url
+	}
+
+	/// Runs `radius-pis`: the account's own Pis, or why there are none.
+	@concurrent func radiusPis() async throws -> RadiusPis {
+		struct Answer: Decodable, Sendable {
+			struct Organization: Decodable, Sendable {
+				let id: String
+				let name: String
+			}
+			struct Listed: Decodable, Sendable {
+				let server: String?
+				let name: String?
+				let status: String?
+				let hostBridge: Bool?
+			}
+			let kind: String
+			let gateway: String?
+			let organization: Organization?
+			let pis: [Listed]?
+		}
+		let answer = try await run("radius-pis", as: Answer.self)
+		switch answer.kind {
+		case "signedOut": return .signedOut
+		case "notEnabled": return .notEnabled
+		case "pis": break
+		default: throw CommandChannelError.unexpected("radius-pis answered \(answer.kind)")
+		}
+		guard let gateway = answer.gateway, isGateway(gateway), let organization = answer.organization,
+			!organization.id.isEmpty, let pis = answer.pis
+		else { throw CommandChannelError.unexpected("radius-pis answered Pis without their account") }
+		var servers: Set<String> = []
+		let listed = pis.compactMap { pi -> RadiusPis.Listed? in
+			guard let server = pi.server, isRadiusServerID(server) else {
+				Logger.pis.error("Radius: radius-pis listed a Pi without a Radius server id: left out")
+				return nil
+			}
+			guard servers.insert(server).inserted else { return nil }
+			return RadiusPis.Listed(
+				server: server, name: pi.name.flatMap { $0.isEmpty ? nil : $0 },
+				state: pi.status.flatMap { radiusStates[$0] } ?? .unknown, hostBridge: pi.hostBridge ?? false)
+		}
+		return .pis(
+			RadiusAccount(gateway: gateway, organization: organization.id, organizationName: organization.name), listed)
+	}
+}
+
+extension CommandChannel {
+	/// Runs `radius-open` for the account's Pi `server` at `path` (a route of its page): a grant, or why there is none.
+	@concurrent func radiusOpen(server: String, path: String) async throws -> RadiusGrant {
+		struct Answer: Decodable, Sendable {
+			let kind: String
+			let url: String?
+		}
+		let answer = try await run("radius-open", args: ["server": server, "path": path], as: Answer.self)
+		switch answer.kind {
+		case "signedOut": return .signedOut
+		case "notEnabled": return .notEnabled
+		case "notFound": return .notFound
+		case "grant": break
+		default: throw CommandChannelError.unexpected("radius-open answered \(answer.kind)")
+		}
+		guard let url = answer.url.flatMap(URL.init(string:)), isRadiusAddress(url) else {
+			throw CommandChannelError.unexpected("radius-open answered no grant the app takes")
+		}
+		return .grant(url)
+	}
+}
+
+/// Whether `url` is an address of Radius's the app opens (a grant's, whose origin the window then trusts as the Pi's;
+/// an authorize address, for the browser): https with a host, or http on this Mac's loopback (a stand-in's), with no
+/// user or password.
+private func isRadiusAddress(_ url: URL) -> Bool {
+	guard let host = url.host(), !host.isEmpty, url.user == nil, url.password == nil, Origin(url) != nil else {
+		return false
+	}
+	return url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost"].contains(host))
+}
+
+/// The states `radius-pis` gives, by their codes: Radius knows whether a Pi is connected, not whether it starts.
+private let radiusStates: [String: Pi.State] = ["online": .running, "offline": .stopped, "unknown": .unknown]
+
+/// Whether `text` is a Radius server id: a UUID in lowercase hex, as Radius gives it.
+func isRadiusServerID(_ text: String) -> Bool {
+	let groups = text.split(separator: "-", omittingEmptySubsequences: false)
+	return groups.map(\.count) == [8, 4, 4, 4, 12]
+		&& groups.allSatisfy { $0.unicodeScalars.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) } }
+}
+
+/// Whether `text` is a gateway's address: http or https, with a host.
+private func isGateway(_ text: String) -> Bool {
+	guard let url = URL(string: text), let host = url.host(), !host.isEmpty else { return false }
+	return url.scheme == "https" || url.scheme == "http"
+}

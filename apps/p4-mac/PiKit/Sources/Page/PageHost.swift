@@ -1,9 +1,10 @@
 // The window's page in WebKit: the web page of one Pi, on the Pi's own data store (PiDataStore.swift), with the host
 // bridge (HostBridge.swift), the navigation decider (PageNavigation.swift) and the page's dialogs (PageDialogs.swift).
-// It tells the window's model (PageModel.swift) what WebKit says of the page: its navigations and their failures, each
-// as the model takes it, followed for the page's life, not a run's (the page and its navigations outlive a run, and a
-// run started again misses none), and the page's address as it changes (also within a document: WebPage's navigation
-// events come after the address moved, so the model reads the address as it changes, not there).
+// It asks the window's model whether a load of the main frame loses the Pi (the decider's `losesThePi`), and tells it
+// (PageModel.swift) what WebKit says of the page: its navigations and their failures, each as the model takes it,
+// followed for the page's life, not a run's (the page and its navigations outlive a run, and a run started again misses
+// none), and the page's address as it changes (also within a document: WebPage's navigation events come after the
+// address moved, so the model reads the address as it changes, not there).
 
 import Foundation
 import Observation
@@ -47,6 +48,7 @@ final class PageHost {
 	func tell(_ model: PageModel) {
 		self.model = model
 		bridge.onMessage = { message in model.take(message) }
+		navigation.losesThePi = { url in model.losesThePi(at: url) }
 		follower = Self.follow(page, for: self)
 		followAddress()
 	}

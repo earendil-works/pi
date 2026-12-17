@@ -21,14 +21,18 @@ final class WindowUnderTest {
 	private(set) var runs: [Task<Void, Never>] = []
 
 	/// A window on `pi` starting as `machine` (a window just opened, loading `route` once signed in), its safe areas
-	/// measured or not.
-	init(_ pi: StandInPi, route: String? = nil, machine: WindowMachine? = nil, measured: Bool = true) {
+	/// measured or not, waiting for its Pi on `clock`.
+	init(
+		_ pi: StandInPi, route: String? = nil, machine: WindowMachine? = nil, measured: Bool = true,
+		clock: any Clock<Duration> = ContinuousClock()
+	) {
 		self.pi = pi
 		view = StandInView(pi, measured: measured)
 		outbox.page = page
 		if measured { outbox.update(SafeAreas()) }
 		model = PageModel(
-			machine ?? WindowMachine(route: route), connection: pi.connection, storeID: pi.store, outbox: outbox)
+			machine ?? WindowMachine(route: route), connection: pi.connection, storeID: pi.store, outbox: outbox,
+			clock: clock)
 		model.attach(view)
 		view.pointerOutbox = outbox
 	}

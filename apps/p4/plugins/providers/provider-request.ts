@@ -13,11 +13,13 @@ import {
 	type Reference,
 	type ThingId,
 } from "@earendil-works/p4/v1";
+import { mergeHeaders } from "@earendil-works/p4/v1/server";
 import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
 import type { KeyProblem, RequestAuth } from "./contract.ts";
 import { runKeyCommand } from "./key-commands.ts";
 import { messages } from "./messages.ts";
 import type { ProviderVariables, StoredHeader } from "./own.server.ts";
+import { problemMessage } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { NO_AMBIENT, nameOf, requestAuth } from "./stored-credential.ts";
 
@@ -121,32 +123,36 @@ export async function keyAuth(thing: ThingId, pi: Provider, key: string, signal:
 export function withConfiguredAuth(
 	thing: ThingId,
 	auth: RequestAuth,
-	headers: Readonly<Record<string, string>> | undefined,
+	headers: Readonly<Record<string, string | null>> | undefined,
 	authHeader: boolean,
 ): RequestAuth {
-	let merged: Record<string, string | null> | undefined =
-		auth.auth.headers !== undefined || headers !== undefined ? { ...auth.auth.headers, ...headers } : undefined;
+	// Names compared case-insensitively at each step, so the last layer's wins whatever the case (pi-ai's merge).
+	let merged = mergeHeaders(auth.auth.headers, headers);
 	if (authHeader) {
 		const key = auth.auth.apiKey;
 		if (key === undefined || key === "") throw refusal("auth-header", thing, messages.message("authHeaderNoKey"));
-		merged = { ...merged, Authorization: `Bearer ${key}` };
+		merged = mergeHeaders(merged, { Authorization: `Bearer ${key}` });
 	}
 	return merged === undefined ? auth : { ...auth, auth: { ...auth.auth, headers: merged } };
 }
 
+/**
+ * The headers configured for a request: the provider's (`provider`, resolved), then its model's (`model`: its
+ * definition's and its override's, `SetupIndex.modelHeaders`) over them, names compared case-insensitively;
+ * `undefined` for none. A model's are plain values by rule (`checkConfig`).
+ */
+export function configuredHeaders(
+	provider: Readonly<Record<string, string>>,
+	model: Readonly<Record<string, string>> | undefined,
+): Record<string, string | null> | undefined {
+	const merged = mergeHeaders(provider, model);
+	return merged === undefined || Object.keys(merged).length === 0 ? undefined : merged;
+}
+
 /** The refusal of a request whose key or header met `problem`: value-free. */
 export function problemRefusal(thing: ThingId, problem: KeyProblem): PluginError {
-	const names = problem.variables.map((name) => `$${name}`).join(", ");
-	if (problem.kind === "stopped") return refusal("key-stopped", thing, messages.message("keyStopped"));
-	if (problem.in === "key") {
-		return problem.kind === "missing"
-			? refusal("key-missing", thing, messages.message("keyMissing", names))
-			: refusal("key-failed", thing, messages.message("keyFailed"));
-	}
-	const header = problem.header ?? "";
-	return problem.kind === "missing"
-		? refusal("key-missing", thing, messages.message("headerMissing", header, names))
-		: refusal("key-failed", thing, messages.message("headerFailed", header));
+	const code = problem.kind === "stopped" ? "key-stopped" : problem.kind === "missing" ? "key-missing" : "key-failed";
+	return refusal(code, thing, problemMessage(problem));
 }
 
 /** A refusal of model provider `thing`'s request, coded `pi.providers.<code>`, its text `message`. */

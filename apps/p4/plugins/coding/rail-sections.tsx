@@ -1,18 +1,27 @@
 // The coding plugin's own rail section, Places (target §20, "The rail"): a contribution to `CodingRailSections` like
-// any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too.
-// The tree is plain recursion: each open level is a component holding what it draws, so a fold unmounts it and lets go
-// of it. Every fold that is no place's (the root's Archive, a level's things) is one
-// `FoldLine`, which toggles; every fold is kept per person on this device (`rail-folds.ts`). The root's Archive is read only while open, as the app's list (its screen the app's, not
-// the history entry's: switching sessions keeps what More loaded and opens no new list); its rows' Restore and Delete
-// go through one hold per distinct place among the loaded rows, shared with the tree.
+// any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too. The tree is plain recursion:
+// each open level is a component holding what it draws, so a fold unmounts it and lets go of it; what opens below a row
+// is nested one step (`Nested`: its rows indent by their own padding, so their fills span the rail's width). A level
+// leaves out the reader's pinned sessions while the Pinned section shows them (`rail-pinned.tsx`). A level's things
+// (things on) follow its places at its rows' indent (Pi's under its label, "Global"); an open place with nothing to
+// show says so there (where its sessions all show in Pinned: how many). Every fold that is no place's (the root's
+// Archive, a group of things, the inherited and the disabled things) is one `FoldLine`, which toggles; every fold is
+// kept per person on this device (`rail-folds.ts`). `FoldLine` is a button of the rail's own, not Elanor's
+// `SideNavigation` collapsible: its trigger puts all it holds in one clamped label (no lead column for the icon, no
+// count before the chevron) and its panel pads its top, insets its links by its own measure and animates its height,
+// against the rows' grid and their 28 px nesting. The root's Archive is read only while open, as the app's list (its
+// screen the app's, not the history entry's: switching sessions keeps what More loaded and opens no new list); its
+// rows' Restore and Delete go through one hold per distinct place among the loaded rows, shared with the tree.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
-import type { ArchivedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { type ArchivedRow, type ChildRow, type Context, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ArchiveIcon,
 	DeleteIcon,
 	ErrorLine,
+	KeyboardArrowDownIcon,
+	SubdirectoryArrowRightIcon,
 	useAction,
 	useArchived,
 	useKindIcon,
@@ -20,15 +29,26 @@ import {
 	useNames,
 	useNarrowViewport,
 	useWorkspace,
+	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { type ComponentType, memo, type ReactNode } from "react";
+import {
+	type ComponentType,
+	type CSSProperties,
+	createContext,
+	memo,
+	type ReactNode,
+	useContext,
+	useId,
+	useMemo,
+	useState,
+} from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
+import { APP_SCREEN, useRailPins } from "./rail-data.tsx";
 import { type RailFold, useRailFold } from "./rail-folds.ts";
-import { MenuActions, useMenuState } from "./rail-menu.tsx";
+import { LineEnd, MenuActions, useMenuState } from "./rail-menu.tsx";
 import type {
 	HeldLevel,
 	LevelAnswer,
@@ -39,14 +59,16 @@ import type {
 	ThingGroup,
 	ThingRow,
 } from "./rail-model.ts";
-import { RowFold } from "./rail-row-view.tsx";
 
 /** The Places section: the tree from the rail's root. */
 export function PlacesSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
+	// One element while the root stays: the memoized `LevelView` draws it, and a new one would draw the level again.
+	const archive = useMemo(() => <ArchiveFold root={root} />, [root]);
 	return (
 		<nav data-coding-places={root}>
-			<OwnLevel model={model} path={model.rootPath} workspace={root} />
-			<ArchiveFold root={root} />
+			<OwnLevel model={model} path={model.rootPath} workspace={root}>
+				{archive}
+			</OwnLevel>
 		</nav>
 	);
 }
@@ -64,8 +86,7 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 				<SideNavigation.List>
 					<SideNavigation.Item>
 						<FoldLine
-							foldData={{ "data-coding-archive-fold": "" }}
-							greyed={false}
+							data={{ "data-coding-archive-fold": "" }}
 							Icon={ArchiveIcon}
 							nameData={{ "data-coding-archive-name": "" }}
 							onToggle={setOpen}
@@ -80,38 +101,61 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	);
 }
 
-/** The archive is the app's list: the rail outlives navigation, so its list does too (one per app, not per entry). */
-const APP_SCREEN = { screen: CodingApp } as const;
-
 /** The archived workspaces below the root, the newest archived first, a page at a time (see the file's head). */
 function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const nested = useNested();
 	const archived = useArchived(root, APP_SCREEN);
 	if (archived.kind === "loading") return null;
-	if (archived.kind === "unavailable") return <Text className={styles.quiet}>{t("notAvailable")}</Text>;
+	// A note in the rows' place: one level in, where an archived row's name would start.
+	if (archived.kind === "unavailable") return <ArchiveNote text={t("notAvailable")} />;
 	if (archived.kind === "failed") return <ErrorLine text={archived.error} />;
-	if (archived.rows.length === 0) return <Text className={styles.quiet}>{t("nothingArchived")}</Text>;
+	if (archived.rows.length === 0) return <ArchiveNote text={t("nothingArchived")} />;
 	return (
-		<SideNavigation.Root className={styles.nested} data-coding-archived={root}>
+		<SideNavigation.Root data-coding-archived={root} style={nested.style}>
 			<SideNavigation.List>
 				{archived.rows.map((row) => (
 					<ArchivedItem key={row.workspace} root={root} row={row} />
 				))}
-				{archived.moreAfter ? (
-					<SideNavigation.Item>
-						<Button
-							className={styles.foldButton}
-							hierarchy="tertiary"
-							onClick={() => action.run((ctx) => archived.more(ctx))}
-						>
-							{t("moreArchived")}
-						</Button>
-						<ErrorLine text={action.error} />
-					</SideNavigation.Item>
-				) : null}
+				{archived.moreAfter ? <MoreItem more={archived.more} /> : null}
 			</SideNavigation.List>
 		</SideNavigation.Root>
+	);
+}
+
+/** More for either paged list on the rail, with a refusal on the same line. */
+export function MoreItem({ more }: { readonly more: (ctx: Context) => Promise<null> }) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	return (
+		<SideNavigation.Item>
+			<Button className={styles.foldButton} hierarchy="tertiary" onClick={() => action.run(more)}>
+				{t("more")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</SideNavigation.Item>
+	);
+}
+
+/** A note below the Archive in its rows' place (nothing archived, not available); `EmptyNote` stands as it does. */
+function ArchiveNote({ text }: { readonly text: string }) {
+	return (
+		<div style={useNested().style}>
+			<Text className={styles.quiet} data-coding-archive-note="">
+				{text}
+			</Text>
+		</div>
+	);
+}
+
+/** An open place with no rows says why, where its rows would start. */
+function EmptyNote({ inPinned }: { readonly inPinned: number }) {
+	const { t } = useMessages(messages);
+	const marker = inPinned > 0 ? { "data-coding-pinned-note": "" } : { "data-coding-empty-note": "" };
+	return (
+		<Text className={styles.quiet} {...marker}>
+			{inPinned > 0 ? t("inPinned", inPinned) : t("nothingHere")}
+		</Text>
 	);
 }
 
@@ -119,9 +163,9 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 const INFO = ["info"] as const;
 
 /**
- * An archived row, drawn as a live row is: its kind's icon (none for a session), its name, "in <place>" below the
- * root, and how long ago it was archived. Where its place gives Move: its menu (Restore, Delete), and on a desktop
- * Delete on the line too, in the time's place while the line is hovered or focused.
+ * An archived row, on a live row's grid: its kind's icon (a session's none: it starts with its name), its name, "in
+ * <place>" below the root, and how long ago it was archived at its end. Where its place gives Move: its menu (Restore,
+ * Delete), and on a desktop Delete beside ⋯, in the time's place while the line is hovered or focused.
  */
 function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
@@ -136,9 +180,13 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 	const Icon = kindIcon(row.kind);
 	const kind = names.kind(row.kind);
 	const line = (
-		<span className={styles.archived}>
-			{/* A session's icon place is empty, as a live session's at rest. */}
-			<span className={styles.archivedIcon}>{row.kind === SessionWorkspace.name ? null : <Icon />}</span>
+		<>
+			{/* A session starts with its name, as a live session's row does. */}
+			{row.kind === SessionWorkspace.name ? null : (
+				<span className={styles.lead}>
+					<Icon />
+				</span>
+			)}
 			<span className={styles.archivedText}>
 				<span className={styles.archivedName} data-coding-archived-name="">
 					{row.name}
@@ -149,15 +197,15 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 					</span>
 				)}
 			</span>
-		</span>
+		</>
 	);
-	const time = <TimeAgo at={row.archivedAt} className={styles.from} data-coding-archived-at="" />;
+	const time = <TimeAgo at={row.archivedAt} data-coding-archived-at="" />;
 	if (move === undefined)
 		return (
 			<SideNavigation.Item data-coding-archived-row={row.workspace}>
 				<div className={styles.line}>
 					{line}
-					{time}
+					<LineEnd words={time} />
 				</div>
 			</SideNavigation.Item>
 		);
@@ -178,6 +226,8 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 				kind: "run",
 				run: (ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx),
 			},
+		],
+		end: [
 			{
 				id: "pi.coding.remove",
 				title: messages.message("remove"),
@@ -191,46 +241,51 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 	return (
 		<SideNavigation.Item data-coding-archived-row={row.workspace}>
 			<MenuActions
-				head={{ Icon, line: kind === row.name ? null : kind }}
+				controls={
+					<IconButton
+						aria-label={t("deleteArchived", row.name)}
+						className={styles.danger}
+						data-coding-delete-archived={row.workspace}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => state.setDialog(remove)}
+					>
+						<DeleteIcon />
+					</IconButton>
+				}
+				end={time}
+				head={{ Icon, line: kind === row.name ? null : kind, note: null }}
 				menu={menu}
 				name={row.name}
 				narrow={narrow}
 				state={state}
 			>
 				{line}
-				{narrow ? (
-					time
-				) : (
-					<span className={styles.archivedEnd}>
-						{time}
-						<IconButton
-							aria-label={t("deleteArchived", row.name)}
-							className={styles.danger}
-							data-coding-delete-archived={row.workspace}
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => state.setDialog(remove)}
-						>
-							<DeleteIcon />
-						</IconButton>
-					</span>
-				)}
 			</MenuActions>
 		</SideNavigation.Item>
 	);
 }
 
-/** An open level no row holds (the root, an inert level): it holds its `Workspace` with its children. */
+/**
+ * An open level no row holds (the root, an inert level): it holds its `Workspace` with its children. `children`: what
+ * follows its places (the root's Archive).
+ */
 function OwnLevel({
 	workspace,
 	path,
 	model,
+	children,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly path: readonly WorkspaceId[];
 	readonly model: RailModel;
+	readonly children?: ReactNode;
 }) {
-	return <LevelOf answer={model.source.useLevel(workspace, path)} model={model} />;
+	return (
+		<LevelOf answer={model.source.useLevel(workspace, path)} model={model}>
+			{children}
+		</LevelOf>
+	);
 }
 
 /** An open present place the person opened: its row holds its `Workspace` already; this watches its children. */
@@ -255,51 +310,159 @@ function PathLevel({
 	return <LevelOf answer={model.source.usePathLevel(row.workspace, row.path)} model={model} />;
 }
 
-/** An open level as its source answers it: nothing while on its way, "Not available" refused, its words failed. */
-function LevelOf({ answer, model }: { readonly answer: LevelAnswer<HeldLevel>; readonly model: RailModel }) {
+/**
+ * An open level as its source answers it: nothing while on its way, "Not available" refused, its words failed;
+ * `children` follow its places.
+ */
+function LevelOf({
+	answer,
+	model,
+	children,
+}: {
+	readonly answer: LevelAnswer<HeldLevel>;
+	readonly model: RailModel;
+	readonly children?: ReactNode;
+}) {
 	const { t } = useMessages(messages);
+	// `children` (the root's Archive) read their own: they show whatever the level answers.
 	switch (answer.kind) {
 		case "loading":
-			return null;
+			return children;
 		case "unavailable":
-			return <Text className={styles.quiet}>{answer.why ?? t("notAvailable")}</Text>;
+			return (
+				<>
+					<Text className={styles.quiet}>{answer.why ?? t("notAvailable")}</Text>
+					{children}
+				</>
+			);
 		case "failed":
-			return <ErrorLine text={answer.error} />;
+			return (
+				<>
+					<ErrorLine text={answer.error} />
+					{children}
+				</>
+			);
 		case "ready":
-			return <LevelView held={answer.value} model={model} />;
+			return (
+				<TreeLevel level={answer.value} model={model}>
+					{children}
+				</TreeLevel>
+			);
 	}
 }
 
-/** The rows of a held level (see the file's head): rendered again only for its own level's change. */
-const LevelView = memo(function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
+/**
+ * The tree holds the full list too, so it sees a pinned session's facts. Keep the visible children by identity:
+ * a change to a row the level doesn't show must not draw it or sort its rows again.
+ */
+function TreeLevel({
+	level,
+	model,
+	children: after,
+}: {
+	readonly level: HeldLevel;
+	readonly model: RailModel;
+	readonly children?: ReactNode;
+}) {
+	const pins = useRailPins();
+	const { children: all, path, present } = level;
+	const visible = useMemo(
+		() => (pins?.size ? all?.filter((row) => row.kind !== SessionWorkspace.name || !pins.has(row.workspace)) : all),
+		[all, pins],
+	);
+	const [kept, setKept] = useState<readonly ChildRow[] | undefined>(visible);
+	const same =
+		visible === kept ||
+		(visible !== undefined && kept?.length === visible.length && visible.every((child, i) => child === kept[i]));
+	if (!same) setKept(visible);
+	const children = same ? kept : visible;
+	const held = useMemo(() => ({ path, present, children }), [path, present, children]);
+	const inPinned = (all?.length ?? 0) - (children?.length ?? 0);
+	return (
+		<LevelView held={held} inPinned={inPinned} model={model}>
+			{after}
+		</LevelView>
+	);
+}
+
+/**
+ * The rows of a held level (see the file's head): its sessions, its places, `children` (the root's Archive, which
+ * belongs with them), then its things; an open place below the root with nothing to show its `EmptyNote`. Rendered
+ * again only for its own level's change.
+ */
+const LevelView = memo(function LevelView({
+	held,
+	inPinned,
+	model,
+	children,
+}: {
+	readonly held: HeldLevel;
+	readonly inPinned: number;
+	readonly model: RailModel;
+	readonly children?: ReactNode;
+}) {
 	const level = model.level(held);
 	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
+	// Children not read yet are no answer. With things on, the things decide whether to show the note.
+	const empty = held.present && held.children !== undefined && level.workspace !== model.root;
+	const none = empty && level.sessions.length + level.places.length === 0 ? <EmptyNote inPinned={inPinned} /> : null;
 	return (
-		<SideNavigation.Root data-coding-level={level.workspace}>
+		<SideNavigation.Root className={styles.level} data-coding-level={level.workspace}>
 			<SideNavigation.List>
 				{level.sessions.map(item)}
 				{level.places.map(item)}
-				{model.showThings && held.present ? (
-					<LevelThingRows model={model} path={held.path} workspace={level.workspace} />
-				) : null}
 			</SideNavigation.List>
+			{children}
+			{model.showThings && held.present ? (
+				<LevelThingsGroup model={model} none={none} path={held.path} workspace={level.workspace} />
+			) : (
+				none
+			)}
 		</SideNavigation.Root>
 	);
 });
 
-/** An open level's things (things on): it holds the level's listing and the kinds' data they group by. */
-function LevelThingRows({
+/**
+ * An open level's things (things on), after its places, at its rows' indent: at the root a group under its label
+ * ("Global"), below it a group with no label shown (its indent says whose they are; "Things" names it to assistive
+ * technology); `none` where the level has none (an empty place's note, else nothing).
+ */
+function LevelThingsGroup({
 	workspace,
 	path,
 	model,
+	none,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly path: readonly WorkspaceId[];
 	readonly model: RailModel;
+	readonly none: ReactNode;
 }) {
-	const listed = model.source.useThings(workspace);
-	const grouping = model.source.useGrouping();
-	return <ThingRows level={workspace} model={model} things={model.things(workspace, path, listed, grouping)} />;
+	const { t } = useMessages(messages);
+	const root = useMessages(thingsMessages).t("root");
+	const label = useId();
+	// As the model groups them from what the level source holds (its listing, the kinds' data).
+	const things = model.things(workspace, path, model.source.useThings(workspace), model.source.useGrouping());
+	if (things.kind === "ready" && things.here.length + things.aboveCount + things.hidden.length === 0) return none;
+	const atRoot = path.length === 1;
+	return (
+		<SideNavigation.Group
+			aria-label={atRoot ? undefined : t("things")}
+			aria-labelledby={atRoot ? label : undefined}
+			className={styles.things}
+			role="group"
+		>
+			{atRoot ? (
+				<SideNavigation.GroupLabel className={styles.groupLabel} data-coding-things-label="" id={label}>
+					{/* Pi, the top of every path: its one word (names.md, "The root on the page"). */}
+					{root}
+				</SideNavigation.GroupLabel>
+			) : null}
+			<SideNavigation.List>
+				<ThingRows level={workspace} model={model} things={things} />
+			</SideNavigation.List>
+		</SideNavigation.Group>
+	);
 }
 
 /** A row's key: its workspace's or its thing's id. */
@@ -308,8 +471,8 @@ function rowKey(row: RailRow): string {
 }
 
 /**
- * A workspace's item: its row, and below it while expanded its level (an inert place always; a session, with things
- * on, its things).
+ * A workspace's item: its row, and below it its level (a present place's while open, an inert place's always; a
+ * session's things show in its header, not here).
  */
 const WorkspaceItem = memo(function WorkspaceItem({
 	row,
@@ -322,49 +485,55 @@ const WorkspaceItem = memo(function WorkspaceItem({
 	return (
 		<SideNavigation.Item data-coding-item={rowKey(row)} data-coding-item-of={session ? "session" : "place"}>
 			<RailRowView model={model} row={row} />
-			{row.kind === "workspace" ? <Below model={model} row={row} session={session} /> : null}
+			{row.kind === "workspace" ? <Below model={model} row={row} /> : null}
 		</SideNavigation.Item>
 	);
 });
 
 /** What shows below a workspace's row: its level while open (see `WorkspaceItem`), nothing while folded. */
-function Below({
-	row,
-	session,
-	model,
-}: {
-	readonly row: RailRow & { readonly kind: "workspace" };
-	readonly session: boolean;
-	readonly model: RailModel;
-}) {
+function Below({ row, model }: { readonly row: RailRow & { readonly kind: "workspace" }; readonly model: RailModel }) {
 	const opening = model.state.useOpening(row.workspace);
 	if (row.presence.kind === "inert")
 		return (
-			<div className={styles.nested}>
+			<Nested>
 				<OwnLevel model={model} path={row.path} workspace={row.workspace} />
-			</div>
+			</Nested>
 		);
 	if (!model.folds(row) || opening === "folded") return null;
 	return (
-		<div className={styles.nested}>
-			{session ? (
-				<SideNavigation.Root data-coding-level={row.workspace}>
-					<SideNavigation.List>
-						<LevelThingRows model={model} path={row.path} workspace={row.workspace} />
-					</SideNavigation.List>
-				</SideNavigation.Root>
-			) : opening === "path" ? (
-				<PathLevel model={model} row={row} />
-			) : (
-				<RowLevel model={model} row={row} />
-			)}
+		<Nested>
+			{opening === "path" ? <PathLevel model={model} row={row} /> : <RowLevel model={model} row={row} />}
+		</Nested>
+	);
+}
+
+/** How many levels in a block of the rail stands (0: the root's rows), each `Nested` block one more. */
+const Depth = createContext(0);
+
+/**
+ * One level below the block it stands in: its depth for the rows inside it, also as `--rail-depth` for the CSS. A row
+ * indents by its own padding (rail.module.css `.line`), not by its block's, so its fill spans the rail's whole width at
+ * every depth.
+ */
+function useNested(): { readonly depth: number; readonly style: CSSProperties } {
+	const depth = useContext(Depth) + 1;
+	// A custom property: React sets it as given; CSSProperties has no field for it.
+	return { depth, style: { "--rail-depth": depth } as CSSProperties };
+}
+
+/** What opens below a row, one level in (see `useNested`). */
+function Nested({ children }: { readonly children: ReactNode }) {
+	const { depth, style } = useNested();
+	return (
+		<div style={style}>
+			<Depth value={depth}>{children}</Depth>
 		</div>
 	);
 }
 
 /**
- * A level's things: here by group, then those from above (their groups) and the hidden ones, each behind a fold; a line
- * while they load or failed.
+ * A level's things: here by group, then those inherited and the disabled ones, each behind a fold; a line while they
+ * load or failed.
  */
 function ThingRows({
 	level,
@@ -394,14 +563,14 @@ function ThingRows({
 				<GroupItems group={group} key={group.group.key} level={level} model={model} />
 			))}
 			{things.aboveCount === 0 ? null : (
-				<Fold fold="above" label={t("fromAboveCount", things.aboveCount)} level={level} model={model}>
+				<Fold count={things.aboveCount} fold="above" level={level} model={model}>
 					{things.above.map((group) => (
 						<GroupItems folded="above" group={group} key={group.group.key} level={level} model={model} />
 					))}
 				</Fold>
 			)}
 			{things.hidden.length === 0 ? null : (
-				<Fold fold="hidden" label={t("hiddenCount", things.hidden.length)} level={level} model={model}>
+				<Fold count={things.hidden.length} fold="hidden" level={level} model={model}>
 					{things.hidden.map((row) => (
 						<ThingItem folded="hidden" key={row.thing} model={model} row={row} />
 					))}
@@ -412,9 +581,9 @@ function ThingRows({
 }
 
 /**
- * A group of things: one thing its row; more a line like a place's (its kind's or heading's icon, its title, the
- * place's fold after it: `RowFold`) opening their rows below it, nested. `level`: the level listing it; `folded`: the
- * fold the group sits behind (its rows marked with it).
+ * A group of things: one thing its row; more a fold line (its kind's or heading's icon, its title, its count) opening
+ * their rows below it, nested. `level`: the level listing it; `folded`: the fold the group sits behind (its rows
+ * marked with it).
  */
 function GroupItems({
 	group: { group, rows },
@@ -440,8 +609,8 @@ function GroupItems({
 	return (
 		<SideNavigation.Item data-coding-folded={folded} data-coding-group-item={group.key}>
 			<FoldLine
-				foldData={{ "data-coding-things-group": group.key }}
-				greyed={folded !== undefined}
+				count={rows.length}
+				data={{ "data-coding-things-group": group.key }}
 				Icon={group.icon}
 				nameData={{ "data-coding-group-name": group.key }}
 				onToggle={setOpen}
@@ -449,15 +618,13 @@ function GroupItems({
 				title={group.title}
 			/>
 			{open ? (
-				<div className={styles.nested}>
-					<SideNavigation.Root>
-						<SideNavigation.List>
-							{rows.map((row) => (
-								<ThingItem folded={folded} key={row.thing} model={model} row={row} />
-							))}
-						</SideNavigation.List>
-					</SideNavigation.Root>
-				</div>
+				<Nested>
+					<SideNavigation.List>
+						{rows.map((row) => (
+							<ThingItem folded={folded} key={row.thing} model={model} row={row} />
+						))}
+					</SideNavigation.List>
+				</Nested>
 			) : null}
 		</SideNavigation.Item>
 	);
@@ -481,83 +648,93 @@ function ThingItem({
 }
 
 /**
- * One fold of level `level`'s things, "<label> ▾" (a line like a place's, `FoldLine`), drawing `children` below it
- * while open; `fold` names it, also for tests (`data-coding-things-fold` on its fold button).
+ * One fold of level `level`'s things, a fold line ("Inherited", "Disabled", with their count), drawing `children` below
+ * it, nested, while open, all of it muted (rail.module.css `.muted`); `fold` names it, its icon and its title, also
+ * for tests (`data-coding-things-fold` on its line).
  */
 function Fold({
 	fold,
 	level,
-	label,
+	count,
 	model,
 	children,
 }: {
-	readonly fold: "above" | "hidden";
+	readonly fold: keyof typeof FOLDS;
 	readonly level: WorkspaceId;
-	readonly label: string;
+	readonly count: number;
 	readonly model: RailModel;
 	readonly children: ReactNode;
 }) {
+	const { t } = useMessages(messages);
+	const { Icon, title } = FOLDS[fold];
 	const [open, setOpen] = useRailFold(model.root, { kind: fold, level });
 	return (
-		<>
-			<SideNavigation.Item>
-				<FoldLine
-					foldData={{ "data-coding-things-fold": fold }}
-					greyed={false}
-					nameData={{ "data-coding-things-fold-name": fold }}
-					onToggle={setOpen}
-					open={open}
-					title={label}
-				/>
-			</SideNavigation.Item>
-			{open ? children : null}
-		</>
+		<SideNavigation.Item className={styles.muted}>
+			<FoldLine
+				count={count}
+				data={{ "data-coding-things-fold": fold }}
+				Icon={Icon}
+				nameData={{ "data-coding-things-fold-name": fold }}
+				onToggle={setOpen}
+				open={open}
+				title={t(title)}
+			/>
+			{open ? (
+				<Nested>
+					<SideNavigation.List>{children}</SideNavigation.List>
+				</Nested>
+			) : null}
+		</SideNavigation.Item>
 	);
 }
 
+/** The folds of a level's things: the inherited ones, the disabled ones. */
+const FOLDS = {
+	above: { Icon: SubdirectoryArrowRightIcon, title: "fromAbove" },
+	hidden: { Icon: VisibilityOffIcon, title: "disabled" },
+} as const;
+
 /**
- * A line that folds rows below it, drawn as a place's line: its icon (if any) and title as the place's link would be
- * (greyed from above), pressed it folds (it opens nowhere), and the place's fold after it (`RowFold`).
+ * A line that folds rows below it, on the rows' grid: its icon and title, its count (if any) and a caret (› folded, ⌄
+ * open) at its end. The whole line is one button: it opens nowhere. `data` marks the button, `nameData` its title.
  */
 function FoldLine({
 	title,
 	Icon,
+	count,
 	open,
 	onToggle,
-	greyed,
+	data,
 	nameData,
-	foldData,
 }: {
 	readonly title: string;
-	readonly Icon?: ComponentType;
+	readonly Icon: ComponentType;
+	readonly count?: number;
 	readonly open: boolean;
 	readonly onToggle: (open: boolean) => void;
-	readonly greyed: boolean;
+	readonly data: Readonly<Record<`data-${string}`, string>>;
 	readonly nameData: Readonly<Record<`data-${string}`, string>>;
-	readonly foldData: Readonly<Record<`data-${string}`, string>>;
 }) {
-	const narrow = useNarrowViewport();
 	return (
-		<div className={styles.line}>
-			<SideNavigation.Link
-				aria-expanded={open}
-				className={`${greyed ? styles.fromAbove : styles.link} ${styles.groupName}`}
-				// No icon of its own: its icon's place kept empty, so its title lines up with the rows' names.
-				iconStart={Icon === undefined ? <span /> : <Icon />}
-				onClick={() => onToggle(!open)}
-				onKeyDown={(event) => {
-					if (event.key !== "Enter" && event.key !== " ") return;
-					event.preventDefault();
-					onToggle(!open);
-				}}
-				role="button"
-				tabIndex={0}
-				{...nameData}
-			>
-				<span className={styles.name}>{title}</span>
-			</SideNavigation.Link>
-			<RowFold data={foldData} name={title} narrow={narrow} onToggle={onToggle} open={open} />
-			<span className={styles.fill} />
-		</div>
+		<button
+			aria-expanded={open}
+			className={`${styles.line} ${styles.foldLine}`}
+			onClick={() => onToggle(!open)}
+			type="button"
+			{...data}
+		>
+			<span className={styles.lead}>
+				<Icon />
+			</span>
+			<span className={styles.name} {...nameData}>
+				{title}
+			</span>
+			<span className={styles.foldEnd}>
+				{count === undefined ? null : <span className={styles.meta}>{count}</span>}
+				<span aria-hidden className={styles.chevron}>
+					<KeyboardArrowDownIcon />
+				</span>
+			</span>
+		</button>
 	);
 }

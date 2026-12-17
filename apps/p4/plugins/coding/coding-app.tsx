@@ -20,11 +20,19 @@ import { type CodingRoute, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
-import { RailRootProvider, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
+import {
+	CanPinProvider,
+	RailPinsProvider,
+	RailRootProvider,
+	type ShownPins,
+	StartPlaceProvider,
+	useRailModel,
+} from "./rail-data.tsx";
 import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
+import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { codingManage, useSettingsExit } from "./settings-route.tsx";
-import { PluginsScreen, Start, StartOpener } from "./start.tsx";
+import { Start, StartOpener } from "./start.tsx";
 
 /** What the app reads of Pi at home: its id. */
 const INFO = ["info"] as const;
@@ -80,8 +88,14 @@ function Frame({
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
 	// Where the start composer makes its session while it shows: the rail selects it.
 	const [startPlace, setStartPlace] = useState<WorkspaceId>();
-	const model = useRailModel(railRoot, path, focus, startPlace);
-	const rail = useMemo(() => <RailView model={model} />, [model]);
+	const [pins, setPins] = useState<ShownPins>();
+	const model = useRailModel(railRoot, path, focus, startPlace, pins);
+	const view = useMemo(() => <RailView model={model} />, [model]);
+	const rail = (
+		<RailPinsProvider shown={pins} report={setPins}>
+			{view}
+		</RailPinsProvider>
+	);
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
 	const foot = useCallback(
@@ -96,7 +110,7 @@ function Frame({
 				<StartPlaceProvider value={setStartPlace}>
 					<AppFrame foot={foot} rail={rail}>
 						<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
-						{children}
+						<CanPinProvider value={pins !== undefined}>{children}</CanPinProvider>
 					</AppFrame>
 				</StartPlaceProvider>
 			</StartOpener.Provider>
@@ -125,8 +139,7 @@ function useMainArea(
 	useEffect(() => {
 		if (straySide) route.replace(MAIN);
 	}, [straySide, route]);
-	const special = route.value.kind === "plugins" || route.value.kind === "start";
-	const hosted = focus !== null && !special && session === undefined;
+	const hosted = focus !== null && route.value.kind !== "start" && session === undefined;
 	const pick = useViewOrder(hosted ? focus : undefined, { where: "tab" });
 	const close = useSettingsExit(focus, path.at(-1)?.workspace, route, hosted ? pick : undefined);
 	if (root === undefined) return null;
@@ -183,26 +196,10 @@ function OrdinaryArea({
 			</BelowTitleRow>
 		);
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
-	if (route.value.kind === "start")
-		return (
-			<Inset>
-				<Start key={route.value.place} place={route.value.place} />
-			</Inset>
-		);
-	if (route.value.kind === "plugins")
-		return (
-			<Inset>
-				<PluginsScreen />
-			</Inset>
-		);
+	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
 	// A session draws in the app's own frame.
 	if (session !== undefined) return <RoutedSessionFrame key={session} route={route} session={session} />;
-	if (focus === null)
-		return (
-			<Inset>
-				<Start place={root} />
-			</Inset>
-		);
+	if (focus === null) return <Start place={root} />;
 	return (
 		<Inset>
 			<HostedFocus pick={pick} route={route} target={focus} />
@@ -210,7 +207,7 @@ function OrdinaryArea({
 	);
 }
 
-/** The focus's ordinary view in the main area. */
+/** The focus's ordinary view in the main area, named in the title bar while the rail is out of view. */
 function HostedFocus({
 	target,
 	route,
@@ -220,16 +217,19 @@ function HostedFocus({
 	readonly route: ViewRoute<CodingRoute>;
 	readonly pick: ViewPick;
 }) {
-	if (pick.kind === "loading") return <div className={styles.screen} />;
+	const title = <FocusTitle target={target} />;
+	if (pick.kind === "loading") return <div className={styles.screen}>{title}</div>;
 	if (pick.kind !== "view")
 		return (
 			<div className={styles.screen} data-coding-hosted="">
+				{title}
 				{pick.kind === "failed" ? <ErrorLine text={pick.error} /> : <NotAvailable />}
 			</div>
 		);
 	return (
-		<div className={styles.screen} data-coding-hosted="">
-			<div className={styles.hosted} data-coding-hosted-view="">
+		<div className={`${styles.screen} ${styles.hostedFocus}`} data-coding-hosted="">
+			{title}
+			<div className={`${styles.hosted} ${styles.hostedView}`} data-coding-hosted-view="">
 				<HostedView
 					onPiece={(piece, how) => {
 						if (route.value.kind !== "main") return;

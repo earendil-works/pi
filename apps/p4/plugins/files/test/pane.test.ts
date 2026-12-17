@@ -1,32 +1,31 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has: a
-// pick from the "+" after Chat's tab opens the Files pane beside it at the session's location (the "+" offers no File
-// pane); on a desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push) as the
-// pending tab (its title in italics), in a group of its own beside the chat's, the Files pane staying in sight, the
-// file the tree's current row; the next file takes the pending tab's place in place (a replace), Back landing on the
-// Files pane; a double-click on the tab keeps it, and the next file opens as a pending tab beside it, the kept file's
-// flat view colored; the File pane's foot stays in one place from file to file, also while one loads, and as the
-// viewers switch; a text's lines numbered in a gutter that stays, the pane's body scrolling it both ways; a folder an
-// answer names (written without its slash) is a folder's chip that opens the Files pane there; a picture shows as its
-// image, drawn under the page's CSP; a sound plays in its element under the CSP, and one its element can't play says
-// so; a PDF shows in the browser's viewer under the CSP, and says it can't where the browser has none; an HTML file
-// shows as its page, its styles drawn and its script not run, its source a tab; the crumbs go up a step; the pieces are
-// `<machine>/<path…>`, so a reload lands on the file and Back returns (a file opened from the tree is that open alone,
-// also while another file is shown and when a link's lookup answers late); a press on a tree row that opens nothing (a
-// folder folded) is that row's act alone, neither the focus nor the history moving; a write tool card's result after
-// the turn's answer, under the results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the
-// file beside the conversation (on a phone as a view of its own), Back returning, and a picture it wrote shows in place
-// (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free
-// space lands in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or
-// the upload's address lands nothing. A file's row and a folder's dragged onto the composer's field go in as their
-// chips, the drop zone saying "Drop to mention", and so does a written file's chip, its path the text for other
-// targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row offers the file and answers
-// its single-use address, a folder's none, and the drag the app carries over the page and drops on the field goes in as
-// its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows its folder, a folder
-// in the File pane opens in the Files pane, a refused path says so, and without a location the pane starts at This
-// device's home or says no machine is there; the tree's More too. A drop on a folder's row and Retry are
-// `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `file-view.tsx`, the viewers, `spot.ts`; the world `files-world.ts`), what only a browser has: a pick from the "+"
+// after Chat's tab opens the Files pane beside it at the session's location (the "+" offers no File pane); on a desktop
+// a folder expands in place in the tree (no step); a file opens in the File pane (a push) as the pending tab (its title
+// in italics), in a group of its own beside the chat's, the Files pane staying in sight, the file the tree's current
+// row; the next file takes the pending tab's place in place (a replace), Back landing on the Files pane; a double-click
+// on the tab keeps it, and the next file opens as a pending tab beside it, the kept file's flat view colored; the File
+// pane's foot stays in one place from file to file, also while one loads, and as the viewers switch; a text's lines
+// numbered in a gutter that stays, the pane's body scrolling it both ways; a folder an answer names (written without
+// its slash) is a folder's chip that opens the Files pane there; a picture shows as its image, drawn under the page's
+// CSP; a sound plays in its element under the CSP, and one its element can't play says so; a PDF shows in the browser's
+// viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its page, its styles drawn
+// and its script not run, its source a tab; the crumbs go up a step; the pieces are `<machine>/<path…>`, so a reload
+// lands on the file and Back returns (a file opened from the tree is that open alone, also while another file is shown
+// and when a link's lookup answers late); a press on a tree row that opens nothing (a folder folded) is that row's act
+// alone, neither the focus nor the history moving; a write tool card's result after the turn's answer, under the
+// results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the conversation
+// (on a phone as a view of its own), Back returning; on a phone the file is a view of its own. Uploads: a file picked
+// or dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first;
+// Cancel during the name's check or the upload's address lands nothing. A file's row and a folder's dragged onto the
+// composer's field go in as their chips, the drop zone saying "Drop to mention", and so does a written file's chip, its
+// path the text for other targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row
+// offers the file and answers its single-use address, a folder's none, and the drag the app carries over the page and
+// drops on the field goes in as its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a
+// file shows its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a
+// location the pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's
+// row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to
+// `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -803,34 +802,6 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			const chip = `${field} [data-mention-type="pi.files.file"]`;
 			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
 			assert.equal(await page.browser.text(said(chip)), "@a.txt");
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("shows a written picture in place in the results, and no text file", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await writeFile(join(w.dir, "pixel.gif"), ONE_PIXEL_GIF);
-			await page.server.host.root(async (ctx) => {
-				const answer = await ctx.get(TranscriptAnswer, { session: w.session });
-				await answer.call({ tool: "write", what: "a", path: "a.txt", result: "Wrote a.txt" }, ctx);
-				await answer.call({ tool: "write", what: "b", path: "pixel.gif", result: "Wrote pixel.gif" }, ctx);
-				await answer.answer({ text: "Done." }, ctx);
-			}, context);
-			await page.open(address(w.path));
-			await page.browser.wait(
-				`(() => { const image = document.querySelector('[data-files-place="inline"] [data-files-image]'); return image?.complete === true && image.naturalWidth === 1; })()`,
-			);
-			assert.equal(
-				await page.browser.evaluate<number>(`document.querySelectorAll('[data-files-place="inline"]').length`),
-				1,
-				"the text file is its link only",
-			);
-			await page.browser.settled('[data-files-place="inline"]');
-			await page.browser.screenshot(join(SHOTS, "files-tool-card-picture.png"));
 			noErrors(w);
 		} finally {
 			await w.close();

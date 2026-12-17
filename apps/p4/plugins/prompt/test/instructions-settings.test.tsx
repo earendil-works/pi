@@ -23,7 +23,14 @@ const notes = ids.thing("notes", InstructionsKind);
 function Settings() {
 	const hold = useThing(InstructionsKind, pi, notes, []);
 	return hold.kind === "ready" ? (
-		<InstructionsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={notes} workspace={pi} />
+		<InstructionsSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={notes}
+			workspace={pi}
+		/>
 	) : null;
 }
 
@@ -85,6 +92,14 @@ async function openEditor(on: PageStandIns, shown: string): Promise<HTMLTextArea
 	});
 }
 
+/**
+ * Shift+Tab goes straight to Close. Tab wraps through the sheet's focus guard, which can move focus to Close
+ * on the next animation frame, in the middle of the next edit.
+ */
+function blurEditor(on: PageStandIns): Promise<void> {
+	return on.user.tab({ shift: true });
+}
+
 /** Closes the editor's sheet. */
 async function closeEditor(on: PageStandIns): Promise<void> {
 	await on.user.click(document.querySelector<HTMLButtonElement>("[data-sheet-close]")!);
@@ -96,7 +111,7 @@ describe("the instructions' editor", () => {
 		const { on, text, sets, landing } = await opened();
 		const editor = await openEditor(on, "Be brief.");
 		await on.user.type(editor, " Really.");
-		await on.user.tab();
+		await blurEditor(on);
 		await waitFor(() => assert.deepEqual(sets, ["Be brief. Really."]));
 		// Undone while that save is out, back to the saved text; then the sheet closes.
 		await on.user.click(editor);
@@ -114,7 +129,7 @@ describe("the instructions' editor", () => {
 		const { on, text, sets, landing } = await opened();
 		const editor = await openEditor(on, "Be brief.");
 		await on.user.type(editor, " Really.");
-		await on.user.tab();
+		await blurEditor(on);
 		await waitFor(() => assert.deepEqual(sets, ["Be brief. Really."]));
 		// Typed on while that save is out, then closed: the leaving save waits in the queue.
 		await on.user.click(editor);
@@ -124,7 +139,7 @@ describe("the instructions' editor", () => {
 		const again = await openEditor(on, "Be brief.");
 		assert.equal(again.value, "Be brief. Really. More.", "starts from the text still being saved");
 		await on.user.type(again, " Last.");
-		await on.user.tab();
+		await blurEditor(on);
 		landing.shift()!();
 		await waitFor(() => assert.equal(sets.length, 2));
 		landing.shift()!();
@@ -159,7 +174,7 @@ describe("the instructions' editor", () => {
 		const { on, sets, landing } = await opened();
 		const editor = await openEditor(on, "Be brief.");
 		await on.user.type(editor, " A.");
-		await on.user.tab();
+		await blurEditor(on);
 		await waitFor(() => assert.deepEqual(sets, ["Be brief. A."]));
 		landing.shift()!();
 		const saving = () =>
@@ -169,7 +184,7 @@ describe("the instructions' editor", () => {
 		await on.user.click(editor);
 		await on.user.type(editor, " B.");
 		assert.equal(saving(), "", "unsent text isn't saved");
-		await on.user.tab();
+		await blurEditor(on);
 		await waitFor(() => assert.equal(sets.length, 2));
 		landing.shift()!();
 		await waitFor(() => assert.equal(saving(), "saved"));
@@ -184,7 +199,14 @@ const rules = ids.thing("rules", InstructionsKind);
 function Shown({ thing }: { readonly thing: typeof notes }) {
 	const hold = useThing(InstructionsKind, pi, thing, []);
 	return hold.kind === "ready" ? (
-		<InstructionsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={thing} workspace={pi} />
+		<InstructionsSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={thing}
+			workspace={pi}
+		/>
 	) : null;
 }
 

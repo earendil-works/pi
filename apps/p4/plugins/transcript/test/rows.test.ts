@@ -2,9 +2,9 @@
 // calls and every answer's thinking between two texts one activity row, keyed after the row before it, its steps never
 // rows of their own; an answer of only thinking its run's, reported as its answer; an append leaves every earlier row the
 // same object; a page loaded before keeps every later row's object; the live tail keyed as its committed rows (the
-// answer, the run's line, a compaction's marker), kept while its rows stay the same; an input entry
-// (`pi.harness.input`) a user row as `pi.user` is; results for the reader after the answer or in place; each detail
-// level's rows.
+// answer, the run's line, a compaction's marker, which carries its task), kept while its rows stay the same; an input
+// entry (`pi.harness.input`) a user row as `pi.user` is; results for the reader after the answer or in place; each
+// detail level's rows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -241,7 +241,7 @@ describe("standalone tools' calls", () => {
 		});
 	const listed = (n: number, name: string) => ({ id: n, name, args: "{}", status: "ok" });
 
-	it("puts a settled script's calls of one right after the script, ending its activity, each with its turn", () => {
+	it("puts a settled script's calls of one right after the script, ending its activity", () => {
 		id = 0;
 		const items: TranscriptItem[] = [
 			input(anna),
@@ -257,7 +257,7 @@ describe("standalone tools' calls", () => {
 			["edge", "e:1", "act:e:1", "n:s1/c2", "act:n:s1/c2"],
 		);
 		const nested = rows[3] as Extract<Row, { kind: "nested" }>;
-		assert.deepEqual([nested.call.toolCall, nested.toolCall, nested.call.turn], ["s1", "s1/c2", anna]);
+		assert.deepEqual([nested.call.toolCall, nested.toolCall], ["s1", "s1/c2"]);
 		// Without the tool standalone: one activity, as before.
 		assert.deepEqual(kinds(committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2)), [
 			"edge",
@@ -279,35 +279,6 @@ describe("standalone tools' calls", () => {
 			committedRows(items, new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2).map((row) => row.key),
 			["edge", "e:1", "act:e:1", "c:o1", "act:c:o1"],
 		);
-	});
-
-	it("knows a turn's author only from an input after a turn's end, never above the loaded entries or a gap", () => {
-		id = 0;
-		const bob = { kind: "person", person: "p2", name: "Bob" };
-		const turnOf = (items: TranscriptItem[]) =>
-			committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2)
-				.flatMap((row) => (row.kind === "activity" ? row.steps : []))
-				.flatMap((step) => (step.kind === "call" ? [(step.call.turn as { name?: string } | undefined)?.name] : []));
-		// A steer by Bob within Anna's turn keeps Anna's; after the answer, Bob's own turn.
-		assert.deepEqual(
-			turnOf([
-				input(anna),
-				assistant([call("c1")], "toolUse"),
-				result("c1"),
-				input(bob),
-				assistant([call("c2")], "toolUse"),
-				result("c2"),
-				assistant([{ type: "text", text: "done" }]),
-				input(bob),
-				assistant([call("c3")], "toolUse"),
-				result("c3"),
-			]),
-			["Anna", "Anna", "Bob"],
-		);
-		// Entries above to load: the first input may be a steer, so unknown until a turn ends.
-		assert.deepEqual(turnOf([{ kind: "earlier" }, input(bob), assistant([call("c4")], "toolUse"), result("c4")]), [
-			undefined,
-		]);
 	});
 
 	it("shows a running script's calls of one in the live tail, keyed as their settled rows", () => {
@@ -412,7 +383,7 @@ describe("the live tail", () => {
 		const key = answerKey({ timestamp: 5 });
 		const tail = (text: string, previous: readonly TailRow[] = []) =>
 			tailRows(slices(streaming([{ type: "text", text }])), new Set(), ASKED, NONE, 2, previous);
-		for (const held of ["```", "```ty", "```typescript", "| a | b |"])
+		for (const held of ["```", "```ty", "```typescript", "| a | b |", "<details>", "<table><tr><td>", "<!-- a note"])
 			assert.deepEqual(keys(tail(held)), [line], `held back: ${JSON.stringify(held)}`);
 		assert.deepEqual(keys(tail("```ts\nconst a = 1;")), [key], "a line of code");
 		const drawn = tail("Here");
@@ -446,6 +417,17 @@ describe("the live tail", () => {
 		);
 		assert.equal(compacted.at(-1)!.key, afterKey("cmp", compacted.at(-2)!.key));
 		assert.deepEqual(tailRows(slices(undefined, compactions), new Set(), compacted.at(-1)!, NONE, 2, []), []);
+	});
+
+	it("a compaction running carries its task, which its Cancel names: another task under the same key is a new row", () => {
+		const running = (taskId: number) => slices(undefined, { compactions: [{ taskId }], busy: false });
+		const tasks = (rows: readonly TailRow[]) => rows.map((row) => (row.kind === "compacting" ? row.task : undefined));
+		const first = tailRows(running(4), new Set(), FINAL, NONE, 2, []);
+		assert.deepEqual(tasks(first), [4]);
+		assert.equal(tailRows(running(4), new Set(), FINAL, NONE, 2, first), first, "the same task: kept");
+		const next = tailRows(running(5), new Set(), FINAL, NONE, 2, first);
+		assert.deepEqual(keys(next), keys(first));
+		assert.deepEqual(tasks(next), [5]);
 	});
 });
 

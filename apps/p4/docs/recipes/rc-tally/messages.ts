@@ -4,7 +4,6 @@ import { tallyPlugin } from "./plugin.ts";
 
 export const messages = tallyPlugin.messages({
 	en: {
-		plugin: "Tallies",
 		kindTitle: "Tally",
 		view: "Count",
 		tickRead: "Read",

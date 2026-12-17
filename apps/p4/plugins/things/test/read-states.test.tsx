@@ -25,14 +25,15 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ids, Place } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { useHeld } from "@earendil-works/p4/v1/web";
-import { useAgentsPicker, useInviteLink, usePersonRoles } from "@earendil-works/p4/v1/web/kit";
+import { useInviteLink, usePersonRoles } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { useState } from "react";
 import { Invite } from "../invite-dialog.tsx";
 import { LinkSheet } from "../link-rows.tsx";
 import { MoveDialog } from "../move-dialog.tsx";
-import { PartyPicker } from "../party-picker.tsx";
 import { PersonRoles } from "../person-manage.tsx";
 import { PrivateSwitch } from "../private-switch.tsx";
+import { RecipientPicker, START_RECIPIENT_BROWSE } from "../recipient-picker.tsx";
 import { ShareRows } from "../share-rows.tsx";
 import { useShareTicks } from "../share-ticks.ts";
 
@@ -286,27 +287,28 @@ describe("the things plugin's reads, refused or failed", () => {
 		);
 	});
 
-	// M2b recheck (Astra should 2): the agents picker drew nothing for a refused list, as for one loading.
-	it("say in the agents picker why its list is not available", async () => {
-		const page = await open();
-		page.behavior.setTicks(team, []);
+	// M2b recheck (Astra should 2): a recipient source that cannot be read reports its error in the picker.
+	it("shows the agent read error in its tab and keeps People available", async () => {
+		const page = await open({
+			people: [{ person: leo, name: "Leo", owner: false, machineOwner: false, roleCount: 1, firstRole: null }],
+		});
+		page.behavior.failHolds({ name: "pi.things.agents-picker" }, "Could not read agents.");
 		function Picker() {
-			const held = useAgentsPicker(team, { query: "" });
-			return (
-				<>
-					<p data-sibling={held.kind} />
-					<PartyPicker label="Find" onPick={() => {}} purpose="agents" workspace={team} />
-				</>
-			);
+			const [browse, setBrowse] = useState(START_RECIPIENT_BROWSE);
+			return <RecipientPicker browse={browse} onBrowse={setBrowse} onPick={() => {}} workspace={team} />;
 		}
 		page.render(<Picker />);
-		await drawn('[data-sibling="unavailable"]');
+		await drawn(`[data-things-pick="${ROW.partyKey}"]`);
+		await page.user.click(document.querySelector('[data-things-recipient-tab="agents"]')!);
 		await waitFor(() =>
-			assert.ok(
-				document.querySelector('[data-things-picker="agents"] [data-error-line]'),
-				"the agents picker refused, in words",
+			assert.equal(
+				textOf('[data-things-picker="recipients"] [data-error-line]'),
+				"Could not read agents.",
+				"the agents read failed, in words",
 			),
 		);
+		await page.user.click(document.querySelector('[data-things-recipient-tab="people"]')!);
+		await drawn(`[data-things-pick="${ROW.partyKey}"]`);
 	});
 
 	it("say on Private's question that who would stop coming in could not be read", async () => {

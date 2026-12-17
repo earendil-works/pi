@@ -113,6 +113,7 @@ function feed(admit: Admit<typeof AgentConversation, P4Principal>): StandIn {
 				AgentConversation,
 				(params) => ({
 					view: () => constant(null),
+					returned: () => constant([]),
 					entries: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "entries", args }, ctx),
 					image: (args, ctx) =>
@@ -121,10 +122,12 @@ function feed(admit: Admit<typeof AgentConversation, P4Principal>): StandIn {
 						calls.answer({ contract: AgentConversation.name, params, method: "submit", args }, ctx),
 					withdraw: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "withdraw", args }, ctx),
-					returns: (args, ctx) =>
-						calls.answer({ contract: AgentConversation.name, params, method: "returns", args }, ctx),
 					take: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "take", args }, ctx),
+					compact: (args, ctx) =>
+						calls.answer({ contract: AgentConversation.name, params, method: "compact", args }, ctx),
+					cancelCompaction: (args, ctx) =>
+						calls.answer({ contract: AgentConversation.name, params, method: "cancelCompaction", args }, ctx),
 					abort: (ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "abort", args: undefined }, ctx),
 				}),

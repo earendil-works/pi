@@ -5,7 +5,7 @@
 // `overlap` of the component that asked for it (`useAction`; they may be out together, none waits): the model has no
 // context of its own.
 
-import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import { type Context, isChordError, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";
 import {
 	type Action,
@@ -37,7 +37,7 @@ type FeedWatch = {
 };
 
 /**
- * What the model has: nothing yet, a conversation that isn't there, the view's watch failed or its latest value did
+ * What the model has: waiting for a view (also after losing Read), a conversation that isn't there, a failed watch or value
  * (until a value comes again, or it is followed again: Retry, the next first follower), or the conversation.
  */
 export type ModelState = "waiting" | "missing" | "failed" | "ready";
@@ -149,15 +149,18 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Loads the page before the oldest entry held through `run` (one load at a time; none after a failure until
-	 * `retryEarlier`).
+	 * Loads the page before the oldest entry held through `run`, only while the view is ready: one load at a time,
+	 * none after a failure until `retryEarlier`.
 	 */
 	loadEarlier(run: Run): void {
-		if (this.#earlier !== "more") return;
+		if (this.#state !== "ready" || this.#earlier !== "more") return;
 		this.#earlier = "loading";
 		this.#notify();
-		void run((ctx) => this.#transcript.loadEarlier(ctx)).then((loaded) => {
-			if (loaded.kind === "done") return this.#take(this.#current(loaded.value.items), "more");
+		void run((ctx) => this.#transcript.loadEarlier(ctx).catch(cancelDeniedPage)).then((loaded) => {
+			if (loaded.kind === "done") {
+				this.#take(loaded.value === undefined ? this.#items : this.#current(loaded.value.items), "more");
+				return;
+			}
 			this.#earlier = "failed";
 			this.#notify();
 			reportError("transcript: earlier entries", loaded.error);
@@ -202,18 +205,19 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Loads the next page of `gap` through `run`: none while a load of it is out (whoever asks), none after a failure
-	 * until `retryGap`, none for a gap the items no longer show (a row's effect may run after a value or a page replaced
-	 * it: Durable would load the gap it became, past that one's Retry).
+	 * Loads the next page of `gap` through `run`, only while the view is ready: none while a load of it is out
+	 * (whoever asks), none after a failure until `retryGap`, none for a gap the items no longer show (a row's effect
+	 * may run after a value or a page replaced it: Durable would load the gap it became, past that one's Retry).
 	 */
 	fillGap(gap: Gap, run: Run): void {
+		if (this.#state !== "ready") return;
 		// One pass over the items per gap asked for: a gap loading or failed is found in the map first.
 		if (this.#gaps.has(gap) || !this.#items.includes(gap)) return;
 		this.#gaps.set(gap, "loading");
-		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
+		void run((ctx) => this.#transcript.fillGap(gap, ctx).catch(cancelDeniedPage)).then((filled) => {
 			if (filled.kind === "done") {
 				this.#gaps.delete(gap);
-				this.#take(this.#current(filled.value.items), this.#earlier);
+				if (filled.value !== undefined) this.#take(this.#current(filled.value.items), this.#earlier);
 				return;
 			}
 			// A gap no longer shown records no failure: no row waits for its Retry.
@@ -277,9 +281,12 @@ export class ConversationModel {
 	}
 
 	#fail(error: unknown): void {
-		this.#state = "failed";
+		// Losing Read can reach the watch before the hold stops it. The hold shows unavailable; the model waits
+		// for a fresh view if Read comes back, without offering Retry for an access change.
+		const denied = isChordError(error, "forbidden");
+		this.#state = denied ? "waiting" : "failed";
 		this.#notify();
-		reportError("transcript: the conversation's view", error);
+		if (!denied) reportError("transcript: the conversation's view", error);
 	}
 
 	#stopWatch(): void {
@@ -354,6 +361,15 @@ export class ConversationModel {
 	#notify(): void {
 		for (const listener of this.#listeners) listener();
 	}
+}
+
+/**
+ * A lost Read cancels just the outstanding page. Catch it before the action turns errors into text, but after Durable
+ * has rejected the load: an empty page would tell it the start was reached or the gap filled.
+ */
+function cancelDeniedPage(error: unknown): undefined {
+	if (!isChordError(error, "forbidden")) throw error;
+	return undefined;
 }
 
 /** A lower bound in the item list: gaps sit immediately after their lower bound in ID order. */

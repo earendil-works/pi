@@ -1,7 +1,7 @@
 // The environments plugin's own names for its server facet, which its server code shares: not its public API (its
 // contract files), so no other plugin imports them.
 
-import { FolderPath, method, nul, obj, TypedPath, union, WorkspaceId } from "@earendil-works/p4/v1";
+import { FolderPath, method, nul, obj, str, TypedPath, union, WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -11,8 +11,8 @@ import { environmentsPlugin } from "./plugin.ts";
  */
 export const MachineKeeper = environmentsPlugin.local("keeper", {
 	// `machine` checked as `MachineId` (1 to 200 characters); `home` a placed folder in either system's spelling
-	// (`FolderPath`: a Windows folder too); `place`.
-	version: 4,
+	// (`FolderPath`: a Windows folder too); `place`; `scratch`.
+	version: 5,
 	params: {},
 	members: {
 		/**
@@ -20,6 +20,14 @@ export const MachineKeeper = environmentsPlugin.local("keeper", {
 		 * isn't there, is no machine, or its kind has no connector; a failed connect rejects.
 		 */
 		home: method(obj({ workspace: WorkspaceId, machine: MachineId }), union([FolderPath, nul()])),
+		/**
+		 * A new scratch folder named `name` on machine `machine` as the server reaches it in `workspace`
+		 * (`machineScratch`): made in the machine's scratch root, answered placed; `null` as for `home`.
+		 */
+		scratch: method(
+			obj({ workspace: WorkspaceId, machine: MachineId, name: str({ min: 1, max: 200 }) }),
+			union([FolderPath, nul()]),
+		),
 		/**
 		 * Typed path `path` placed on machine `machine` as the server reaches it in `workspace` (`placedFolder`: the
 		 * machine's spelling of the folder); refused when the machine isn't there or can't be reached, when the folder is

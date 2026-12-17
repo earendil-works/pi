@@ -1,9 +1,31 @@
 // The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
-// one text (what `p4 apply` prints and the agents' apply tool's text); and the agents' restart tool's text.
+// one text (what `p4 apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `p4 plugin
+// on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config` and
+// `config-check` (the report, or a failure's own words: no error's text crosses the socket); the agents' restart
+// tool's text; and a plugin source change's lines and whether it failed (`sourceAnswer`: the tools, their cards and
+// `p4 plugin`).
 
-import type { AppliedHost, ApplyRecord, Static } from "@earendil-works/p4/v1";
-import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import {
+	type AppliedHost,
+	type ApplyRecord,
+	type Blocker,
+	type ChangeAnswer,
+	type Context,
+	configSourceText,
+	type JsonValue,
+	type RequiredWhy,
+	type Rollout,
+	reportError,
+	type SourceOutcome,
+	type Static,
+	type SwitchLock,
+	type SwitchRefusal,
+	type SwitchRequest,
+	shownVersion,
+} from "@earendil-works/p4/v1";
+import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
+import type { InstallAnswer, PluginEntryStateKind, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
 const RESTART_READY = "once the checkout is installed and built";
@@ -24,6 +46,121 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
 		],
 	};
+}
+
+/**
+ * What an answer says to send instead of a refused switch (the named plugins with `more` too, the named plugins alone),
+ * and what applies a restart its rollout needs (`p4 restart`, a tool's name).
+ */
+export type SwitchHints = {
+	also(named: readonly string[], more: readonly string[]): string;
+	readonly alone: string;
+	readonly restartBy: string;
+};
+
+/**
+ * What a switch's `answer` to `request` says, one line each: a refusal's reasons (`hints` saying what to send instead);
+ * else each plugin switched with its position and its state after where that says more, the rollout's lines (a restart needed naming `hints.restartBy`), and
+ * what is still owed. `ok` only for `delivered`.
+ */
+export function switchAnswer(request: SwitchRequest, answer: SwitchedAnswer, hints: SwitchHints): SwitchAnswer {
+	if (answer.kind === "refused") {
+		return { ok: false, lines: answer.refusals.map((refusal) => refusalText(request, refusal, hints)) };
+	}
+	const states = new Map(answer.states.map(({ plugin, state }) => [plugin, state] as const));
+	const lines = [
+		...answer.switched.map(({ plugin, on }) => {
+			const state = states.get(plugin);
+			// Its state after, where it says more than its position.
+			const said = state === undefined || state === "off" || state === "loaded" ? "" : `  ${STATE_WORDS[state]}`;
+			return `${plugin}  ${on ? "on" : "off"}${said}`;
+		}),
+		...(answer.record === null ? [] : applyAnswer(answer.record, hints.restartBy).lines),
+	];
+	if (answer.kind === "delivered") return { ok: true, lines };
+	return {
+		ok: false,
+		lines: [...lines, `not delivered everywhere yet: ${answer.why} (Apply, or the same switch again)`],
+	};
+}
+
+/** A plugin's state after a switch, in a few words. */
+const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
+	refused: "refused",
+	refused_running: "refused, still running",
+	shadowed: "shadowed",
+	off: "off",
+	off_pending: "not removed everywhere yet",
+	on_pending: "not running everywhere yet",
+	needs_install: "needs install",
+	failed: "failed",
+	changed: "changed",
+	loaded: "running",
+};
+
+/** One refusal of `request` in words, `hints` saying what to send instead of a request that needs more names. */
+export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hints: SwitchHints): string {
+	if (refusal.kind !== "also") return refusalReason(refusal);
+	const named = request.plugins.join(", ");
+	const more = request.on ? refusal.on : refusal.off;
+	const how = `name them too (${hints.also(request.plugins, more)}), or switch ${named} alone (${hints.alone})`;
+	return request.on ? `${named} needs ${more.join(", ")}: ${how}` : `${named} is needed by ${more.join(", ")}: ${how}`;
+}
+
+/** A refusal that names no other plugins to switch, in words. */
+function refusalReason(refusal: Exclude<SwitchRefusal, { kind: "also" }>): string {
+	switch (refusal.kind) {
+		case "unknown":
+			return `${refusal.name}: ${refusal.why}`;
+		case "required":
+			return `${refusal.plugin} is required: ${requiredText(refusal.why)}`;
+		case "locked":
+			return `${refusal.plugin} is locked: ${lockText(refusal.by)}`;
+		case "blocked":
+			return `${refusal.plugin} can't be switched: ${refusal.through.at(-1)} ${blockerText(refusal.reason)} (through ${[refusal.plugin, ...refusal.through].join(" → ")})`;
+		case "identity":
+			return refusal.words;
+	}
+}
+
+/** Why a plugin is required, in words. */
+function requiredText(why: RequiredWhy): string {
+	switch (why.kind) {
+		case "base":
+			return "Pi needs it";
+		case "admin":
+			return `the device policy requires it (${configSourceText(why.origin)})`;
+		case "admin_source":
+			return `it comes from ${why.source}, which the device policy lists (${configSourceText(why.origin)})`;
+		case "required_by":
+			return `${why.parent} needs it, required by ${why.seed}`;
+	}
+}
+
+/** What locks a switch, in words. */
+function lockText(by: SwitchLock): string {
+	switch (by.kind) {
+		case "file":
+			return `set in ${configSourceText(by.origin)}`;
+		case "denied":
+			return `denied by the device policy (${configSourceText(by.origin)})`;
+		case "base":
+			return `always on: ${by.reason}`;
+	}
+}
+
+/** What blocks a plugin a switch would need, in words. */
+function blockerText(reason: Blocker): string {
+	switch (reason.kind) {
+		case "denied":
+			return `is denied by the device policy (${configSourceText(reason.origin)})`;
+		case "locked":
+			return `is locked: ${lockText(reason.by)}`;
+		case "required":
+			return `is required: ${requiredText(reason.why)}`;
+		case "missing":
+			return "is not installed";
+	}
 }
 
 /** One host's lines: `<step>  <host>  <outcome>`, then what failed there, indented. */
@@ -60,4 +197,188 @@ export function restartedText(failed: readonly Static<typeof FailedStart>[], log
 		`The server restarted, but ${starts} died before it served (${exits}) and its supervisor started it again; ` +
 		`the server's log says why: ${log}. Your run goes on.`
 	);
+}
+
+/**
+ * The answer of `config` or `config-check`: the report `report` gives (as JSON), or, when it fails, a failure's own
+ * words; the error itself only to the log (an error's text may quote a file).
+ */
+export async function configAnswer(report: () => Promise<ConfigCheck>, context: Context): Promise<JsonValue> {
+	try {
+		const { files, checked } = await report();
+		// A report is JSON by its schema (`ConfigFileReport`); its optional fields' `undefined` is TypeScript's alone.
+		return { files: [...files], checked } as JsonValue;
+	} catch (error) {
+		reportError("control: the config report failed", error, context);
+		return { kind: "failed", text: "config: the report failed; see the log" };
+	}
+}
+
+/**
+ * A plugin source answer's lines and whether it failed: refused, failed, a pending outcome, an owed rollout, a failing
+ * host or a stopped step (the record's lines, `applyAnswer`'s, naming `restartBy` as what applies a restart), and an
+ * install's switch turning its requirements on (`switched`) refused or owed, all count as failed; listed already
+ * doesn't.
+ */
+export function sourceAnswer(
+	answer: InstallAnswer | SourcesChanged,
+	restartBy: string,
+): { readonly lines: string[]; readonly failed: boolean } {
+	switch (answer.kind) {
+		case "listed":
+			return { lines: [`${answer.source} is a plugin source already`], failed: false };
+		case "refused":
+		case "failed":
+			return { lines: [`${answer.kind}: ${answer.why}`], failed: true };
+		case "installed": {
+			const rollout = rolloutLines(answer.rollout, restartBy);
+			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} loads its native modules`] : [];
+			const switched = switchedLines(answer.switched);
+			return {
+				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...switched.lines, ...restart],
+				failed: rollout.failed || unsettled(answer.outcome) || switched.failed,
+			};
+		}
+		case "changed": {
+			const rollout = rolloutLines(answer.rollout, restartBy);
+			const needed = answer.neededBy.map(({ plugin, requires }) => `${plugin} needs ${requires}, which is gone`);
+			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} applies it`] : [];
+			// A change of no source: an update that found nothing newer.
+			if (answer.sources.length === 0) return { lines: ["nothing to update"], failed: false };
+			return {
+				lines: [
+					...answer.sources.map(({ label, outcome }) => outcomeLine(label, outcome)),
+					...needed,
+					...rollout.lines,
+					...restart,
+				],
+				failed: rollout.failed || answer.sources.some(({ outcome }) => unsettled(outcome)),
+			};
+		}
+	}
+}
+
+/**
+ * An install's switch turning its requirements on, as lines (each plugin turned on; else why not) and whether it
+ * failed: refused or owed. None asked: nothing.
+ */
+function switchedLines(switched: ChangeAnswer | null): { readonly lines: string[]; readonly failed: boolean } {
+	if (switched === null) return { lines: [], failed: false };
+	switch (switched.kind) {
+		case "refused":
+			return {
+				lines: switched.refusals.map(
+					(refusal) =>
+						`not turned on: ${refusal.kind === "also" ? `they need ${refusal.on.join(", ")} on too` : refusalReason(refusal)}`,
+				),
+				failed: true,
+			};
+		case "delivered":
+			return { lines: switched.switched.map(({ plugin }) => `${plugin}  on`), failed: false };
+		case "owed":
+			return {
+				lines: [
+					...switched.switched.map(({ plugin }) => `${plugin}  on`),
+					`not turned on everywhere yet: ${switched.why} (Apply, or the same switch again)`,
+				],
+				failed: true,
+			};
+	}
+}
+
+/** Whether `outcome` leaves its source other than asked: refused, failed, or committed but not on disk yet. */
+function unsettled(outcome: SourceOutcome): boolean {
+	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
+}
+
+/** One source's outcome as a line, its label first. */
+function outcomeLine(label: string, outcome: SourceOutcome): string {
+	switch (outcome.kind) {
+		case "installed":
+			return `installed ${label} ${shownVersion(outcome.artifact)}`;
+		case "updated":
+			return `updated ${label} from ${shownVersion(outcome.from)} to ${shownVersion(outcome.to)}`;
+		case "removed":
+			return `removed ${label}`;
+		case "retried":
+			return outcome.artifact === null ? `retried ${label}` : `retried ${label}: ${shownVersion(outcome.artifact)}`;
+		case "pending":
+			return `pending ${label}: ${outcome.why}`;
+		case "refused":
+		case "failed":
+			return `${outcome.kind} ${label}: ${outcome.why}`;
+	}
+}
+
+/** A batch's rollout as lines (its record's, `applyAnswer`'s) and whether it failed: owed, a failing host, a stop. */
+function rolloutLines(rollout: Rollout, restartBy: string): { readonly lines: string[]; readonly failed: boolean } {
+	switch (rollout.kind) {
+		case "none":
+			return { lines: [], failed: false };
+		case "applied":
+			return rollout.record === null
+				? { lines: [], failed: false }
+				: { lines: applyAnswer(rollout.record, restartBy).lines, failed: recordFailed(rollout.record) };
+		case "owed":
+			return {
+				lines: [
+					`not rolled out yet: ${rollout.why}`,
+					...(rollout.record === null ? [] : applyAnswer(rollout.record, restartBy).lines),
+				],
+				failed: true,
+			};
+	}
+}
+
+/** Whether `record` failed somewhere: the apply stopped, a host failed, or a plugin failed on one. */
+export function recordFailed(record: ApplyRecord): boolean {
+	return (
+		record.stopped !== null ||
+		record.steps.some(({ hosts }) =>
+			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
+		)
+	);
+}
+
+/** Every source's line: its label, its version running, and its state, its last check or that it's pinned. */
+export function sourceRowLines(rows: readonly SourceRow[]): string[] {
+	const width = Math.max(0, ...rows.map(({ label }) => label.length));
+	return rows.map((row) => {
+		const version = row.running === null ? "—" : shownVersion(row.running);
+		return `${row.label.padEnd(width)}  ${version.padEnd(12)}  ${rowState(row)}`.trimEnd();
+	});
+}
+
+/** What a row says of its source: its state when it isn't ready, else its last check, else pinned or nothing. */
+function rowState(row: SourceRow): string {
+	const { state } = row;
+	switch (state.kind) {
+		case "failed":
+			return `couldn't install: ${state.why} (p4 plugin retry ${row.source})`;
+		case "working":
+			return `${state.step}…`;
+		case "pending":
+			return `pending: ${state.why}`;
+		case "missing":
+			return "its folder is gone";
+		case "refused":
+			return `refused: ${state.why}`;
+		case "needs_p4":
+			return `needs p4 ${state.range}`;
+		case "deps_changed":
+			return "dependencies changed: run npm install in its folder, then restart this Pi";
+		case "ready":
+			break;
+	}
+	const result = row.update?.result;
+	switch (result?.kind) {
+		case "available":
+			return `update available: ${shownVersion(result.to)}`;
+		case "blocked":
+			return `${shownVersion(result.to)} needs p4 ${result.needs}`;
+		case "failed":
+			return `couldn't check: ${result.why}`;
+		default:
+			return row.pinned ? "pinned" : "";
+	}
 }

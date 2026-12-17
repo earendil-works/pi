@@ -1,22 +1,23 @@
 // What a change needs tested (`scripts/test-changes.ts`): every browser file for a change of the base, Chord, Durable,
 // shared test code or p4's dependencies; else a changed plugin's own browser files and their importers, found through
-// the import graph; and whether Chord's suite runs.
+// the import graph; never the hot-swap probe's (the whole suite runs them); and whether Chord's suite runs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { browserSelection, chordSuite, importsOf } from "../scripts/test-changes.ts";
+import { browserSelection, chordSuite, importsOf, perChange } from "../scripts/test-changes.ts";
 
 /** A small p4: the files' sources by path. */
 const SOURCES: Readonly<Record<string, string>> = {
-	"plugins/notes/test/view.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
+	"plugins/markdown-documents/test/view.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
 	"plugins/things/test/list.test.ts":
-		'import { NotesKind } from "@earendil-works/p4/v1/notes";\nimport { at } from "../../../test/page-tools.ts";',
+		'import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";\nimport { at } from "../../../test/page-tools.ts";',
 	"plugins/chrome/test/menu.test.ts": 'import { helper } from "./helper.ts";',
 	"plugins/chrome/test/helper.ts": 'import { Frame } from "@earendil-works/p4/v1/web/layout";',
 	"plugins/files/test/drop.test.ts": 'import { until } from "../../../test/until.ts";',
 	"test/page-tools.ts":
 		'import { thing } from "../plugins/things/contract.ts";\nimport { x } from "../src/api/v1/index.ts";',
 	"test/until.ts": "export const until = 1;",
+	"test/hot-swap-idle.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
 };
 const BROWSER = Object.keys(SOURCES).filter((file) => file.endsWith(".test.ts"));
 const source = (path: string): string | undefined => SOURCES[path];
@@ -40,7 +41,7 @@ describe("the browser files a change runs", () => {
 	it("are a changed plugin's own, those importing its code (also through a package name or a helper), and a changed one", () => {
 		const selection = browserSelection(
 			[
-				"apps/p4/plugins/notes/server.ts",
+				"apps/p4/plugins/markdown-documents/server.ts",
 				"apps/p4/plugins/layout/web.tsx",
 				"apps/p4/plugins/files/test/drop.test.ts",
 			],
@@ -49,11 +50,23 @@ describe("the browser files a change runs", () => {
 		);
 		assert.ok(selection.kind === "some");
 		assert.deepEqual(Object.fromEntries(selection.files), {
-			"plugins/notes/test/view.test.ts": "its plugin notes changed",
-			"plugins/things/test/list.test.ts": "imports plugins/notes/contract.ts (plugin notes changed)",
+			"plugins/markdown-documents/test/view.test.ts": "its plugin markdown-documents changed",
+			"plugins/things/test/list.test.ts":
+				"imports plugins/markdown-documents/contract.ts (plugin markdown-documents changed)",
 			"plugins/chrome/test/menu.test.ts": "imports plugins/layout/contract.web.ts (plugin layout changed)",
 			"plugins/files/test/drop.test.ts": "changed",
 		});
+	});
+
+	it("never take the hot-swap probe's: a plugin's change or their own edit leaves them to the whole suite", () => {
+		const selection = browserSelection(
+			["apps/p4/plugins/markdown-documents/server.ts", "apps/p4/test/hot-swap-idle.test.ts"],
+			BROWSER,
+			source,
+		);
+		assert.ok(selection.kind === "some");
+		assert.equal(selection.files.has("test/hot-swap-idle.test.ts"), false);
+		assert.equal(perChange("test/hot-swap-idle.test.ts"), false, "nor every browser file's run");
 	});
 
 	it("are none for a change outside p4's code", () => {
@@ -65,7 +78,7 @@ describe("the browser files a change runs", () => {
 describe("a file's imports", () => {
 	it("follows relative imports and plugin contracts through helpers, never into the base", () => {
 		assert.deepEqual(importsOf("plugins/things/test/list.test.ts", source).sort(), [
-			"plugins/notes/contract.ts",
+			"plugins/markdown-documents/contract.ts",
 			"plugins/things/contract.ts",
 			"test/page-tools.ts",
 		]);

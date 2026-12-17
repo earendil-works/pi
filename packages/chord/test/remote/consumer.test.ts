@@ -512,7 +512,7 @@ forEachCodec(() => {
 			const { peer, one, two, holds } = await narrow();
 			const sent = one.wait(context);
 			const waiting = one.wait(context);
-			const other = [two.wait(context), two.wait(context)];
+			const other = [two.wait(context).catch(() => {}), two.wait(context).catch(() => {})];
 			await transported();
 			expect(calls(peer)).toEqual([holds[0]]);
 			one.release();
@@ -526,7 +526,7 @@ forEachCodec(() => {
 		it("frees a slot once on gone", async () => {
 			const { peer, one, two, holds } = await narrow();
 			const sent = one.wait(context);
-			const other = [two.wait(context), two.wait(context)];
+			const other = [two.wait(context).catch(() => {}), two.wait(context).catch(() => {})];
 			await transported();
 			peer.send({
 				kind: "gone",
@@ -548,7 +548,7 @@ forEachCodec(() => {
 			const got = client.get(Notes, { session: "S1" }, context);
 			const hold = await bindNext(peer);
 			const notes = await got;
-			for (let call = 0; call < 300; call++) void notes.wait(context);
+			for (let call = 0; call < 300; call++) void notes.wait(context).catch(() => {});
 			await transported();
 			expect(calls(peer)).toEqual(Array.from({ length: 300 }, () => hold));
 		});
@@ -557,7 +557,7 @@ forEachCodec(() => {
 			const { peer, one, holds } = await narrow();
 			peer.send({ kind: "loading", hold: holds[0] });
 			await transported();
-			void one.wait(context);
+			void one.wait(context).catch(() => {});
 			const before = peer.received.length;
 			bindHold(peer, holds[0]);
 			await transported();

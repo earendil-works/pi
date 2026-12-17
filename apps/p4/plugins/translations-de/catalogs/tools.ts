@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.tools",
 	locale: "de",
 	messages: {
-		plugin: "Programmierwerkzeuge",
 		kindTitle: "Programmierwerkzeuge",
 		hiddenLine: "Hier deaktiviert: Agenten hier und darunter erhalten keine Programmierwerkzeuge.",
 		tickRead: "Ansehen, welche Werkzeuge aktiv sind",

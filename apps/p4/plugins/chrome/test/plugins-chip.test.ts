@@ -7,7 +7,6 @@
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
@@ -24,6 +23,7 @@ import {
 import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
+import { pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { statusNames } from "./chrome-page.ts";
 
@@ -35,8 +35,8 @@ const CHIP = `document.querySelector("[data-plugins-chip]")`;
 /** A framing host's link base (`LINK_BASE`), as the host bridge gives one. */
 const FRAMING_HOST = fileURLToPath(new URL("../../../test/plugins/framing-host/", import.meta.url));
 
-/** The Plugins page in the coding app, where the chip links. */
-const PLUGINS_TAB = "/-/~plugins?app=pi.coding.app";
+/** The Plugins page, the chrome's Plugins app at home, where the chip links. */
+const PLUGINS_TAB = "/?app=pi.chrome.plugins";
 
 /** Whether the page's links sent a hold of `pi.control.plugins` (since `recordFrames`). */
 const heldPlugins = async (page: OpenedPage) =>
@@ -63,14 +63,14 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 				(held) => held,
 			);
 			await mkdir(page.server.userRoot, { recursive: true });
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), WEB_OK);
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), WEB_OK);
 			// A new plugin is a change of the set, which the next apply loads: no plugin changed yet.
 			await page.server.apply(context);
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), `${WEB_OK}// edited\n`);
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
 			await page.server.apply(context);
 			await page.browser.wait(`${CHIP} === null`);
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
 			await page.server.apply(context);
 			await page.browser.wait(`${CHIP}?.textContent === "Apply failed"`);
@@ -101,7 +101,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		try {
 			// A plugin of the user root whose web facet fails to build: an owner's chip says Apply failed.
 			await mkdir(page.server.userRoot, { recursive: true });
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await page.server.apply(context);
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
@@ -121,10 +121,10 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage({ plugins: [FRAMING_HOST], as: owner, viewport: DESKTOP }, context);
 		try {
 			await mkdir(page.server.userRoot, { recursive: true });
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), WEB_OK);
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), WEB_OK);
 			await page.server.apply(context);
 			await page.open("/");
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), `${WEB_OK}// edited\n`);
 			await hrefIs(
 				() =>
 					page.browser.evaluate<string | null>(

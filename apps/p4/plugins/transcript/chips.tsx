@@ -93,9 +93,12 @@ function mentionPart({ type, subject, label }: MentionChip): MentionPart {
 
 /** The message as text: what is copied and what a reverted mention becomes; a mention is its `@<label>`. */
 export function toText(value: Message): string {
-	return toParts(value)
-		.map((part) => (typeof part === "string" ? part : `@${part.label}`))
-		.join("");
+	return saidText(toParts(value));
+}
+
+/** The said text `parts` make, as the worker makes it: words, and each mention as `@<label>`. */
+export function saidText(parts: readonly SendPart[]): string {
+	return parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
 }
 
 /**
@@ -321,7 +324,9 @@ function ChipView(props: { readonly chip: MessageChip }) {
  * A file from this browser on its way (Max's File chip): "Upload › name", its place quieter (Elanor's chip quiets a
  * label before another), the name in the secondary colour over a bar filling at its foot while it uploads (Elanor's
  * `Chip.Progress`, its labels quieted by Elanor); held until the send, its size after the name and "Uploads when you
- * send" in its tooltip; failed, the negative hue and why in its tooltip.
+ * send" in its tooltip; failed, the negative hue and why in its tooltip. The size is no `Chip.Label`: Elanor caps
+ * every label before another at half the chip, so the name would be cut there while the chip kept the width of the
+ * whole name, empty after the size.
  */
 function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly uploads: DraftUploads }) {
 	const { t } = useMessages(messages);
@@ -348,7 +353,11 @@ function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly
 			<Chip.Label>{t("upload")}</Chip.Label>
 			<Chip.Separator />
 			<Chip.Label>{chip.label}</Chip.Label>
-			{state?.kind === "pending" ? <Chip.Label data-upload-size="">{t("fileSize", state.size)}</Chip.Label> : null}
+			{state?.kind === "pending" ? (
+				<span className={styles.uploadSize} data-upload-size="">
+					{t("fileSize", state.size)}
+				</span>
+			) : null}
 			{state?.kind === "uploading" ? (
 				<Chip.Progress
 					aria-label={t("uploading", chip.label)}

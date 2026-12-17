@@ -30,6 +30,7 @@ const BASE: Readonly<Record<string, number>> = {
 	thought: 32,
 	entry: 48,
 	marker: 32,
+	handoff: 40,
 	failed: 56,
 	queued: 48,
 	compacting: 32,

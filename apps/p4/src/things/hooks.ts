@@ -1,9 +1,22 @@
 // What a kind's and a workspace kind's server hooks get and answer (target §4, §8).
 // Types only, shared by the kind declarations and the server side, so a contract file never imports server code.
 
-import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { OpensWith, Source } from "./contract.ts";
+import type {
+	Ctx,
+	JsonValue,
+	KindName,
+	MessageData,
+	P4Principal,
+	Schema,
+	Static,
+	ThingId,
+	ThingOrWorkspaceId,
+	ViewId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
+import type { KeptFrom, OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
+import type { ThingRuns } from "./policy-compile.ts";
 import type { Requirement } from "./requires.ts";
 
 /**
@@ -15,6 +28,17 @@ export type Making<I, T extends ThingOrWorkspaceId = ThingId> = {
 	readonly workspace: WorkspaceId;
 	readonly input: I;
 	readonly by: Source;
+};
+
+/**
+ * What a thing kind's `making` gets: `Making`, who keeps the thing from which config file (`kept`, target §8 "Kept
+ * things"; `null` for every make that isn't a kept one, a workspace's made-with things included), and, for a kind
+ * whose things run something, its input as prepared (`prepared`: its policy's `prepare`, or a keeper's placed value;
+ * judged against device policy before `making` runs). Only server code sets `kept`, so a kind may trust it.
+ */
+export type ThingMaking<I, T extends ThingId = ThingId, P = undefined> = Making<I, T> & {
+	readonly kept: KeptFrom | null;
+	readonly prepared: P | undefined;
 };
 
 /**
@@ -59,12 +83,23 @@ export type WorkspaceMakingAnswer =
 
 /**
  * A kind's hooks on the server (target §4): before a make's commit and after it (`made`, retried until it succeeds),
- * and after a thing went.
+ * and after a thing went; its policy part (`P`: its things' prepared value, when it says what they run; `V`: a seeded
+ * kind's settable fields, when its seed takes values from the files).
  */
-export type ServerHooks<I, T extends ThingId = ThingId> = {
+export type ServerHooks<
+	I,
+	T extends ThingId = ThingId,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+> = {
+	/**
+	 * The kind's policy part (target §4, "Policy"): whether and how device policy may restrict it, or the values and
+	 * lock its seeded thing takes from the files.
+	 */
+	readonly policy?: PolicyHooks<I, T, P, V>;
 	/** Prepares what is in a new thing before the commit that makes it: a throw makes nothing. */
 	// biome-ignore lint/suspicious/noConfusingVoidType: most hooks answer nothing (`async () => { ... }`), some a view.
-	readonly making?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly making?: (made: ThingMaking<I, T, P>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
 	/**
 	 * After the commit that made the thing: retried with backoff and at every start until it succeeds, so it is safe to
 	 * repeat; it waits while its plugin is not installed.
@@ -77,6 +112,102 @@ export type ServerHooks<I, T extends ThingId = ThingId> = {
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
 	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
 };
+
+/**
+ * A kind's policy part (target §4, "Policy"): `restrict` present, device policy may restrict it (its `make`; with
+ * `runs`, also what its things run, against `allow` and `deny`). A seeded kind can't be restricted; its seed may take
+ * values from the files (`value`), and a lock there (`lock`).
+ */
+export type PolicyHooks<
+	I,
+	T extends ThingId = ThingId,
+	P = undefined,
+	F extends Record<string, Schema> = Record<string, never>,
+> = {
+	/** A seeded kind's settable fields: what its seed takes from the files, read and written through its own store. */
+	readonly value?: {
+		/** The stored form of each field. */
+		readonly fields: F;
+		/** The file form of fields that differ from the stored one (absent: the stored schema is the file's). */
+		readonly file?: Readonly<Partial<Record<keyof F, Schema>>>;
+		/** File form to stored form, server side, per field; answers each field in `inputs`. */
+		readonly convert?: (
+			thing: T,
+			inputs: { readonly [K in keyof F]?: FieldInput },
+			ctx: Ctx<P4Principal>,
+		) => Promise<{ readonly [K in keyof F]?: Converted<FieldValues<F>[K]> }>;
+		/** The owner's committed values of those fields now: a lock is in force only while this equals it. */
+		readonly read: (thing: T, ctx: Ctx<P4Principal>) => Promise<Partial<FieldValues<F>>>;
+		/** Writes the fields given through the kind's own store (each write passes `checkLocks`); answers per field. */
+		readonly apply: (
+			thing: T,
+			value: Partial<FieldValues<F>>,
+			ctx: Ctx<P4Principal>,
+		) => Promise<{ readonly [K in keyof F]?: Applied }>;
+	};
+	/**
+	 * Present, the kind takes a lock (only with `value`); `withholds` the ticks taken out of every rung's set while it is
+	 * in force (non-empty: a whole-switch lock, every value field locked).
+	 */
+	readonly lock?: { readonly withholds: readonly string[] };
+	/** F3: the kind may be restricted (`make` applies; with `runs`, also what its things run). */
+	readonly restrict?: { readonly runs?: RunsHooks<I, T, P> };
+};
+
+/**
+ * One field's push: written; overtaken (a newer owner write won); failed, value-free, with whether a retry helps. A
+ * field `apply` doesn't answer counts as failed.
+ */
+export type Applied =
+	| { readonly kind: "written" }
+	| { readonly kind: "overtaken" }
+	| { readonly kind: "failed"; readonly why: MessageData; readonly retry: boolean };
+
+/**
+ * One field as the files give it to `convert`: a checked value (`recorded`: already pushed), or invalid in the file
+ * (a value-free reason).
+ */
+export type FieldInput =
+	| { readonly kind: "given"; readonly value: JsonValue; readonly recorded: boolean }
+	| { readonly kind: "invalid"; readonly why: MessageData };
+
+/** One field converted: its stored form; left out (value-free reason); or waiting on a kind's seed not made yet. */
+export type Converted<V> =
+	| { readonly kind: "converted"; readonly value: V }
+	| { readonly kind: "leftOut"; readonly why: MessageData }
+	| { readonly kind: "waiting"; readonly on: KindName };
+
+/** The typed values of a field record. */
+export type FieldValues<F extends Record<string, Schema>> = { readonly [K in keyof F]: Static<F[K]> };
+
+/** What a restrictable kind's things run (`P`: its prepared value, the one value that crosses a make and a keeper). */
+export type RunsHooks<I, T extends ThingId, P> = {
+	/** The prepared value's schema: a server make's `prepared` (a keeper's) is checked against it. */
+	readonly prepared: Schema<P>;
+	/**
+	 * Resolves a make's input once, after the caller's permission (placing a folder): the value as it will be stored, what
+	 * `making` gets as `prepared`.
+	 */
+	readonly prepare: (
+		input: I,
+		make: { readonly workspace: WorkspaceId; readonly by: Source },
+		ctx: Ctx<P4Principal>,
+	) => Promise<P>;
+	/** What a prepared value runs (pure, synchronous: called in a commit's check and for keepers' declarations). */
+	readonly runsOf: (prepared: P) => ThingRuns;
+	/**
+	 * Settles thing `thing`'s fact (the activation pass dispatches here, so the things layer imports no plugin): under
+	 * the owner's own per-thing line it reads the row again; a healthy `SET` row whose committed value matches is left
+	 * alone, a changing or unjudged one is marked (replacing any leftover) and settled from the committed value
+	 * (`Things.markRuns`, `Things.settleRuns`). Runs in the owner's live context.
+	 */
+	readonly recover: (thing: T, ctx: Ctx<P4Principal>) => Promise<void>;
+};
+
+/** A thing's committed value as its store has it, or why it isn't known (a missing document, a null transport). */
+export type Current =
+	| { readonly kind: "known"; readonly runs: ThingRuns }
+	| { readonly kind: "unknown"; readonly why: string };
 
 /**
  * What a workspace kind's `made` gets (target §8): the new workspace (its id, `thing` too), its parent and who made it;
@@ -124,8 +255,11 @@ export type WorkspaceHooks<I> = {
  * `parent` and no input.
  */
 export type RegisteredHooks = {
-	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
-	readonly makingThing?: (made: Making<unknown>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly makingThing?: (
+		made: ThingMaking<unknown, ThingId, unknown>,
+		ctx: Ctx<P4Principal>,
+		// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
+	) => Promise<MakingAnswer | void>;
 	readonly makingWorkspace?: (
 		made: WorkspaceMaking<unknown>,
 		ctx: Ctx<P4Principal>,
@@ -140,6 +274,8 @@ export type RegisteredHooks = {
 	) => Promise<void>;
 	readonly deleted?: ServerHooks<unknown>["deleted"];
 	readonly workspaceGone?: ServerHooks<unknown>["workspaceGone"];
+	/** A thing kind's policy part, its input and prepared value untyped (`thingServer` checked them at its call). */
+	readonly policy?: PolicyHooks<unknown, ThingId, unknown, Record<string, Schema>>;
 };
 
 /**

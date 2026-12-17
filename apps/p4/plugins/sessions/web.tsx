@@ -8,18 +8,18 @@ import {
 	componentOf,
 	moveOption,
 	pageHold,
-	pluginTitle,
 	SettingsIcon,
 	SmartToyIcon,
 	thingPage,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
 import { type CardCall, type Label, toolCard } from "@earendil-works/p4/v1/web/transcript";
-import { LocationCommandView, locationCommand } from "./change-location.tsx";
+import { LocationCommandView, LocationPageView, locationCommand } from "./change-location.tsx";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import {
 	FirstLogin,
 	LocationCommand,
+	LocationPage,
 	LocationPicker,
 	MakeDefaultCommand,
 	PlaceDefaultsCommands,
@@ -36,13 +36,12 @@ import { LocationPickerView } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 import { MoveDialogHold } from "./move-session.tsx";
 import { PlaceCommandsHold, PlacePageView } from "./place-pages.tsx";
-import { sessionsPlugin } from "./plugin.ts";
 import { SessionCommandsHold, SessionPlaceCommandsView, sessionCommands } from "./session-commands.tsx";
 import { SessionLocationView } from "./session-location.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
+import { sessionMentionPage } from "./session-mention-web.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), icon: ChatBubbleIcon });
 	thingPage(self, AgentKind, {
 		title: messages.message("agentTitle"),
 		icon: SmartToyIcon,
@@ -74,12 +73,14 @@ export default defineFacet((_host, self) => {
 		componentOf(PlacePage, PlacePageView),
 		componentOf(MakeDefaultCommand, MakeDefaultCommandView),
 		componentOf(LocationCommand, LocationCommandView),
+		componentOf(LocationPage, LocationPageView),
 		componentOf(PlaceDefaultsCommands, DefaultsCommandsView),
 	]);
 	moveOption(self, followFolder);
 	sessionCommands(self);
 	defaultsCommands(self);
 	locationCommand(self);
+	sessionMentionPage(self);
 	pageHold(self, SessionCommandsHold);
 	pageHold(self, PlaceCommandsHold);
 	pageHold(self, MoveDialogHold);

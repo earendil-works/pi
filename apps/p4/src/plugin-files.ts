@@ -5,13 +5,14 @@
 
 import { constants, type Stats } from "node:fs";
 import { type FileHandle, open, readdir, realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
+import type { Plugin } from "@earendil-works/chord/plugins";
 import { MANIFEST_BOUNDS, type PluginText, type UnshownWhy } from "@earendil-works/p4/v1";
 
 /**
  * Where a plugin's files are: its folder and its maker's folder (the facet files' folder: `src/` in layout B), both
- * real paths captured when the location is made, and its layout. Made by the base (the selection from Chord's
+ * real paths captured when the location is made, and its layout. Made by the base (`pluginLocation` from Chord's
  * discovery, `folderLocation` for p4's own package), never from a caller's path.
  */
 export type PluginLocation = {
@@ -46,17 +47,37 @@ export const PLUGIN_TEXT_MAX = 1024 * 1024;
 /** A topic's name: `docs/<topic>.md`, kebab case. */
 const TOPIC = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** The location of a folder that is one plugin (or p4's own package), its real path resolved once here. */
-export async function folderLocation(dir: string): Promise<PluginLocation> {
-	const real = await realpath(dir);
-	return { dir: real, makerDir: real, layout: "directory" };
+/** The location of a folder that is one plugin (or p4's own package), `dir` its real path (resolved by the caller). */
+export function folderLocation(dir: string): PluginLocation {
+	return { dir, makerDir: dir, layout: "directory" };
+}
+
+/**
+ * Where `plugin`'s files are, as Chord's discovery found it: its folder (a real path: discovery resolves each repository
+ * it lists) and its maker's folder beside its facet files, resolved here once (Chord joins `src/` as found, and it may be
+ * a link). A maker's folder resolving outside the plugin's folder stays as found: its maker reads `outside`.
+ */
+export async function pluginLocation(plugin: Plugin): Promise<PluginLocation> {
+	const facet = Object.values(plugin.facets)[0];
+	const found = facet === undefined ? plugin.dir : dirname(facet);
+	if (found === plugin.dir) return { dir: plugin.dir, makerDir: found, layout: plugin.layout };
+	let makerDir: string;
+	try {
+		makerDir = await realpath(found);
+	} catch (error) {
+		// Can't be resolved (gone since discovery, a loop, no access): its reads answer as the reader finds it then.
+		if (outOfDescriptors(error)) throw error;
+		makerDir = found;
+	}
+	const inPlugin = makerDir === plugin.dir || inside(plugin.dir, makerDir);
+	return { dir: plugin.dir, makerDir: inPlugin ? makerDir : found, layout: plugin.layout };
 }
 
 /** `file`'s metadata: opens, checks and closes its own descriptor. */
 export async function statPluginFile(location: PluginLocation, file: PluginFile, context: Context): Promise<FileStat> {
 	const found = await checkedPath(location, file);
 	if (found.kind !== "path") return found;
-	return statAt(found.path, context);
+	return statOf(found.path, context);
 }
 
 /**
@@ -77,34 +98,72 @@ export async function readPluginFile(
 	);
 }
 
+/**
+ * One of p4's own package files (`folderLocation` of p4's folder, never a plugin's) whole, as large as its descriptor
+ * says when opened: p4 ships it, so no plugin text's bound applies; its reader bounds what it answers instead (the
+ * shipped docs read by section, `shipped-docs.ts`). Grown past that size while read: `too_large`.
+ */
+export async function readOwnFile(location: PluginLocation, file: PluginFile, context: Context): Promise<PluginText> {
+	const found = await checkedPath(location, file);
+	if (found.kind !== "path") return found;
+	return opened(found.path, context, (handle, stats) => wholeText(handle, stats, stats.size, context));
+}
+
 /** The topics of the plugin's `docs/`, by name, each with its `statPluginFile` outcome; a bad entry never fails it. */
 export async function listPluginTopics(location: PluginLocation, context: Context): Promise<readonly TopicEntry[]> {
-	if (location.layout === "file") return [];
+	const listed = await topicsIn(location, context);
+	const entries: TopicEntry[] = [];
+	for (const topic of listed.topics) {
+		context.abortSignal?.throwIfAborted();
+		entries.push({ topic, stat: await topicStat(listed.docs, topic, location, context) });
+	}
+	return entries;
+}
+
+/**
+ * The names of the plugin's `docs/` topics, sorted, without opening any: what a caller showing them a page at a time
+ * stats only for its page (`statPluginFile` with `{ kind: "topic", topic }`).
+ */
+export async function pluginTopicNames(location: PluginLocation, context: Context): Promise<readonly string[]> {
+	return (await topicsIn(location, context)).topics;
+}
+
+/** The plugin's `docs/` (its checked real path) and its topics' names, sorted; none when it has no such folder. */
+async function topicsIn(
+	location: PluginLocation,
+	context: Context,
+): Promise<{ readonly docs: string; readonly topics: readonly string[] }> {
+	if (location.layout === "file") return NO_TOPICS;
 	const docs = await containedPath(location.dir, join(location.dir, "docs"));
-	if (docs.kind !== "path") return [];
+	if (docs.kind !== "path") return NO_TOPICS;
+	// Checked between the folder's resolve and its listing, as between a file's reads.
+	context.abortSignal?.throwIfAborted();
 	let names: string[];
 	try {
 		// `docs/` that is no directory fails here (`ENOTDIR`): no topics.
 		names = await readdir(docs.path);
 	} catch (error) {
 		if (outOfDescriptors(error)) throw error;
-		return [];
+		return NO_TOPICS;
 	}
 	const topics = names
 		.filter((name) => name.endsWith(".md") && TOPIC.test(name.slice(0, -3)))
 		.map((name) => name.slice(0, -3))
 		.sort();
-	const entries: TopicEntry[] = [];
-	for (const topic of topics) {
-		context.abortSignal?.throwIfAborted();
-		const found = await containedPath(location.dir, join(docs.path, `${topic}.md`));
-		entries.push({ topic, stat: found.kind === "path" ? await statAt(found.path, context) : found });
-	}
-	return entries;
+	return { docs: docs.path, topics };
+}
+
+/** No `docs/` folder: one value. */
+const NO_TOPICS = { docs: "", topics: [] } as const;
+
+/** Topic `topic` of the checked `docs/` folder `docs`: its real path contained in the plugin's folder, then its metadata. */
+async function topicStat(docs: string, topic: string, location: PluginLocation, context: Context): Promise<FileStat> {
+	const found = await containedPath(location.dir, join(docs, `${topic}.md`));
+	return found.kind === "path" ? statOf(found.path, context) : found;
 }
 
 /** The metadata of the checked real path `path`, from its own descriptor. */
-function statAt(path: string, context: Context): Promise<FileStat> {
+function statOf(path: string, context: Context): Promise<FileStat> {
 	return opened(path, context, async (_handle, stats) => ({
 		kind: "file",
 		size: stats.size,
@@ -170,7 +229,8 @@ async function containedPath(folder: string, path: string): Promise<Checked> {
 
 /**
  * Whether `path` lies inside directory `dir` (both absolute; not `dir` itself): Chord's discovery's `inside`, which
- * Chord doesn't export. A `..` component or another root leaves it, a name starting with `..` (`..generated`) does not.
+ * Chord's package doesn't export. A `..` component or another root leaves it, a name starting with `..` (`..generated`)
+ * does not.
  */
 function inside(dir: string, path: string): boolean {
 	const rest = relative(dir, path);

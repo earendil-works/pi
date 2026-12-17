@@ -1,7 +1,8 @@
 // The keys editor's rows (target §21, "Commands and keys"): one per declared command, with or without keys, from the
 // keys in effect on this device (`bindingsOf`: the plugin's defaults, the Pi's file, the person's entry) and the
-// person's entries. A row holds its title, its plugin's title, its keys in effect each with its layer (Default, "From
-// this Pi", yours) and the other commands a key is also on (the same press, or a two-step key whose first step it is: a
+// person's entries. A row holds its title, its plugin's title, the args a new key of it may hand (`KeyArgs`, from the
+// command's schema and its defaults' args), its keys in effect each with its layer (Default, "From this Pi", yours),
+// its args in words and the other commands a key is also on (the same press, or a two-step key whose first step it is: a
 // press reads them together), the keys the person removed (to restore), whether the person has an entry (Reset), and
 // the problems of the Pi's or the person's change for it. After the declared ones, a row per entry of the person's
 // naming a command no plugin declares (kept, ignored: Reset deletes it). Searched by title, or by a key; shown in groups,
@@ -9,7 +10,8 @@
 // compared as this device presses them (`stepIndexKey`: off a Mac `ctrl+t` and `mod+t` are one press, on a Mac `super`
 // and `mod`), never by their text, which stays as written for storage.
 
-import { type KeySteps, matchesWords } from "@earendil-works/p4/v1";
+import { checkValue, type JsonValue, type KeySteps, matchesWords, type Schema } from "@earendil-works/p4/v1";
+import type { Command } from "@earendil-works/p4/v1/web";
 import {
 	type Bindings,
 	type BoundKey,
@@ -17,10 +19,24 @@ import {
 	type KeyProblem,
 	stepIndexKey,
 } from "@earendil-works/p4/v1/web/kit";
-import type { KeyEntries } from "./key-entries.ts";
+import { type KeyEntries, sameJson } from "./key-entries.ts";
 
-/** One key of a row: in effect, as this device presses it, with the commands it is also on. */
-export type RowKey = { readonly bound: BoundKey; readonly press: string; readonly also: readonly string[] };
+/** One key of a row: in effect, as this device presses it, its args in words (none without), the commands it is also on. */
+export type RowKey = {
+	readonly bound: BoundKey;
+	readonly press: string;
+	readonly args: string | undefined;
+	readonly also: readonly string[];
+};
+
+/**
+ * What a new key of a command hands its handler: nothing (no schema); one of the values its defaults hand (`choice`,
+ * Go to tab's 1 to 9); or a value typed as JSON, checked by the schema (`typed`). `optional`: the schema takes none too.
+ */
+export type KeyArgs =
+	| { readonly kind: "none" }
+	| { readonly kind: "choice"; readonly values: readonly JsonValue[]; readonly optional: boolean }
+	| { readonly kind: "typed"; readonly schema: Schema<unknown>; readonly optional: boolean };
 
 /** One row: a declared command, or a person's entry naming a command no plugin declares. */
 export type EditorRow =
@@ -28,7 +44,10 @@ export type EditorRow =
 			readonly kind: "declared";
 			readonly command: string;
 			readonly title: string;
+			/** Its plugin's title, and its plugin's name: what its group is by, the same while the title loads. */
 			readonly plugin: string;
+			readonly owner: string;
+			readonly args: KeyArgs;
 			readonly keys: readonly RowKey[];
 			/** The keys the person removed (in `remove`), as written. */
 			readonly removed: readonly string[];
@@ -37,10 +56,11 @@ export type EditorRow =
 	  }
 	| { readonly kind: "unknown"; readonly command: string };
 
-/** How a row's titles read: the command's, its plugin's. */
+/** How a row's titles read: the command's, its plugin's; and its plugin's name. */
 export type RowTitles = {
 	readonly command: (command: string) => string;
 	readonly plugin: (command: string) => string;
+	readonly owner: (command: string) => string;
 };
 
 /** `steps` as this device (`apple`) presses them: each step's index key, one space between. */
@@ -66,16 +86,20 @@ export function editorRows(
 		else list.push(problem);
 	}
 	const rows: EditorRow[] = [];
-	for (const command of commands.keys()) {
+	for (const [command, declared] of commands) {
 		const keys = (bindings.byCommand.get(command) ?? []).map((bound) => {
 			const press = pressOf(bound.steps, bindings.apple);
-			return { bound, press, also: alsoOn(presses, bound, press, command, bindings.apple) };
+			// A key's args are JSON, as the format's.
+			const args = bound.args === undefined ? undefined : argsText(bound.args as JsonValue);
+			return { bound, press, args, also: alsoOn(presses, bound, press, command, bindings.apple) };
 		});
 		rows.push({
 			kind: "declared",
 			command,
 			title: titles.command(command),
 			plugin: titles.plugin(command),
+			owner: titles.owner(command),
+			args: keyArgs(declared.value),
 			keys,
 			removed: entries[command]?.remove ?? NONE,
 			changed: Object.hasOwn(entries, command),
@@ -89,31 +113,55 @@ export function editorRows(
 }
 
 const NONE: readonly string[] = [];
+
+/** A command's args for a new key (see `KeyArgs`). */
+function keyArgs(command: Command<unknown>): KeyArgs {
+	const schema = command.args;
+	if (schema === undefined) return NO_ARGS;
+	const optional = checkValue(schema, undefined) === undefined;
+	const values: JsonValue[] = [];
+	for (const binding of command.keys ?? []) {
+		// A declaration's args are JSON, as every key's (the format's).
+		const args = typeof binding === "string" ? undefined : (binding.args as JsonValue | undefined);
+		if (args !== undefined && !values.some((value) => sameJson(value, args))) values.push(args);
+	}
+	return values.length === 0 ? { kind: "typed", schema, optional } : { kind: "choice", values, optional };
+}
+
+const NO_ARGS: KeyArgs = { kind: "none" };
+
+/** `args` in words: a number, text or flag as it is, anything else as compact JSON. */
+export function argsText(args: JsonValue): string {
+	return typeof args === "object" && args !== null ? JSON.stringify(args) : String(args);
+}
 const NONE_PROBLEMS: readonly KeyProblem[] = [];
 
-/** A group of rows under its heading: a plugin's commands, or the entries no plugin declares. */
-export type EditorGroup = { readonly heading: string; readonly rows: readonly EditorRow[] };
+/**
+ * A group of rows under its heading: a plugin's commands, or the entries no plugin declares. `key` is the plugin's name
+ * (the same while its title loads), `""` for the entries no plugin declares.
+ */
+export type EditorGroup = { readonly key: string; readonly heading: string; readonly rows: readonly EditorRow[] };
 
 /**
  * `rows` (in their order) by plugin, the groups by the plugins' titles; the entries naming a command no plugin declares
  * last, under `unknownHeading`.
  */
 export function editorGroups(rows: readonly EditorRow[], unknownHeading: string): readonly EditorGroup[] {
-	const byPlugin = new Map<string, EditorRow[]>();
+	const byPlugin = new Map<string, { heading: string; rows: EditorRow[] }>();
 	const unknown: EditorRow[] = [];
 	for (const row of rows) {
 		if (row.kind === "unknown") {
 			unknown.push(row);
 			continue;
 		}
-		const listed = byPlugin.get(row.plugin);
-		if (listed === undefined) byPlugin.set(row.plugin, [row]);
-		else listed.push(row);
+		const listed = byPlugin.get(row.owner);
+		if (listed === undefined) byPlugin.set(row.owner, { heading: row.plugin, rows: [row] });
+		else listed.rows.push(row);
 	}
 	const groups = [...byPlugin]
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([heading, listed]) => ({ heading, rows: listed }));
-	return unknown.length === 0 ? groups : [...groups, { heading: unknownHeading, rows: unknown }];
+		.map(([key, { heading, rows: listed }]) => ({ key, heading, rows: listed }))
+		.sort((a, b) => a.heading.localeCompare(b.heading));
+	return unknown.length === 0 ? groups : [...groups, { key: "", heading: unknownHeading, rows: unknown }];
 }
 
 function order(row: EditorRow): string {

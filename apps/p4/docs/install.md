@@ -192,8 +192,8 @@ checks.
 ## On disk
 
 The pieces are kept apart, each once, and a build is a folder that points at the pieces it runs with. The folder is
-in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/Install` on
-macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `Runtime` folder is
+in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/install` on
+macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `runtime` folder is
 not used: a server started from there is the app's.
 
 ```
@@ -253,4 +253,4 @@ or `openssl`, and the enrollment code on standard input, never on a command line
 - **Names:** the command (`p4` for now; `pi` is the coding agent) and the URL on pi.dev.
 - **pi-env per system for the server:** "both" downloads all eight daemons; fetching a remote system's daemon from
   dl when an SSH host first needs it would leave seven out.
-- **Analytics** (ERNDL-1795): pi.dev counts the script's downloads; dl's downloads do not reach pi.dev.
+- **Analytics** (ERNDL-1795): pi.dev counts the script's downloads and Pi Roam servers send one `session_start` ping per active UTC day per server process (never with `PI_OFFLINE`); dl's downloads do not reach pi.dev.

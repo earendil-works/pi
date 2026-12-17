@@ -76,6 +76,10 @@ export const SearchFeed = searchPlugin.remote("feed", {
 	},
 });
 
+/** Code Mode history tools, named here for their transcript cards too. */
+export const HISTORY_SEARCH_TOOL = "history__search";
+export const HISTORY_READ_TOOL = "history__read";
+
 /** A positive Durable entry id as accepted by the history tools. */
 export const HistoryEntryId = int<EntryId>({ min: 1, max: Number.MAX_SAFE_INTEGER });
 

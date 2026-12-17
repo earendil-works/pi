@@ -5,36 +5,44 @@
 // with the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an
 // owner adds it back, under the same id; an enrollment syncs at once; a sign-in to another organization deletes none of
 // the first one's; the switch and adding back are an owner's, the machines Manage's only; and what the sync knows
-// survives a reload of the plugin. Unwoken, the next pass comes a minute after the last. The switch's store-only write
+// survives a reload of the plugin. Unwoken, the next pass comes once the interval the sync was built with passed, not
+// sooner, making a machine added at Radius meanwhile (the server's is `PASS_MS`; the case hands in a short one).
+// The switch's store-only write
 // (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits for it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type P4Principal,
 	sourceKey,
 	type ThingId,
 	until,
 	Workspace,
+	withAbortSignal,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
-import { RadiusAccess } from "../contract.server.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
-import { RadiusSync } from "../sync.ts";
+import { MachineSync, RadiusSync, type SyncParts } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
-import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
+import { machinesIn, RADIUS_BUILT_INS, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 
+// Each case changes the Pi's single Radius account or its sync. Keep only the plugins they use, also on reload.
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RadiusWorld;
 
 /** A server and the stand-in per case; the case's own errors (not closing's) must be none. */
 function eachCase(): void {
 	beforeEach(async () => {
-		w = await radiusWorld();
+		w = await radiusWorld({ leaveOut });
 	});
 	afterEach(async () => {
 		const errors = [...(w?.t.errors ?? [])];
@@ -249,24 +257,6 @@ describe("the sync of the owner's machines into Pi", () => {
 		assert.deepEqual(await names(), [["Enrolled box", box]], "made by the enrollment's sync");
 	});
 
-	// Waits out the sync's minute between passes (`PASS_MS`): a slow case, every gate runs it in a lane of its own.
-	it("passes again a minute after the last, unwoken: a machine added at Radius meanwhile is made in Pi then (slow)", async () => {
-		await w.signIn();
-		await w.sync();
-		const synced = performance.now();
-		const box = w.radius.add("Build box");
-		assert.equal(
-			(
-				await rowsUntil(
-					(now) => now.some((row) => row.server === box && row.inPi === "made"),
-					"the next pass made it",
-				)
-			).length,
-			1,
-		);
-		assert.ok(performance.now() - synced >= 59_000, "made by the minute's pass, not sooner");
-	});
-
 	it("deletes none of the machines of the organization signed in before", async () => {
 		const box = w.radius.add("Build box");
 		await w.signIn();
@@ -317,6 +307,73 @@ describe("the sync of the owner's machines into Pi", () => {
 		await w.sync();
 		assert.deepEqual(await listingUntil((now) => now.kind === "listed", "listed again"), { kind: "listed" });
 		assert.deepEqual(await rowsUntil(() => true, "the second account's rows"), []);
+	});
+});
+
+describe("the wait between passes", () => {
+	const SHORT_PASS_MS = 50;
+
+	it("passes again once its interval passed, unwoken, not sooner", async () => {
+		const account: RadiusAccessValue = {
+			gateway: "https://radius.test",
+			principal: "owner",
+			organization: "org-1",
+			token: async () => "token",
+		};
+		const server = "00000000-0000-4000-8000-000000000001";
+		const name = "Build box";
+		const pi = ids.workspace("pi");
+		const owner = ids.person("owner");
+		const thing = ids.thing("box", RadiusMachine);
+		const value = { on: true, machines: {} };
+		const lists: number[] = [];
+		const makes: unknown[] = [];
+		const written = Promise.withResolvers<void>();
+		const ended = new AbortController();
+		// Stand-ins for just the members a pass uses. The real sync follows the list, makes the thing and keeps it.
+		const parts = {
+			passMs: SHORT_PASS_MS,
+			access: { value: account },
+			api: {
+				list: async () => {
+					lists.push(performance.now());
+					return lists.length === 1 ? [] : [{ server, name, status: "online", lastSeenAt: "" }];
+				},
+			},
+			listing: { set() {} },
+			synced: {
+				value,
+				change: async (change: (draft: typeof value) => void) => {
+					change(value);
+					written.resolve();
+				},
+			},
+			things: {
+				pi: async () => pi,
+				owner: async () => owner,
+				make: async (args: unknown) => {
+					makes.push(args);
+					return { thing };
+				},
+				nameOf: async () => name,
+			},
+		} as unknown as SyncParts;
+		// The sync reads only the context's abort signal and hands it to its parts.
+		const running = new MachineSync(parts).run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+		try {
+			await written.promise;
+		} finally {
+			ended.abort();
+			await running.catch(() => {});
+		}
+		assert.equal(lists.length, 2, "made by the second pass");
+		const input = { server, name, organization: account.organization };
+		const by = { kind: "person", person: owner };
+		assert.deepEqual(makes, [{ kind: RadiusMachine.name, key: server, workspace: pi, name, input, by }]);
+		assert.deepEqual(value.machines, {
+			[server]: { organization: account.organization, name, place: { kind: "made", thing } },
+		});
+		assert.ok(lists[1] - lists[0] >= SHORT_PASS_MS - 1, `the second pass ${lists[1] - lists[0]} ms after the first`);
 	});
 });
 
@@ -385,7 +442,7 @@ describe("a reload of the Radius plugin", () => {
 	});
 
 	it("keeps what the sync knows: a machine deleted by hand stays deleted, a new one is made", async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
 		try {
 			radius.add("Build box");
 			await signInRadius(e.t.host, context);

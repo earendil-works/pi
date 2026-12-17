@@ -1,19 +1,25 @@
 // Messages as the person reads them on the page: everything that reaches the UI is a message.
 // A failed call's message is read off its error as a trust boundary: it came over a link.
 
+import { useSettled } from "@earendil-works/chord/react";
 import { hostLanguage, type Language, type MessageData, renderMessage, thingsMessages } from "@earendil-works/p4/v1";
 import { useHost } from "@earendil-works/p4/v1/web";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 /**
  * A message of any plugin (a tick's label, a denial) as text in the page's language, rendered as its plugin renders it
- * (Chord's `renderMessage`); its key until the page follows a language. One function per language, so a component
- * that passes it (or what is built on it, `useAction`'s `run`) on keeps its children's props.
+ * (Chord's `renderMessage`); its key until the page follows a language. The function reads the page's language at each
+ * call, so one kept past a change (a mount's callback, a memo) renders the current language and keeps no other (a
+ * plugin apply's retired translations go with it). One function per language, so a component that passes it (or what
+ * is built on it, `useAction`'s `run`) on keeps its children's props, and a language change reaches memoized children.
  */
 export function useMessageText(): (message: MessageData) => string {
 	const state = hostLanguage(useHost());
 	const language = useSyncExternalStore(state.subscribe, state.read, state.read);
-	return useCallback((message: MessageData) => messageText(message, language), [language]);
+	// The language this render shows, let go once a plugin apply changed it (`useSettled`, as Chord's `useMessages`).
+	useSettled(language);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new function per language, though it reads the language itself.
+	return useMemo(() => (message: MessageData) => messageText(message, state.read()), [state, language]);
 }
 
 /** `message` as text in `language` (Chord's `renderMessage`), or its key while no language is followed yet. */

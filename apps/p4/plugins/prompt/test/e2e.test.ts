@@ -350,7 +350,7 @@ describe("AGENTS.md files in the harness", () => {
 		);
 		const harness = await world.harness(context);
 		await ask(harness, "in work");
-		// Each move applies from the next run: every ask is one.
+		// Each move applies from the next request: every ask makes one.
 		world.settle(at(bare));
 		await ask(harness, "in bare");
 		world.settle(at(work));

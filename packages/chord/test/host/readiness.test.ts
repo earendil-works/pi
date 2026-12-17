@@ -13,6 +13,7 @@ import type { Request } from "../../src/host/staging.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
 import { expectCollected, flushed, instancesOf, linked, Server, type TestPrincipal } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 const Slow = local("app.slow", { version: 1, params: { id: int() }, members: { n: int() } });
 /** Every readiness started while this file runs, weakly. */
@@ -250,6 +251,60 @@ describe("Readiness: memory", () => {
 		expect(dependent.n.value).toBe(3);
 		expect(started.length).toBeGreaterThan(from);
 		await expectCollected(...started.slice(from));
+		await host.close(context);
+	});
+});
+
+describe("Readiness: what its refusal keeps (hot swap)", () => {
+	const Parent = local("gc.parent", { version: 1, params: {}, members: { n: int() } });
+
+	/**
+	 * `@gc/parent` at generation `generation`: at 1 its parent also gets a remote type whose placement (its plugin's
+	 * code) throws; a weak reference to that generation's code.
+	 */
+	function parent(generation: number) {
+		const code = { generation };
+		const Placed = remote("gc.placed", {
+			version: 1,
+			params: {},
+			hostAddress: () => {
+				throw new Error(`no address ${code.generation}`, { cause: () => code.generation });
+			},
+			state: { n: int() },
+		});
+		const facet = defineFacet((h) =>
+			h.serve(Parent, (_, self) => ({ n: generation === 1 ? self.get(Placed, {}).n : constant(code.generation) })),
+		);
+		return { plugins: [{ name: "@gc/parent", facet }], code: new WeakRef(code) };
+	}
+
+	it("a reload's report keeps an inert copy of a request refused at the start: the refusing code is collected", async () => {
+		const host = createHost({
+			address: Server(),
+			principal: { kind: "server" },
+			reloadDrainTimeout: 10,
+			onError: () => {},
+		});
+		await host.load(parent(0).plugins, context);
+		const { report, code } = await (async () => {
+			const { plugins, code } = parent(1);
+			return { report: await host.reload(plugins, context), code };
+		})();
+		expect(report.objects).toEqual([
+			{
+				object: "gc.parent",
+				kind: "parked",
+				cause: { kind: "broken", error: expect.objectContaining({ message: "gc.placed: no address 1" }) },
+			},
+		]);
+		// The successor runs its factory once the old attempt drained, and fails on the same refusal.
+		const held = host.hold(Parent, {}, context);
+		await waitFor(() => expect(held.state.value.kind).toBe("failed"));
+		await host.reload(parent(2).plugins, context);
+		await waitFor(() => expect(held.state.value.kind === "live" && held.n.value).toBe(2));
+		held.release();
+		await expectCollected(code);
+		expect(report.objects).toHaveLength(1);
 		await host.close(context);
 	});
 });

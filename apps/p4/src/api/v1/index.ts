@@ -520,6 +520,7 @@ export {
 	SIGN_OUT_PATH,
 	TOKEN_PROTOCOL,
 } from "../../app.ts";
+export { ArchivedPlace } from "../../things/archived-place.ts";
 // Which version of a kind a holder binds (the sessions plugin's holding, the secrets plugin's vault lookup).
 export {
 	type Advertised,
@@ -541,6 +542,7 @@ export {
 	Caller,
 	callerKeyOf,
 	GroupView,
+	groupRosterPlugin,
 	KeptClaim,
 	KeptFrom,
 	KeptRemoval,
@@ -559,6 +561,7 @@ export {
 } from "../../things/contract.ts";
 export { covers } from "../../things/declaration.ts";
 export { DefaultApp } from "../../things/default-app.ts";
+export { FilePolicy, FilePolicyRow, PolicyValuesView } from "../../things/file-policy.ts";
 // Names sorted and matched by words, one rule on every host.
 export {
 	compareNames,
@@ -628,6 +631,31 @@ export { Me, type MeValue } from "../../things/me.ts";
 export { messages as thingsMessages } from "../../things/messages.ts";
 export { MovePreview, MoveReport } from "../../things/moves.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
+// What every signed-in person sees of the plugins: one plugin's manifest by name, the names of those off.
+export {
+	manifestFields,
+	OffPlugins,
+	PluginInfo,
+	PluginInfoRow,
+	PluginManifestFields,
+} from "../../things/plugin-info.ts";
+// The device policy's restrictions as owners read them (target §4, "Policy").
+export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
+export { PolicyValues } from "../../things/policy-values-report.ts";
+// This Pi's public origin, for addresses a page hands to someone else.
+export { PublicOrigin } from "../../things/public-origin.ts";
+export {
+	type RaisedRequest,
+	Request,
+	type RequestId,
+	RequestInbox,
+	RequestInboxPage,
+	type RequestOutcome,
+	type RequestView,
+} from "../../things/request-contract.ts";
+export { Question } from "../../things/request-question.ts";
+export { custom, everyone, first, majority, quorum } from "../../things/request-rules.ts";
+export type { RequestDeclaration, RequestType } from "../../things/request-type.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,
@@ -664,17 +692,36 @@ export {
 	type SummaryFieldRef,
 } from "../../things/summary.ts";
 export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from "../../things/target-names.ts";
+export { type AnchorRange, TextAnchor, TextQuote } from "../../things/text-anchor.ts";
 // A thing named by key in a config file (`{ "thing": "<kind>:<key>" }`), read once where it is applied.
 export { type NamedThing, namedThing, ThingByKey } from "../../things/thing-by-key.ts";
 export { ThingPlace } from "../../things/thing-place.ts";
+export {
+	type SetTextOptions,
+	type TextMembers,
+	TextReplacement,
+	type TextWritten,
+	type ThingText,
+	type ThingTextAt,
+	type ThingTextOptions,
+} from "../../things/thing-text.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
 // What's new in a plugin: its CHANGELOG's entries above a version's heading.
 export { changelogSince } from "./shared/changelog.ts";
 export { checkValue } from "./shared/check-value.ts";
-// Config files' layers, sources and problems, and the reports `p4 config` and the agents' config tool carry (target §28).
-export { CONFIG_LAYERS, ConfigLayer, ConfigProblem, ConfigSource } from "./shared/config-layer.ts";
+// Config files' layers, their states' generations, where a layer's values come from and what is wrong with a source,
+// and the reports `p4 config` and the agents' config tool carry (target §28).
+export {
+	CONFIG_LAYERS,
+	type ConfigGeneration,
+	ConfigLayer,
+	ConfigProblem,
+	ConfigSource,
+	configSourceText,
+} from "./shared/config-layer.ts";
+export { ConfigFileReport, configReportLines } from "./shared/config-report.ts";
 export { described } from "./shared/described.ts";
 /** A size in bytes as people read it, in the current language ("1.3 MB"). */
 export { formatBytes } from "./shared/format-bytes.ts";
@@ -741,8 +788,9 @@ export {
 	parseKey,
 	stepText,
 } from "./shared/key-names.ts";
+export { isLoopback } from "./shared/loopback.ts";
 // What `p4 plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
-export { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
+export { dashedNameWarning, MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
 export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugin.ts";
 // A plugin's manifest (`plugin.json`), its bounds, where a plugin comes from, a plugin's text file as read (target §21).
@@ -758,19 +806,35 @@ export {
 export {
 	AppliedHost,
 	ApplyRecord,
+	ApplyScope,
 	Artifact,
 	BaseComparison,
+	Blocker,
+	ChangeAnswer,
 	FailedPlugin,
 	HostFailures,
 	PluginMarks,
+	PluginOnOff,
 	PluginRow,
+	PluginRowKey,
 	PluginSourceKey,
+	PluginSwitch,
+	PluginsPolicy,
+	PluginVerdict,
 	ProblemRow,
+	RecheckAnswer,
+	RequiredWhy,
 	Rollout,
 	RunningHost,
 	ServerBase,
+	ShadowedBy,
+	SOURCE_TEXT_MAX,
 	SourceLayer,
 	SourceOutcome,
+	SourceOutcomeEntry,
+	SwitchLock,
+	SwitchRefusal,
+	SwitchRequest,
 	shownVersion,
 	UpdateCheck,
 } from "./shared/plugin-state.ts";

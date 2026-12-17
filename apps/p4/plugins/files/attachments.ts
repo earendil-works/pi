@@ -1,12 +1,11 @@
-// Where a file attached to a message lands (`Files.attach`): the workspace's uploads folder in the machine's home,
-// outside any project.
+// Where a file attached to a message lands (`Files.attach`): the workspace's folder in the machine's uploads folder
+// (`MachineHost.uploads`, Pi's uploads folder where the machine's system puts it), outside any project.
 // Each file gets a random prefix before the person's name (`3fa9c21b-image.png`): two pastes of `image.png` at once
 // never meet, with no check that could race (the upload route's rename replaces what is there).
 
 import { randomBytes } from "node:crypto";
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
-import { UPLOADS_FOLDER } from "./contract.ts";
 import { joined, must, placedIn } from "./places.ts";
 
 /** Where `name`, attached in `workspace`, lands on `at`: the uploads folder made, the file's full path in it. */
@@ -16,7 +15,7 @@ export async function attachTarget(
 	name: string,
 	context: Context,
 ): Promise<{ readonly folder: string; readonly path: string }> {
-	const folder = joined(joined(at.home, UPLOADS_FOLDER), workspace);
+	const folder = joined(at.uploads, workspace);
 	must(await at.env.createDir(folder, { recursive: true }, context));
 	return placedIn(at, folder, attachedName(name, randomBytes(4).toString("hex")), context);
 }

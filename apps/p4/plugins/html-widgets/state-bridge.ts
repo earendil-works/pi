@@ -3,18 +3,24 @@
 // the plugin's web bundle; the view posts its code into the frame, and the inline bridge (`frame.ts`) runs it, gives it
 // the channel to the view and hands it what the widget asked of `pi.state` meanwhile.
 //
-// A change runs the widget's function on a Delta draft of what the frame shows, posts the ops it recorded and shows them
-// at once. It stays on top of every value the server pushes until the server said which revision holds it and a pushed
-// value is at least that revision; refused, it is dropped and the promise rejects. A widget only draws from `watch` and
-// changes through `change`: the optimism is this module's.
+// A change runs the widget's function on a Delta draft of what the frame shows, posts the ops it recorded, then shows
+// them: posted before any watcher runs, so a watcher that changes the state again posts after it, in order. It stays on
+// top of every value the server pushes until the server said which revision holds it and a pushed value is at least
+// that revision; refused, it is dropped and the promise rejects. Each change is replayed on its own over a pushed value:
+// one that doesn't apply there (another person removed what it changes, or a change of the frame's it built on was
+// refused) is not drawn, the others are. A posted change is settled only by its own answer, never by a replay: the
+// server applies it to its own state, which may well take it. A widget only draws from `watch` and changes through
+// `change`: the optimism is this module's.
 
-import { applyImmutableBatches, type Draft, type Op, track } from "@earendil-works/chord/delta";
+import { applyImmutable, type Draft, type Op, track } from "@earendil-works/chord/delta";
+import type { Static } from "@earendil-works/p4/v1";
+import type { WidgetStateValue } from "./contract.ts";
 
 /** A widget's state: one JSON object. */
-type State = Record<string, unknown>;
+type State = Static<typeof WidgetStateValue>;
 
 /** What the inline bridge gives: post to the view, and hear what it posts (already checked to be this channel's). */
-export type StateChannel = {
+type StateChannel = {
 	readonly post: (message: Record<string, unknown>) => void;
 	readonly listen: (heard: (message: Record<string, unknown>) => void) => void;
 };
@@ -54,10 +60,15 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 	const watchers = new Set<(state: State, info: StateInfo) => void>();
 	const loaded: ((state: State) => void)[] = [];
 	let changes = 0;
+	// Bumped at every showing: a watcher that changed the state meanwhile showed a newer one, which the watchers left
+	// already got, so the older showing stops there.
+	let showings = 0;
 	const unconfirmed = () => batches.filter((batch) => batch.revision === undefined).length;
 	const tell = (state: State) => {
+		const showing = ++showings;
 		const info = { pending: unconfirmed() };
 		for (const watcher of [...watchers]) {
+			if (showing !== showings) return;
 			try {
 				watcher(state, info);
 			} catch (error) {
@@ -73,13 +84,15 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 			const held = batches[at]!.revision;
 			if (held !== undefined && held <= revision) batches.splice(at, 1);
 		}
-		shown =
-			batches.length === 0
-				? server
-				: applyImmutableBatches(
-						server,
-						batches.map((batch) => batch.ops),
-					);
+		let value = server;
+		for (const batch of batches) {
+			try {
+				value = applyImmutable(value, batch.ops);
+			} catch {
+				// Not drawn over this value; its answer still settles it.
+			}
+		}
+		shown = value;
 		tell(shown);
 	};
 	channel.listen((message) => {
@@ -136,12 +149,12 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 			prepared.abort();
 			if (ops.length === 0) return Promise.resolve();
 			changes += 1;
-			const id = `${changes}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+			const id = String(changes);
 			const settled = new Promise<void>((resolve, reject) => {
 				batches.push({ id, ops, revision: undefined, resolve, reject });
 			});
-			show();
 			channel.post({ kind: "change", id, ops });
+			show();
 			return settled;
 		},
 	};

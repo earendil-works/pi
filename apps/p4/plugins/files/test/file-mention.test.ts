@@ -2,7 +2,7 @@
 // facets, a fixture holding, a faux model; ERNDL-710): a session holding This device with Work, its main conversation
 // working in a folder there, sends a mention of a file in it and the model reads the file's text with its machine and
 // path; Work withheld (the holding drops This device), the conversation's tools have no environment and the next
-// mention of it is unavailable: neither its path nor its text reaches the model.
+// mention of it is unavailable: its ids (the machine and the path) reach the model, its text doesn't.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -99,7 +99,7 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 	return entries.filter(({ kind }) => kind === INPUT_ENTRY).at(-1)!;
 }
 
-it("reads a mentioned file through the conversation's tools; Work withheld, the mention is unavailable with nothing", async () => {
+it("reads a mentioned file through the conversation's tools; Work withheld, the mention is unavailable: its ids, no text", async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
 	const path = join(folder, "deploy.md");
 	await writeFile(path, "step one\nstep two\n");
@@ -120,7 +120,7 @@ it("reads a mentioned file through the conversation's tools; Work withheld, the 
 	world.hold(holding(false));
 	const withheld = await send(world, path, "r-withheld");
 	assert.equal(inputMentions(withheld)[0]?.outcome, "unavailable");
-	assert.ok(!JSON.stringify(withheld.model).includes(folder), "no path once Work is withheld");
+	assert.ok(JSON.stringify(withheld.model).includes(`path=\\"${path}\\"`), "its path, an id, once Work is withheld");
 	assert.ok(!JSON.stringify(withheld.model).includes("step one"), "no text once Work is withheld");
 	assert.deepEqual(world.errors, []);
 });

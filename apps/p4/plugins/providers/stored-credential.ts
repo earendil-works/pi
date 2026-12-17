@@ -68,13 +68,15 @@ export const RELEASED = { holder: "" } as const;
  * One request's auth from `stored`, the credential its owner's row selects now: refreshed when it expired, under the
  * row's lease (`row`, the owner's writes). Throws `pi.providers.sign-in-again` while it needs a sign-in again (a
  * refresh refused, a credential unusable or refused by pi-ai, cooling), `pi.providers.auth-failed` for any other
- * failure (logged by pi-ai's error code only). The owner runs one at a time per credential.
+ * failure (logged by pi-ai's error code only). The owner runs one at a time per credential. The caller waits within
+ * `signal` (the request's budget), never longer.
  */
 export async function authorizeStored(
 	stored: StoredCredential,
 	pi: Provider,
 	row: CredentialRow,
 	ctx: Ctx<P4Principal>,
+	signal?: AbortSignal,
 ): Promise<RequestAuth> {
 	if (cooling(stored.failedAt)) throw needsSignIn(stored.thing);
 	const authorization: Authorization = { needsSignIn: false };
@@ -85,8 +87,11 @@ export async function authorizeStored(
 	models.setProvider(pi);
 	let result: AuthResult | undefined;
 	try {
-		result = await models.getAuth(pi.id);
+		// The caller waits within `signal`; an OAuth rotation under way goes on and is saved without it (pi-ai's own rule).
+		result = await models.getAuth(pi.id, signal === undefined ? undefined : { signal });
 	} catch (error) {
+		// The request's budget ended: its own refusal, no failure of the credential.
+		signal?.throwIfAborted();
 		reportError(`providers: ${stored.thing}: its request auth failed`, nameOf(error), ctx);
 		if (authorization.needsSignIn) throw needsSignIn(stored.thing);
 		// pi-ai's OAuth refusal outside a refresh (its `toAuth` refusing a credential, one of another Radius gateway,

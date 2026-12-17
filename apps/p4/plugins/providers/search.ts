@@ -4,11 +4,17 @@
 
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 
-/** `rows` filtered by `query` (see the file's head); a provider with no model left is left out. No query: all. */
-export function filtered(rows: readonly ProviderRows[], query: string | undefined): ProviderRows[] {
+/**
+ * `rows` filtered by `query` (see the file's head); a provider with no model left is left out. No query: all. Chat
+ * models' rows and image or classifier models' alike.
+ */
+export function filtered<
+	M extends { readonly name: string; readonly model: string },
+	R extends Pick<ProviderRows, "name" | "providerName"> & { readonly models: readonly M[] },
+>(rows: readonly R[], query: string | undefined): R[] {
 	const words = searchWords(query ?? "");
 	if (words.length === 0) return [...rows];
-	const result: ProviderRows[] = [];
+	const result: R[] = [];
 	for (const row of rows) {
 		const provider = providerWords(row);
 		const models = row.models.filter((model) =>

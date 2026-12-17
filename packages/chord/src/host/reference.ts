@@ -28,21 +28,13 @@ import {
 	takesNoArgs,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
-import { invalid, sameCause, stackless } from "../data/internal.ts";
+import { handedOut, invalid, keptCause, keptError, sameCause, stackless } from "../data/internal.ts";
 import { Keyed, type KeyedSlot, type SealToken, Singleton } from "../documents/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { RETRY_HOPS } from "../link/internal.ts";
 import { appended, NO_ITEMS } from "../lists.ts";
 import { SmallSet } from "../small-set.ts";
-import {
-	type Batch,
-	Constant,
-	type DeriveSource,
-	handedOut,
-	openWhenValued,
-	Source,
-	startable,
-} from "../state/internal.ts";
+import { type Batch, Constant, type DeriveSource, openWhenValued, Source, startable } from "../state/internal.ts";
 import { storedText } from "../store/text.ts";
 import type { NativeWatchable, Watch, Watchable } from "../watch.ts";
 import type { PinnedKey } from "./attempt.ts";
@@ -758,13 +750,12 @@ export class Binding implements Holder, UnboundRequest {
 	wait(cause: FailureCause | undefined, place: () => void, leave: () => void): void {
 		const state = this.#state;
 		if (state.kind !== "unbound") return;
-		// Kept while it waits: its stack made text now, so it keeps none of the frames' objects (an ended instance's).
-		if (cause !== undefined) void cause.error.stack;
 		// Waiting again for the same cause (placed again and refused again) is no change: the same state, no frame.
 		const last = this.#waited;
 		const same = cause !== undefined && last !== undefined && sameCause(last.cause, cause);
+		// Kept while it waits: an inert copy (it keeps nothing of an ended instance's or a plugin's code).
 		const failure: Failed | undefined =
-			cause === undefined || same ? last : { kind: "failed", cause, retryAt: undefined };
+			cause === undefined || same ? last : { kind: "failed", cause: keptCause(cause), retryAt: undefined };
 		this.#waited = failure;
 		const { batch, dependent } = state;
 		this.#state = { kind: "waiting", batch, dependent, failure, place, leave };
@@ -788,7 +779,8 @@ export class Binding implements Holder, UnboundRequest {
 	refuse(cause: FailureCause, bind: () => void): void {
 		const state = this.#state;
 		if (state.kind !== "unbound") return;
-		const failure: Failed = { kind: "failed", cause, retryAt: undefined };
+		// Kept until a retry: an inert copy (a host address's or a route's throw keeps its code).
+		const failure: Failed = { kind: "failed", cause: keptCause(cause), retryAt: undefined };
 		this.#state = { kind: "refused", batch: state.batch, dependent: state.dependent, failure, bind };
 		this.moved();
 	}
@@ -918,8 +910,8 @@ export class Binding implements Holder, UnboundRequest {
 		const granted = this.#projection?.to;
 		if (kept !== undefined || granted === undefined || !state.grantable.has(member) || granted.has(member))
 			return kept;
-		// Its stack made text now: a kept error with unformatted frames would keep what made it (the host) alive.
-		return { kind: "failed", error: handedOut(notGranted(state.label, member)) };
+		// Kept: an inert copy (a kept error's frames would keep what made it, the host, alive).
+		return { kind: "failed", error: keptError(notGranted(state.label, member)) };
 	}
 
 	/** The source of state member `member`, made by its first use, following what its target shows now. */
@@ -1318,9 +1310,9 @@ export class Binding implements Holder, UnboundRequest {
 
 	/** Ends it from `previous`, its state until now, with `error`, keeping `last` (see `end`). */
 	#end(previous: Unended, error: ChordError, last: LastState): void {
-		// Kept by `ref.state`: its stack is made text now, so the error holds none of the frames' objects.
-		void error.stack;
-		const ended: Ended = { kind: "ended", error };
+		// Its callers and its sources get the error now (its stack made text); `ref.state` keeps an inert copy.
+		handedOut(error);
+		const ended: Ended = { kind: "ended", error: keptError(error) };
 		const { label } = this;
 		const { grantable } = currentVersion(this.contract);
 		const released: Released = { kind: "released", state: ended, last: last.members, label, grantable };
@@ -1735,7 +1727,7 @@ function keptFrom(followed: Followed, attached: unknown): Kept | undefined {
 		case "live":
 			return keptOf(followed.source);
 		case "lacking":
-			return { kind: "failed", error: handedOut(followed.error) };
+			return { kind: "failed", error: keptError(followed.error) };
 		case "loading":
 		case "failed":
 			return followed.last !== undefined && followed.instance === attached ? keptOf(followed.last) : undefined;

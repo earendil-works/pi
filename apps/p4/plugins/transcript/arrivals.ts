@@ -29,7 +29,7 @@ export class Arrivals {
 	readonly #wanted: (tool: string) => boolean;
 	/** Top-level calls seen running, by call id. */
 	readonly #watched = new Map<string, Watched>();
-	/** The committed calls, by call id: whose turn a call is in. */
+	/** The committed calls, by call id: a call's arguments. */
 	#refs: ReadonlyMap<string, CallRef> = new Map();
 	/** Whether the first live slots were read: what showed then was there when the transcript came. */
 	#started = false;
@@ -46,7 +46,7 @@ export class Arrivals {
 		this.#tell = tell;
 	}
 
-	/** The committed calls now (the rows' `CallRef`s), for the turns. */
+	/** The committed calls now (the rows' `CallRef`s), for their arguments. */
 	refs(refs: ReadonlyMap<string, CallRef>): void {
 		this.#refs = refs;
 	}
@@ -75,7 +75,7 @@ export class Arrivals {
 		for (const [parent, group] of nested) {
 			const watched = this.#watched.get(parent);
 			if (watched === undefined) continue;
-			for (const slot of group) if (this.#wanted(slot.name)) this.#nestedSlot(slot, parent, watched);
+			for (const slot of group) if (this.#wanted(slot.name)) this.#nestedSlot(slot, watched);
 		}
 	}
 
@@ -95,7 +95,7 @@ export class Arrivals {
 	}
 
 	/** A script's call's slot: kept while it runs, told once it shows ended without error. */
-	#nestedSlot(slot: LiveNestedSlot, parent: string, watched: Watched): void {
+	#nestedSlot(slot: LiveNestedSlot, watched: Watched): void {
 		if (watched.told.has(slot.callId)) return;
 		if (slot.summary === undefined) {
 			watched.running.set(slot.callId, { args: slot.arguments, details: slot.details });
@@ -105,7 +105,7 @@ export class Arrivals {
 		const seen = watched.running.get(slot.callId);
 		watched.told.add(slot.callId);
 		watched.running.delete(slot.callId);
-		if (!slot.summary.isError) this.#end(slot.name, slot.arguments, slot.details ?? seen?.details, parent);
+		if (!slot.summary.isError) this.#end(slot.name, slot.arguments, slot.details ?? seen?.details);
 	}
 
 	/** Result entry `entry`: its call ends, and a script's calls not told yet end by its list. */
@@ -116,19 +116,19 @@ export class Arrivals {
 		if (message === undefined || id === undefined || watched === undefined) return;
 		this.#watched.delete(id);
 		if (this.#wanted(watched.name) && message.isError !== true)
-			this.#end(watched.name, this.#refs.get(id)?.args ?? {}, message.details ?? watched.details, id);
+			this.#end(watched.name, this.#refs.get(id)?.args ?? {}, message.details ?? watched.details);
 		if (message.toolName !== CODEMODE_TOOL) return;
 		// Code mode's result lists a script's calls in `details.calls` (its schema).
 		for (const each of (message.details as { calls?: readonly ListedCall[] } | undefined)?.calls ?? []) {
 			const callId = `${id}/c${each.id}`;
 			if (each.status !== "ok" || watched.told.has(callId) || !this.#wanted(each.name)) continue;
 			const seen = watched.running.get(callId);
-			this.#end(each.name, seen?.args ?? argumentsOf(each.args), seen?.details, id);
+			this.#end(each.name, seen?.args ?? argumentsOf(each.args), seen?.details);
 		}
 	}
 
-	#end(name: string, args: JsonObject, details: JsonValue | undefined, topLevel: string): void {
-		this.#tell({ name, session: this.#session, args, details, turn: this.#refs.get(topLevel)?.turn });
+	#end(name: string, args: JsonObject, details: JsonValue | undefined): void {
+		this.#tell({ name, session: this.#session, args, details });
 	}
 }
 

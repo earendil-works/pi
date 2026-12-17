@@ -13,11 +13,12 @@
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
 // the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed grouped
 // with its own tabs, the pending tab's place taken by the next pending view, a side entry only `open` opens not in the
-// "+" menu; and the "+" menu's: a pick placed from its group, an entry with one tab offered only while it isn't open. A
-// rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
+// "+" menu; and the "+" menu's: a pick placed from its group, an entry with one tab offered only while it isn't open;
+// and the rail's pins: Unpin only on a pinned row, Pin first and only on a session's row, a pinned session not repeated
+// in its level, Pinned empty without pins, its rows' focus, paths and render cost. A rail dialog keeping its row's
+// levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
 // dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
-// by hand (through `heavy.sh test`; the
-// page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// by hand (the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -32,6 +33,7 @@ const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
 const STRIP_STAND_INS = [`${C}/test/session-strip.stand-ins.test.tsx`];
+const RAIL_STAND_INS = [`${C}/test/rail-view.stand-ins.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -264,8 +266,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the coding app fills the page's main area",
 		file: `${C}/coding.module.css`,
-		find: "\tflex: 1;\n\tmin-block-size: 0;\n}\n\n.sidebar",
-		replace: "\tmin-block-size: 0;\n}\n\n.sidebar",
+		find: "\tflex: 1;\n\tmin-block-size: 0;\n}\n\n/* The rows' fills",
+		replace: "\tmin-block-size: 0;\n}\n\n/* The rows' fills",
 		tests: APP,
 		fails: "the coding app fills the main area",
 	},
@@ -477,9 +479,55 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b things here and from above apart, the hidden ones apart",
 		file: `${C}/rail-model.ts`,
-		find: "const above = rows.filter((row) => row.from !== null && !row.hidden).map(rowOf);",
-		replace: "const above = rows.filter((row) => row.from !== null).map(rowOf);",
+		find: "const above = shown.filter(({ row }) => row.from !== null && !row.hidden).map(rowOf);",
+		replace: "const above = shown.filter(({ row }) => row.from !== null).map(rowOf);",
 		tests: MODEL,
+	},
+	{
+		rule: "4b of an override kind from above only the one in effect",
+		file: `${C}/rail-model.ts`,
+		find: "const shown = rows.filter((row) => !overridden.has(row)).map(",
+		replace: "const shown = rows.map(",
+		tests: MODEL,
+	},
+	{
+		rule: "4b a thing whose name another of its level's has shows its kind",
+		file: `${C}/rail-model.ts`,
+		find: "const kindTitle = twice.has(key) ? kindTitleOf(row.kind, name, titleOf) : undefined;",
+		replace: "const kindTitle = undefined;",
+		tests: MODEL,
+	},
+	{
+		rule: "a thing named as another says its own kind's title, not its group's heading",
+		file: `${C}/rail-model.ts`,
+		find: "const kindTitle = twice.has(key) ? kindTitleOf(row.kind, name, titleOf) : undefined;",
+		replace: "const kindTitle = twice.has(key) ? grouping.groupOf(row.kind).title : undefined;",
+		tests: MODEL,
+		fails: "each its own kind's title",
+	},
+	{
+		rule: "a disabled thing's name is apart: one shown under the same name says no kind",
+		file: `${C}/rail-model.ts`,
+		find: 'row.hidden ? "disabled:" : ""',
+		replace: '""',
+		tests: MODEL,
+		fails: "a disabled one's name is apart",
+	},
+	{
+		rule: "an open place with nothing to show says so; one with rows never",
+		file: `${C}/rail-sections.tsx`,
+		find: " && level.sessions.length + level.places.length === 0",
+		replace: "",
+		tests: [`${C}/test/rail-states.test.tsx`],
+		fails: "no note where there are rows",
+	},
+	{
+		rule: "a click on a session's mark opens its row: only a failed mark (its tooltip) is above the link",
+		file: `${C}/rail.module.css`,
+		find: '.status:has([data-session-mark="failed"]), .end a)',
+		replace: ".status, .end a)",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "only a failed mark is under the pointer",
 	},
 	{
 		rule: "4b a dialog's late close leaves the next dialog open",
@@ -506,9 +554,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a level's things come after its sessions and places",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t\t{level.places.map(item)}\n\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n",
+		find: "\t\t\t<SideNavigation.List>\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n\t\t\t{model.showThings && held.present ? (\n\t\t\t\t<LevelThingsGroup model={model} none={none} path={held.path} workspace={level.workspace} />\n\t\t\t) : (\n\t\t\t\tnone\n\t\t\t)}\n",
 		replace:
-			"\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n\t\t\t\t{level.places.map(item)}\n",
+			"\t\t\t{model.showThings && held.present ? (\n\t\t\t\t<LevelThingsGroup model={model} none={none} path={held.path} workspace={level.workspace} />\n\t\t\t) : (\n\t\t\t\tnone\n\t\t\t)}\n\t\t\t<SideNavigation.List>\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n",
 		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
@@ -559,6 +607,35 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),',
 		replace: "linkOf: (row) => inputs.links.href(targetOf(row)),",
 		tests: MODEL,
+	},
+
+	{
+		rule: "a row drags its mention only where its type is on the page",
+		file: `${C}/rail-model.ts`,
+		find: "return part !== undefined && inputs.mentionTypes?.has(part.type) ? part : undefined;",
+		replace: "return part;",
+		tests: MODEL,
+	},
+	{
+		rule: "a session's row drags a session mention, not a workspace's",
+		file: `${C}/rail-model.ts`,
+		find: ": row.workspaceKind === SessionWorkspace.name\n\t\t\t\t? mentionPart(SessionMention",
+		replace: ": false\n\t\t\t\t? mentionPart(SessionMention",
+		tests: MODEL,
+	},
+	{
+		rule: "a row's mention is kept per row",
+		file: `${C}/rail-model.ts`,
+		find: "\tif (known !== undefined) return known;\n",
+		replace: "",
+		tests: MODEL,
+	},
+	{
+		rule: "a rail row's link drags its mention",
+		file: `${C}/rail-row-view.tsx`,
+		find: "dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);",
+		replace: "",
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{
@@ -617,8 +694,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader isn't let in on is never moved",
 		file: `${C}/rail-model.ts`,
-		find: "if (here && move !== undefined && !row.fixed && row.letIn)",
-		replace: "if (here && move !== undefined && !row.fixed)",
+		find: "if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)",
+		replace: "if (here && move !== undefined && !row.fixed && !row.kept)",
 		tests: MODEL,
 	},
 
@@ -680,6 +757,102 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const railRoot = root ?? path[0]?.workspace ?? piId;",
 		replace: "const railRoot = root ?? path[0]?.workspace;",
 		tests: APP_STAND_INS,
+	},
+	{
+		rule: "4b a session never folds: its things are its header's, not the rail's",
+		file: `${C}/rail-model.ts`,
+		find: "\t\tfolds: holdsOwn,\n",
+		replace: '\t\tfolds: (row) => row.kind === "workspace" && row.presence.kind === "present",\n',
+		tests: MODEL,
+		fails: "a session row has no fold",
+	},
+	{
+		rule: "4b a row whose kind gives a mark has no lead: a session starts with its name",
+		file: `${C}/rail-model.ts`,
+		find: 'lead: holdsOwn(row) ? "fold" : entry?.mark === undefined ? "icon" : "none",',
+		replace: 'lead: holdsOwn(row) ? "fold" : "icon",',
+		tests: MODEL,
+		fails: "a session row has no lead",
+	},
+	{
+		rule: "4b a place that folds keeps its fold as its lead, its kind giving a mark or not",
+		file: `${C}/rail-model.ts`,
+		find: 'lead: holdsOwn(row) ? "fold" : entry?.mark === undefined ? "icon" : "none",',
+		replace: 'lead: entry?.mark !== undefined ? "none" : holdsOwn(row) ? "fold" : "icon",',
+		tests: MODEL,
+		fails: "a place given a mark keeps its fold",
+	},
+	{
+		rule: "4b a row draws the lead its look gives: none, a session starts with its name",
+		file: `${C}/rail-row-view.tsx`,
+		find: '\t\tcase "none":\n\t\t\treturn null;\n',
+		replace: '\t\tcase "none":\n\t\t\treturn <span className={styles.lead}>{icon}</span>;\n',
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "a session row starts with its link",
+	},
+	{
+		rule: "4b a session's mark at its row's end, in its time's place",
+		file: `${C}/rail-menu.tsx`,
+		find: '\t\t\t\t\t<span className={styles.status} data-coding-status="">\n\t\t\t\t\t\t{status}\n\t\t\t\t\t</span>\n',
+		replace: "\t\t\t\t\t<span />\n",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "data-coding-status",
+	},
+	{
+		rule: "one end cell, last on a row: the marks and the times one column at the rows' edge",
+		file: `${C}/rail-menu.tsx`,
+		find: "\t\t\t{after}\n\t\t</span>",
+		replace: "\t\t\t<span />\n\t\t\t{after}\n\t\t</span>",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "the cell last on its line",
+	},
+	{
+		rule: "a session's mark shows in its time's place, an idle one's time where the marks end",
+		file: `${C}/rail.module.css`,
+		find: ".cell:has(> .status:not(:empty)) > .meta {",
+		replace: ".cell:has(> .status) > .meta {",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "data-coding-session-time",
+	},
+	{
+		rule: "a failed session's menu starts with its failure (⋯ covers its mark on a desktop's hover)",
+		file: `${C}/rail-menu.tsx`,
+		find: 'note: row.kind === "thing" && row.fixed ? t("fixed") : failure,',
+		replace: 'note: row.kind === "thing" && row.fixed ? t("fixed") : null,',
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "data-coding-note",
+	},
+	{
+		rule: "on a device without hover a place's lead is its chevron, saying open or folded",
+		file: `${C}/rail.module.css`,
+		find: "@media (hover: none) {\n\t.foldLead > .leadIcon {",
+		replace: "@media (hover: none) and (hover: hover) {\n\t.foldLead > .leadIcon {",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "on touch a place's lead is its chevron",
+	},
+	{
+		rule: "4b an archived session starts with its name, as a live one does",
+		file: `${C}/rail-sections.tsx`,
+		find: "\t\t\t{row.kind === SessionWorkspace.name ? null : (\n\t\t\t\t<span className={styles.lead}>",
+		replace: "\t\t\t{false ? null : (\n\t\t\t\t<span className={styles.lead}>",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "archived at",
+	},
+	{
+		rule: "4b the Archive's note stands where its rows' names would",
+		file: `${C}/rail-sections.tsx`,
+		find: '\t\t<div style={useNested().style}>\n\t\t\t<Text className={styles.quiet} data-coding-archive-note="">',
+		replace: '\t\t<div>\n\t\t\t<Text className={styles.quiet} data-coding-archive-note="">',
+		tests: [`${C}/test/app-frame.test.ts`],
+		fails: "the note at",
+	},
+	{
+		rule: "4b a place's things have no label, the root's alone",
+		file: `${C}/rail-sections.tsx`,
+		find: "\t\t\t{atRoot ? (\n\t\t\t\t<SideNavigation.GroupLabel",
+		replace: "\t\t\t{true ? (\n\t\t\t\t<SideNavigation.GroupLabel",
+		tests: [`${C}/test/rail-view.test.ts`],
+		fails: "a place's things have no label",
 	},
 	{
 		rule: "4b a level's things are held only while it is expanded",
@@ -753,16 +926,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a kept session's location is shown read only until the retry",
 		file: `${C}/start-composer.tsx`,
-		find: 'kept.kind === "ready" ? (',
-		replace: "false ? (",
+		find: 'kept.kind === "ready"\n\t\t\t? { kind: "kept", value: kept.location }',
+		replace: 'false\n\t\t\t? { kind: "kept", value: kept.location }',
 		tests: [`${C}/test/start-retry.test.ts`],
 		fails: '[data-sessions-location-words]")?.textContent.includes("p3")',
 	},
 	{
 		rule: "ERNDL-1810: a session made in the kept one's stead works where the screen showed",
 		file: `${C}/start-composer.tsx`,
-		find: 'const at = kept.kind === "ready" ? { kept: kept.session, location: kept.location } : { kept: undefined };',
-		replace: 'const at = { kept: kept.kind === "ready" ? kept.session : undefined };',
+		find: 'location: kept.location === null ? null : ({ kind: "folder", location: kept.location } as const),',
+		replace: "location: chosen.location,",
 		tests: [`${C}/test/start-retry.test.ts`],
 		fails: "made at Home, as the screen showed",
 	},
@@ -805,6 +978,150 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (abort.signal.aborted) return;",
 		tests: [`${C}/test/start-apply.test.ts`],
 		fails: "nothing said",
+	},
+	{
+		rule: "Unpin does not depend on Locate",
+		file: `${C}/rail-data.tsx`,
+		find: "return useAnswer(marks, value);",
+		replace: 'return useAnswer(unpin && marks.kind === "ready" ? located : marks, value);',
+		tests: RAIL_STAND_INS,
+		fails: "Locate failure does not replace Unpin",
+	},
+	{
+		rule: "the Pinned section shows the failed list's words",
+		file: `${C}/rail-pinned.tsx`,
+		find: "<ErrorLine text={pinned.error} />",
+		replace: '<ErrorLine text="Other" />',
+		tests: RAIL_STAND_INS,
+		fails: "the failed list says why",
+	},
+	{
+		rule: "the menu shows failed marks' words",
+		file: `${C}/rail-menu.tsx`,
+		find: "<ErrorLine text={marks.error} />",
+		replace: '<ErrorLine text="Other" />',
+		tests: RAIL_STAND_INS,
+		fails: "failed marks say why in the menu",
+	},
+	{
+		rule: "no Pin where the list is refused",
+		file: `${C}/rail-data.tsx`,
+		find: "applies && use(CanPin)",
+		replace: "applies",
+		tests: RAIL_STAND_INS,
+		fails: "no Pin at an inert root",
+	},
+	{
+		rule: "opening a pinned session leaves every level folded",
+		file: `${C}/rail-data.tsx`,
+		find: 'if (focus?.kind === "workspace" && inPinned(focus.workspace)) return;',
+		replace: "",
+		tests: RAIL_STAND_INS,
+		fails: "Pinned opens no level of its path",
+	},
+	{
+		rule: "Move from Pinned starts at the parent",
+		file: `${C}/rail-model.ts`,
+		find: "parent: row.path.at(-2)!,",
+		replace: "parent: row.path.at(-3)!,",
+		tests: MODEL,
+		fails: "Move starts at the pinned session's parent",
+	},
+	{
+		rule: "a pinned row's facts leave levels alone",
+		file: `${C}/rail-sections.tsx`,
+		find: "const children = same ? kept : visible;",
+		replace: "const children = same && all?.length === visible?.length ? kept : visible;",
+		tests: [`${C}/test/render-counts.test.ts`],
+		fails: "a pinned row's facts render no level",
+	},
+	{
+		rule: "Pin hands focus to the moved row",
+		file: `${C}/rail-menu.tsx`,
+		find: "target = find(pinned, row.workspace);",
+		replace: "",
+		tests: RAIL_STAND_INS,
+		fails: "Pin focuses the moved row",
+	},
+	{
+		rule: "Unpin behind a fold focuses the nearest visible place",
+		file: `${C}/rail-menu.tsx`,
+		find: "i >= 0 && !target",
+		replace: "i === destination.path.length - 1",
+		tests: RAIL_STAND_INS,
+		fails: "focus the nearest visible place",
+	},
+	{
+		rule: "Unpin focuses Places in a replacement rail",
+		file: `${C}/rail-menu.tsx`,
+		find: "find(places, destination.path[i])",
+		replace: "find(rail, destination.path[i])",
+		tests: RAIL_STAND_INS,
+		fails: "Unpin skips the plugin's copy",
+	},
+	{
+		rule: "Archive and focus share one neighbour lookup",
+		file: `${C}/rail-model.ts`,
+		find: "if (kept?.session === row.workspace) return kept.next;",
+		replace: "",
+		tests: MODEL,
+		fails: "focus does not scan the siblings again",
+	},
+	{
+		rule: "Unpin only on a pinned row",
+		file: `${C}/rail-model.ts`,
+		find: "const pinned = isPinned(row);",
+		replace: "const pinned = false;",
+		tests: MODEL,
+		fails: "Unpin only on a pinned row",
+	},
+	{
+		rule: "the tree leaves out exactly the pins shown",
+		file: `${C}/rail-sections.tsx`,
+		find: "!pins.has(row.workspace)",
+		replace: "!new Set([...pins].slice(0, 50)).has(row.workspace)",
+		tests: RAIL_STAND_INS,
+		fails: "only a listed pin leaves its level",
+	},
+	{
+		rule: "a place whose sessions all show in Pinned says how many",
+		file: `${C}/rail-sections.tsx`,
+		find: "<EmptyNote inPinned={inPinned} />",
+		replace: "<EmptyNote inPinned={0} />",
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		fails: "a level whose sessions all show in Pinned says so",
+	},
+	{
+		rule: "Pin first in a session's menu",
+		file: `${C}/rail-model.ts`,
+		find: "\tpin: 2,\n",
+		replace: "\tpin: 95,\n",
+		tests: MODEL,
+		fails: "Pin before Open in, first",
+	},
+	{
+		rule: "Pin only on a session's row",
+		file: `${C}/rail-model.ts`,
+		find: "if (row.workspaceKind === SessionWorkspace.name && pin !== undefined) items.push(pinItem(row, pin));",
+		replace: "if (pin !== undefined) items.push(pinItem(row, pin));",
+		tests: MODEL,
+		fails: "a place's menu offers no Pin",
+	},
+	{
+		rule: "the Pinned section draws nothing without pins",
+		file: `${C}/rail-pinned.tsx`,
+		find: '\tif (pinned.kind === "ready" && pinned.rows.length === 0) return null;\n',
+		replace: "",
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		fails: "the Pinned section draws nothing without pins",
+	},
+	{
+		rule: "the mark comes from the parent's row, not from Pinned's pages",
+		file: `${C}/commands.tsx`,
+		find: 'row?.presence.kind === "present" ? isPinned(row) : undefined',
+		replace: `row?.presence.kind === "present" ? document.querySelector('[data-coding-pinned-item="' + session + '"]') !== null : undefined`,
+		tests: [`${C}/test/commands.stand-ins.test.tsx`],
+		fails: "Unpin follows the mark behind a fold",
 	},
 ];
 

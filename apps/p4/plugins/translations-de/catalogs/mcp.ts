@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.mcp",
 	locale: "de",
 	messages: {
-		plugin: "MCP-Server",
 		kindTitle: "MCP-Server",
 		tickRead: "Status und Werkzeuge ansehen",
 		tickUse: "Seine Werkzeuge verwenden",
@@ -59,6 +58,7 @@ export const catalog = {
 		signInAction: "Anmelden",
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",
+		movingToSource: "Zieht an die Adresse um, an die seine Anmeldung umgezogen ist.",
 		addressChanged:
 			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",
@@ -67,6 +67,7 @@ export const catalog = {
 			"Die Adresse dieses Servers und wie Pi sich dort anmeldet, kommen aus einem anderen Teil von Pi und können hier nicht geändert werden.",
 		sourceGoneLabel: "ein Konto, das es nicht mehr gibt",
 		sourceGoneProblem: "Das Konto, mit dem sich Pi bei diesem Server anmeldet, ist nicht mehr in Pi.",
+		keptField: (file: string) => `Seine Adresse ist in ${file} festgelegt und kann hier nicht geändert werden.`,
 		signedInThrough: (label: string) => `Angemeldet über ${label}`,
 		filesTitle: "mcp.json",
 		filesTickRead: "Sehen, welche Dateien ihre Server starten",

@@ -68,16 +68,24 @@ async function page(
 				draw = options.render;
 			},
 		},
-		"@earendil-works/chord/react": { HostProvider: "HostProvider" },
+		"@earendil-works/chord/react": { HostProvider: "HostProvider", useHost: () => ({}) },
 		"../api/v1/web/route.ts": { startPageHistory: () => {} },
 		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"@earendil-works/elanor-markdown/react": { MarkdownEnginesProvider: "MarkdownEnginesProvider" },
 		"./engines.ts": { pageEngines: () => ({}) },
 		"../api/v1/web/code-colors.ts": { CodeTokenizerContext: "CodeTokenizerContext" },
 		"./page-facet.ts": { pageFacet: () => ({}) },
+		"./page-plugins.ts": { pagePluginReports: () => ({ failed: () => {}, started: () => {} }) },
+		// No Chord host here to hold OffPlugins; quiet-reports.test.tsx covers that subscription.
+		"./quiet-reports.ts": {
+			QuietReports: class {
+				started() {}
+			},
+		},
 		"./web-modules.ts": { WEB_MODULES: {} },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
+		"./no-root.tsx": { NoRoot: "NoRoot" },
 		"react/jsx-runtime": { jsx: element, jsxs: element },
 		"react-dom/client": {
 			createRoot: () => {

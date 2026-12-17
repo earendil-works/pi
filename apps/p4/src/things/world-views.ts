@@ -629,10 +629,7 @@ export class Views implements WorldReads {
 			this.c.workspaces.get({ workspace })?.pathText ?? gone.get(workspace)?.pathText;
 		const thingAt = (thing: ThingId, at: WorkspaceId, kind: KindName) => {
 			const path = pathOf(at);
-			if (path === undefined) return;
-			this.#ancestors(path, true, (view) => {
-				if (view.selects("thing", kind)) touch(view, { table: "thing", thing });
-			});
+			if (path !== undefined) this.#thingAt(thing, path, kind, touch);
 		};
 		this.#viewersChanged(b, rebuild);
 		const placedAgain: WorkspaceId[] = [];
@@ -679,6 +676,40 @@ export class Views implements WorldReads {
 		this.#expiries.batch(() => {
 			for (const view of touched) if (!stale.has(view)) view.settle(befores);
 			for (const view of stale) this.#rebuild(view);
+		});
+	}
+
+	/**
+	 * Things judged again with no row of theirs changed (a device policy install, `World.policyChanged`): each touched in
+	 * the views at and above its place selecting its kind, by key, and those views settled once.
+	 */
+	judged(things: ReadonlySet<ThingId>): void {
+		if (this.#views.size === 0) return;
+		const touched = new Set<View>();
+		const touch = (view: View, candidate: Candidate) => {
+			view.touch(candidate, false);
+			touched.add(view);
+		};
+		for (const thing of things) {
+			const row = this.c.things.get({ thing });
+			const place = this.c.places.get({ thing });
+			const path = place === undefined ? undefined : this.c.workspaces.get({ workspace: place.workspace })?.pathText;
+			if (row !== undefined && path !== undefined) this.#thingAt(thing, path, row.kind, touch);
+		}
+		this.#expiries.batch(() => {
+			for (const view of touched) view.settle(NO_CHANGES);
+		});
+	}
+
+	/** Touches thing `thing` of kind `kind`, living at path `path`, in the views at and above it selecting its kind. */
+	#thingAt(
+		thing: ThingId,
+		path: WorkspacePath,
+		kind: KindName,
+		touch: (view: View, candidate: Candidate) => void,
+	): void {
+		this.#ancestors(path, true, (view) => {
+			if (view.selects("thing", kind)) touch(view, { table: "thing", thing });
 		});
 	}
 
@@ -995,7 +1026,10 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	);
 }
 
-/** A settle's befores when no commit changed anything (rows aged out of a time window): every row is as it is. */
+/**
+ * A settle's befores when no commit changed anything (rows aged out of a time window, touches of things judged again):
+ * every row is as it is.
+ */
 const NO_CHANGES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
 
 /** The rows and marks of commit `b` as they were before it. */

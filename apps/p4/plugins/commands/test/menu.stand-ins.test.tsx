@@ -3,8 +3,12 @@
 // with what the walk from the focus handles (the pane's own, then the page level's; the menu's own command and one
 // that needs args left out, one whose args may be left out kept), each with its keys; a pick closes the menu and, once
 // that close landed, gives the focus back and runs the handler (a sheet it opens and an address it writes stay); a
-// `{ page }` answer keeps the menu open on that page, a page's choice going deeper, Escape back up and from the bottom
-// closed; a handler's page from a key opens the menu on it; mod+K pressed again and Back close it whole; a view that
+// `{ page }` answer keeps the menu open on that page, titled in the field by the row picked, a page's choice going
+// deeper, Backspace in the empty field back up and from the bottom to the root page, a chip's press back to below it;
+// a control opens the menu on a titled page (`useOpenCommandMenu`), whose own chip Backspace takes away first and
+// whose continues set the query and keep the menu open; a page's own chips go in the order their callers are drawn,
+// a press on one taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled;
+// mod+K pressed again, Escape and Back close it whole; a view that
 // draws its handlers after the menu opened fills its rows in; Go to lists what a mention type's source finds with
 // `purpose: "open"`, a side pane's left out, a late answer dropped, a failed search said in its place, and a row found
 // for an earlier query stays while its source still searches, disabled: Enter and a press on it open nothing; a command
@@ -49,9 +53,16 @@ import {
 	type SourceProps,
 } from "@earendil-works/p4/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { piKeysStandIn } from "../../../test/pi-keys-stand-in.ts";
-import { CommandGroup, CommandItem, useCommandMenuQuery } from "../contract.web.ts";
+import {
+	CommandGroup,
+	CommandItem,
+	useCommandMenuChip,
+	useCommandMenuInput,
+	useCommandMenuQuery,
+	useOpenCommandMenu,
+} from "../contract.web.ts";
 import commandsWeb from "../web.tsx";
 
 const acme = plugin("acme.tools");
@@ -125,6 +136,68 @@ function DeeperPage() {
 	return <CommandItem onPick={() => void ran.push("deepest")} title="Deepest" />;
 }
 
+/**
+ * A page a control opens: its own chip while scoped (Backspace takes it away), a choice that only goes on (sets the
+ * query) and one that both picks and goes on.
+ */
+function ScopedPage() {
+	const [scoped, setScoped] = useState(true);
+	const input = useCommandMenuInput();
+	useCommandMenuChip(scoped ? { label: "Scope", onRemove: () => setScoped(false) } : undefined);
+	return (
+		<>
+			<CommandItem onContinue={() => input.setQuery("deep/")} title={scoped ? "Go on" : "Unscoped"} />
+			<CommandItem onContinue={() => input.setQuery("both/")} onPick={() => void ran.push("both")} title="Both" />
+		</>
+	);
+}
+
+/**
+ * A page with two chips of its own, the outer one shown only after a continue, so the inner part's shows first; each
+ * chip's removal says so (`ran`) and hides it.
+ */
+function TwoChipsPage() {
+	const [outer, setOuter] = useState(false);
+	const [inner, setInner] = useState(true);
+	const removeOuter = () => {
+		ran.push("outer");
+		setOuter(false);
+	};
+	const removeInner = () => {
+		ran.push("inner");
+		setInner(false);
+	};
+	useCommandMenuChip(outer ? { label: "Outer", onRemove: removeOuter } : undefined);
+	return (
+		<>
+			<CommandItem onContinue={() => setOuter(true)} title="Show outer" />
+			<CommandItem onContinue={() => setInner(true)} title="Show inner" />
+			<InnerChip onRemove={removeInner} shown={inner} />
+		</>
+	);
+}
+
+/** The part of the page with two chips drawing the inner chip. */
+function InnerChip({ shown, onRemove }: { readonly shown: boolean; readonly onRemove: () => void }) {
+	useCommandMenuChip(shown ? { label: "Inner", onRemove } : undefined);
+	return null;
+}
+
+/** A control opening the menu on the scoped page, and one opening it on the page with two chips. */
+function Opener() {
+	const open = useOpenCommandMenu();
+	return (
+		<>
+			<button data-opener="" onClick={() => open?.({ title: "Pick a thing…", page: <ScopedPage /> })} type="button">
+				open
+			</button>
+			<button data-two-chips="" onClick={() => open?.({ title: "Two…", page: <TwoChipsPage /> })} type="button">
+				two
+			</button>
+		</>
+	);
+}
+
 /** The doc mention type: its subject a name. */
 const DocMention = defineMentionType(acme.id("doc"), obj({ name: str() }));
 
@@ -151,7 +224,7 @@ function DocSource({ query, purpose, scope, report }: SourceProps<{ readonly nam
 		report({
 			query,
 			items: [
-				{ key: "docs", subject: { name: "docs" }, label: "Docs", hint: "Notebook", score: 80 },
+				{ key: "docs", subject: { name: "docs" }, label: "Docs", hint: "Document", score: 80 },
 				{ key: "draft", subject: { name: "draft" }, label: "Draft", score: 90 },
 			],
 			done: true,
@@ -235,6 +308,7 @@ function Everything() {
 			<PageHandlers />
 			<Pane extra={false} name="a" />
 			<Pane extra name="b" />
+			<Opener />
 			<input aria-label="password" data-secret="" type="password" />
 			<input aria-label="code" autoComplete="one-time-code" data-code="" />
 		</>
@@ -305,6 +379,28 @@ function row(title: string): Promise<HTMLElement> {
 		if (found === null) throw new Error(`no row ${title}`);
 		return found;
 	});
+}
+
+/** The menu's field. */
+function field(): HTMLElement {
+	return document.querySelector<HTMLElement>("[data-command-menu] input")!;
+}
+
+/** The field's chips, each its kind and label. */
+function chips(): readonly string[] {
+	return Array.from(
+		document.querySelectorAll("[data-command-menu] [data-command-chip]"),
+		(chip) => `${chip.getAttribute("data-command-chip")}:${chip.textContent}`,
+	);
+}
+
+/** The field's chip labelled `label`. */
+function chipNamed(label: string): HTMLElement {
+	const found = Array.from(document.querySelectorAll<HTMLElement>("[data-command-menu] [data-command-chip]")).find(
+		(chip) => chip.textContent === label,
+	);
+	if (found === undefined) throw new Error(`no chip ${label}`);
+	return found;
 }
 
 const menuGone = () => assert.ok(document.querySelector("[data-command-menu]") === null, "the menu closed");
@@ -419,27 +515,82 @@ describe("the command menu", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-command-failure]") === null, "gone on its own"));
 	});
 
-	it("keeps the menu open on a page a handler answered; a page's choice goes deeper, Escape back up", async () => {
+	it("keeps the menu open on a page a handler answered, titled; a choice goes deeper, Backspace back up", async () => {
 		const at = await opened();
 		const before = at.history.index;
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Ask"));
 		await row("Deeper");
 		assert.equal(document.querySelector("[data-command-group]")?.textContent, "ChoicesDeeper", "under its title");
-		await at.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "zz");
+		assert.deepEqual(chips(), ["page:Ask"], "the page's chip, the row picked");
+		await at.user.type(field(), "zz");
 		await waitFor(() => assert.deepEqual(rows(), [], "the page filters by the query it reads"));
-		await at.user.clear(document.querySelector<HTMLElement>("[data-command-menu] input")!);
+		await at.user.keyboard("{Backspace}");
+		assert.deepEqual(chips(), ["page:Ask"], "a Backspace in a query only edits it");
+		await at.user.clear(field());
 		await at.user.click(await row("Deeper"));
 		await row("Deepest");
+		assert.deepEqual(chips(), ["page:Ask", "page:Deeper"]);
 		assert.equal(at.history.index, before + 1, "one entry, whatever its pages");
-		await at.user.keyboard("{Escape}");
+		// The field focused by hand: jsdom gives the reopened dialog's field no focus (the browser test's step).
+		await at.user.click(field());
+		await at.user.keyboard("{Backspace}");
 		await row("Deeper");
-		await at.user.keyboard("{Escape}");
+		assert.deepEqual(chips(), ["page:Ask"]);
+		await at.user.click(field());
+		await at.user.keyboard("{Backspace}");
+		await row("Ask");
+		assert.deepEqual(chips(), [], "the root page has no chip");
+		await at.user.click(await row("Ask"));
+		await at.user.click(await row("Deeper"));
+		await row("Deepest");
+		await at.user.click(chipNamed("Ask"));
 		await row("Ask");
 		await at.user.keyboard("{Escape}");
 		await waitFor(menuGone);
 		assert.equal(at.history.index, before);
 		assert.deepEqual(ran, []);
+	});
+
+	it("opens on a control's titled page; its own chip goes first, its continues keep the menu open", async () => {
+		const at = await opened();
+		await at.user.click(document.querySelector<HTMLElement>("[data-opener]")!);
+		await row("Go on");
+		assert.deepEqual(chips(), ["page:Pick a thing", "own:Scope"]);
+		await at.user.click(await row("Go on"));
+		await waitFor(() => assert.equal((field() as HTMLInputElement).value, "deep/", "a continue sets the query"));
+		assert.ok(document.querySelector("[data-command-menu]") !== null, "the menu stays open");
+		await at.user.clear(field());
+		await at.user.keyboard("{Backspace}");
+		await row("Unscoped");
+		assert.deepEqual(chips(), ["page:Pick a thing"], "the page's own chip went first");
+		await at.user.keyboard("{Backspace}");
+		await row("Ask");
+		assert.deepEqual(chips(), [], "up from the bottom page: the root page");
+		await at.user.keyboard("{Escape}");
+		await waitFor(menuGone);
+		await at.user.click(document.querySelector<HTMLElement>("[data-opener]")!);
+		await at.user.click(await row("Both"));
+		await waitFor(menuGone);
+		assert.deepEqual(ran, ["both"], "a choice with both: a pick runs onPick");
+	});
+
+	it("orders a page's own chips as their callers are drawn; a press takes those after it away first", async () => {
+		const at = await opened();
+		await at.user.click(document.querySelector<HTMLElement>("[data-two-chips]")!);
+		await row("Show outer");
+		assert.deepEqual(chips(), ["page:Two", "own:Inner"]);
+		await at.user.click(await row("Show outer"));
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two", "own:Outer", "own:Inner"], "the parent's chip first"));
+		await at.user.click(field());
+		await at.user.keyboard("{Backspace}");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two", "own:Outer"], "Backspace: the last own chip"));
+		assert.deepEqual(ran, ["inner"]);
+		await at.user.click(await row("Show inner"));
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two", "own:Outer", "own:Inner"]));
+		await at.user.click(chipNamed("Outer"));
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two"], "a press: it and those after it"));
+		assert.deepEqual(ran, ["inner", "inner", "outer"], "the last first");
 	});
 
 	it("opens on a page a key's handler answered, and runs a page's pick", async () => {
@@ -449,6 +600,7 @@ describe("the command menu", () => {
 			if (document.querySelector("[data-command-menu]") === null) await at.user.keyboard("{Control>}i{/Control}");
 			assert.deepEqual(rows(), ["Deepest"]);
 		});
+		assert.deepEqual(chips(), [], "untitled: the base hands no title");
 		await at.user.click(await row("Deepest"));
 		await waitFor(menuGone);
 		assert.deepEqual(ran, ["deepest"]);

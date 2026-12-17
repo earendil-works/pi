@@ -2,8 +2,9 @@
 // owner starts it:
 // - the first apply after a start: it records the bases (the page's build, the server's and the workers' scans in the
 //   base child); the first launch's apart (cold), then warm launches;
-// - an apply after a base edit (the copy's `src/api/v1/worker.ts`, a workers' and the server's base file): checked
-//   that it answers exactly that file as restart needed and compared every base; 20 rounds;
+// - an apply after a base edit that changes code (the copy's `src/api/v1/worker.ts`, read by the workers and server):
+//   checked that it names exactly that file as restart needed and compared every base; 20 rounds; a comment alone
+//   would need no restart;
 // - an apply with nothing changed, the edit still named: 20 rounds;
 // - `--soak`: the server's heap after garbage collection (no-op telemetry, as the in-memory recorder would grow the
 //   heap by design; bytecode never flushed, so no flush shrinks a reading) after 1 to 1,000 applies, each after another
@@ -99,9 +100,9 @@ try {
 }
 await results.write();
 
-/** Edits the base file the bench edits: other bytes each time. */
+/** Changes the exported value on each edit of the copy's base file. */
 async function edit(): Promise<void> {
-	await writeFile(edited, `${original}\n// edit ${++edits}\n`);
+	await writeFile(edited, `${original}\nexport const benchEdit = ${++edits};\n`);
 }
 
 /**

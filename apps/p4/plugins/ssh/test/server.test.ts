@@ -39,6 +39,7 @@ import {
 	kindServer,
 	owner as machineOwner,
 	pluginFacet,
+	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
@@ -74,7 +75,12 @@ beforeEach(async () => {
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets and the ssh plugin the data directory.
-				compose: () => ({ machine: { user: "ann", hostname: "test" }, dataDir }) as unknown as ServerRuntime,
+				compose: () =>
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};

@@ -8,13 +8,15 @@
 // and to the window's drag while the page is on screen; the pointer in the titlebar area goes from the window's drag to
 // the page, the page's answers about it back to the drag. While the page is covered the web view does not keep the
 // keyboard (PageKeyboard.swift). The window starts no Pi: the app's start is LocalPi.swift's, whose end ends the wait
-// for the Pi at once; when the Pi stops answering, the window asks the app's directory of Pis anew.
+// for the Pi at once; when the Pi stops answering, the window asks the app's directory of Pis anew. It tells the page's
+// model who can see the window (the app active, the window not minimized) and when the person turns to it (the window
+// becoming key, the app active): a Pi whose asks cost waits only while someone can (PiConnection.swift, `PiWait`).
 //
 // Back and Forward (PageHistory.swift) go to the page of the Pi right behind or ahead in WebKit's list (`step`, `go`),
 // while the page is shown; found again at each change of the state, of the page's address, and at each `route` the
-// page tells (the bridge's capability `route`: its history entry changed). The mouse's side buttons and the History
-// menu's keys over the window go there too (PageHistory.swift). Home (`goHome`) has the page show the Pi's root through
-// the bridge's `navigate`.
+// page tells (the bridge's capability `route`: its history entry changed). The menus' keys and the mouse's side
+// buttons over the window go there too (PageShortcuts.swift); its ⌘R is `PageModel.reload`. Home (`goHome`) has the
+// page show the Pi's root through the bridge's `navigate`.
 
 import AppKit
 import Observation
@@ -38,7 +40,7 @@ final class PiWindowModel {
 	@ObservationIgnored private(set) var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
 	@ObservationIgnored private(set) var keyboard: PageKeyboard?
-	@ObservationIgnored private(set) var shortcuts: HistoryShortcuts?
+	@ObservationIgnored private(set) var shortcuts: PageShortcuts?
 	@ObservationIgnored private weak var window: NSWindow?
 	/// The window's close, followed while it is attached.
 	@ObservationIgnored private var closing: Observers<PiWindowModel>?
@@ -119,13 +121,29 @@ final class PiWindowModel {
 		// The page's web view by its data store, the Pi's own.
 		keyboard = PageKeyboard(window: window) { [store = host.store] in $0.configuration.websiteDataStore === store }
 		fileDrag.window = window
-		shortcuts = HistoryShortcuts(window: window) { [weak self] in self?.make($0) }
+		shortcuts = PageShortcuts(window: window) { [weak self] in self?.perform($0) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
 		let closing = Observers(self)
 		closing.observe(.willClose, of: window) { $0.detach() }
+		// Who can see the window, for a Pi whose asks cost (PiWait): its waits pause while no one can, and start again
+		// at once as the person turns to it.
+		closing.observe(.didBecomeKey, of: window) { $0.pageModel.attended() }
+		closing.observe(.didBecomeActive) { model in
+			model.followWatched()
+			model.pageModel.attended()
+		}
+		closing.observe(.didResignActive) { $0.followWatched() }
+		closing.observe(.didMiniaturize, of: window) { $0.followWatched() }
+		closing.observe(.didDeminiaturize, of: window) { $0.followWatched() }
 		self.closing = closing
+		followWatched()
+	}
+
+	/// Tells the page's model whether someone can see the window: the app active, the window not minimized.
+	private func followWatched() {
+		pageModel.follow(watched: NSApp.isActive && window?.isMiniaturized == false)
 	}
 
 	/// Stops following the window: it closed, or it shows another Pi now (PiWindow.swift).
@@ -236,12 +254,13 @@ final class PiWindowModel {
 		pageModel.goHome()
 	}
 
-	/// The person's Home, Back or Forward (`move`), from the keys or the mouse's side buttons.
-	func make(_ move: HistoryShortcuts.Move) {
-		switch move {
+	/// The person's Home, Back, Forward or Reload (`action`), from the keys or the mouse's side buttons.
+	func perform(_ action: PageShortcuts.Action) {
+		switch action {
 		case .home: goHome()
 		case .back: go(.back)
 		case .forward: go(.forward)
+		case .reload: pageModel.reload()
 		}
 	}
 

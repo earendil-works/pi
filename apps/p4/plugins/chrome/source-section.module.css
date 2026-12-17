@@ -1,0 +1,46 @@
+/* A plugin source's section (source-section.tsx): its lines muted at the rows' inset, a line about trouble in the
+ * warning colour, its acts side by side and wrapping, the page's notice keeping its line breaks. Elanor's tokens only. */
+
+.line {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.line[data-state="failed"],
+.line[data-state="missing"],
+.line[data-state="refused"],
+.line[data-state="pending"],
+.line[data-state="needs_p4"],
+.line[data-state="deps_changed"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.act {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.notice {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* What's new's entries: Markdown at the rows' inset, selectable. */
+.markdown {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}

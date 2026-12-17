@@ -6,8 +6,8 @@
 // thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
 // Use under the rule for a thing from above; This device's home as the default start, and a person's recent folders
 // (ERNDL-1598); a session's name from its first message (ERNDL-1593); the session's `read` and `edit` for its agents
-// (ERNDL-1612).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// (ERNDL-1612); the session mention type: read as the agents where they have a role, ids on every block, its `@` source.
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -99,8 +99,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session is pending while a wake is set (not only while at work)",
 		file: `${S}/store.ts`,
-		find: "pending: busy > 0 || wakeAt > 0 ? 1 : 0,",
-		replace: "pending: busy > 0 ? 1 : 0,",
+		find: "pending: busy > 0 || wakeAt > 0 || active === 1 ? 1 : 0,",
+		replace: "pending: busy > 0 || active === 1 ? 1 : 0,",
+		tests: STORE,
+	},
+	{
+		rule: "a session is pending while Durable has a task that can run (a compaction outside a run)",
+		file: `${S}/store.ts`,
+		find: "pending: busy > 0 || wakeAt > 0 || active === 1 ? 1 : 0,",
+		replace: "pending: busy > 0 || wakeAt > 0 ? 1 : 0,",
 		tests: STORE,
 	},
 	{
@@ -240,8 +247,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a preset is taken only on a machine the maker may use",
 		file: `${S}/start-location.ts`,
-		find: "if (answer !== undefined && machineAvailable(caller, answer))\n\t\t\treturn at(preset,",
-		replace: "if (answer !== undefined)\n\t\t\treturn at(preset,",
+		find: "if (await usable(machine)) {",
+		replace: "if (true) {",
 		tests: SESSION,
 	},
 	{
@@ -650,20 +657,28 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/web.test.ts`],
 	},
 	{
-		rule: "a session naming no usable folder starts in This device's home",
+		rule: "a session naming no usable choice starts in a scratch folder on This device",
 		file: `${S}/start-location.ts`,
-		find: "if (home !== null) return at({ machine: device, folder: home }, requirementsOn(parent, device, caller));",
-		replace: "",
+		find: "\t\tif (started !== undefined) return started;\n\t}\n\treturn NOWHERE;",
+		replace: "\t}\n\treturn NOWHERE;",
 		tests: SESSION,
-		fails: "a null location starts at home",
+		fails: "a null location starts in a scratch folder",
 	},
 	{
-		rule: "a home that can't be reached refuses the make",
+		rule: "a scratch folder that can't be made (its machine unreached) refuses the make",
 		file: `${S}/start-location.ts`,
-		find: "const home = await machineHome(parent, device, ctx);",
-		replace: "const home = await machineHome(parent, device, ctx).catch(() => null);",
+		find: "const folder = await machineScratch(parent, machine, session, ctx);",
+		replace: "const folder = await machineScratch(parent, machine, session, ctx).catch(() => null);",
 		tests: SESSION,
 		fails: "the make refused",
+	},
+	{
+		rule: "a make in a scratch folder is no recent folder",
+		file: `${S}/agent-thing.ts`,
+		find: 'if (by.kind === "person" && location.kind === "at")',
+		replace: 'if (by.kind === "person" && location.kind !== "nowhere")',
+		tests: RECENT,
+		fails: "no scratch folder among them",
 	},
 	{
 		rule: "a person's make is their recent folder there, once its commit stands",
@@ -753,8 +768,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session defaults' stored definition is not edited in place",
 		file: `${S}/contract.ts`,
-		find: "\tshared: bool(),\n\topensWith: ViewOrNull,",
-		replace: "\tshared: opt(bool()),\n\topensWith: ViewOrNull,",
+		find: "\tlocation: LocationOrNull,\n\tshared: bool(),\n\topensWith: ViewOrNull,",
+		replace: "\tlocation: LocationOrNull,\n\tshared: opt(bool()),\n\topensWith: ViewOrNull,",
 		tests: STORE,
 		fails: "a history edited in place",
 	},
@@ -951,12 +966,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Home with the home's full path",
 	},
 	{
-		rule: "ERNDL-1598: Browse… opens the folder picker at the folder shown",
-		file: `${S}/location-sheet.tsx`,
-		find: "onChoose={() => onBrowse(shownFolder)}",
-		replace: "onChoose={() => onBrowse(null)}",
-		tests: ["plugins/sessions/test/location-picker.test.ts"],
-		fails: "the folder picker opens at the folder shown",
+		rule: "ERNDL-1598: Browse… lists the subfolders of the folder shown",
+		file: `${S}/location-page.tsx`,
+		find: "const browsed = value !== null && value.machine === at ? value.folder : homeFolder;",
+		replace: "const browsed = homeFolder;",
+		tests: [`${S}/test/change-location.test.tsx`],
+		fails: "the folder shown's subfolders",
 	},
 	{
 		rule: "presence: who is here lets in only those let in on the session (a lost access takes them out)",
@@ -1014,33 +1029,27 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents' Defaults make places its location before it makes",
 		file: `${S}/tools.ts`,
-		find: "const placed = await withPlacedLocation(given, (location) => placedByAgents(harness.value, location, context));",
+		find: "const placed = await withPlacedChoice(given, (location) => placedByAgents(harness.value, location, context));",
 		replace: "const placed = given;",
 		tests: [`${S}/test/tools.test.ts`],
 		fails: "can't work on machine",
 	},
 	{
-		rule: "Back drops a location pick still being placed",
-		file: `${S}/location-sheet.tsx`,
-		find: "useEffect(() => () => placing.current?.(), []);",
-		replace: "",
-		// The late pick fails the case (it ends in its timeout, not its assertion's words).
-		tests: [`${S}/test/session-location.test.tsx`],
+		rule: "a location typed or found is placed by its machine before it is handed over",
+		file: `${S}/location-page.tsx`,
+		find: "const placed = await action.overlap((ctx) => files.folder({ path }, ctx));",
+		replace: 'const placed = { kind: "done" as const, value: path as never };',
+		tests: [`${S}/test/change-location.test.tsx`],
+		fails: "placed by the machine",
 	},
 	{
-		rule: "a newer location pick drops the one still being placed",
-		file: `${S}/location-sheet.tsx`,
-		find: "\t\tplacing.current?.();\n\t\tsetError(undefined);",
-		replace: "\t\tsetError(undefined);",
-		// The older answer's pick fails the case (it ends in its timeout, not its assertion's words).
-		tests: [`${S}/test/session-location.test.tsx`],
-	},
-	{
-		rule: "Browse draws the picker whatever its hold's state, so a withdrawn Use shows its refusal",
-		file: `${S}/location-sheet.tsx`,
-		find: "{row === undefined ? (",
-		replace: "{row === undefined || files === undefined ? (",
-		tests: [`${S}/test/session-location.test.tsx`],
+		rule: "the location page shows the machine's refusal, never an empty list",
+		file: `${S}/location-page.tsx`,
+		find: "if (refused !== undefined)",
+		replace: "if (false)",
+		// The case ends in its timeout, naming the wait for the refusal.
+		tests: [`${S}/test/session-location.stand-ins.test.tsx`],
+		fails: "[data-command-menu] [data-error-line]",
 	},
 	{
 		rule: "Global's defaults thing is held by Pi's id, never by \"\"",
@@ -1057,6 +1066,35 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const nearest = useNearestDefaultsAt(place, place);",
 		tests: [`${S}/test/defaults-commands.test.tsx`],
 		fails: "the page reads the defaults by the handler's keys",
+	},
+	{
+		rule: "a session mention is readable only where the agents have a role there",
+		file: `${S}/session-expansion.ts`,
+		find: "((await pathTo(session, ctx)) === undefined ? UNAVAILABLE : READABLE)",
+		replace: "READABLE",
+		tests: [`${S}/test/session-expansion.test.ts`],
+		fails: "the check: no role there",
+	},
+	{
+		rule: "a session mention carries its id, read or not",
+		file: `${S}/session-expansion.ts`,
+		find: 'ids: ({ session }) => [["session", session]],',
+		replace: "ids: () => [],",
+		tests: [`${S}/test/session-expansion.test.ts`],
+	},
+	{
+		rule: "the `@` list of sessions leaves the composer's own out",
+		file: `${S}/session-mention-web.ts`,
+		find: "if (row.session === own) continue;",
+		replace: "",
+		tests: [`${S}/test/session-mention-web.test.ts`],
+	},
+	{
+		rule: "the `@` list of sessions: newest first among equal matches",
+		file: `${S}/session-mention-web.ts`,
+		find: "found.sort((a, b) => b.score - a.score || b.row.touchedAt - a.row.touchedAt);",
+		replace: "found.sort((a, b) => b.score - a.score);",
+		tests: [`${S}/test/session-mention-web.test.ts`],
 	},
 ];
 

@@ -1,11 +1,12 @@
 // The fonts and tokens the page links (`src/server.ts`, `pageAssets`): Elanor's Niphra stylesheets (Sans, Serif, Mono:
 // every weight, `font-display: swap`), each file they name and their licenses, and none of the package's other fonts;
 // the brand's tokens. Each answers 200 with its content type, to anyone (the page loads signed out and signs in after),
-// and the page links them before its own stylesheets.
+// at its own address and under the invite address (`INVITE_PATH`, for the link pages there), and the page links them
+// before its own stylesheets.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, INVITE_PATH } from "@earendil-works/p4/v1";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 
 describe("the page's fonts and tokens", () => {
@@ -15,12 +16,16 @@ describe("the page's fonts and tokens", () => {
 	});
 	after(() => t.close(context));
 
+	/** The families, and the addresses they are served under. */
+	const FAMILIES = ["niphra-sans", "niphra-serif", "niphra-mono"];
+	const AT = ["/", INVITE_PATH];
+
 	/** `path` fetched without a sign-in. */
 	const get = (path: string) => fetch(`http://127.0.0.1:${t.port}${path}`);
 
-	for (const family of ["niphra-sans", "niphra-serif", "niphra-mono"]) {
-		it(`serves ${family}: its stylesheet, every file it names and its license, to anyone`, async () => {
-			const css = await get(`/fonts/elanor/${family}.css`);
+	for (const [family, at] of FAMILIES.flatMap((family) => AT.map((at) => [family, at] as const))) {
+		it(`serves ${family} at ${at}: its stylesheet, every file it names and its license, to anyone`, async () => {
+			const css = await get(`${at}fonts/elanor/${family}.css`);
 			assert.equal(css.status, 200);
 			assert.equal(css.headers.get("content-type"), "text/css; charset=utf-8");
 			const sheet = await css.text();
@@ -30,12 +35,12 @@ describe("the page's fonts and tokens", () => {
 			];
 			assert.ok(files.length > 0, "the stylesheet names woff2 files");
 			for (const font of files) {
-				const file = await get(`/fonts/elanor/${font}`);
+				const file = await get(`${at}fonts/elanor/${font}`);
 				assert.equal(file.status, 200, font);
 				assert.equal(file.headers.get("content-type"), "font/woff2");
 				assert.ok((await file.arrayBuffer()).byteLength > 1000, font);
 			}
-			const license = await get(`/fonts/elanor/licenses/${family}.txt`);
+			const license = await get(`${at}fonts/elanor/licenses/${family}.txt`);
 			assert.equal(license.status, 200);
 			assert.equal(license.headers.get("content-type"), "text/plain; charset=utf-8");
 			assert.match(await license.text(), /Open Font License/);
@@ -52,10 +57,12 @@ describe("the page's fonts and tokens", () => {
 	});
 
 	it("serves the brand's tokens", async () => {
-		const tokens = await get("/tokens.css");
-		assert.equal(tokens.status, 200);
-		assert.equal(tokens.headers.get("content-type"), "text/css; charset=utf-8");
-		assert.match(await tokens.text(), /--semantic-color-background-canvas:/);
+		for (const at of AT) {
+			const tokens = await get(`${at}tokens.css`);
+			assert.equal(tokens.status, 200, at);
+			assert.equal(tokens.headers.get("content-type"), "text/css; charset=utf-8");
+			assert.match(await tokens.text(), /--semantic-color-background-canvas:/);
+		}
 	});
 
 	it("links them in the page before its own stylesheets", async () => {

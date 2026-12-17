@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { eventually } from "../../../test/until.ts";
-import { type ProgramOptions, runProgram } from "../run-program.ts";
+import { ProgramFailed, type ProgramOptions, runProgram } from "../run-program.ts";
 
 /** Texts no command or output holds: a failure's message is one of them. */
 const TEXTS = {
@@ -119,6 +119,22 @@ describe("a program run", { skip: process.platform === "win32" }, () => {
 		await assert.rejects(
 			runProgram(join(home, "missing"), [], options),
 			(error: Error) => error.message === TEXTS.start,
+		);
+	});
+});
+
+describe("a program run's failure", { skip: process.platform === "win32" }, () => {
+	it("says why as data, with the caller's text for it", async () => {
+		const options: ProgramOptions = { env: {}, cwd: tmpdir(), timeoutMs: 5_000, maxBytes: 1024, texts: TEXTS };
+		await assert.rejects(
+			runProgram("/no/such/program", [], options),
+			(error) => error instanceof ProgramFailed && error.reason === "start" && error.message === TEXTS.start,
+		);
+		const stopped = new AbortController();
+		stopped.abort();
+		await assert.rejects(
+			runProgram("/bin/sh", ["-c", "true"], { ...options, signal: stopped.signal }),
+			(error) => error instanceof ProgramFailed && error.reason === "stopped",
 		);
 	});
 });

@@ -1,6 +1,6 @@
 // A session's area in the coding app on a desktop (`area-moves.ts`, `session-area.tsx`; target §20 "The session frame",
-// §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in Deploy
-// fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a pick
+// §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and documents made in
+// Deploy fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a pick
 // from the "+" after Chat's tab opens its entry split off to the transcript's right at 60/40 (a push), the menu offering
 // it no more while it is open, the entry's `go` pushes and its `replace` replaces, its × closes in place (the transcript
 // whole again) and Back reopens it; a pick from the "+" of a group with none right of it splits off to its right; a
@@ -17,9 +17,10 @@
 // focused, inactive with its dot in the focused one until shown; closing the last view gives the transcript the whole
 // area; a reload keeps the layout and the focused view; a part the registry doesn't have and `~thing` where no session
 // is focused fall back in place; an entry whose plugin went keeps its place across a resize of the views shown, which
-// take its room whole; a tab dragged away and released back on itself moves no history. Shots at 1300 px. A session met
-// archived dropping its stored area, and two frames placed side by side by another app, are page stand-ins'
-// (`session-area.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// take its room whole; a tab dragged away and released back on itself moves no history, and one released away from
+// itself is kept by nothing once it is gone (GC). Shots at 1300 px. A session met archived dropping its stored area,
+// and two frames placed side by side by another app, are page stand-ins' (`session-area.stand-ins.test.tsx`,
+// ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -36,7 +37,7 @@ import {
 	gone,
 	goneWorld,
 	groups,
-	makeNotes,
+	makeDocument,
 	moved,
 	NOTES,
 	noErrors,
@@ -147,9 +148,9 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			const [plan, notes, ideas] = [
-				await makeNotes(w, "Plan"),
-				await makeNotes(w, "Deploy notes"),
-				await makeNotes(w, "Ideas"),
+				await makeDocument(w, "Plan"),
+				await makeDocument(w, "Deploy notes"),
+				await makeDocument(w, "Ideas"),
 			];
 			for (const thing of [plan, notes, ideas]) await writeCall(w, "thing_open", thing);
 			await page.browser.wait(`document.querySelectorAll("[data-thing-open]").length === 3`);
@@ -222,7 +223,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
-			const [plan, notes] = [await makeNotes(w, "Plan"), await makeNotes(w, "Deploy notes")];
+			const [plan, notes] = [await makeDocument(w, "Plan"), await makeDocument(w, "Deploy notes")];
 			for (const thing of [plan, notes]) await writeCall(w, "thing_open", thing);
 			await page.browser.wait(`document.querySelectorAll("[data-thing-show]").length === 2`);
 			// The agent's open, which comes with its call, never with a press: each card's show is pressed from the
@@ -464,7 +465,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
-			const plan = await makeNotes(w, "Plan");
+			const plan = await makeDocument(w, "Plan");
 			await page.open(address(deployFix, ["~thing", plan]));
 			await page.browser.wait(drawn(thingPane(plan)));
 			// From Chat's "+": beside it, a tab of the plan's group right of it.
@@ -587,6 +588,56 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			// A later click of its own on the tab still shows it (the swallowed click was the drag's alone).
 			await page.browser.click(`[data-pane-tab="${sidePane(NOTES)}"] [role="tab"]`);
 			await at(page, address(deployFix, ["~side", NOTES]));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Hot swap: the release's swallowed click was heard on the window, so a tab released away from itself stayed, with
+	// the layout's code, until the next press anywhere.
+	it("keeps nothing of a tab dragged and released away from itself once the tab is gone", async () => {
+		const { w, deployFix, file } = await goneWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await addView(page, GONE);
+			await at(page, address(deployFix, ["~side", GONE]));
+			await settledArea(page);
+			const tab = `[data-pane-tab="${sidePane(GONE)}"] [role="tab"]`;
+			const box = await page.browser.box(tab);
+			const body = await page.browser.box(`[data-pane-body][data-pane="${sidePane(GONE)}"]`);
+			const mouse = (type: string, x: number, y: number) =>
+				page.browser.call("Input.dispatchMouseEvent", {
+					type,
+					button: "left",
+					buttons: type === "mouseReleased" ? 0 : 1,
+					clickCount: 1,
+					x,
+					y,
+				});
+			await mouse("mousePressed", box.x + box.width / 2, box.y + box.height / 2);
+			await mouse("mouseMoved", box.x + box.width / 2 - 170, box.y + box.height / 2);
+			await page.browser.wait(`document.querySelector("[data-pane-ghost]") !== null`);
+			// Released in the middle of its own group's body: away from the tab, and no move.
+			await mouse("mouseMoved", body.x + body.width / 2, body.y + body.height / 2);
+			await mouse("mouseReleased", body.x + body.width / 2, body.y + body.height / 2);
+			await page.browser.wait(`document.querySelector("[data-pane-ghost]") === null`);
+			await page.browser.evaluate(
+				`void (window.releasedTab = new WeakRef(document.querySelector(${JSON.stringify(tab)})))`,
+			);
+			// The tab goes with its plugin, with no press in between.
+			await rm(file);
+			await page.server.apply(context);
+			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
+			for (let round = 0; round < 3; round++) {
+				await page.browser.call("HeapProfiler.collectGarbage");
+				await page.browser.evaluate("new Promise((done) => setTimeout(done, 0))");
+			}
+			assert.equal(
+				await page.browser.evaluate("window.releasedTab.deref() === undefined"),
+				true,
+				"the tab collected",
+			);
 			noErrors(w);
 		} finally {
 			await w.close();

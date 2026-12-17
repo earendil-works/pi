@@ -1,7 +1,7 @@
 // The commands on a hosted view's target (`target-commands.tsx`) on page stand-ins: a hosted view of `C` (the test
 // app's child place, `HostedView` in a main area drawn as the chrome's frame draws it: with nothing focused a press goes
 // into the view), the commands plugin loaded, run from the command menu: Copy link copies the target's link,
-// absolute; Share… opens the place's Share in its sheet once the menu closed, on an entry of its own, Back closing it;
+// absolute, at the Pi's public origin when one is named (`PublicOrigin`); Share… opens the place's Share in its sheet once the menu closed, on an entry of its own, Back closing it;
 // Copy invite link… lists the roles a link may give, and a pick makes an invite link to the place (`Workspace.invite`)
 // and copies it, absolute; a reader without Share there isn't offered it; none of them where no view is shown. A refused
 // clipboard write or invite is said in the failure notice (each handler answers its call's promise), and an invite still
@@ -66,21 +66,23 @@ async function opened(
 		readonly hosted?: boolean;
 		readonly ticks?: StandInPlace["ticks"];
 		readonly answers?: StandInAnswers;
+		readonly publicOrigin?: string;
 	} = {},
 ): Promise<PageStandIns> {
+	const { hosted, ticks, ...seed } = options;
 	const opening = await pageStandIns(
 		{
-			tree: tree(options.ticks ?? ["move", "rename", "hide", "share"]),
+			...seed,
+			tree: tree(ticks ?? ["move", "rename", "hide", "share"]),
 			builtIns: ["commands", "things", "preferences"],
 			facets: [{ name: "test-app", facet: testApp }],
 			serve: [piKeysStandIn()],
-			...(options.answers === undefined ? {} : { answers: options.answers }),
 		},
 		context,
 	);
 	opening.render(
 		<Main>
-			{options.hosted === false ? null : (
+			{hosted === false ? null : (
 				<HostedView onPiece={() => undefined} piece={[]} target={{ kind: "workspace", workspace: C }} />
 			)}
 		</Main>,
@@ -143,6 +145,20 @@ describe("the commands on a hosted view's target", () => {
 			await waitFor(async () => {
 				const copied = await navigator.clipboard.readText();
 				assert.ok(copied.startsWith(`${location.origin}/`) && copied.includes(C), copied);
+			});
+		});
+	});
+
+	describe("Copy link at a public origin", () => {
+		it("copies the shown target's link at the Pi's public origin", async () => {
+			const origin = "https://pi.relay.test";
+			page = await opened({ publicOrigin: origin });
+			await openMenu(page, "Copy link");
+			await pickRow(page, "Copy link");
+			await waitFor(menuClosed);
+			await waitFor(async () => {
+				const copied = await navigator.clipboard.readText();
+				assert.ok(copied.startsWith(`${origin}/`) && copied.includes(C), copied);
 			});
 		});
 	});

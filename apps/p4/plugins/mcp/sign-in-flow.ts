@@ -11,6 +11,7 @@ import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Ctx,
+	isLoopback,
 	type JsonValue,
 	type P4Principal,
 	type Static,
@@ -25,7 +26,9 @@ import {
 	McpSignInCancelledError,
 	type OAuthChallenge,
 	OAuthError,
+	runBlock,
 	startMcpSignIn,
+	ThingBlocks,
 	Things,
 	waitForLoopbackSignIn,
 } from "@earendil-works/p4/v1/server";
@@ -34,15 +37,16 @@ import {
 	type CredentialInteraction,
 	OAUTH_CALLBACK_PATH,
 	type OAuthReturnHandler,
+	returnPageHtml,
 } from "@earendil-works/p4/v1/server/auth";
 import { type MachineKeep, machineFetch } from "@earendil-works/p4/v1/server/environments";
 import { type Challenge, McpConnection } from "./connection.ts";
-import type { McpServerId } from "./contract.ts";
+import { type McpServerId, McpServerKind } from "./contract.ts";
 import { type FileCredential, type FileTarget, type McpCredential, PI_CLIENT, targetKey } from "./credential.ts";
 import { type KeptChallenge, McpFileCredentials } from "./file-credentials.ts";
 import type { McpFilesId } from "./files-kind.ts";
 import { messages } from "./messages.ts";
-import { isLoopback, MCP_FILES_FLOW, MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
+import { MCP_FILES_FLOW, MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
 import { McpStore } from "./store.ts";
 
 /** The ways both flows sign in: Pi's own return or a loopback one, the paste always beside it. */
@@ -63,16 +67,57 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			if (thing === null) throw new Refusal("Sign in from the MCP server's settings.");
 			const server = thing as McpServerId;
 			const url = await addressOf(server, ctx);
-			const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
-			const https = httpsReturn(method, browserOrigin, returns);
-			const state = await signIn(url, challengeOf(challenge), interaction, https, fetch).catch((error: unknown) => {
-				throw failureOf(error, https !== undefined);
+			// Signed in only where device policy lets the server run, and only while it does: the address its thing's
+			// fact committed, held from here through completion (its change, or a block, ends the sign-in).
+			const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+			const refusal = () => runBlock(blocks.judged.value, { kind: "url", url });
+			const refuse = () => {
+				const block = refusal();
+				if (block !== undefined) throw new Refusal(blockedSignIn(block));
+			};
+			refuse();
+			const gate = new AbortController();
+			const watch = await blocks.judged.watch(ctx);
+			// The judgement told from here on, a failed or ended watch as a block (fail closed); one that came while the
+			// watch was taken is checked right after.
+			watch.start(async (call) => {
+				if (call.kind !== "value" || refusal() !== undefined) gate.abort();
 			});
-			const credential: McpCredential = { url, state };
-			// pi-mcp's state is JSON (its stores write it as files).
-			return credential as unknown as JsonValue;
+			void watch.closed.then(() => gate.abort());
+			try {
+				refuse();
+				const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
+				const https = httpsReturn(method, browserOrigin, returns);
+				// Checked again right before OAuth: the challenge's wait may have let a block in.
+				if (gate.signal.aborted) throw new Refusal(STOPPED);
+				refuse();
+				const gated: CredentialInteraction = {
+					signal: AbortSignal.any([interaction.signal, gate.signal]),
+					notify: (notice) => interaction.notify(notice),
+					prompt: (question) => interaction.prompt(question),
+				};
+				const state = await signIn(url, challengeOf(challenge), gated, https, fetch).catch((error: unknown) => {
+					if (gate.signal.aborted) throw new Refusal(STOPPED);
+					throw failureOf(error, https !== undefined);
+				});
+				const credential: McpCredential = { url, state };
+				// pi-mcp's state is JSON (its stores write it as files).
+				return credential as unknown as JsonValue;
+			} finally {
+				await watch.stop();
+			}
 		},
 	};
+}
+
+/** Why a sign-in stopped while it ran: its server changed, or device policy held it back. */
+const STOPPED = "The server changed, or device policy held it back, while you were signing in. Sign in again.";
+
+/** Why a sign-in doesn't start for a server judged `block`: being changed, or held back by device policy. */
+function blockedSignIn(block: NonNullable<ReturnType<typeof runBlock>>): string {
+	return block.reason === "checking"
+		? "The server is being changed. Sign in again in a moment."
+		: "Device policy doesn't let this server be reached now.";
 }
 
 /**
@@ -176,7 +221,13 @@ async function signIn(
 ) {
 	const store = memoryStore();
 	const client = { serverUrl: url, store, settings: {}, ...PI_CLIENT };
-	const target = https ?? (await listenForLoopbackSignIn(client));
+	const target =
+		https ??
+		(await listenForLoopbackSignIn({
+			...client,
+			// The server's own words in a failed return stay out, as on Auth's callback.
+			renderPage: (page) => returnPageHtml(page.ok ? "received" : "failed"),
+		}));
 	try {
 		const options = { ...client, challenge, redirectUrl: target.redirectUrl, signal: interaction.signal, fetch };
 		const start = await startMcpSignIn(options);

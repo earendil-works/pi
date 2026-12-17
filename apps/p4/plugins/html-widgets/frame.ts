@@ -20,10 +20,11 @@ const PRESENCE_MS = 100;
  * once) and settles when the parent says it was delivered. `pi.state` is `state-bridge.ts`'s, once the parent posted
  * its module's code (run here: it leaves its factory on the global, given this channel); until then it queues watches,
  * reads and changes, and hands them over then. `pi.presence` lists who has the widget open (`people`, each with
- * `me` for this frame and the live value they set last) and sets this frame's value (`set`: sent at most every
- * `PRESENCE_MS`, the latest winning; `null` clears it; never saved). The widget's own address (its one-time token in it, new at
- * every open) reads as `widget` in an error's text, so one error is one text however often the widget is opened (the
- * store keeps each text once).
+ * `me` for this frame and the live value they set last; `watch` calls its watcher at once only once the parent posted
+ * them, as `pi.state.watch` waits for the state) and sets this frame's value (`set`: sent at most every
+ * `PRESENCE_MS`, the latest winning; `null` clears it; never saved). The widget's own address (its one-time token in
+ * it, new at every open) reads as `widget` in an error's text, so one error is one text however often the widget is
+ * opened (the store keeps each text once).
  */
 const BRIDGE_SCRIPT = `(() => {
 	const channel = ${JSON.stringify(BRIDGE_CHANNEL)};
@@ -77,6 +78,7 @@ const BRIDGE_SCRIPT = `(() => {
 		early.watches = []; early.gets = []; early.changes = [];
 	};
 	let people = [];
+	let peopleKnown = false;
 	const presenceWatchers = new Set();
 	let presenceJson, presenceSent = 0, presenceTimer;
 	const presenceFlush = () => {
@@ -89,7 +91,7 @@ const BRIDGE_SCRIPT = `(() => {
 		get me() { return people.find((one) => one.me); },
 		watch: (watcher) => {
 			presenceWatchers.add(watcher);
-			try { watcher(people); } catch (error) { console.error(error); }
+			if (peopleKnown) { try { watcher(people); } catch (error) { console.error(error); } }
 			return () => { presenceWatchers.delete(watcher); };
 		},
 		set: (value) => {
@@ -107,6 +109,7 @@ const BRIDGE_SCRIPT = `(() => {
 		if (message.kind === "state-module" && typeof message.code === "string") startState(message.code);
 		if (message.kind === "presence" && Array.isArray(message.people)) {
 			people = Object.freeze(message.people);
+			peopleKnown = true;
 			for (const watcher of [...presenceWatchers]) { try { watcher(people); } catch (error) { console.error(error); } }
 		}
 		if (message.kind === "state" || message.kind === "changed") for (const heard of stateHeard) heard(message);

@@ -1,9 +1,11 @@
 // The plans of the things store's named queries (testing.md rule 6), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
-// a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is
-// read whole (what is due after a commit is Chord's persisted jobs). The notes store's queries are checked in its
-// plugin's tests (`plugins/notes/test/plans.test.ts`).
+// a guest's redemption, a workspace's removal, a move and its report) search an index too. An archive or cut with no
+// departing requests makes two indexed probes in all, not two per workspace. No table of the store is
+// read whole (what is due after a commit is Chord's persisted jobs); the activation pass pages a kind's rows not settled
+// through index `pending_runs`. The document store's queries are checked in
+// its plugin's tests (`plugins/markdown-documents/test/plans.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -11,8 +13,13 @@ import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
+	defineFacet,
+	method,
+	obj,
 	openStore,
 	type P4Principal,
+	plugin,
+	Question,
 	Server,
 	type Source,
 	sessionOf,
@@ -20,19 +27,48 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { People } from "@earendil-works/p4/v1/server";
+import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
+import { FILE, KEEPER, RUNTIME_WITH_CONFIG as RUNTIME, resetKept } from "./kept-kinds.ts";
 import { BOARD, Board, SPACES, TestArea } from "./kinds.ts";
 import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
-import { RUNTIME, THINGS } from "./world.ts";
+import { THINGS } from "./world.ts";
+
+/** A kind whose things run something: the store's pass reads its rows not settled as it goes live. */
+const Planned = plugin("test").thing("planned-runs", {
+	version: 1,
+	input: obj({}),
+	methods: { ping: method() },
+	ticks: { use: { label: { namespace: "test", key: "use", params: [] }, gives: ["ping"] } },
+});
+
+/** Its plugin: what a thing runs is fixed; nothing to recover. */
+const RUNS = {
+	name: "p4-test-planned-runs",
+	facet: defineFacet((host) =>
+		thingServer(host, Planned, {
+			policy: {
+				restrict: {
+					runs: {
+						prepared: obj({}),
+						prepare: async () => ({}),
+						runsOf: () => ({ kind: "url", url: "https://a.test/" }),
+						recover: async () => {},
+					},
+				},
+			},
+			implement: () => ({ ping: async () => null }),
+		}),
+	),
+};
 
 describe("the plans of the things store's queries", () => {
 	it("search their index or the key, and never sort", async () => {
 		const recording = recorded(/things\.store:/);
-		const { database, ever, plan, plansOf, unrecorded } = recording;
+		const { database, ever, plan, plansOf, runs, unrecorded } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -41,7 +77,7 @@ describe("the plans of the things store's queries", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, BOARD, SPACES], context);
+			await host.load([THINGS, RUNTIME, BOARD, SPACES, RUNS], context);
 			const things = await host.get(ThingsStore, {}, context);
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
@@ -97,7 +133,32 @@ describe("the plans of the things store's queries", () => {
 			const people = await host.get(People, {}, context);
 			await things.setDefaultApp({ app: ids.view("test.home") }, context);
 			const T = "pi.things.store:pi.things";
+			const requestFields = {
+				workspace: team,
+				by,
+				type: Question.name,
+				input: { question: "Proceed?" },
+				why: "Review",
+				key: "review",
+				to: [ann],
+			};
+			const { request } = await things.raise(requestFields, context);
+			resetKept();
+			for (const key of ["a", "b"])
+				await things.make(
+					{
+						kind: Board.name,
+						name: key,
+						key,
+						workspace: pi,
+						by,
+						input: {},
+						kept: { keeper: KEEPER, file: FILE, layer: "pi", generation: 1 },
+					},
+					context,
+				);
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
+				["kept.ofKeeper", pages(things.kept.ofKeeper, { keeper: KEEPER, file: FILE }), `${T}.things:by_keeper`],
 				["pi.things.one", first(things.things.one, { thing: idList[0]! }), undefined],
 				["things.ofIds", pages(things.things.ofIds, { things: [idList[0]!, idList[1]!, "none"] }), undefined],
 				[
@@ -132,8 +193,58 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["home.one", first(things.home.one, {}), undefined],
+				[
+					"inboxChanges.latest",
+					first(things.inboxChanges.latest, { person: ann }),
+					`${T}.request-addressees:by_revision`,
+				],
+				["inboxCount", [() => things.inboxCount({ person: ben }, context)], `${T}.request-addressees:by_inbox`],
+				["requestHeads.one", first(things.requestHeads.one, { request }), undefined],
+				["requestRecipients.one", first(things.requestRecipients.one, { request, person: ann }), undefined],
+				[
+					"inboxPage",
+					[() => things.inboxPage({ person: ben, closed: false, limit: 1 }, context)],
+					`${T}.request-addressees:by_inbox`,
+				],
 			];
 			await assertPlans(recording, cases);
+			// The deadline loop reads both heads as the store goes live, before any requests are raised.
+			for (const [order, index] of [
+				["expiresAt", "by_deadline"],
+				["closedAt", "by_closed"],
+			] as const) {
+				const head = [...ever].find(
+					(sql) => sql.includes(`"${T}.requests"`) && sql.includes(`ORDER BY t."${order}" ASC`),
+				);
+				assert.ok(head, `query for request head ordered by ${order}`);
+				const steps = plan(head);
+				assert.ok(
+					steps.some((step) => step.includes(`${T}.requests:${index}`)),
+					steps.join(" | "),
+				);
+				assert.ok(!steps.some((step) => step.includes("TEMP B-TREE")), steps.join(" | "));
+			}
+			const retryPlans = await plansOf(() => things.raise(requestFields, context));
+			assert.ok(
+				retryPlans.some(
+					(steps) =>
+						steps.some((step) => step.includes(`${T}.requests:by_request_key`)) &&
+						!steps.some((step) => step.includes("TEMP B-TREE")),
+				),
+				retryPlans.flat().join(" | "),
+			);
+			// The activation pass's page of a kind's rows not settled (`runs-pass.ts`), read as the store went live:
+			// index `pending_runs` (the state and the kind equalities, then the id in its order), never a sort.
+			const passRead = await eventually(
+				() => [...ever].find((sql) => sql.includes('"runsState" = ')),
+				(sql) => sql !== undefined,
+			);
+			const passPlan = plan(passRead!);
+			assert.ok(
+				passPlan.some((step) => /^SEARCH t USING (COVERING )?INDEX \S+:pending_runs /.test(step)) &&
+					!passPlan.some((step) => step.includes("TEMP B-TREE")),
+				passPlan.join(" | "),
+			);
 			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`
 			// (`archived` an equality, the subtree's path range in its order: Astra, round 1), and no read sorts.
 			const moving = await area("moving", team);
@@ -151,6 +262,39 @@ describe("the plans of the things store's queries", () => {
 					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
 				)) {
 					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+				}
+			}
+			// The request is in team, not in this subtree. A request-free subtree should still cost one probe for its
+			// places and one for its asking sessions, however many lines it contains.
+			for (const action of ["archive", "cut"] as const) {
+				const workspace = await area(action, other);
+				const child = await area("child", workspace);
+				await area("grandchild", child);
+				const target = { parent: other, workspace };
+				const before = runs.length;
+				if (action === "archive") await things.setArchived({ ...target, archived: true }, context);
+				else await things.removeWorkspace(target, context);
+				const requests = `${T}.requests`;
+				// The deadline loop can wake after the commit; its two heads are not departure probes.
+				const probes = runs
+					.slice(before)
+					.filter((sql) => sql.includes(`"${requests}"`) && !/ORDER BY t\."(?:expiresAt|closedAt)" ASC/.test(sql));
+				assert.equal(probes.length, 2, `${action}: two Requests departure probes for the whole subtree`);
+				for (const [i, [column, index]] of [
+					["workspace", "by_place"],
+					["session", "by_session"],
+				].entries()) {
+					const steps = plan(probes[i]!);
+					const shown = `${action}: ${steps.join(" | ")}`;
+					assert.ok(
+						steps.some(
+							(step) =>
+								step.startsWith("SEARCH t USING ") &&
+								step.includes(`INDEX ${requests}:${index} (${column}=? AND closedAt=?)`),
+						),
+						shown,
+					);
+					assert.ok(!steps.some((step) => step.includes("TEMP B-TREE")), shown);
 				}
 			}
 			// The writes that look rows up.
@@ -235,11 +379,13 @@ describe("the plans of the things store's queries", () => {
 				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
 			);
 			// Of everything read since the start, no table of the store is read whole, but version 1's pending secrets,
-			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start.
+			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start; and
+			// the values pushed from the config files, read whole as the store opens (a row per field a file sets).
 			const scans = [...ever].filter(
 				(sql) =>
 					sql.includes(`"${T}.`) &&
 					!sql.includes(`"${T}.pending-secrets"`) &&
+					!sql.includes(`"${T}.policy-pushed"`) &&
 					plan(sql).some((step) => /^SCAN t( |$)/.test(step)),
 			);
 			assert.deepEqual(scans, []);

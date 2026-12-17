@@ -3,9 +3,9 @@ import { PI_AI_VERSION } from "./version.ts";
 
 /**
  * The `User-Agent` sent to providers:
- * - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or `pi/<version> (browser)`
- *   outside Node.js and Bun.
- * - `"short"`: `pi`.
+ * - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>) <client>`, or
+ *   `pi/<version> (browser) <client>` outside Node.js and Bun.
+ * - `"short"`: `pi <client>`.
  * - `{ custom }`: the given value.
  */
 export type UserAgentMode = "short" | "detailed" | { custom: string };
@@ -34,6 +34,11 @@ export interface ClientIdentity {
 	attribution?: ClientAttribution | null;
 	/** Version in the detailed `User-Agent`. Default: the pi-ai version. */
 	version?: string;
+	/**
+	 * Trailing product token appended to `"detailed"` and `"short"` `User-Agent` values: one token without spaces,
+	 * optionally with a version (`my-app`, `my-app/1.2`). An empty string appends none. Default: `"pi-ai"`.
+	 */
+	client?: string;
 }
 
 /** The provider and endpoint a request goes to. */
@@ -54,13 +59,21 @@ export function mergeClientIdentity(...sources: (ClientIdentity | undefined)[]):
 		if (source.userAgent !== undefined) merged.userAgent = source.userAgent;
 		if (source.attribution !== undefined) merged.attribution = source.attribution;
 		if (source.version !== undefined) merged.version = source.version;
+		if (source.client !== undefined) merged.client = source.client;
 	}
 	return merged;
 }
 
+const DEFAULT_CLIENT = "pi-ai";
+
 /** The version in the detailed `User-Agent`. */
 export function getClientVersion(identity?: ClientIdentity): string {
 	return identity?.version ?? PI_AI_VERSION;
+}
+
+/** The trailing client token in the `User-Agent`. */
+export function getClientName(identity?: ClientIdentity): string {
+	return identity?.client ?? DEFAULT_CLIENT;
 }
 
 function runtimeDescription(): string | undefined {
@@ -75,10 +88,13 @@ function runtimeDescription(): string | undefined {
 export function formatUserAgent(identity?: ClientIdentity): string {
 	const mode = identity?.userAgent ?? "detailed";
 	if (typeof mode === "object") return mode.custom;
-	if (mode === "short") return "pi";
+	const client = getClientName(identity);
+	const suffix = client === "" ? "" : ` ${client}`;
+	if (mode === "short") return `pi${suffix}`;
 	const product = `pi/${getClientVersion(identity)}`;
 	const runtime = runtimeDescription();
-	return runtime ? `${product} (${process.platform}; ${runtime}; ${process.arch})` : `${product} (browser)`;
+	const base = runtime ? `${product} (${process.platform}; ${runtime}; ${process.arch})` : `${product} (browser)`;
+	return `${base}${suffix}`;
 }
 
 function matchesHost(baseUrl: string, expectedHost: string): boolean {

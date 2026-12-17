@@ -160,6 +160,27 @@ describe("a machine's mcp.json", () => {
 	});
 });
 
+describe("the reasons a file's entries are refused", () => {
+	it("never quote a value: an address, a program, its arguments, its folder, a header or an environment value", () => {
+		const marker = (n: number) => `m4rk${n}`;
+		const config = parseMachineFile(
+			file({
+				address: { url: `https://u:${marker(1)}@example.com/mcp?key=${marker(2)}` },
+				addressVariable: { url: `https://example.com/mcp?key=${marker(3)}\${X}` },
+				program: { command: `/opt/${marker(4)}/\${BIN}` },
+				argument: { command: "a", args: [`--key=${marker(5)}\${KEY}`] },
+				folder: { command: "a", cwd: `/srv/${marker(6)}/\${D}` },
+				header: { url: "https://example.com/mcp", headers: { Authorization: `Bearer ${marker(7)}` } },
+				environment: { command: "a", env: { TOKEN: `${marker(8)}\${OTHER}` } },
+			}),
+		);
+		assert.equal(config.problems.length, 7);
+		for (const { reason } of config.problems) assert.doesNotMatch(reason, /m4rk/);
+		const broken = parseMachineFile(`{ "mcpServers": { "a": { "url": "${marker(9)}" } `);
+		assert.deepEqual(broken.problems, [{ server: undefined, reason: "not valid JSON" }]);
+	});
+});
+
 describe("a project's .pi/mcp.json", () => {
 	const machine = parseMachineFile(
 		file({ shared: { command: "shared-mcp" }, sleepy: { command: "s", enabled: false } }),

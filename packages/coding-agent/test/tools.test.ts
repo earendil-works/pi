@@ -849,7 +849,7 @@ describe("Coding Agent Tools", () => {
 			expect(output).toContain("line-2001");
 			expect(output).toContain("line-4000");
 			expect(output).toMatch(/\[Showing lines 2001-4000 of 4000\. Full output: /);
-			expect(output).not.toContain("4001");
+			expect(output).not.toContain("line-4001");
 		});
 
 		// #12062: a short line followed by one line far past the limit returned no output at all.

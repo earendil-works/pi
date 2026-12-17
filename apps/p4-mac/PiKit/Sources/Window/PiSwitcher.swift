@@ -1,4 +1,4 @@
-// The Pi switcher: a toolbar menu at the window's leading edge, after the window buttons and Back and Forward
+// The Pi switcher: a toolbar menu at the window's leading edge, after the window buttons, Back and Forward and Home
 // (`ToolbarItem(placement: .navigation)`, PiWindow.swift), always shown, also with one Pi: the window's Pi's state dot,
 // its name and a chevron. It opens the menu of Pis (PiMenuContent.swift) with the window's Pi checked: a pick switches
 // the window to that Pi; ⌥ held as it is picked opens it in a new window instead. It is the bar's, above the page and

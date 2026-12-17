@@ -4,9 +4,8 @@
 // first method (OAuth: one press, its choice answered with its default, then the provider's address as a link opening a
 // new tab, never navigating the page); switching to the API key ends that attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
-// its maker (Manage), Sign in again (a login whose key follows an environment variable, its status saying so:
-// `model-provider-settings.test.tsx`, ERNDL-1768); pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't
-// work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
+// its maker (Manage), Sign in again; pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under
+// "Doesn't work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
 // with the way the person picked and Sign in another way asking again); Try again asking again after a way the provider
 // doesn't offer, and after an attempt this page made no choice in; Anthropic's browser login on this loopback page
 // (pi-ai listening on the server's loopback): the browser's return finishes it by itself, and the address pasted under

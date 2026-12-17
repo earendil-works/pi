@@ -1,37 +1,47 @@
 /*
  * The Timeline stand-in's look (until Elanor has a Timeline), as p3's `src/ui/timeline`. Elanor's tokens only. Each step
  * is a grid of two columns, the icon's and the text's; a line in the middle of the icon's column joins each icon to the
- * next, from below the icon to the step's end, where the next icon starts.
+ * next, from below the icon to the step's end, where the next icon starts. Compact, as a pane beside the conversation
+ * holds many steps: a title one step below Elanor's primary text (the secondary size at the regular weight), a
+ * description one below that, small icons and tight padding.
  */
 
 .root {
-	--timeline-icon: var(--semantic-dimension-size-icon);
-	--timeline-gap: var(--semantic-dimension-space-gap-medium);
+	--timeline-icon: var(--semantic-dimension-size-x-small);
+	--timeline-gap: var(--semantic-dimension-space-gap-small);
+	/* The button's padding: its hover fill around the words. */
+	--timeline-pad: var(--semantic-dimension-space-padding-x-small);
 	/* Space between an icon and the line, above and below. */
-	--timeline-line-gap: var(--semantic-dimension-space-gap-x-small);
+	--timeline-line-gap: var(--semantic-dimension-space-gap-xx-small);
+	--timeline-title-font:
+		var(--semantic-typography-ui-primary-font-weight) var(--semantic-typography-ui-secondary-font-size) /
+		var(--semantic-typography-ui-secondary-line-height) var(--semantic-typography-ui-secondary-font-family);
+	--timeline-description-font:
+		var(--semantic-typography-ui-secondary-font-weight) var(--semantic-typography-ui-tertiary-font-size) /
+		var(--semantic-typography-ui-tertiary-line-height) var(--semantic-typography-ui-tertiary-font-family);
 
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
 	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
+	font: var(--timeline-title-font);
 }
 
 .item {
 	position: relative;
 	/* The title's text style: `1lh` below is its line. */
-	font: var(--semantic-typography-ui-primary);
+	font: var(--timeline-title-font);
 	min-inline-size: 0;
-	padding-block-end: var(--semantic-dimension-space-gap-medium);
+	padding-block-end: var(--semantic-dimension-space-gap-small);
 }
 
 /* The line down to the next step's icon; none after the last step. */
 .item:not(:last-child)::before {
 	position: absolute;
-	inset-block: calc(var(--semantic-dimension-space-padding-small) + 1lh + var(--timeline-line-gap))
-		calc(var(--timeline-line-gap) - var(--semantic-dimension-space-padding-small));
+	inset-block: calc(var(--timeline-pad) + 1lh + var(--timeline-line-gap))
+		calc(var(--timeline-line-gap) - var(--timeline-pad));
 	inset-inline-start: calc(
-		var(--semantic-dimension-space-padding-small) +
+		var(--timeline-pad) +
 		var(--timeline-icon) /
 		2 -
 		var(--semantic-dimension-border-width-medium) /
@@ -45,10 +55,10 @@
 .header {
 	display: grid;
 	grid-template-columns: var(--timeline-icon) minmax(0, 1fr);
-	column-gap: calc(var(--timeline-gap) - var(--semantic-dimension-space-padding-small));
+	column-gap: calc(var(--timeline-gap) - var(--timeline-pad));
 	align-items: start;
 	margin: 0;
-	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	padding-inline-start: var(--timeline-pad);
 }
 
 .icon {
@@ -58,8 +68,8 @@
 	inline-size: var(--timeline-icon);
 	/* On the title's line: the button's padding above, then the line's height. */
 	block-size: 1lh;
-	margin-block-start: var(--semantic-dimension-space-padding-small);
-	font: var(--semantic-typography-ui-primary);
+	margin-block-start: var(--timeline-pad);
+	font: var(--timeline-title-font);
 	color: var(--semantic-color-icon-secondary);
 }
 
@@ -93,7 +103,7 @@
 	box-sizing: border-box;
 	min-inline-size: 0;
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-small);
+	padding: var(--timeline-pad);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
@@ -126,10 +136,10 @@
 .chevron {
 	flex: none;
 	align-self: flex-start;
-	margin-block-start: calc((1lh - var(--semantic-dimension-size-icon)) / 2);
-	font: var(--semantic-typography-ui-primary);
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
+	margin-block-start: calc((1lh - var(--timeline-icon)) / 2);
+	font: var(--timeline-title-font);
+	inline-size: var(--timeline-icon);
+	block-size: var(--timeline-icon);
 	color: var(--semantic-color-icon-secondary);
 	transition: transform var(--semantic-transition-movement-disclosure);
 }
@@ -142,19 +152,19 @@
 .end {
 	flex: none;
 	align-self: flex-start;
-	font: var(--semantic-typography-ui-primary);
+	font: var(--timeline-title-font);
 	color: var(--semantic-color-text-secondary);
 	white-space: nowrap;
 }
 
 .end > * {
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--timeline-description-font);
 }
 
 .title {
 	min-inline-size: 0;
 	overflow: hidden;
-	font: var(--semantic-typography-ui-primary);
+	font: var(--timeline-title-font);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -163,7 +173,7 @@
 	min-inline-size: 0;
 	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--timeline-description-font);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -187,8 +197,8 @@
 	min-inline-size: 0;
 	padding-block: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 	/* Lined up with the title: past the icon's column and the button's own padding. */
-	padding-inline: calc(var(--semantic-dimension-space-padding-small) + var(--timeline-icon) + var(--timeline-gap))
-		calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-icon));
+	padding-inline: calc(var(--timeline-pad) + var(--timeline-icon) + var(--timeline-gap))
+		calc(var(--timeline-pad) + var(--timeline-icon));
 }
 
 .section {

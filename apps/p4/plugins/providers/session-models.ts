@@ -4,16 +4,20 @@
 // the closure of their ticks, so a Use another tick gives counts. The list is complete only once every listed
 // provider's rows are in; while not, only providers listed before stay listed, so a provider is never listed before its
 // models, and what takes away applies at once. Rows are named by their thing's name, so two logins of one provider are
-// told apart. A provider whose kind doesn't implement the version a session's worker holds (`ModelProviderV4`) can't be
+// told apart. A provider whose kind doesn't implement the version a session's worker holds (`ModelProviderV5`) can't be
 // read (`ModelProviderModels` is refused), so it is left out as a failing one: never offered to agents that can't use it.
 // One model's definition and the rows filtered by a search go to the server and a session's own worker (of
-// its `own` list).
+// its `own` list); the session's own worker also gets the definitions of this plugin's own kinds with their revisions
+// (`WorkerDefinitions`), under the same Use rule (`offeredKind`: a listed provider, a model its rows offer now, or an
+// image or classifier model its kind's `typed` offers now). Those typed models are read from each listed provider's
+// kind at the call (`typed`), never held: only tools ask for them, once per call.
 
 import {
 	type Admission,
 	type AdmitSelf,
 	allow,
 	type Context,
+	type Ctx,
 	constant,
 	deny,
 	type FacetHost,
@@ -40,19 +44,21 @@ import {
 	ServerRuntime,
 	SessionAccess,
 } from "@earendil-works/p4/v1/server";
-import { ModelDefinitions } from "./contract.server.ts";
+import { type ModelDefinitionSource, ModelDefinitions } from "./contract.server.ts";
 import {
 	type ListedProvider,
 	type ModelId,
 	type ModelInfo,
-	ModelProviderV4,
+	ModelProviderV5,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
+	type TypedModelType,
+	type TypedProviderRows,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ListedOrder, type ProviderSet, SessionModelSet } from "./own.server.ts";
-import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
+import { ListedOrder, ModelProviderAccount, type ProviderSet, SessionModelSet } from "./own.server.ts";
+import { accountTypeOf, ModelProviderModels, NOT_OFFERED, WorkerDefinitions } from "./own.ts";
 import { filtered } from "./search.ts";
 
 /** The answers of a caller in a workspace (`givesTo`), by thing: what this file reads of each. */
@@ -94,23 +100,107 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 				// Read whole: a session's providers are few.
 				listed: self.list("listed", models.listed).value,
 				definition: async ({ provider, model }, ctx) => {
-					const set = chosen.value;
-					// The listed provider's rows now: a model it no longer lists is refused, never defined.
-					const rows = set.rows.find((row) => row.provider === provider);
-					if (rows === undefined || !rows.models.some((info) => info.model === model))
-						throw notOffered(provider, model);
 					// Defined by the thing's kind (its kind's entry: a built-in kind's reads its account).
-					const kind = set.kinds[provider];
-					const source = kind === undefined ? undefined : definitions.value.get(kind)?.value;
-					const found = await source?.definition(provider, model, ctx);
+					const kind = await offeredKind(chosen.value, provider, model, sourceOf(definitions.value), ctx);
+					const found = await definitions.value.get(kind)?.value.definition(provider, model, ctx);
 					if (found === undefined) throw notOffered(provider, model);
 					return found;
 				},
 				list: async ({ query }) => filtered(chosen.value.rows, query),
+				typed: async ({ type, query }, ctx) =>
+					filtered(await typedRows(chosen.value, type, sourceOf(definitions.value), ctx), query),
 			};
 		},
 		{ admit: admitAgents },
 	);
+	host.serve(
+		WorkerDefinitions,
+		({ workspace }, _principal, _admitted, self) => {
+			const chosen = self.get(SessionModelSet, { workspace, agents: "own" }).set;
+			const definitions = self.registry(ModelDefinitions);
+			return {
+				definition: async ({ provider, model }, ctx) => {
+					const kind = await offeredKind(chosen.value, provider, model, sourceOf(definitions.value), ctx);
+					const providerType = accountTypeOf(kind);
+					// Another plugin's kind: as its kind defines it, its requests not bound.
+					if (providerType === undefined) {
+						const found = await definitions.value.get(kind)?.value.definition(provider, model, ctx);
+						if (found === undefined) throw notOffered(provider, model);
+						return { kind: "plain", definition: found };
+					}
+					const account = await ctx.get(ModelProviderAccount, { provider, providerType });
+					const found = await account.bound({ model }, ctx);
+					if (found === null) throw notOffered(provider, model);
+					return { kind: "bound", definition: found.definition, revision: found.revision };
+				},
+			};
+		},
+		// Admitted as `SessionModels` of the session's own agents is: its worker is granted `definition`.
+		{ admit: ({ workspace }, principal, self) => admitAgents({ workspace, agents: "own" }, principal, self) },
+	);
+}
+
+/** Each kind's `ModelDefinitions` entry, as the registry has it now (`undefined`: none). */
+type SourceOf = (kind: KindName) => ModelDefinitionSource | undefined;
+
+/** The entry of each kind in `registry` (see `SourceOf`). */
+function sourceOf(registry: ReadonlyMap<KindName, { readonly value: ModelDefinitionSource }>): SourceOf {
+	return (kind) => registry.get(kind)?.value;
+}
+
+/**
+ * The kind of listed provider `provider` of `set` when it offers `model` now (the Use rule of every definition: a
+ * provider the agents may Use, a model its rows list now, else an image or classifier model its kind's `typed` lists
+ * now, read through `source`); refused `NOT_OFFERED` otherwise. A chat model's: two keyed reads.
+ */
+export async function offeredKind(
+	set: ProviderSet,
+	provider: ProviderId,
+	model: ModelId,
+	source: SourceOf,
+	ctx: Ctx<P4Principal>,
+): Promise<KindName> {
+	const offered = offersOf(set).get(provider);
+	const kind = Object.hasOwn(set.kinds, provider) ? set.kinds[provider] : undefined;
+	if (offered === undefined || kind === undefined) throw notOffered(provider, model);
+	if (offered.has(model)) return kind;
+	const typed = (await source(kind)?.typed?.(provider, ctx)) ?? [];
+	if (typed.some((info) => info.model === model)) return kind;
+	throw notOffered(provider, model);
+}
+
+/**
+ * The image or classifier models of type `type` of `set`'s listed providers, in their order, named as their rows are
+ * (a provider with none left out), each read from its kind through `source` at once.
+ */
+async function typedRows(
+	set: ProviderSet,
+	type: TypedModelType,
+	source: SourceOf,
+	ctx: Ctx<P4Principal>,
+): Promise<TypedProviderRows[]> {
+	const read = await Promise.all(
+		set.rows.map(async ({ provider, name, providerName }) => {
+			const kind = set.kinds[provider];
+			const typed = kind === undefined ? undefined : await source(kind)?.typed?.(provider, ctx);
+			const models = (typed ?? []).filter((info) => info.type === type);
+			return { provider, name, providerName, models };
+		}),
+	);
+	return read.filter(({ models }) => models.length > 0);
+}
+
+/** Each provider set's offers by provider (each listed provider's model ids), made once per set value. */
+const OFFERS = new WeakMap<ProviderSet, ReadonlyMap<string, ReadonlySet<string>>>();
+
+/** `set`'s offers (see `OFFERS`). */
+function offersOf(set: ProviderSet): ReadonlyMap<string, ReadonlySet<string>> {
+	let made = OFFERS.get(set);
+	if (made === undefined) {
+		made = new Map(set.rows.map((row) => [row.provider, new Set(row.models.map((info) => info.model))]));
+		OFFERS.set(set, made);
+	}
+	return made;
 }
 
 /**
@@ -206,7 +296,7 @@ class ProviderHolding {
 			.sort(([a, one], [b, other]) => other.depth - one.depth || (a < b ? -1 : a > b ? 1 : 0))
 			.flatMap(([thing, { kind, implements: face }]) => {
 				// The answers are keyed by thing id: `Object.entries` gives the key as text.
-				const provider = idOf(ModelProviderV4, { thing: thing as ThingId, kind, implements: face });
+				const provider = idOf(ModelProviderV5, { thing: thing as ThingId, kind, implements: face });
 				return provider === undefined ? [] : [provider];
 			});
 		this.#kinds = Object.fromEntries(this.#providers.map((provider) => [provider, answers[provider]!.kind]));

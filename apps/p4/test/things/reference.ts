@@ -234,11 +234,24 @@ export function answersFrom(
 	caller: Caller,
 ): Record<string, NonNullable<Answer>> {
 	const answers: Record<string, NonNullable<Answer>> = {};
+	// All things in this question are asked on the same path for the same parties. Filter the rows once,
+	// walking the file's arrays from scratch again for the next question.
+	const way = wayUp(all, workspace);
+	if (way === undefined) return answers;
+	const parties = partiesOf(all, caller);
+	const onPath = (row: { workspace: string }) => way.some((w) => w.id === row.workspace);
+	const forCaller = {
+		...all,
+		workspaces: way,
+		places: all.places.filter(onPath),
+		switches: all.switches.filter(onPath),
+		roles: all.roles.filter((row) => row.party === parties.own || parties.groups.includes(row.party)),
+	};
 	for (const { thing } of all.things) {
-		const answer = answerFrom(all, kinds, workspace, thing, caller);
+		const answer = answerFrom(forCaller, kinds, workspace, thing, caller);
 		if (answer !== undefined) answers[thing] = answer;
 	}
-	const own = ownFrom(all, kinds, makeKinds, workspace, caller);
+	const own = ownFrom(forCaller, kinds, makeKinds, workspace, caller);
 	if (own !== undefined) answers[workspace] = own;
 	return answers;
 }

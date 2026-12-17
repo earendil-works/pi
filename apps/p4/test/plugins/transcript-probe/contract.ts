@@ -18,7 +18,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV4, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV5, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
@@ -27,7 +27,7 @@ import { transcriptProbePlugin } from "./plugin.ts";
  * probe lets it (`letAnswer`).
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV4,
+	implements: ModelProviderV5,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
@@ -110,10 +110,11 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 */
 		drawn: method(obj({ from: InputAuthor, note: str(), text: str(), queued: bool() })),
 		/**
-		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
-		 * in one commit, as a compaction its generation owns ends.
+		 * Starts a compaction (its status in `pi.live.compactions`, as task `task`, else 7; one started while another
+		 * runs takes its place), or ends it: its entry appended and its status gone in one commit, as a compaction its
+		 * generation owns ends.
 		 */
-		compaction: method(obj({ step: oneOf("start", "end") })),
+		compaction: method(obj({ step: oneOf("start", "end"), task: opt(int({ min: 1 })) })),
 		/** Appends an answer stopped while it was written: `text` so far, its stop reason `aborted`. */
 		stopped: method(obj({ text: str() })),
 		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */

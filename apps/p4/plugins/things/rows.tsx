@@ -73,6 +73,8 @@ function Item({
 	disabled,
 	tone,
 	expanded,
+	current,
+	depth,
 	data,
 	more,
 }: {
@@ -86,6 +88,8 @@ function Item({
 	readonly tone?: "action" | "plain" | "danger";
 	/** A button folding rows open: whether they are (`aria-expanded`). */
 	readonly expanded?: boolean;
+	readonly current?: boolean;
+	readonly depth?: number;
 	readonly data?: RowData;
 	readonly more?: More;
 }) {
@@ -96,6 +100,9 @@ function Item({
 		"data-more": more === undefined ? undefined : "",
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"data-tone": tone,
+		"data-current": current === true ? "" : undefined,
+		"aria-current": current === true ? ("true" as const) : undefined,
+		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
 		...data,
 	};
 	const content = (
@@ -145,12 +152,12 @@ function MoreButton({ more }: { readonly more: More }) {
 }
 
 /** A label and a switch; read only without `onChange` (or while `disabled`: a write out). */
-export function SwitchRow({ label, description, checked, onChange, disabled, Icon, data }: SwitchRowProps) {
+export function SwitchRow({ label, description, checked, onChange, disabled, more, Icon, data }: SwitchRowProps) {
 	const off = onChange === undefined || disabled === true;
 	const id = useId();
 	return (
-		// The whole row is the switch's label: a press anywhere on it turns it.
-		<Item as="div" disabled={onChange === undefined} Icon={Icon}>
+		// The whole row is the switch's label: a press anywhere on it turns it; its ⋯ stands apart, after it.
+		<Item as="div" disabled={onChange === undefined} Icon={Icon} more={more}>
 			<label className={styles.switchLabel} htmlFor={id}>
 				<Label description={description} label={label} />
 				<Switch.Root checked={checked} disabled={off} id={id} onCheckedChange={(on) => onChange?.(on)} {...data}>
@@ -448,43 +455,34 @@ export function FoldRow({
 }
 
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
-export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
-	const narrow = useNarrowViewport();
-	const shared = {
-		className: styles.row,
-		"data-narrow": narrow ? "" : undefined,
-		"data-more": more === undefined ? undefined : "",
-		"data-current": current === true ? "" : undefined,
-		"data-iconless": Icon === undefined ? "" : undefined,
-		// The chosen option, not the page shown: "true", never "page".
-		"aria-current": current === true ? ("true" as const) : undefined,
-		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
-		...data,
-	};
-	const content = (
-		<>
-			{Icon === undefined ? null : (
-				<span className={styles.icon}>
-					<Icon />
-				</span>
-			)}
-			<span className={styles.label}>{name}</span>
-			<span className={styles.end}>{end}</span>
-		</>
-	);
+export function ChoiceRow({
+	Icon,
+	name,
+	description,
+	end,
+	onChoose,
+	href,
+	current,
+	depth,
+	disabled,
+	more,
+	data,
+}: ChoiceRowProps) {
 	return (
-		<li className={styles.item}>
-			{href === undefined ? (
-				<button {...shared} disabled={disabled} onClick={onChoose} type="button">
-					{content}
-				</button>
-			) : (
-				<a {...shared} href={href}>
-					{content}
-				</a>
-			)}
-			{more === undefined ? null : <MoreButton more={more} />}
-		</li>
+		<Item
+			as={href === undefined ? "button" : "link"}
+			current={current}
+			data={data}
+			depth={depth}
+			disabled={disabled}
+			href={href}
+			Icon={Icon}
+			more={more}
+			onClick={onChoose}
+		>
+			<Label label={name} description={description} />
+			<span className={styles.end}>{end}</span>
+		</Item>
 	);
 }
 

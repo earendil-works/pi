@@ -1,11 +1,12 @@
 // The start pass (target §9, "Keeping a session's work going"; ERNDL-1250 tests 13 and 14): whenever the runner the
 // route uses changes (a runner appears, a wrap over it changes) it sweeps first (through that runner, wraps included),
-// then starts every session at work or with a wake set, each once, skipping archived ones, at most four at once; a
-// start the route retries on a new runner during that runner's sweep keeps its session's data (no order is needed:
-// the sweep deletes only sessions with no agent thing's row); a change of the runner abandons the pass under way, so a
-// replaced runner's listing that never answers holds up nothing; a pass that fails runs again; a report starts
-// nothing; while no runner is contributed nothing starts. The shared sessions server (`test/sessions-server.ts`) on this
-// plugin as a Pi builds it records the starts too (the built plugin holds a copy of `SessionStart` of its own).
+// then starts every session at work, with a task Durable can run (a compaction outside a run) or with a wake set, each
+// once, skipping archived ones, at most four at once; a start the route retries on a new runner during that runner's
+// sweep keeps its session's data (no order is needed: the sweep deletes only sessions with no agent thing's row); a
+// change of the runner abandons the pass under way, so a replaced runner's listing that never answers holds up
+// nothing; a pass that fails runs again; a report starts nothing; while no runner is contributed nothing starts. The
+// shared sessions server (`test/sessions-server.ts`) on this plugin as a Pi builds it records the starts too (the
+// built plugin holds a copy of `SessionStart` of its own).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -41,8 +42,8 @@ let s: SessionsServer;
 
 afterEach(() => s.close());
 
-/** A whole report of `seq`: `busy` conversations at work, the next wake. */
-const whole = (seq: number, busy: number, wakeAt: EpochMs | null): Report => ({
+/** A whole report of `seq`: `busy` conversations at work, the next wake, whether Durable has a task that can run. */
+const whole = (seq: number, busy: number, wakeAt: EpochMs | null, active = false): Report => ({
 	kind: "whole",
 	seq,
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
@@ -51,20 +52,24 @@ const whole = (seq: number, busy: number, wakeAt: EpochMs | null): Report => ({
 	lastMessageAt: ids.epochMs(0),
 	answeredAt: ids.epochMs(0),
 	wakeAt,
+	active,
 });
 
 /** The reports' `seq`: one worker reports for every session here, each report after the last. */
 let seq = 0;
 
-/** Session `session`'s worker reports `busy` conversations at work and its next wake, through its `OwnAgent`. */
-async function reported(session: SessionId, busy: number, wakeAt: EpochMs | null): Promise<void> {
+/**
+ * Session `session`'s worker reports `busy` conversations at work, its next wake and whether Durable has a task that
+ * can run, through its `OwnAgent`.
+ */
+async function reported(session: SessionId, busy: number, wakeAt: EpochMs | null, active = false): Promise<void> {
 	s.current.set(session, s.n.host.incarnation);
 	await asWorker(
 		s,
 		session,
 		async (ctx) => {
 			const own = await ctx.get(OwnAgent, { session });
-			assert.deepEqual(await own.report(whole(++seq, busy, wakeAt), ctx), { kind: "applied" });
+			assert.deepEqual(await own.report(whole(++seq, busy, wakeAt, active), ctx), { kind: "applied" });
 		},
 		context,
 	);
@@ -152,6 +157,19 @@ describe("a runner appearing", () => {
 		);
 		assert.deepEqual([...s.starts].sort(), [working, due, later].sort());
 		assert.deepEqual(s.removed(), ["gone"]);
+	});
+
+	it("starts a session whose only work is a task outside a run (a compaction on an idle conversation)", async () => {
+		const [compacting, idle] = [await s.session("Compacting"), await s.session("Idle")];
+		await reported(compacting, 0, null, true);
+		await reported(idle, 0, null);
+		s.starts.length = 0;
+		await s.newRunner();
+		await eventually(
+			() => s.starts.length,
+			(count) => count === 1,
+		);
+		assert.deepEqual(s.starts, [compacting]);
 	});
 
 	it("starts a session at work and with a wake once", async () => {

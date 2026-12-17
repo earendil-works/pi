@@ -85,9 +85,10 @@ export function preferenceSection(self: FacetSelf, entry: PreferenceSection): vo
 /** One of a choice's values and its label as the person reads it. */
 export type ChoiceOption<T extends string | number> = { readonly value: T; readonly label: string };
 
-/** What a `PreferenceChoice` takes: its values are `T`s; `data` marks its trigger (a test hook). */
+/** The choice's values are `T`s. A null value shows the placeholder. */
 export type PreferenceChoiceProps<T extends string | number> = PreferenceControlProps & {
-	readonly value: T;
+	readonly value: T | null;
+	readonly placeholder?: string;
 	readonly options: readonly ChoiceOption<T>[];
 	readonly onPick: (value: T, ctx: Context) => Promise<void>;
 	readonly data?: RowData;

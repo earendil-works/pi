@@ -2501,7 +2501,8 @@ builds it.
        tick's and `one`'s sources) stores the declared plugin name, taken from the kind's name (`pluginOfName`:
        everything before its last dot), never Chord's name of the plugin. Two brands: `PluginName` (declared:
        `plugin().name`, `pluginOfName`; stored sources, kind views, plugin titles) and `PluginPath` (Chord's: its
-       folder's path in its root; the Plugins tab, marks, reports; never stored). `pluginTitle` takes the declared name.
+       folder's path in its root; the Plugins tab, marks, reports; never stored). A plugin's title is its manifest's,
+       read by its declared name (`PluginInfo`; `pluginTitle` is gone).
      - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`; `useThingAs` on the page,
        which went with ERNDL-1789) and an interface load report say which plugin to update by its declared name
        (`pluginOfName` of the kind or interface, server and page alike); Chord's name of the folder appears only where
@@ -2818,7 +2819,8 @@ builds it.
      **the Super Admin plugin is removed.** `plugins/admin`, its app token `AdminApp` (`/v1`), its tests and bench, and
      the page helpers only it used (`AccountTreeIcon`, `useLongPress`, `/v1/web`) go. Nothing in the UI led to it any
      more (no switcher entry, tile, Opens with or account menu item). The owner's Plugins page is the chrome's
-     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open. Kept as
+     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open (since the
+     chrome's own unlisted Plugins app, `pi.chrome.plugins`, ERNDL-1838). Kept as
      extension points for other apps: the layout plugin's pane grid (`PaneLayout`, `useStoredGrid`, the tree helpers,
      `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop` (since gone, ERNDL-1789), `appView`'s
      `listed: false`, and the owner flag on Pi's owner row (the control plugin's admission). Stored data: none on the
@@ -3540,3 +3542,104 @@ builds it.
        `self.follow` source with its object, whatever marks its member. A caller's `Workspace` object follows it only
        while its own `activity` is followed, and nothing crosses a link unless a holder reads it.
      - Nothing stored changed: the same rows and columns; the contract and the local `workspace-line` (2) bump.
+
+## Things kept from files (ERNDL-1841, 2026-12-15)
+
+270. DECIDED (Mario, 2026-12-15, the configuration and policy design's answers "all as recommended", on [ERNDL-1841
+     Things kept from files](https://linear.app/earendil/issue/ERNDL-1841); target §4 "Kept things", §8, §14, §18):
+     **a thing a plugin keeps in step with a config file is a kept thing: a keyed thing marked with its keeper, layer
+     and file from its first commit.**
+     - **Problem:** a file (the Pi's `mcp.json`, the admin's) declares things: people and agents mustn't delete or move
+       them (the file would bring them back, or a delete would quietly drop an admin's server), but they share, rename
+       and sign in to them. `fixed` doesn't fit: it is never removed, also not by server code, and a file's entry goes.
+     - **Options:** `fixed` with a server-only exception; a new `kept` make option beside `fixed`; marking a live thing
+       kept later (`setKept`).
+     - **Taken:** `kept` (`KeptClaim`: keeper, layer, file and the file's generation), only on a server make in Pi with
+       a key and not fixed. Kept from birth, never marked later: a kept make whose id is a live thing nobody keeps (or
+       another keeper's, or one moved out of Pi) refuses (`keptOtherwise`), so a check of `kept` before a write can't
+       race a marking. It lives only in Pi; nobody moves it; people and agents never remove it (`keptStays`); server
+       code does (`Things.remove`'s `kept`, its keeper by convention: the store can't tell plugins' server code apart).
+       The words: a *keyed* thing is any thing made with a key (what "kept" meant before), a *kept* thing one kept from
+       a file.
+     - **Fenced writes:** every write a keeper decides from a state of its file commits only while that state's
+       generation is the file's current one (`staleConfig`): the make's first commit (and before `making`, after its
+       pending job's commit, so a stale state prepares nothing), the live step's layer write, the removal (one write in
+       Pi whose check finds the row still its keeper's from that file, a row gone meanwhile included, `keptChanged`).
+       A write queued before a newer state commits nothing.
+     - **The layer is display:** `keptLayer` is written in the first commit and then only by a kept make's live step
+       when it differs (unchanged writes nothing, no sequence). Authority is never judged by it (policy reads the
+       keeper's declarations).
+     - **Words per layer:** the lock line and `keptStays` have a text for each config layer, `organization` included,
+       though no keeper reads an organization's file yet: `KeptClaim`'s layer is `ConfigLayer` (all three), and the
+       texts are keyed by it, so every layer a claim can carry has its words.
+     - **Things named by key:** a config file names a keyed thing as `{ "thing": "<kind>:<key>" }`, a seeded one as
+       `{ "thing": "<kind>" }`, read once where it is applied (`namedThing`, `keyedThingId`); nothing is followed. Not
+       "reference": Chord's word for a held object.
+     - **Stored:** `pi.things.things` version 2 adds `keptBy` (`""`: nobody), `keptLayer`, `keptFile` and index
+       `by_keeper` (keeper, file, thing), no data step; `ThingsStore` 19, `Things` 8, the lists 3, `Locate` and its
+       source 5.
+
+## Device policy's restrictions in the things layer (ERNDL-1845, 2026-12-16)
+
+271. DECIDED (Mario, 2026-12-15, the configuration and policy work's open decisions taken as recommended, on [ERNDL-1845
+     Policy: restrictions](https://linear.app/earendil/issue/ERNDL-1845); target §4 "Device policy: a kind an admin may
+     restrict"): **an admin's `make`, `allow` and `deny` bind in the things layer; a blocked thing gives no answer.**
+     - **Problem:** every kind's `make` was its plugin's, every thing answered by its roles, server code held whatever
+       had a row, and a connection ran whatever its document said: an admin couldn't keep a Pi off an MCP server or a
+       model provider.
+     - **Options for a blocked thing:** (a) listed with no ticks, (b) hidden from lists, (c) no answer at all, a
+       manager's bare row with the reason and Delete. **Taken: (c)**: every reader that treats an answer as leave to act
+       (`Gives`, `answerOf`, a make's requirement, the agents' answers) gets nothing; `placedOf` still locates it.
+       `listedThingAnswer` differs from `thingAnswer` only for a kind no plugin registers (kept listed as unavailable).
+     - **Existing things blocked by `make`:** yes, for restrictable kinds. An interface's entry binds every kind
+       implementing it (a third party's kind can't escape it by declaring no `restrict`) when the interface's owner
+       lets policy restrict it (`thingInterface`'s `restrict`: model providers and machines, not key vaults); a seeded
+       kind is never restricted (This device implements the machines' interface and exists whatever the policy).
+     - **What a thing runs is a fact of its row, with a durable mark** (`runsState`, `runs`, `runsMark`): the owner marks
+       before it writes and settles from its committed value after; the thing is closed for everyone from the mark's
+       commit to the settle's. A second mark replaces a leftover one, so the row never reopens; a settle of an older
+       token is dropped. Older rows start unjudged and a pass through the kind's `recover` hook settles them.
+     - **Fail closed:** a restricting layer that can't be read with nothing held blocks every kind a restriction could
+       govern (restrictable, or of an interface policy may restrict: a key vault stays open); an entry that can't be
+       applied blocks its kind; no installed policy refuses `unavailable`.
+     - **Stored:** `pi.things.things` version 3 adds `runsState` (unjudged by default), `runs`, `runsMark` and indexes
+       `pending_runs` (state, kind, archived, thing) and `by_kind`, no data step; `ThingsStore` 20, `Things` 9, the
+       lists 4 (a row's `blocked`), `Locate` and its source 6, `ThingKindsView` 2 (`policies`), `ThingKinds` and
+       `KindHooks` 2.
+     - **Cost:** a row's judgement is memoized per row, snapshot and registration (a lock's part, two map reads, on
+       every call); a policy change re-judges the changed kinds' and things' rows by key, nothing else; an unchanged
+       kind keeps its merged policy's object across installs, so listeners compare slices by identity.
+
+## A seeded kind's values and locks from the config files (ERNDL-1844, 2026-12-16)
+
+272. DECIDED (Mario, 2026-12-15, the configuration and policy design's answers "all as recommended", on [ERNDL-1844
+     Policy: values and locks](https://linear.app/earendil/issue/ERNDL-1844); target §4 "Device policy: a seeded kind's
+     values and locks"): **a seeded kind's thing takes values from `pi.json`, pushed per field when the file's field
+     changes, and a layer may lock them: a check at every store write's commit, the seed gated until the store reads
+     the locked values.**
+     - **Problem:** seeded switches and defaults lived only in the store: a Nix user couldn't declare "bash off", an
+       admin couldn't fix the `mcp.json` switches off, and a project's Override here turned bash back on.
+     - **Pushed on change, per field** (not once, not per entry): a person's later change stands until that field
+       changes in the file. The record (`PolicyPushed`) keeps the file value last pushed, so a field is pushed again
+       only when the file's differs; a record names what was pushed (B pushed, file now A: pushed again). It is cleared
+       before `apply` (a crash in between pushes again: the one at-least-once window) and written on `apply`'s answer
+       alone, never read back. Fields no layer names any more lose their records at the install that drops them; no
+       generation is stored (the config reader counts per process), a removal boundary lives in memory.
+     - **A lock is a value check at the commit** (`checkLocks` in each value field's store write, server code's
+       included), binding only the seeded thing: a write leaving the field as it is or writing the locked value passes.
+       It holds the same while the lock is requested (`gates`) and in force (`locked`), so nothing divergent lands
+       between a push's read and its settle. Not a check in `apply` alone: any writer (a page, an agent, another
+       plugin's server code) goes through the store.
+     - **The locked value is the stored form, bound before the push** (coding tools store `["write", "bash"]` for the
+       file's `["bash", "write"]`): every locked field frozen from the request until the pusher binds its converted
+       value; verified by a read, never inferred from a record or an earlier state. A whole-switch lock (a kind whose
+       lock withholds ticks) freezes every field, also those the file doesn't set.
+     - **A lock that can't apply:** the Pi's own is released (the person's file, their problem to fix); device policy's
+       or the organization's holds the seed closed (failing open would break the admin's intent). The deadline (a
+       minute from the request, the client's wait) belongs to the request, not to a wait, so a hanging push can't keep
+       a gate.
+     - **While locked:** the seed comes down everywhere (no hide, no quiet place keeps it out), other things of the
+       kind give no answer, hiding the seed is refused, the withheld ticks (`lock.withholds`, declared and checked at
+       registration) leave every rung's set while in force; server code keeps every tick.
+     - **Stored:** `pi.things.policy-pushed` version 1 (new: an older store opens with it empty, so its first start
+       pushes every entry once); `ThingsStore` 23 (its pushers' members).

@@ -39,10 +39,18 @@ host.serve(Server, (_, self) => {
   a change of the table marks it, and it composes when read or, while someone watches, observes or waits for it, in
   the batch that changed the table (after the commit's adoptions); an unchanged table (every entry the same) composes
   nothing. A `compose` that throws is the owner's bug: `registry_failed` once per episode, watches get one `failed`
-  call, `.value` keeps the last good composition while every contribution it was built from is still in the table
-  (before any, or once one of them left, it throws the error: a contributor that failed or ended may have closed the
-  native its entry held; decision 5, slice 7a); the next good composition is a value call, also when its value is the
-  same.
+  call, `.value` keeps the last good composition while its provider serves and every input of its table is still
+  there (before any, or once one of them left, it throws the error: a contributor that failed or ended may have closed
+  the native its entry held, decision 5, slice 7a; a reload may have retired its code); the next good composition is a
+  value call, also when its value is the same.
+- **What a registry derives from an input goes in the batch where the input leaves** (design §17, decision
+  "Registries drop what a reload retired"): each table built records its inputs (the provider it was built for, its
+  entries' contributions, and the inputs of the tables its registry-value entries were read from, flattened); the
+  composition, a version's mapping and mapping failure, and another registry's entry keep the table they were derived
+  from. A contribution leaving, or a provider replaced or removed, retires everything derived from a table that used it,
+  here and along the registries its values were contributed to (each walked once, so a ring ends), never at a later
+  read; a table that did not use it keeps its value (a contribution left out leaving changes nothing). A new provider
+  has no fallback to its predecessor's composition, at any version. Stored failures are kept as their stack text.
 - The table (`RegistryTable<C>`): one `RegistryEntry { plugin, type?, version, value }` per live contributor, sorted by
   plugin name, then type (a facet's entry first): never load order. A contribution of an older version is adapted with
   `accepts[version].contribution` once per contribution value; a newer one, or an older one without an adapter, is left
@@ -56,8 +64,8 @@ host.serve(Server, (_, self) => {
   `RegistryValue<V>`: a native watchable (`.value`, `watch`) with `observe(observer, ctx)`, a synchronous observer of
   its compositions (Durable's shape, for `registryReader`). A reader whose token is older than the provider's gets the
   composition mapped back with `accepts[version].value`, once per composition, only while read or followed; a mapping
-  that throws fails that version only (`registry_failed`, its last good mapping kept while every contribution the
-  composition it was mapped from was built from is still in the table: decision 5 holds for every version). A reader without a mapping, or
+  that throws fails that version only (`registry_failed`, its last good mapping kept while every input of the table it
+  was mapped from is still there: decision 5 holds for every version). A reader without a mapping, or
   newer than the provider, gets `contract_mismatch`. The mapping is kept only while a reader or follower is there.
   Without a provider a registry has no value (`unavailable/undeclared`); its contributions wait in the table. A
   reader's attempt without a usable value parks `failed { waiting }` (`host/`), woken when the value turns usable; a
@@ -67,7 +75,7 @@ host.serve(Server, (_, self) => {
   table order, or by `orderOf`. Both keep each item's `plugin` (and `type`): a contribution is another plugin's code, so
   a use site catches its throws and rejections, reports the plugin, and goes on.
 - Registries carry natives: an entry lives exactly as long as its contributor, and a last good composition no longer
-  than the contributions it was built from; use sites look up at each use and keep nothing.
+  than the inputs of its table; use sites look up at each use and keep nothing.
 
 ## For Chord's layers (`internal.ts`)
 
@@ -83,8 +91,10 @@ host.serve(Server, (_, self) => {
   `RegistryWaiter` (a parked attempt, a waiting `host.registry`), told with `dependencyMoved()` (inside the batch: it
   only records) at every change of whether the value is usable or of its failure while it is not (errors compared by
   value: a version mismatch is made per read), and with `closed(error)` when the host closes (`released/closed`: the
-  wait ends); waiters count as followers, so a change composes for them. At the host's close it keeps its last start
-  and lets the record (and the host) go. `RegistryRecord.composedFrom` and `inTable` give a mapping the provenance
-  decision 5 checks.
+  wait ends; an input leaving tells them once more though the failure reads the same, so no wait keeps an error of
+  retired code); waiters count as followers, so a change composes for them. At the host's close it keeps its last
+  start (a failure as its stack text) and lets the record (and the host) go. `RegistryRecord.retire(retired, visited)`
+  is the walk of an input leaving; `composedTable` and `RegistryValueSource.composed()` give the table a read value was
+  derived from.
 - `usable(start)`: whether a value's start is usable (a composition, or a failure with a last good one); the one
   predicate `host.registry` waits for, `host.usableRegistry` answers and the waiters are woken by.

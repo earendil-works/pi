@@ -3,6 +3,7 @@
 // ones (writables, registry values) give their watches and observers one call per batch that changed them.
 
 import type { Context } from "../context/index.ts";
+import { keptError } from "../data/internal.ts";
 import {
 	NativeWatch,
 	type NativeWatchable,
@@ -12,7 +13,6 @@ import {
 } from "../watch.ts";
 import type { Batch } from "./batch.ts";
 import { Dependents } from "./dependents.ts";
-import { handedOut } from "./watchable.ts";
 
 /**
  * A synchronous observer of a native source (Durable's observer shape): `advance` is called inside the batch that
@@ -96,16 +96,23 @@ export abstract class NativeSource<T = unknown> implements NativeWatchable<T> {
 }
 
 /**
- * What the watches and observers were last given: a value, a failure (one call per failure episode), or nothing yet
- * (a source with no value, followed for its first one).
+ * What the watches and observers were last given: a value; a failure while the source keeps a last good value (one
+ * call per failure episode); the loss of the value they had (one call, design §11); or nothing yet (a source with no
+ * value, followed for its first one).
  */
-type Shown<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "failed" } | { readonly kind: "none" };
+type Shown<T> =
+	| { readonly kind: "value"; readonly value: T }
+	| { readonly kind: "failed" }
+	| { readonly kind: "lost" }
+	| { readonly kind: "none" };
 
 const ENDED: WatchEnd = { kind: "ended" };
 
 const ABORTED: WatchEnd = { kind: "aborted" };
 
 const FAILED: Shown<never> = { kind: "failed" };
+
+const LOST: Shown<never> = { kind: "lost" };
 
 const NONE = { kind: "none" } as const;
 
@@ -114,7 +121,9 @@ const NOTHING = (): void => {};
 /**
  * A native source its followers get through the batch (a writable, a registry value): a change lists it for one frame
  * when someone follows it; the frame is its value then, delivered only when it is another value (identity) than the
- * one its followers have, or after a failure, whose call comes once per episode.
+ * one its followers have, or after a failure, whose call comes once per episode. A source that loses its value (a
+ * registry whose provider went, or whose last good composition was retired) gives followers that had one a failed
+ * call, once, also after a failure that kept a last good value; its next value is delivered whatever its identity.
  */
 export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 	readonly #watches = new Set<NativeWatch<T>>();
@@ -153,7 +162,7 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		const watch: NativeWatch<T> = new NativeWatch(value, () => this.#unfollow(watch), batch.reportListener);
 		this.#watches.add(watch);
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
-		if (start.kind === "failed") watch.fail(handedOut(start.error), context);
+		if (start.kind === "failed") watch.fail(keptError(start.error), context);
 		return watch;
 	}
 
@@ -196,6 +205,23 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		if (this.batch === undefined) return;
 		this.#follow(this.#startOrNone());
 		this.#observers.set(observer, NOTHING);
+	}
+
+	/**
+	 * Calls `changed` after the batches that gave this source's followers a call (a new value, a failure, the loss of
+	 * its value), in a microtask outside them (the batches before it runs fold into one call: a UI store reads the
+	 * latest), and once more when the source ends; until the returned stop or `context`'s abort. It follows also while
+	 * the source has no value, so a recovery reaches it, and keeps no value: the caller reads the source (a UI store's
+	 * snapshot). A `changed` that throws is reported as a watch listener's (`listener_error`) and stops it. Stopped,
+	 * aborted or ended, it keeps nothing: a stop its caller keeps holds neither the source nor `changed`.
+	 */
+	notifyChanges(changed: () => void, context: Context): () => void {
+		const batch = this.batch;
+		const signal = context.abortSignal;
+		if (batch === undefined || signal?.aborted) return NOTHING;
+		const notifier = new ChangeNotifier(this, changed, batch.reportListener, signal);
+		this.subscribe(notifier);
+		return notifier.stop;
 	}
 
 	unsubscribe(observer: NativeObserver<T>): void {
@@ -256,17 +282,24 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 	}
 
 	#deliver(shown: Shown<T>, context: Context): void {
-		const start = this.#startOrNone();
+		const start = this.start();
 		if (start.kind === "failed") {
-			// A failure reaches followers that had a value: those without one wait for the first.
-			if (shown.kind !== "value") return;
-			this.#shown = FAILED;
-			const error = handedOut(start.error);
+			// A failure reaches followers that had a value, once per episode; the loss of the value once more, also after
+			// such a failure. Followers that never had one wait for the first; a loss already told is not told again.
+			if (start.last === undefined) {
+				if (shown.kind !== "value" && shown.kind !== "failed") return;
+				this.#shown = LOST;
+			} else {
+				if (shown.kind !== "value") return;
+				this.#shown = FAILED;
+			}
+			// Told its kept failure (an inert copy): a watch's call may wait for a busy listener.
+			const error = keptError(start.error);
 			for (const watch of this.#watches) watch.fail(error, context);
 			for (const observer of [...this.#observers.keys()]) observer.advance({ kind: "failed", error }, context);
 			return;
 		}
-		if (start.kind !== "value" || (shown.kind === "value" && shown.value === start.value)) return;
+		if (shown.kind === "value" && shown.value === start.value) return;
 		const { value } = start;
 		this.#shown = start;
 		for (const watch of this.#watches) watch.advance(value, context);
@@ -296,5 +329,79 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		if (this.#watches.size > 0 || this.#observers.size > 0) return;
 		this.#shown = undefined;
 		this.unfollowed();
+	}
+}
+
+/**
+ * A value-free follower of a followed source (`FollowedSource.notifyChanges`): each call of its source schedules one
+ * notification for the next microtask (calls of later batches before it runs fold into it); the source's end gives a
+ * last one. Stopped, aborted, or ended and notified, it lets go of the source, the callback, the report and the abort
+ * signal, so a stop its caller keeps holds nothing. Its abort listener stays until then: a stop or an abort between the
+ * source's end and that last notification cancels it.
+ */
+class ChangeNotifier<T> implements NativeObserver<T> {
+	#source: FollowedSource<T> | undefined;
+	#changed: (() => void) | undefined;
+	#report: ((error: unknown) => void) | undefined;
+	#signal: AbortSignal | undefined;
+	#scheduled = false;
+
+	constructor(
+		source: FollowedSource<T>,
+		changed: () => void,
+		report: (error: unknown) => void,
+		signal: AbortSignal | undefined,
+	) {
+		this.#source = source;
+		this.#changed = changed;
+		this.#report = report;
+		this.#signal = signal;
+		signal?.addEventListener("abort", this.stop, { once: true });
+	}
+
+	/** Stops it: no further notification, a queued one included. */
+	readonly stop = (): void => {
+		const source = this.#source;
+		this.#release();
+		source?.unsubscribe(this);
+	};
+
+	advance(): void {
+		this.#schedule();
+	}
+
+	/** The source ended: one last notification (the source reads its last start now). */
+	end(): void {
+		this.#source = undefined;
+		this.#schedule();
+	}
+
+	#schedule(): void {
+		if (this.#scheduled || this.#changed === undefined) return;
+		this.#scheduled = true;
+		queueMicrotask(this.#notify);
+	}
+
+	readonly #notify = (): void => {
+		this.#scheduled = false;
+		const changed = this.#changed;
+		const report = this.#report;
+		if (changed === undefined || report === undefined) return;
+		// Its source ended: this is the last notification.
+		if (this.#source === undefined) this.#release();
+		try {
+			changed();
+		} catch (error) {
+			this.stop();
+			report(error);
+		}
+	};
+
+	#release(): void {
+		this.#source = undefined;
+		this.#changed = undefined;
+		this.#report = undefined;
+		this.#signal?.removeEventListener("abort", this.stop);
+		this.#signal = undefined;
 	}
 }

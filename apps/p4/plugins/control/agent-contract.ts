@@ -1,8 +1,35 @@
-// What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply and
-// restart, only while the session's agents hold Work on This device: the power of a shell on the server's machine.
+// What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply, restart,
+// read the config files, list the plugins, turn them on and off, change the plugin sources and make a new plugin, only
+// while the session's agents hold Work on This device: the power of a shell on the server's machine.
 // Not in the contract: only the control plugin's own worker facet holds it.
 
-import { ApplyRecord, arr, EpochMs, method, obj, Server, SessionId, type Static, str } from "@earendil-works/p4/v1";
+import {
+	ApplyRecord,
+	arr,
+	bool,
+	ChangeAnswer,
+	ConfigFileReport,
+	EpochMs,
+	evolve,
+	FolderPath,
+	lit,
+	method,
+	NewPluginArgs,
+	nul,
+	obj,
+	opt,
+	PluginName,
+	PluginOrigin,
+	PluginSourceKey,
+	PluginSwitch,
+	Server,
+	SessionId,
+	type Static,
+	SwitchRequest,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
 /** An apply's fields as the agents get them (`AgentApplied`; the apply tool's answer adds its kind). */
@@ -22,6 +49,38 @@ export type AgentApplied = Static<typeof AgentApplied>;
 export const FailedStart = obj({ at: EpochMs, exit: str() });
 
 /**
+ * The config files as the agents read them (the config tool's answer): each file's layers, shown parts, problems and
+ * owners' entries, all through its display (no value of a credential), and, for a check, whether every file settled
+ * and every owner reported.
+ */
+export const AgentConfig = obj({ files: arr(ConfigFileReport), checked: bool() });
+
+/** The config files as the agents read them (see `AgentConfig`). */
+export type AgentConfig = Static<typeof AgentConfig>;
+
+/**
+ * A plugin as the agents' list shows it, as `p4 plugin list --json` prints it: its name, title and description, where it
+ * comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins it
+ * requires and those of them that are off.
+ */
+export const AgentPluginRow = obj({
+	name: PluginName,
+	title: str(),
+	description: str(),
+	origin: PluginOrigin,
+	switch: union([nul(), PluginSwitch]),
+	state: str(),
+	requires: arr(PluginName),
+	needs: arr(PluginName),
+});
+
+/** The agents' list of plugins (the list tool's answer). */
+export const AgentPluginList = obj({ plugins: arr(AgentPluginRow) });
+
+/** The agents' list of plugins (see `AgentPluginList`). */
+export type AgentPluginList = Static<typeof AgentPluginList>;
+
+/**
  * The session's agents' control of the server, held by the session's worker only. `started` is when the server
  * process started (constant for its life, also across a plugin reload), so a restart's caller tells a new server from
  * the one it asked; `failedStarts` the starts that died before this one served (its supervisor tried again), and `log`
@@ -29,10 +88,12 @@ export const FailedStart = obj({ at: EpochMs, exit: str() });
  * workers, this one too, the page) and answers the record; `restart()` answers, then the server closes and its
  * supervisor starts it again. Both refuse unless the session's agents hold Work on This device (`forbidden`);
  * `restart()` also on a server no supervisor runs (`unavailable`: it would only stop), and where the checkout would not
- * start (`unavailable`, each problem with what to run: `ServerRuntime.startCheck`). Version 2: `failedStarts`, `log`.
+ * start (`unavailable`, each problem with what to run: `ServerRuntime.startCheck`). `config({ check? })` answers the
+ * config files' report (`check`: read everything again and wait for the owners' reports), also only with Work on This
+ * device. Version 2: `failedStarts`, `log`; version 3: `config`.
  */
-export const AgentPlugins = controlPlugin.remote("agent-plugins", {
-	version: 2,
+const AgentPluginsV3 = controlPlugin.remote("agent-plugins", {
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -40,5 +101,58 @@ export const AgentPlugins = controlPlugin.remote("agent-plugins", {
 	methods: {
 		apply: method(obj({}), AgentApplied),
 		restart: method(obj({}), obj({})),
+		config: method(obj({ check: opt(bool()) }), AgentConfig),
 	},
 });
+
+/**
+ * Version 4 adds `list` (every listed plugin with its switch and state, `AgentPluginRow`) and `switch` (plugins turned on
+ * or off through `ServerRuntime.plugins.change`, answered refused, delivered or owed), both only with Work on This
+ * device.
+ */
+const AgentPluginsV4 = evolve(AgentPluginsV3, (e) =>
+	e.addMethod("list", obj({}), AgentPluginList).addMethod("switch", SwitchRequest, ChangeAnswer),
+);
+
+/**
+ * Version 5 adds the plugin sources (`pi.control.sources`), each only with Work on This device as apply: `sources` (the
+ * rows), `install` (look up and install in one call: no confirm, as the call itself shows in the transcript),
+ * `removeSource`, `update` (one source, or every source with an update), `retrySource` and `checkUpdates` (reads
+ * only; the rows after).
+ */
+const AgentPluginsV5 = evolve(AgentPluginsV4, (e) =>
+	e
+		.addMethod("sources", obj({}), arr(SourceRow))
+		.addMethod("install", obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer)
+		.addMethod("removeSource", obj({ source: PluginSourceKey }), SourcesChanged)
+		.addMethod("update", obj({ source: opt(PluginSourceKey) }), SourcesChanged)
+		.addMethod("retrySource", obj({ source: PluginSourceKey }), SourcesChanged)
+		.addMethod("checkUpdates", obj({}), arr(SourceRow)),
+);
+
+/** Version 6: `switch` answers each switched plugin's state after the change too (`SwitchedAnswer`). */
+const AgentPluginsV6 = evolve(AgentPluginsV5, (e) => e.result("switch", SwitchedAnswer));
+
+/**
+ * A new plugin's answer (the agents' `new`, `p4 plugin new` through the control plugin's `plugin-new`): the folder the
+ * scaffold made, always, with its files; the install of it as a folder source as the sources answered it, or
+ * `not_known` (its answer was lost: the sources object released, a disconnect); the lines the command prints and the
+ * tool shows after the made folder, and whether it failed (`sourceAnswer`'s verdict; `not_known` always).
+ */
+export const NewPluginAnswer = obj({
+	kind: lit("made"),
+	folder: FolderPath,
+	files: arr(str()),
+	install: union([InstallAnswer, obj({ kind: lit("not_known"), why: str() })]),
+	lines: arr(str()),
+	failed: bool(),
+});
+
+/** A new plugin's answer (see `NewPluginAnswer`). */
+export type NewPluginAnswer = Static<typeof NewPluginAnswer>;
+
+/**
+ * Version 7 adds `new`: a plugin repository written into a new folder on the server's machine
+ * (`ServerRuntime.newPlugin`) and added as a folder source (`NewPluginAnswer`), only with Work on This device.
+ */
+export const AgentPlugins = evolve(AgentPluginsV6, (e) => e.addMethod("new", NewPluginArgs, NewPluginAnswer));

@@ -197,8 +197,9 @@ export const FILES_PAGE = 200;
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
 	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
-	// `complete`'s placed folder. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 7,
+	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search). An older holder gets
+	// `contract_mismatch` (a page from before reloads).
+	version: 8,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -220,9 +221,10 @@ export const Files = filesPlugin.remote("files", {
 		/**
 		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
 		 * machine's daemon search where it has one, else the composer's ranking within the search's bounds): the
-		 * `file` mention type's source.
+		 * `file` mention type's source. With `only: "folders"`, the folders alone, ranked on their own paths (a
+		 * location's search).
 		 */
-		search: method(obj({ folder: FilePath, query: str({ max: 200 }) }), FilesFound),
+		search: method(obj({ folder: FilePath, query: str({ max: 200 }), only: opt(lit("folders")) }), FilesFound),
 		/**
 		 * Folder `folder`'s entries whose names best match `prefix` (all for an empty one), read once within a bound,
 		 * folders first: the `@` path completion's one step.
@@ -251,7 +253,7 @@ export const Files = filesPlugin.remote("files", {
 		upload: method(obj({ folder: FilePath, name: FileName }), obj({ url: str() })),
 		/**
 		 * Where a browser sends a file attached to a message in the workspace (a composer's upload): the workspace's
-		 * uploads folder on the machine, `UPLOADS_FOLDER/<workspace>` in its home, made when missing; the file's full
+		 * folder in the machine's uploads folder (`MachineHost.uploads`), made when missing; the file's full
 		 * path there, under a name no other upload takes (a random prefix before `name`, `<8 hex>-<name>`, `name` cut
 		 * to fit the machine's longest), and its upload address as `upload` answers it.
 		 */
@@ -260,9 +262,6 @@ export const Files = filesPlugin.remote("files", {
 		entry: method(obj({ folder: FilePath, name: FileName }), FoundEntry),
 	},
 });
-
-/** The uploads folders' folder in a machine's home, relative to it: one folder per workspace below it. */
-export const UPLOADS_FOLDER = ".pi/p4/uploads";
 
 /** The most bytes one upload carries: 2 GiB. */
 export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;

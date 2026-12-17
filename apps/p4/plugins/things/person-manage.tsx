@@ -30,7 +30,7 @@ import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { joinedBy } from "./people-lines.ts";
+import { joinedBy, usePeopleTexts } from "./people-lines.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { INFO } from "./workspace-info.ts";
 
@@ -167,6 +167,8 @@ type PeopleActs = Held<typeof AllPeople>["plain"];
  */
 export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
+	const roster = row.roster?.plugin;
+	const texts = usePeopleTexts(useMemo(() => (roster === undefined ? [] : [roster]), [roster]));
 	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
 	const acts = usePeopleActs();
 	const signInsHold = useHeld(PeopleSignIns, {}, NO_READ);
@@ -175,6 +177,8 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 	const own = me?.kind === "person" && me.person === row.person;
 	const people = own ? undefined : acts;
 	const manage = row.owner ? undefined : people;
+	const provider = row.roster === undefined ? undefined : texts.pluginTitle(row.roster.plugin);
+	const canRemove = manage !== undefined && (row.roster === undefined || row.roster.hasDirectGrants);
 	const person = { person: row.person };
 	return (
 		<>
@@ -190,7 +194,9 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 								: t("signInsLine", signIns.count, signIns.lastUsedAt)
 					}
 				/>
-				{people === undefined || row.machineOwner ? null : <OwnerAct people={people} row={row} />}
+				{people === undefined || row.machineOwner || provider !== undefined ? null : (
+					<OwnerAct people={people} row={row} />
+				)}
 				{manage === undefined || signIns === undefined || signIns === null ? null : (
 					<ActionRow
 						data={{ "data-things-person-end": row.person }}
@@ -198,15 +204,20 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 						onChoose={() => setAsking("end")}
 					/>
 				)}
-				{manage === undefined ? null : (
+				{canRemove ? (
 					<ActionRow
 						danger
-						data={{ "data-things-person-remove": row.person }}
-						label={`${t("removeFromPi")}…`}
+						data={
+							provider === undefined
+								? { "data-things-person-remove": row.person }
+								: { "data-things-person-revoke": row.person }
+						}
+						label={`${t(provider === undefined ? "removeFromPi" : "revokeDirectAccess")}…`}
 						onChoose={() => setAsking("remove")}
 					/>
-				)}
+				) : null}
 			</RowList>
+			{provider === undefined ? null : <RowNote>{t("managedRosterPerson", provider)}</RowNote>}
 			{own || !row.owner ? null : row.machineOwner ? (
 				<MachineOwnerLine person={row.person} />
 			) : (
@@ -224,12 +235,18 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 			) : null}
 			{asking === "remove" && manage !== undefined ? (
 				<ConfirmSheet
-					act={t("removeAct")}
-					data={{ "data-things-remove-person": row.person }}
+					act={t(provider === undefined ? "removeAct" : "revokeDirectAccess")}
+					data={
+						provider === undefined
+							? { "data-things-remove-person": row.person }
+							: { "data-things-revoke-person-access": row.person }
+					}
 					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => manage.removePerson(person, ctx)}
-					text={t("removeFromPiText", row.name)}
-					title={t("removeFromPiTitle", row.name)}
+					onConfirm={(ctx) =>
+						provider === undefined ? manage.removePerson(person, ctx) : manage.revokeDirectAccess(person, ctx)
+					}
+					text={provider === undefined ? t("removeFromPiText", row.name) : t("revokeDirectAccessText", provider)}
+					title={t(provider === undefined ? "removeFromPiTitle" : "revokeDirectAccessTitle", row.name)}
 				/>
 			) : null}
 		</>

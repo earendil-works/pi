@@ -2,13 +2,21 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `RemoteTerminal.foreground()` answers a tagged `TerminalForeground`: `{ kind: "program" }` (a shell at its prompt; before, `undefined`), `{ kind: "job", pid, name? }` (before, `{ pid, name? }`) or `{ kind: "unknown" }`, which a Windows daemon answers since Windows has no process groups. Treat `unknown` as possibly busy. The daemon's `ptyForeground` answers the same tagged shape (`{ kind, pid?, name? }`) instead of `{ foreground }`.
+
 ### Added
 
 - `pi-env http --token <hex>`: a mode that makes HTTP/1.1 requests from the machine it runs on (servers on its `localhost` or inside its VPN), over the wire protocol with an `http` operation: the response head and streamed body as events, cancellation, Node's error codes, the operating system's trust store, `https_proxy`/`http_proxy`/`no_proxy`, and idle connections reused for 30 s (`docs/http.md`). `connectionFetch(connection, options)` returns a standard `fetch` whose requests leave from that machine, starting the program at the first request and again after it ended; `openHttp(connection, options)` starts one program. Response bodies flow within a 1 MiB window the client grants as it reads (`httpCredit`), loopback hosts never go through a proxy, and `timeoutMs` is one deadline up to the response head. `hello` reports `exe`, the daemon binary's full path (`RemoteInfo.exe`).
+- `EnvPaths.uploads` and `remoteUploadsDir(info)`: the Uploads folder of p4's sessions on a machine (`~/Library/Application Support/Pi/uploads` on macOS, `~/.local/share/pi/uploads` on Linux, `%LOCALAPPDATA%\Pi\uploads` on Windows; `docs/paths.md`). `hello` reports `dataHome`, `LOCALAPPDATA` on Windows (`RemoteInfo.dataHome`).
+- Terminals on Windows: `openTerminal` (`pty`) runs the program in a pseudo-console of Microsoft's console host, which the Windows daemon embeds (`OpenConsole.exe` and `conpty.dll` from the NuGet package `Microsoft.Windows.Console.ConPTY`, pinned in `daemon/build.rs`, written on first use to `conpty-<hash>` in the Tools folder). Unlike Windows' own `conhost.exe`, it passes the program's escape sequences through as written. The program runs in a job object of its own; the default shell is OpenSSH's `DefaultShell`, else PowerShell 7, Windows PowerShell or `ComSpec`. `ptyForeground` answers `unknown` on Windows. `hello.features` lists `pty`; `openTerminal` fails with `not_supported` on a Windows daemon released before it.
+- Kept terminals on Windows: the holder (`pi-env hold`) runs outside the daemon's job objects and console, keeps its metadata in `<TEMP>\pi-env-<user>` and is reached through a named pipe that only the user may open, so a kept terminal outlives the daemon and the process that started it, as on Unix. A program killed by `ptyClose` reports exit code 1 there (137 on Unix). A daemon started in a job that forbids leaving it (an SSH server's, say) keeps its holders in that job.
 
 ### Changed
 
 - `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS (`docs/paths.md`).
+- The folders below Pi's family folders are lower case on every system: `Pi/env` and `Pi/tools` on macOS, `Pi\env`, `Pi\tools`, `Pi\logs` and `Pi\cache` on Windows, as on Linux (`docs/paths.md`). macOS's and Windows' file systems ignore case by default, so existing folders keep working.
 
 ### Fixed
 
@@ -16,6 +24,7 @@
 - Kept terminals release the pseudo-terminal and input thread when the program exits, without losing replay. Closing the last terminal in a scope removes its empty runtime folder.
 - On Windows, aborting an `exec` command, its timeout and a lost connection kill everything the command started. Before, processes whose parent had already exited, such as `sleep` under Git Bash's `bash.exe` launcher, kept running. Each command now starts suspended and runs once it is in a job object of its own, so not even a child started at once escapes the job; kills no longer start `taskkill`. The Store's PowerShell and WinGet keep their children in the job (they left every job). Where no job can be set up, `exec` and `process` run the program anyway instead of failing. Closing a connection on Windows gives the daemon up to 2 s to end what its commands started before it is terminated, as `SIGTERM` does elsewhere. What a command leaves in the background after it settled keeps running, as before.
 - On Windows, a background process an `exec` command left running no longer keeps the daemon's stdout open after the daemon exits, which kept an SSH connection open until that process ended: commands inherit only their own standard handles.
+- A kept terminal's holder that can't take a connection (out of file descriptors, say) waits a second and tries again instead of retrying at once at full CPU.
 
 ## [1.10.0] - 2026-12-11
 

@@ -21,13 +21,13 @@ export const catalog = {
 			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Wer dieses Pi wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
 		recoveryKeyCopy: "Kopieren",
 		recoveryKeyCopied: "Kopiert",
-		secrets: "Zugangsdaten",
+		vault: "Tresor",
 		inventory: "Gespeicherte Zugangsdaten",
-		plugin: "Plugin",
-		provider: "Anbieter",
-		modelProviders: "Modellanbieter",
-		mcpServers: "MCP-Server",
-		radius: "Radius",
+		thing: "Ding",
+		kind: "Typ",
+		account: "Konto",
+		settings: "Einstellungen",
+		openThingSettings: (name: string) => `Einstellungen von ${name} öffnen`,
 		noSecrets: "Noch keine Zugangsdaten gespeichert",
 		noSecretsDetail: "Zugangsdaten erscheinen hier, sobald ein Plugin sie speichert.",
 		inventoryLoading: "Gespeicherte Zugangsdaten werden geladen …",
@@ -35,23 +35,23 @@ export const catalog = {
 		currentVault: "Aktueller Tresor",
 		fileVault: "Dateitresor",
 		macKeychainVault: "macOS-Schlüsselbund",
-		macKeychainPrompt:
-			"Wenn macOS nach Zugriff auf den Schlüsselbund fragt, antworte auf dem Mac, auf dem dieses Pi läuft.",
+		macKeychainPrompt: "Wenn macOS nach Zugriff fragt, antworte auf dem Mac, auf dem Pi läuft.",
 		macKeychainUnavailable:
 			"Dieser Server kann den macOS-Schlüsselbund mit dem Schlüssel dieses Tresors nicht lesen.",
 		macKeychainBackup:
-			"Pi sichert diesen Schlüssel nicht und zeigt ihn nicht als Wiederherstellungsschlüssel an. Bewahre den Schlüsselbundeintrag auf, um deine Zugangsdaten wiederherzustellen.",
+			"Bewahre den alten Schlüssel für bestehende Sicherungen und den Schlüsselbundeintrag für künftige Wiederherstellungen auf.",
 		restoreNeedsFileVault:
 			"Schließe einen laufenden Tresorwechsel ab und wechsle auf diesem Pi zum Dateitresor, bevor du eine Sicherung wiederherstellst.",
 		vaultUnavailable: "Der aktuelle Tresor ist nicht verfügbar.",
 		vaultLoading: "Tresoreinstellungen werden geladen …",
 		vaultChanged:
 			"Der Tresor wurde in einem anderen Fenster geändert. Prüfe den aktuellen Tresor und versuche es erneut.",
-		vaultChoices: "Alternative Tresore",
-		vaultPluginHelp:
-			"Erstelle ein kompatibles Tresor-Plugin und lade P4 neu. Sein Tresor erscheint automatisch hier.",
-		vaultRotationNotice:
-			"Pi erstellt beim Tresorwechsel einen neuen Schlüssel und verschlüsselt alle gespeicherten Zugangsdaten neu. Wähle den aktuellen Tresortyp, um den Schlüssel zu erneuern. Bewahre den ursprünglichen Schlüssel für bestehende Sicherungen auf.",
+		vaultPluginHelp: "Erstelle ein kompatibles Tresor-Plugin und lade P4 neu. Der Tresor erscheint dann hier.",
+		vaultChangeNotice: (destination: string) =>
+			`Pi erstellt einen neuen Schlüssel in ${destination} und verschlüsselt alle gespeicherten Zugangsdaten neu.`,
+		vaultBackupNotice: "Bewahre den alten Schlüssel für bestehende Sicherungen auf.",
+		migrateQuestion: "Tresor wechseln?",
+		rotateQuestion: "Schlüssel erneuern?",
 		migrate: "Tresor wechseln",
 		rotate: "Schlüssel erneuern",
 		resumeMigration: "Wechsel fortsetzen",

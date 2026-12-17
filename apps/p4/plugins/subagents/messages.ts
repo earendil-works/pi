@@ -5,7 +5,6 @@ import { subagentsPlugin } from "./plugin.ts";
 /** The subagents plugin's texts, by key. */
 export const messages = subagentsPlugin.messages({
 	en: {
-		plugin: "Subagents",
 		kindTitle: "Subagents",
 		// What hiding the subagent tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",
@@ -17,6 +16,8 @@ export const messages = subagentsPlugin.messages({
 		idle: "Idle",
 		runningCount: (count: number) => `${count} running`,
 		failedCount: (count: number) => `${count} failed`,
+		// The summary's words with every subagent archived.
+		allArchived: "all archived",
 		// The summary's name for a screen reader: its title and its counts.
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
 		closeList: "Close subagents",

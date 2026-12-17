@@ -1,5 +1,5 @@
 // The sessions plugin's line in a move's dialog (target §8): the moved session works in its new place's default folder.
-// Offered only where the mover may make that choice (Configure, and the machine rule at the destination); each move it
+// None where the new place's default is a scratch folder (made only for a new session). Offered only where the mover may make that choice (Configure, and the machine rule at the destination); each move it
 // makes is checked by the agent thing as any move. Data only: the move's dialog reads it without rendering.
 
 import {
@@ -33,7 +33,7 @@ export const followFolder: MoveOption = {
 			nearest(host, workspace, AgentKind.name, context),
 		]);
 		if (defaults === undefined || agent === undefined) return undefined;
-		const location = await held(
+		const choice = await held(
 			host,
 			SessionDefaultsKind.contract,
 			{ workspace: to, thing: defaults },
@@ -41,7 +41,10 @@ export const followFolder: MoveOption = {
 			(ref) => withTicks(ref, "read")?.defaults.value.location ?? null,
 			context,
 		);
-		if (location === null) return undefined;
+		// A scratch folder (`null`: the first choice, one on This device) is made only for a new session: a moved one
+		// keeps its folder.
+		if (choice === null || choice.kind === "scratch") return undefined;
+		const { location } = choice;
 		// Where the session's default and its main conversation work now (the main one's own location, else the default:
 		// a cleared one follows it), both what the step moves; nothing without Configure on them.
 		const now = await held(

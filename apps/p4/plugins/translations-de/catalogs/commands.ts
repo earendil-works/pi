@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.commands",
 	locale: "de",
 	messages: {
-		plugin: "Befehle",
 		open: "Befehlsmenü",
 		logKeys: "Tastendrücke protokollieren",
 		search: "Befehle und Orte suchen",
@@ -19,6 +18,7 @@ export const catalog = {
 		searching: "Suche läuft…",
 		more: (title: string) => `Mehr zu ${title}`,
 		changeKeys: "Tasten ändern…",
+		removeChip: (label: string) => `Zurück von ${label}`,
 		failed: (title: string, why: string) => `${title} hat nicht geklappt: ${why}`,
 		editorTitle: "Tastenkürzel",
 		editorSummary: (count: number) =>
@@ -28,8 +28,8 @@ export const catalog = {
 		editorByKeys: "Durch Tastendruck suchen",
 		editorPressKeys: "Tasten drücken…",
 		editorNoKey: "Keine Taste",
-		editorDefault: "Standard",
 		editorFromPi: "Von diesem Pi",
+		editorFromPolicy: "Aus der Geräterichtlinie",
 		editorYours: "Deine",
 		editorRemoveKey: (key: string) => `${key} entfernen`,
 		editorAlso: (titles: string) => `Auch auf: ${titles}`,
@@ -45,10 +45,14 @@ export const catalog = {
 		editorCancel: "Abbrechen",
 		editorSave: "Speichern",
 		editorPiProblem: (reason: string) => `Die keybindings.json dieses Pi wird hier übersprungen: ${reason}`,
+		editorPolicyProblem: (reason: string) =>
+			`Die keybindings.json der Geräterichtlinie wird hier übersprungen: ${reason}`,
 		editorYourProblem: (reason: string) => `Deine Änderung wird übersprungen: ${reason}`,
-		editorPiBroken: (path: string, error: string) =>
-			`${path} dieses Pi kann nicht gelesen werden: ${error}. Sein letzter guter Inhalt gilt.`,
-		editorPiBrokenNone: (path: string, error: string) => `${path} dieses Pi kann nicht gelesen werden: ${error}.`,
+		editorFileHeld: (path: string, problems: string) =>
+			`${path} kann nicht gelesen werden: ${problems}. Seine letzten guten Tasten gelten.`,
+		editorFileUnread: (path: string, problems: string) => `${path} kann nicht gelesen werden: ${problems}.`,
+		editorFileKept: (path: string) =>
+			`${path} hat eine Änderung, die nicht verwendet werden kann; seine letzten guten Tasten gelten.`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} überspringt ${command}: ${reason}`,
 		editorUnknown: "Kein Plugin deklariert diesen Befehl",
 		editorUnknownGroup: "Von keinem Plugin deklariert",
@@ -67,7 +71,14 @@ export const catalog = {
 		editorBackToDefaults: "zurück zu den Standards",
 		editorAdds: (keys: string) => `fügt ${keys} hinzu`,
 		editorRemoves: (keys: string) => `entfernt ${keys}`,
-		editorInKeptViews: "in behaltenen Ansichten",
-		editorWithArgs: (args: string) => `Argumente ${args}`,
+		editorWithArgs: (value: string) => `→ ${value}`,
+		editorArgs: "Wert",
+		editorArgsNone: "Keine: der Befehl fragt nach",
+		editorArgsJson: "Der Wert, den die Taste dem Befehl gibt, als JSON",
+		editorArgsJsonOptional: "Der Wert, den die Taste dem Befehl gibt, als JSON; leer für keinen",
+		editorArgsNeeded: "Dieser Befehl braucht einen Wert",
+		editorArgsRefused: (reason: string) => `Der Befehl nimmt diesen Wert nicht: ${reason}`,
+		editorShowAllKeys: (count: number) => `Alle ${count} Tasten zeigen`,
+		editorShowFewerKeys: "Weniger Tasten zeigen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -64,7 +64,7 @@ async function opened(
 function Settings() {
 	const hold = useThing(TallyKind, pi, tally, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<TallySettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={tally} workspace={pi} />
+		<TallySettings held={hold.held} readOnly={false} kept={null} route={NO_ROUTE} thing={tally} workspace={pi} />
 	) : null;
 }
 

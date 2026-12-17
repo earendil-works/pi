@@ -75,16 +75,19 @@ import {
 import { BackupProbe, CarryProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { isRestoreRefusal, RestoreGate } from "../../../test/restore-gate.ts";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath } from "../../../test/vault-key.ts";
+import { warmWorkers } from "../../../test/worker-cache.ts";
 import { CARRY_OVER_FILE } from "../contract.server.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import { messages } from "../messages.ts";
 import type { DeviceId } from "../own.ts";
+import { ServerBackup } from "../server-backup.ts";
 import { BackupTargets } from "../targets.ts";
 import {
 	archive,
@@ -868,6 +871,16 @@ async function holdMark(t: TestContext, dataDir: string) {
 /** The probe plugin: a session worker's writer. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
+/** The other target's registry: even a Pi backing up to a folder loads the Radius target. */
+const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
+
+/** Both Pis run the session worker's plugins, the folder target's machine, the vault and browser sign-ins. */
+const restoreServer = {
+	plugins: [PROBE, RADIUS_ACCESS],
+	leaveOut: onlyBuiltIns("backup", "environments", "sessions", "runner", "harness", "mentions", "secrets", "sign-in"),
+	bases: "installed",
+} as const;
+
 /** Who makes the end-to-end case's session. */
 const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
 
@@ -903,9 +916,11 @@ async function restoredEndToEnd(t: TestContext, typed: "right" | "none"): Promis
 		const folder = join(dir, "backups");
 		await mkdir(folder);
 		// Workers stay up past their first flush (the test server's 300 ms would stop them first).
-		const old = await testServer({ plugins: [PROBE], idleMs: 30_000 }, context);
+		const old = await testServer({ ...restoreServer, idleMs: 30_000 }, context);
 		let fresh: TestServer | undefined;
 		try {
+			const { store, cacheDir } = (await old.host.registry(ServerRuntime, context)).value;
+			await warmWorkers(cacheDir);
 			const choice = await folderOn(old, folder);
 			await heldByOwner(old, async (backup) => {
 				await backup.setTarget(choice, context);
@@ -926,23 +941,30 @@ async function restoredEndToEnd(t: TestContext, typed: "right" | "none"): Promis
 			);
 			const recoveryKey = await recoveryKeyOf(old);
 			const oldVault = await oneOf(old, FileVaultKind.name);
-			// The server store up to date, the session's row in it: its bookmark at its latest commit.
-			const device = (await old.host.get(BackupDevice, {}, context)).device.value;
-			const store = (await old.host.registry(ServerRuntime, context)).value.store;
-			const targetId = (await heldByOwner(old, async (backup) => backup.target.value))!.target;
-			const bookmark = join(old.dataDir, "backup", targetId, `server-${device}.json`);
-			await eventually(
-				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
-				(head) => head === store.lastSeq,
-			);
-			// The session's own slot at the target too, which its worker uploads.
+			// The worker uploads the session and reports it synced, another commit of the server store.
+			const targetId = await heldByOwner(old, async (backup) => {
+				await until(backup.counts, ({ synced }) => synced === 1, within("the session synced", context));
+				return backup.target.value!.target;
+			});
 			await eventually(
 				() => readdir(join(folder, session, "slots")).catch(() => [] as string[]),
 				(slots) => slots.length > 0,
 			);
+			// Flush the server store now, including any commit that lands during the upload, rather than waiting
+			// for its ordinary flush. Its bookmark must be at its latest commit.
+			const device = (await old.host.get(BackupDevice, {}, context)).device.value;
+			const server = await old.host.get(ServerBackup, {}, context);
+			const bookmark = join(old.dataDir, "backup", targetId, `server-${device}.json`);
+			await eventually(
+				async () => {
+					await server.upload(context);
+					return JSON.parse(await readFile(bookmark, "utf8")).syncedHead;
+				},
+				(head) => head === store.lastSeq,
+			);
 			await old.close(context);
 
-			fresh = await testServer({ plugins: [PROBE] }, context);
+			fresh = await testServer(restoreServer, context);
 			// Its vault made, as the server starts: the restore seals what it carries with its key first.
 			const vault = await fresh.host.get(OneThing, { kind: FileVaultKind.name }, context);
 			await until(vault.thing, (thing) => thing !== "", within("the fresh Pi's vault", context));

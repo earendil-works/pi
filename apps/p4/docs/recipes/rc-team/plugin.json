@@ -3,6 +3,6 @@
 	"name": "acme.team",
 	"version": "1.0.0",
 	"title": "Team",
-	"description": "A team hub app over workspaces, people, sessions and notebooks.",
+	"description": "A team hub app over workspaces, people, sessions and documents.",
 	"icon": "group"
 }

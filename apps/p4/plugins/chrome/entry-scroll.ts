@@ -45,9 +45,14 @@ type Arrival =
 /**
  * Keeps `main`'s scroll position per history entry, and the scrollers' inside it (`scrollers.ts`), and puts them back
  * when the page arrives at an entry that has them, once the page is drawn (`shows`); gives the main area the focus at
- * an arrival with nothing focused.
+ * an arrival with nothing focused. `leaving` gets the entry's leave for the main area's element to run as it goes (see
+ * the first layout effect).
  */
-export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainShows): void {
+export function useEntryScroll(
+	main: RefObject<HTMLElement | null>,
+	shows: MainShows,
+	leaving: RefObject<(() => void) | undefined>,
+): void {
 	const entry = useSyncExternalStore(subscribe, currentId);
 	const url = useSyncExternalStore(subscribe, currentUrl);
 	const screen = useScreenId();
@@ -72,7 +77,10 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	// entry a replace handed the arrival on to.
 	const decided = useRef<string | undefined>(undefined);
 	// A layout effect, so the unmount takes the position before the main area leaves the document (it reads 0 then), and
-	// before the frame mounted in its place (an apply of the chrome) reads it.
+	// before the frame mounted in its place (an apply of the chrome, the page mounted anew at an apply's end) reads it.
+	// The frame runs the leave as the main area's element goes (`leaving`): React takes apart what the main area holds
+	// before it reaches this hook's component, which comes after the main area in the tree, and a view drawn through a
+	// portal (a session area's panes) is out of the document by then, its scroller with no position to keep.
 	useLayoutEffect(() => {
 		// Set: the frame always renders the main area, and effects run after the commit that attached it.
 		const element = main.current!;
@@ -141,6 +149,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			owed.current = false;
 			element.removeAttribute("tabindex");
 		};
+		leaving.current = leave;
 		navigation.addEventListener("navigate", stepping);
 		navigation.addEventListener("currententrychange", replaced);
 		addEventListener("pagehide", leave);
@@ -150,7 +159,9 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 		document.addEventListener("blur", blurred, { capture: true });
 		element.addEventListener("pointerdown", pressed, { capture: true });
 		return () => {
-			leave();
+			if (leaving.current === leave) leaving.current = undefined;
+			// Left already where the frame ran it as the main area's element went (its ref let go of it).
+			if (main.current !== null) leave();
 			navigation.removeEventListener("navigate", stepping);
 			navigation.removeEventListener("currententrychange", replaced);
 			removeEventListener("pagehide", leave);
@@ -162,7 +173,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (arrival.current?.kind === "restoring") arrival.current.restore.stop();
 			inside.close();
 		};
-	}, [main, positions, kept]);
+	}, [main, positions, kept, leaving]);
 	// A layout effect: the entry's page is drawn, not yet painted. Not while it loads: the main area's position set then
 	// would be clamped to the loading page's height. A known limit: a page going back to loading on the same entry is
 	// clamped so and not put back when its view draws again (the arrival is drawn already); no known action

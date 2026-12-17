@@ -84,17 +84,42 @@ export const ChordError = ChordErrorClass as new (init: ChordErrorJson, options?
 
 /**
  * A ChordError made where something ends (an object, a reference, a hold, a link) to reject whoever still waits on
- * it, often nobody: made without a stack. Its stack would name Chord's code that ended the thing, never the caller
- * the error reaches, and capturing and formatting it was a quarter of the time an object's rebuild takes.
+ * it, often nobody, or that describes a state rather than a throw (a dependency waited for): made without a stack. Its
+ * stack would name Chord's code that ended the thing or found the state, never the caller the error reaches, and
+ * capturing and formatting it was a quarter of the time an object's rebuild takes.
  */
-export function stackless(init: ChordErrorJson): ChordError {
+export function stackless(init: ChordErrorJson, options?: ErrorOptions): ChordError {
+	const error = withoutStack(() => new ChordError(init, options));
+	// No frames and only its own JSON fields: inert as it is, unless a cause is kept with it (`keptError`).
+	if (options?.cause === undefined) markKept(error);
+	return error;
+}
+
+/** What `make` returns, any error it constructs made without a stack (V8 captures no frame). */
+export function withoutStack<T>(make: () => T): T {
 	const limit = frames.stackTraceLimit;
 	frames.stackTraceLimit = 0;
 	try {
-		return new ChordError(init);
+		return make();
 	} finally {
 		frames.stackTraceLimit = limit;
 	}
+}
+
+/**
+ * Marks an inert error (`keptError`'s copies, and a ChordError made without a stack or a cause): kept as it is. A
+ * symbol of Chord's own, not enumerable: no wire form or JSON shows it.
+ */
+const KEPT: unique symbol = Symbol("chord.kept");
+
+/** Marks `error` as inert (`KEPT`). */
+export function markKept(error: Error): void {
+	Object.defineProperty(error, KEPT, { value: true, writable: true, configurable: true });
+}
+
+/** Whether `error` is marked inert (`KEPT`): a copy, or made without a stack or a cause. */
+export function isKept(error: Error): boolean {
+	return Object.hasOwn(error, KEPT);
 }
 
 /** V8's count of frames a new error captures (Node, workerd, Chrome); another engine ignores it and captures as ever. */
@@ -124,6 +149,19 @@ export class PluginError extends Error {
 	}
 }
 
+/**
+ * A thrown value's message, never throwing: an error's `message`, any other value as `String` gives it. A value neither
+ * conversion reads (no prototype, a throwing getter or `toString`: what plugin code may throw) is named by its type
+ * alone.
+ */
+export function thrownMessage(error: unknown): string {
+	try {
+		return error instanceof Error ? String(error.message) : String(error);
+	} catch {
+		return `[an unprintable ${typeof error}]`;
+	}
+}
+
 /** An `invalid` error with the given reason: a plugin throws it for arguments or params it refuses. */
 export function invalid(
 	reason: ChordErrorReason<"invalid">,
@@ -146,13 +184,14 @@ export function forbidden(message: string, details?: JsonValue): Extract<ChordEr
 /** `error` itself when it is a ChordError, otherwise an `unavailable` error naming `label`, with `error` as cause. */
 export function asChordError(error: unknown, label: string): ChordError {
 	if (isChordError(error)) return error;
-	const message = error instanceof Error ? error.message : String(error);
+	const message = thrownMessage(error);
 	return new ChordError({ code: "unavailable", message: `${label}: ${message}` }, { cause: error });
 }
 
 /**
  * Rebuilds a ChordError from a link. Checks the envelope only: a known code, a reason allowed for it (required for
- * `invalid`), a string message, no other keys. `details` is kept by reference.
+ * `invalid`), a string message, no other keys. `details` is kept by reference. Made without a stack: its frames would be
+ * the link's decoder, never where it was raised (another host), and a failure from the wire is often kept as a state.
  */
 export function chordErrorFromJson(raw: unknown): ChordError {
 	// Trust boundary: `raw` is fresh JSON from the link decoder.
@@ -167,7 +206,7 @@ export function chordErrorFromJson(raw: unknown): ChordError {
 	}
 	if (typeof message !== "string") throw envelopeError("message is not a string");
 	// The checks above establish the pairing.
-	return new ChordError(json as ChordErrorJson);
+	return stackless(json as ChordErrorJson);
 }
 
 const ENVELOPE_KEYS = new Set(["code", "reason", "message", "details"]);

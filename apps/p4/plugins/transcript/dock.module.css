@@ -1,39 +1,22 @@
 /*
  * The conversation's dock (Max's Transcript spec, "Dock"; `dock.tsx`): the area below the list that holds the
- * subagents' bar and the composer, 8px apart. As wide as the column and padded as it is (`column.module.css`), so the
- * composer and the rows share their keylines. Elanor's tokens only.
+ * subagents' bar and the composer, 8px apart. It stands in the conversation's column (`column.module.css`), so the
+ * composer and the rows share their keylines, and in a wide view the composer's field hangs out by its text inset.
+ * Elanor's tokens only.
  */
 
 /*
- * The dock's container: as wide as the conversation's view, named, so the dock follows that view. A named container is
- * scoped to its CSS module, so it and every query of it live in this file.
- */
-.host {
-	container: conversation / inline-size;
-}
-
-/*
- * Narrow: padded 12px at each side, the composer's frame on the dock's edges and the footer's texts 2px inside it
- * (Elanor's footer inset; the spec's Composer › Footer). Its foot is the room below the composer to the window's bottom
- * edge, counted with the composer's own 6px below itself (`composer.module.css`, `.panel`): 16px, the bottom safe area
- * an app's host gives and 6px where that is more. The hosts leave out their own bottom padding while it shows
- * (`data-main-foot`: the chrome's main area, the coding app's session frame), so the two never add up.
+ * Its foot is the room below the composer to the window's bottom edge, counted with the composer's own 6px below itself
+ * (`composer.module.css`, `.panel`): 16px, the bottom safe area an app's host gives and 6px where that is more. The
+ * hosts leave out their own bottom padding while it shows (`data-main-foot`: the chrome's main area, the coding app's
+ * session frame), so the two never add up.
  */
 .dock {
 	--dock-room: var(--semantic-dimension-space-padding-x-large);
 
-	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
-	inline-size: 100%;
-	max-inline-size: calc(
-		var(--semantic-dimension-size-max-width-content-medium) +
-		2 *
-		var(--semantic-dimension-space-padding-xxx-large)
-	);
-	margin-inline: auto;
-	padding-inline: var(--semantic-dimension-space-padding-large);
 	padding-block-end: max(
 		calc(var(--dock-room) - var(--semantic-dimension-space-padding-small)),
 		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
@@ -41,22 +24,12 @@
 }
 
 /*
- * Wide: padded 32px, and the composer's field hangs out by its text inset (`--transcript-composer-hang`, the composer's
- * knob, `contract.web.ts`: 16px, Max's Composer spec), so its text stands on the keylines. Past 42rem, not the spec's
- * 40rem, so the field hangs exactly when Elanor's footer is wide: that footer and the figures switch at the composer's
- * panel, up to 40rem; hung by 16px at each side of a dock padded 32px, the panel is the view less 32px, so it passes
- * 40rem as the view passes 42rem. Up to there, the field stands inside and Elanor's own look holds.
+ * Narrow on a touch screen: more room, clear of the screen's rounded corners and its home indicator, 24px. Narrow is
+ * the column's (42rem, `column.module.css`); its container is named in that module, so this asks the nearest
+ * container, the column's host (`.host`): `dock.tsx` places the dock right in the column, which is no container. A
+ * container between them would take this query.
  */
-@container conversation (inline-size > 42rem) {
-	.dock {
-		--transcript-composer-hang: 1;
-
-		padding-inline: var(--semantic-dimension-space-padding-xxx-large);
-	}
-}
-
-/* Narrow on a touch screen: more room, clear of the screen's rounded corners and its home indicator, 24px. */
-@container conversation (inline-size <= 42rem) {
+@container (inline-size <= 42rem) {
 	@media (pointer: coarse) {
 		.dock {
 			--dock-room: var(--semantic-dimension-space-padding-xx-large);

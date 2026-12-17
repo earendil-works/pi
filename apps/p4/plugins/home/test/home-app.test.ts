@@ -8,7 +8,9 @@
 // opens the coding app picked (`?app=`) and Back returns home; Sign in opens the add dialog over the model provider
 // kinds at Pi; a member present in Pi who may make no model provider there (a Viewer) gets the tiles and a line that
 // the owner signs in, and no owner's action (Sign in) and no Radius card. On a new Pi the Pi Roam intro (`intro.tsx`)
-// plays first, home waiting, a key fading it out; none once a provider is in Pi. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// plays first over home (hidden under it, its elements kept), a key fading it out; none once a provider is in Pi, and
+// none while nothing answers whether one is (the launcher, its apps first, drawn meanwhile). Desktop and phone. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -51,7 +53,11 @@ async function freshPi(
 	let pi = PI_WORKSPACE;
 	const page = await openPage(
 		{
-			plugins: leaveOut.includes("radius") ? [TEST_MODEL_PROVIDER, RADIUS_ACCESS] : [TEST_MODEL_PROVIDER],
+			// The test model provider's kind is a providers plugin's kind: without that plugin it is left out too.
+			plugins: [
+				...(leaveOut.includes("providers") ? [] : [TEST_MODEL_PROVIDER]),
+				...(leaveOut.includes("radius") ? [RADIUS_ACCESS] : []),
+			],
 			leaveOut,
 			viewport,
 			as: (server, ctx) =>
@@ -88,6 +94,11 @@ function present(selector: string): string {
 	return `document.querySelector(${JSON.stringify(selector)}) !== null`;
 }
 
+/** A page expression: whether what `selector` matches is drawn (home stays mounted, hidden, under the intro). */
+function shown(selector: string): string {
+	return `document.querySelector(${JSON.stringify(selector)})?.checkVisibility() === true`;
+}
+
 describe("the home app", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
@@ -98,12 +109,13 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present("[data-home-intro] canvas"));
-				assert.equal(await browser.evaluate(present("[data-sessions-first-login]")), false, "home waits");
+				// Home stays under the intro, hidden.
+				assert.equal(await browser.evaluate(shown("[data-sessions-first-login]")), false, "home waits");
 				await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 				await browser.wait(present("[data-home-intro][data-leaving]"));
 				await browser.wait(`!${present("[data-home-intro]")} && ${present("[data-sessions-first-login]")}`);
 				await browser.reload();
-				await browser.wait(present("[data-sessions-first-login]"));
+				await browser.wait(shown("[data-sessions-first-login]"));
 				assert.equal(
 					await browser.evaluate(present("[data-home-intro]")),
 					false,
@@ -112,10 +124,27 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
 				await browser.wait(`!${present("[data-sessions-first-login]")}`);
 				await browser.reload();
-				await browser.wait(present(CODING_TILE));
+				await browser.wait(shown(CODING_TILE));
 				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro once set up");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
+		it(`draws the launcher at once and plays no intro while nothing answers whether a model works: providers left out (${form})`, async () => {
+			// The intro waits on the models a new session is offered; without the providers plugin that hold loads for
+			// good, and home must not wait with it.
+			const { page } = await freshPi(viewport, "owner", ["providers"]);
+			try {
+				const { browser } = page;
+				await page.open("/");
+				// The apps too: they wait on nothing either, first as on a Pi in use.
+				await browser.wait(present(CODING_TILE));
+				assert.equal(await browser.evaluate(APPS_FIRST), true, "the apps above the setup");
+				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro while undecided");
+				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
 			}
@@ -133,7 +162,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present(`[data-sessions-first-login="owner"] [data-sessions-sign-in]`));
 				await browser.wait(present(`[data-radius-setup="sign-in"]`));
 				assert.equal(await browser.evaluate(MODELS_FIRST), true, "the first-login card comes first");
-				assert.equal(await browser.evaluate(APPS_FIRST), false, "the apps under the setup while no model works");
+				// Under the setup once it is known that no model works (first while unknown).
+				await browser.wait(`!(${APPS_FIRST})`);
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), false);
 				await browser.screenshot(join(SHOTS, `home-owner-${form}.png`));
 				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
@@ -168,7 +198,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		// Astra, round 1, should: the dialog's kinds and workspace are pinned (offering notes elsewhere passed before).
+		// Astra, round 1, should: the dialog's kinds and workspace are pinned (offering documents elsewhere passed before).
 		it(`opens the add dialog over the model provider kinds at Pi from Sign in (${form})`, async () => {
 			const { page, pi } = await freshPi(viewport, "owner");
 			try {
@@ -178,7 +208,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-sessions-sign-in]");
 				const dialog = `[data-things-add-thing="${pi}"][data-things-held]`;
 				await browser.wait(present(`${dialog} [data-things-make="pi.test-model-provider.faux"]`));
-				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="pi.notes.notes"]`)), false);
+				assert.equal(
+					await browser.evaluate(present(`${dialog} [data-things-make="pi.markdown-documents.document"]`)),
+					false,
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

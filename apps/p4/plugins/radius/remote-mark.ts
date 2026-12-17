@@ -1,7 +1,8 @@
 // How p4 tells the host link's loopback requests from everyone else's: each carries the remote object's secret.
 // The secret is random, never stored, and compared in constant time; with it come the channel's public origin, the
-// shell that may frame the page (only Radius's own) and the principal that opened it. Whatever the browser sent under
-// these names is dropped, so only the link sets them.
+// shell that may frame the page (only Radius's own) and the principal that opened it, tagged (the owner, a Radius
+// user, an admission, a joiner by link, a Radius user joining). Whatever the browser sent under these names is dropped,
+// so only the link sets them.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { HttpRelay, HttpRequest } from "@earendil-works/p4/v1/server";
@@ -19,9 +20,11 @@ const ORIGIN = `${PREFIX}origin`;
 
 const SHELL = `${PREFIX}shell`;
 
+/** The principal's tag (`MarkedPrincipal`'s `kind`). */
 const PRINCIPAL = `${PREFIX}principal`;
 
-const ORGANIZATION = `${PREFIX}organization`;
+/** The principal's id: a Radius user's or an admission's (none for the owner). */
+const SUBJECT = `${PREFIX}subject`;
 
 /** The header in which cortex names the shell that frames the Pi's page (it drops one a browser sent). */
 const SHELL_ORIGIN = "x-radius-shell-origin";
@@ -51,15 +54,20 @@ const DROPPED: ReadonlySet<string> = new Set([
 	SHELL_ORIGIN,
 ]);
 
-/** Who opened a channel and where: the public origin Radius named, and the principal (its id and organization). */
-export type ChannelMarks = {
-	readonly publicOrigin: string;
-	readonly principal: string;
-	readonly organization: string;
-};
+/** Who opened a channel and where: the public origin Radius named, and the principal. */
+export type ChannelMarks = { readonly publicOrigin: string; readonly principal: MarkedPrincipal };
 
-/** A principal a relayed request was opened by: its id and its organization's. */
-export type MarkedPrincipal = { readonly principal: string; readonly organization: string };
+/**
+ * A principal a relayed request was opened by: the Pi's registered owner; a Radius user (`user`, their Radius user
+ * id); an admission (`admission`, its id); an anonymous request under the join prefix (`joining`, the admission it may
+ * become); a Radius user with a join grant (`joiningUser`).
+ */
+export type MarkedPrincipal =
+	| { readonly kind: "owner" }
+	| { readonly kind: "user"; readonly user: string }
+	| { readonly kind: "admission"; readonly admission: string }
+	| { readonly kind: "joining"; readonly admission: string }
+	| { readonly kind: "joiningUser"; readonly user: string };
 
 /** The marks on the host link's loopback requests, and the relay that recognizes them. */
 export class RemoteMark {
@@ -88,9 +96,10 @@ export class RemoteMark {
 			["x-forwarded-host", new URL(marks.publicOrigin).host],
 			[SECRET, this.#secret.toString()],
 			[ORIGIN, marks.publicOrigin],
-			[PRINCIPAL, marks.principal],
-			[ORGANIZATION, marks.organization],
+			[PRINCIPAL, marks.principal.kind],
 		);
+		const subject = subjectOf(marks.principal);
+		if (subject !== undefined) headers.push([SUBJECT, subject]);
 		if (framer !== undefined) headers.push([SHELL, framer]);
 		return headers;
 	}
@@ -106,11 +115,40 @@ export class RemoteMark {
 	}
 }
 
-/** The principal that opened `request`'s channel, when this relay admitted it (else `undefined`). */
+/**
+ * The principal that opened `request`'s channel. Asked only of a request this relay verified (the sign-in plugin's
+ * `RelayedIdentities` checks its provenance): its marks were set by the link, a browser's dropped.
+ */
 export function principalOf(request: HttpRequest): MarkedPrincipal | undefined {
-	if (request.provenance.kind !== "relayed" || request.provenance.relay !== RELAY) return undefined;
-	// Admitted by this relay: its marks were set by the link, a browser's dropped.
-	const principal = request.headers.get(PRINCIPAL);
-	const organization = request.headers.get(ORGANIZATION);
-	return principal === null || organization === null ? undefined : { principal, organization };
+	const subject = request.headers.get(SUBJECT);
+	switch (request.headers.get(PRINCIPAL)) {
+		case "owner":
+			return OWNER;
+		case "user":
+			return subject === null ? undefined : { kind: "user", user: subject };
+		case "admission":
+			return subject === null ? undefined : { kind: "admission", admission: subject };
+		case "joining":
+			return subject === null ? undefined : { kind: "joining", admission: subject };
+		case "joiningUser":
+			return subject === null ? undefined : { kind: "joiningUser", user: subject };
+		default:
+			return undefined;
+	}
+}
+
+const OWNER: MarkedPrincipal = { kind: "owner" };
+
+/** The id a mark of `principal` carries: a user's or an admission's, none for the owner. */
+function subjectOf(principal: MarkedPrincipal): string | undefined {
+	switch (principal.kind) {
+		case "owner":
+			return undefined;
+		case "user":
+		case "joiningUser":
+			return principal.user;
+		case "admission":
+		case "joining":
+			return principal.admission;
+	}
 }

@@ -154,7 +154,7 @@
 	"scripts": {
 		"clean": "node ../../scripts/package-files.mjs clean dist",
 		"build": "tsc -p tsconfig.build.json",
-		"test": "vitest --run",
+		"test": "vitest --run && vitest --run --config vitest.isolated.config.ts",
 		"prepublishOnly": "npm run clean && npm run build"
 	},
 	"keywords": [

@@ -8,7 +8,7 @@ are packed as MSIX from the published app (below, "The package"; ERNDL-1387), an
 (below, "Updates"; ERNDL-1388).
 
 **The Pi is the default Pi on this PC, else a stand-in.** Once p4 made the default Pi's data directory
-(`%LOCALAPPDATA%\Pi\Pis\default`: `p4` started it once), the app shows that Pi: it asks the Pi's server for its
+(`%LOCALAPPDATA%\Pi\pis\default`: `p4` started it once), the app shows that Pi: it asks the Pi's server for its
 origin and owner links over p4's command channel on Windows, the server's named pipe, and believes an answer only once
 the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`; p4's
 `apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi on this

@@ -26,7 +26,7 @@ import {
 	versionAt,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, isChordError, type Principal } from "../data/index.ts";
-import { asChordError } from "../data/internal.ts";
+import { asChordError, keptCause, keptError } from "../data/internal.ts";
 import { type Encoder, encoder, type Op, PendingOps } from "../delta/index.ts";
 import {
 	type Attempt,
@@ -518,7 +518,7 @@ export class Hold implements Holder, UnboundRequest {
 			// One that still arrives was sent before its consumer learnt of the failure; for a denial that is access
 			// withdrawn under the call (`forbidden/revoked`), whether it had reached this host or not.
 			const refusal = cause.kind === "denied" ? revoked(object.label, cause.error) : cause.error;
-			this.#latest = { kind: "refused", error: refusal };
+			this.#latest = { kind: "refused", error: keptError(refusal) };
 			this.#state = { kind: "pending", told: cause.error };
 		} else if (state.kind === "loading" && current.told !== undefined) {
 			this.#provider.send({ kind: "loading", hold: this.id });
@@ -1093,9 +1093,11 @@ export class Hold implements Holder, UnboundRequest {
 	 * publication starts it again), for a `retry` otherwise.
 	 */
 	#refuse(request: HoldRequest, cause: FailureCause): void {
-		this.#state = { kind: "refused", request: owned(request), cause };
-		this.#latest = { kind: "refused", error: cause.error };
-		if (cause.kind === "waiting") this.#provider.link.host.index(request.type, this, cause);
+		// Kept until a retry or a publication: an inert copy (a host address's throw keeps its plugin's code).
+		const kept = keptCause(cause);
+		this.#state = { kind: "refused", request: owned(request), cause: kept };
+		this.#latest = { kind: "refused", error: kept.error };
+		if (kept.kind === "waiting") this.#provider.link.host.index(request.type, this, kept);
 		this.#provider.send({
 			kind: "failed",
 			hold: this.id,

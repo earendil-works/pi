@@ -157,7 +157,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			}, context);
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(
-				`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='unread']") !== null`,
+				`document.querySelector("[data-coding-item='${w.deployFix}'] [data-session-mark='unread']") !== null`,
 			);
 			const shown = async (at: number) => {
 				await browser.evaluate(`document.querySelector("[data-test-shown]").dataset.at = "${at}"`);
@@ -299,7 +299,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			};
 		};
 		const markOn = (session: SessionId) =>
-			`document.querySelector("[data-coding-row='${session}'] [data-session-mark]")?.dataset.sessionMark ?? "idle"`;
+			`document.querySelector("[data-coding-item='${session}'] [data-session-mark]")?.dataset.sessionMark ?? "idle"`;
 		try {
 			const { browser } = w.page;
 			// Anna has read Loose ends before (its mark stored), and has Deploy fix open.

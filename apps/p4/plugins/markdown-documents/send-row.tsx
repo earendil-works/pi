@@ -1,7 +1,7 @@
 // A person's comments in a session's transcript (`DocumentComments`), the body of their message: the transcript draws
 // the bubble and whose it is, this draws which document they are on (its chip, as a message names a thing, opening it)
-// with the version, and each comment: the document's words it is about (as the server read them from that version) and
-// what it says.
+// and each comment: the document's words it is about (as the server read them at the send), or that they were deleted,
+// and what it says. An entry stored before documents had a live text draws the same (its version is not shown).
 
 import { thingMentionType } from "@earendil-works/p4/v1/mentions";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -18,19 +18,24 @@ const DOCUMENT_MENTION = thingMentionType(DocumentKind).name;
 /** A person's comments on a document (see the file's head). */
 export function DocumentCommentsBody({ entry, session }: EntryRendererProps<DocumentCommentsData>) {
 	const { t } = useMessages(messages);
-	const { document, name, version, comments } = entry.data;
+	const { document, name, comments } = entry.data;
 	const subject = useMemo(() => ({ workspace: session, thing: document }), [session, document]);
-	const keys = useMemo(() => rowKeys(comments), [comments]);
+	const keys = useMemo(() => rowKeys(comments.map(({ quote, text }) => `${quote}\n${text}`)), [comments]);
 	return (
 		<div className={styles.sent} data-markdown-documents-sent={document}>
 			<div className={styles.sentFrom}>
 				<MessageMention label={name} subject={subject} type={DOCUMENT_MENTION} />
-				<span className={styles.sentVersion}>{t("version", version)}</span>
 			</div>
 			<ul className={styles.drafts}>
-				{comments.map(({ quote, text }, index) => (
+				{comments.map(({ quote, deleted, text }, index) => (
 					<li className={styles.draftBody} key={keys[index]}>
-						<span className={styles.quote}>{quote}</span>
+						{deleted ? (
+							<span className={styles.faded} data-markdown-documents-sent-deleted="">
+								{t("deleted")}
+							</span>
+						) : (
+							<span className={styles.quote}>{quote}</span>
+						)}
 						<span>{text}</span>
 					</li>
 				))}

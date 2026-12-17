@@ -15,7 +15,7 @@ export type KindTool = CodeModeTool;
 
 /** What a kind or workspace kind gives the agent to act on it. */
 export type KindToolsDeclaration = {
-	/** The namespace's one line: a sentence that stands alone ("Notebooks: lists of notes everyone here sees."). */
+	/** The namespace's one line: a sentence that stands alone ("Documents: Markdown you write for a person."). */
 	readonly description: string;
 	/** What `describeNamespace` answers beside its tools (rules a script must know); none: nothing. */
 	readonly instructions?: string;

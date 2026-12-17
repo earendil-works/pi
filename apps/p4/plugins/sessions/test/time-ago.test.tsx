@@ -1,5 +1,5 @@
-// How long ago (`time-ago.ts`) on page stand-ins: a time shown after every shown time went (no clock running) reads the
-// time now from its first frame, never the minute the clock last ran.
+// How long ago (`time-ago.ts`) on page stand-ins: under a minute it reads "now", never "0m"; a time shown after every
+// shown time went (no clock running) reads the time now from its first frame, never the minute the clock last ran.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -31,6 +31,24 @@ describe("how long ago", () => {
 	afterEach(async () => {
 		mock.timers.reset();
 		await page?.close(context);
+	});
+
+	it("reads now under a minute, a count from a minute on", async () => {
+		page = await pageStandIns(
+			{ tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" } },
+			context,
+		);
+		const { screen } = page;
+		page.render(
+			<>
+				<TimeAgo at={epochOf(Date.now())} data-testid="just" />
+				<TimeAgo at={epochOf(Date.now() - 5 * 60_000)} data-testid="minutes" />
+			</>,
+		);
+		await waitFor(() => assert.equal(screen.getByTestId("just").textContent, "now"));
+		// Five minutes, to the minute the clock reads (4 or 5).
+		const minutes = screen.getByTestId("minutes").textContent ?? "";
+		assert.ok(/^[45]\s?m$/.test(minutes), minutes);
 	});
 
 	// Page audit round 2 (sessions-subagents-2 S1): with no clock running, the first frame read the time it last ran.

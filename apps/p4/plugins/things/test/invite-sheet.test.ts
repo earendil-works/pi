@@ -1,7 +1,8 @@
 // The invite sheet on rows (`invite-dialog.tsx`, target §10, §18) and Share's open links as rows (`link-rows.tsx`) in
 // a browser at a phone's width, on the real store: the preview per thing as the World answers it (a thing living here
 // at the rung, one from above at most Participant: Pi's Defaults read only for an Editor link; what the group gives),
-// the link made as chosen (Admin of one thing for three uses, an hour, into a group) and redeemed; the open links' rows
+// the link made as chosen (Admin of one thing for three uses, an hour, into a group), said to work only on this device
+// (the page on loopback, the Pi with no public address), and redeemed; the open links' rows
 // and their sheets with the people who came through each, Revoke removing them too or leaving them as stored; a thing
 // from above offered once the reader's Share there is known. At both widths: a note typed at once as the sheet opens is
 // kept (the focus). On page stand-ins (`invite-sheet.stand-ins.test.tsx`): the desktop's run of each, the calls the
@@ -13,7 +14,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
 import { partyKey } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { holder, makeLink, openInvite, pick } from "./share-page.ts";
@@ -45,7 +46,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 	it("previews per thing what the rung gives, a thing from above at most Participant's", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 		try {
-			await w.thing("Plan", { kind: NotesKind.name });
+			await w.thing("Plan", { kind: DocumentKind.name });
 			await w.store((store, ctx) =>
 				store.make(
 					{
@@ -62,7 +63,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 			await holder(w);
 			await openInvite(w);
 			await w.shows("[data-things-invite-preview-line]");
-			// Participant (the sheet's first rung): notes Read, Write; Defaults Read (Edit is Editor's).
+			// Participant (the sheet's first rung): documents Read, Write; Defaults Read (Edit is Editor's).
 			await w.page.browser.wait(
 				`[...document.querySelectorAll("[data-things-invite-preview-line]")].some((e) => e.textContent === "Plan: Read, Write")`,
 			);
@@ -86,8 +87,8 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 	it("makes the link as chosen: Admin of one thing for three uses, valid an hour, into a group", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 		try {
-			const plan = await w.thing("Plan", { kind: NotesKind.name });
-			await w.thing("Other", { kind: NotesKind.name });
+			const plan = await w.thing("Plan", { kind: DocumentKind.name });
+			await w.thing("Other", { kind: DocumentKind.name });
 			const crew = await w.store((store, ctx) => store.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, ctx));
 			await w.probe("share");
 			await holder(w);
@@ -108,6 +109,8 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-invite-group="${crew}"]`);
 			const secret = await makeLink(w);
 			await w.shows("[data-things-invite-for]");
+			// The page on the test server's loopback address, and no plugin naming a public address: a local link.
+			await w.shows("[data-things-invite-local]");
 			assert.equal(
 				await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-for]").textContent`),
 				"The invite link (for Kim)",
@@ -208,7 +211,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 	it("previews what the group the link joins gives too", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 		try {
-			const plan = await w.thing("Plan", { kind: NotesKind.name });
+			const plan = await w.thing("Plan", { kind: DocumentKind.name });
 			const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
 			await w.role({ kind: "group", group: crew }, "admin");
 			await w.probe("share");
@@ -231,7 +234,7 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 		try {
 			const lab = await w.workspace("Lab", w.team);
-			const above = await w.thing("Above", { kind: NotesKind.name });
+			const above = await w.thing("Above", { kind: DocumentKind.name });
 			await w.probe("share", { w: lab });
 			await holder(w);
 			await openInvite(w);

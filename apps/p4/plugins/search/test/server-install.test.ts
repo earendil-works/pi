@@ -12,7 +12,11 @@ it("leaves a missing index absent when search is first applied to a running serv
 	let t = await testServer({ leaveOut: ["search"] }, context);
 	try {
 		const path = join(t.dataDir, "server", "search.sqlite");
-		await cp(new URL("../", import.meta.url), join(t.userRoot, "search"), { recursive: true });
+		// Installed as one of Pi's own plugins (it is named `pi.search`), loaded at the next apply.
+		await cp(new URL("../", import.meta.url), join(t.shippedRoot, "search"), {
+			recursive: true,
+			filter: (source) => !source.endsWith("/test"),
+		});
 		const applied = await t.apply(context);
 		assert.equal(applied.stopped, undefined);
 		const index = t.host.hold(SearchIndex, {}, context);

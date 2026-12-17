@@ -3,12 +3,22 @@
 // follower) count each in the conversation's `StopsDoc` first: whoever reports what a stop ended (a subagent's
 // carriers) reports each stop once, however many inputs it ended.
 //
-// The abort withdraws the people's queued inputs and keeps everyone else's (the harness submits those with
-// `onAbort: "keep"`: nobody could send them again). It answers what it withdrew, decided in the commit that marks the
-// run, so none queued meanwhile is missed: each person's are recorded in the conversation's `ReturnsDoc` until a
-// composer of theirs takes them back into the draft (`AgentConversation.returns`, `take`), on any device.
+// The abort withdraws the people's typed queued messages and keeps everyone else's (the harness submits those with
+// `onAbort: "keep"`: nobody could send them again; a widget's send is kept too). It answers what it withdrew once the
+// run stopped, and each person's are then recorded in the conversation's `ReturnsDoc` until a composer of theirs takes
+// them back into the draft (`AgentConversation.returned`, `take`), on any device. The abort empties the queue in its
+// first commit, so from there the record must be written whatever the caller does: the stop runs in a context of its
+// own, which neither the caller's cancellation nor a deadline reaches (an abort answers once the run is idle, which a
+// slow hook can delay for long), until it is done or the harness closes.
 
-import type { Context, JsonValue, PersonId } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	type JsonValue,
+	type PersonId,
+	reportError,
+} from "@earendil-works/p4/v1";
 import {
 	type ConversationKey,
 	conversationId,
@@ -18,8 +28,10 @@ import {
 	type SentMention,
 	saidParts,
 } from "@earendil-works/p4/v1/harness";
-import { defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
+import { type ConversationId, defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
+import type { Observation, Observer } from "@earendil-works/pi-durable";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** How many times p4 stopped a conversation (each a commit before its abort). A fork starts with none. */
@@ -60,16 +72,41 @@ export const ReturnsDoc = defineDoc<{ items: ReturnRow[] }>({
 });
 
 /**
+ * Observes conversation `id`'s `ReturnsDoc` with `observer` (Durable's `observeDoc`), made first when the conversation
+ * has none yet: Durable observes only a document that is there, so one made by a later Stop would never be seen.
+ */
+export async function observeReturns(
+	open: OpenHarness,
+	id: ConversationId,
+	observer: Observer<Readonly<{ items: ReturnRow[] }>>,
+	context: Context,
+): Promise<Observation<Readonly<{ items: ReturnRow[] }>>> {
+	const observed = await open.durable.observeDoc(ReturnsDoc, id, observer, context);
+	if (observed !== undefined) return observed;
+	await open.durable.commit(async (tx) => {
+		await tx.doc(ReturnsDoc, id);
+	}, context);
+	// Made just now, and nothing retires it.
+	return (await open.durable.observeDoc(ReturnsDoc, id, observer, context))!;
+}
+
+/**
  * Stops conversation `conversation` of `open`'s session: counts the stop, aborts it (Durable's abort), and records the
  * people's queued messages it withdrew for their senders (`ReturnsDoc`). A drawn input (a widget's send) has no words to
- * take back and is kept through a Stop anyway (`inputDraft`).
+ * take back and is kept through a Stop anyway (`inputDraft`). Once called, the stop runs to its end (or the harness's
+ * close) also when `context` is cancelled: `context` bounds only the wait for it.
  */
-export async function stopConversation(
-	open: OpenHarness,
-	conversation: ConversationKey,
-	context: Context,
-): Promise<void> {
-	const id = conversationId(conversation);
+export function stopConversation(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
+	const stopping = stopped(open, conversationId(conversation), BACKGROUND_CONTEXT);
+	// A failure nobody waits for any more (the caller cancelled) is reported here; the caller gets it otherwise.
+	stopping.catch((error: unknown) => {
+		if (context.abortSignal?.aborted === true) reportError("sessions: a stop", error, BACKGROUND_CONTEXT);
+	});
+	return awaitWithContext(stopping, context);
+}
+
+/** `stopConversation`'s work on conversation `id`, under the stop's own `context`. */
+async function stopped(open: OpenHarness, id: ConversationId, context: Context): Promise<void> {
 	await open.durable.commit(async (tx) => {
 		(await tx.doc(StopsDoc, id)).count++;
 	}, context);
@@ -77,9 +114,9 @@ export async function stopConversation(
 	const returned = withdrawn.flatMap((item): ReturnRow[] => {
 		const author = inputAuthor(item.entry);
 		if (author?.kind !== "person" || drawnInput(item.entry) !== undefined) return [];
-		// An input the harness placed: its user message is parts, the sender block first (`inputDraft`).
-		const parts = saidParts(item.content as readonly { type: string; text?: string }[], item.entry);
-		const said = parts.flatMap((part) => (part.type === "text" ? [part.text ?? ""] : [])).join("\n\n");
+		// Cast: an input the harness placed is a user message of pi-ai's parts, the sender block first (`inputDraft`).
+		const parts = saidParts(item.content as readonly (TextContent | ImageContent)[], item.entry);
+		const said = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 		// Cast: a stored mention's subject is JSON (its type's schema checked it at send); `SentMention` says `unknown`.
 		const mentions = [...inputMentions(item.entry)] as ReturnRow["mentions"];
 		return [{ item: item.id, person: author.person, said, mentions }];

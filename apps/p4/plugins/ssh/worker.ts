@@ -10,6 +10,7 @@ import {
 	openProcess,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	remoteUploadsDir,
 	sshConnection,
 } from "@earendil-works/p4/v1/worker";
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
@@ -45,6 +46,8 @@ export default defineFacet((host, self) => {
 					connections.value.process(machine as SshHostId, workspace, location, options, context),
 				fetch: (machine, workspace, input, init, context) =>
 					connections.value.fetch(machine as SshHostId, workspace, input, init, context),
+				uploads: async (machine, workspace, context) =>
+					remoteUploadsDir(await connections.value.info(machine as SshHostId, workspace, context)),
 			},
 		]);
 	});

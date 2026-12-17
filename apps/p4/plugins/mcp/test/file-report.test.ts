@@ -171,7 +171,7 @@ function known(ref: Reference<typeof McpFileStatus>): Promise<unknown> {
 
 describe("the report from a real worker", () => {
 	beforeEach(async () => {
-		e = await kindE2E(context, [TEST_MODEL_PROVIDER]);
+		e = await kindE2E(["mcp"], context, [TEST_MODEL_PROVIDER]);
 		h = await testHarness(e.t, { plugins: [join(e.root, "mcp")] }, context);
 	}, BUILDS);
 

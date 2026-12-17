@@ -7,13 +7,13 @@ server and worker side.
 
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
-| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
+| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here); `session-ping.ts` (`createSessionPing`: at most one pi.dev `/api/session-start` per UTC day per server process, on session creation and worker reports; never with `PI_OFFLINE`) | – |
 | worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
 `AgentConversation` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent` through `/v1/web/sessions`,
-`modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation`, `emptyQueue` and `ReturnsDoc` through
+`modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and `emptyQueue` through
 `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
@@ -24,13 +24,16 @@ to ask "is it main"; a "main only" check is the calling conversation's record (`
 
 ### The session workspace
 
+**Pi.dev activity.** A session's creation (`AgentStore.insert`) and every applied worker report (`AgentStore.report`) call `createSessionPing` (`session-ping.ts`), which sends `POST /api/session-start` to the model catalog origin with the Pi Roam `User-Agent` at most once per UTC day per server process. It is best-effort (a four-second timeout, failures ignored) and sends nothing with `PI_OFFLINE` or when the server has no catalog origin.
+
 `pi.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
 (`serveSessionWorkspace` in `sessions/session.ts`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`pi.sessions.defaults`),
-  read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
+  read as the server. An explicit `null` stays `null`: `location: null` means a scratch folder on This device, never
+  "inherit". A location is a `LocationChoice`: a folder on a machine, or a scratch folder on a machine.
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
 - **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
@@ -39,9 +42,13 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
   no name; the coding app's start) keeps the make's name as a stand-in on A's row; the worker finds the main
   conversation's first input in Durable and hands its name to `OwnAgent.name`, which renames the session, as the
   server, while its name is still the stand-in, then clears it. A name someone chose stays.
-- **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
-  usable preset; else This device's home (`machineHome`, resolved at the make through the keeper: the server option
-  `home`, `os.homedir()` unless given; a connect that fails refuses the make); else nowhere. Nothing is made on disk.
+- **Where it starts** (`start-location.ts`): an asked choice if the maker may use its machine (else refused); else a
+  usable preset; else a scratch folder on This device; else nowhere. A **scratch folder** is a new empty folder made at
+  the make, before its commit, through the keeper (`machineScratch`): `<scratch root>/<session id>`, the root Pi's data
+  family folder's `scratch` on the machine, beside its uploads folder (`scratchRootOf`). A connect or a make of the
+  folder that fails refuses the make. Nothing else is made on disk, and nothing removes a scratch folder (a refused
+  make, the session's removal, a fork: a forked or duplicated session works in the same one). A's input says
+  `scratch` (`StartLocation`), so its `made` keeps the folder out of the maker's recent folders.
 
 ### The agent thing
 
@@ -52,8 +59,8 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 | --- | --- | --- | --- |
 | `read` | all | Viewer | see the transcripts (no member) |
 | `send` | people | Participant | every message: a turn, a steer, a queued follow-up, and taking back one's own queued one; includes Read |
-| `stop` | people | Participant | stop a run; includes Read |
-| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`, `setMain`; includes Read |
+| `stop` | people | Participant | stop a run, cancel a running compaction (`AgentConversation.cancelCompaction`); includes Read |
+| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`, `setMain`; on the worker, `AgentConversation.compact`; includes Read |
 | `archive` | all | Participant | `archiveAgent` (archive or restore a subagent); includes Read |
 | `spawn` | agents | Editor | `addAgent`, `setTools` (register a subagent, choose its tools); includes Read |
 
@@ -106,7 +113,7 @@ nothing; it waits until the current choices are applied. The agents read and edi
 `pi__sessions__session__read` and `__edit` (`session-tools.ts`): the fields Session defaults have plus `name` and a
 `thinking` level alone; the main agent's `model` and `location` set the session's default and the main conversation's
 own in one write (the store's rule: a model or a move of A's `main` is the session's default too), as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
-and a machine by id or name, applying from the next run), each field through the method that owns it (`setModel`,
+and a machine by id or name, applying from the next tool call or request), each field through the method that owns it (`setModel`,
 `moveLocation`, `setName`, `setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of
 two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries.
 
@@ -123,8 +130,9 @@ main conversation's row or a registered subagent's (a whole report built before 
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
 tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`) and a
 subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
-coding app's frame), read from A's lists as the page holds them (`useSessionAgent(session, ["subagents", "main"])`; the
-archived fold holds `archivedSubagents` only while open), a subagent's breadcrumb and composer from its own
+coding app's frame), read from A's lists as the page holds them
+(`useSessionAgent(session, ["subagents", "archivedSubagents", "main"])`: the summary stays while every subagent is
+archived), a subagent's breadcrumb and composer from its own
 `ConversationChoice` (its name, model choice and whether it is archived, by key). The host binds its session view to a subagent's conversation
 (`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get
 the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`; `"beside"`, a subagent's tab where the host has an area: the subagents plugin's `SubagentPane`);
@@ -132,7 +140,9 @@ the `conversation`) and gives what it shows its opener (`OpenConversationProvide
 
 A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`
 (`StopsDoc`), then Durable's abort, then a commit keeping the people's typed messages it withdrew (the abort answers
-them) in `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers; an archive's empties what stays queued
+them once the run stopped) in `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers, all three in a context
+of its own with no deadline (until done or the harness closes; the caller's context bounds only its wait), so a Stop
+call cancelled after the abort's commit emptied the queue still writes the record; an archive's empties what stays queued
 after it (`emptyQueue`). A person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
 follower) go through it, so the subagents' carriers report a stop that ended several inputs once (target §9,
 "Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
@@ -175,10 +185,14 @@ The worker reports through `OwnAgent { session }`, admitted for that worker only
 World; a denial (archived, removed) ends the worker, and a restored session's next worker resumes the work. A report is
 fenced by the worker's `ctx.incarnation` (Chord's, never from the report) and a `seq` the server keeps
 (`store.ts` `fence`); then `FactsPublisher` writes the session's World row facts if they changed. The worker stays up
-while a run or a Durable sleep is armed. Whenever the runner changes, the start pass sweeps data of sessions with no A
-row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins' server code lists sessions
-through a Selection of `SessionWorkspace` held as the server (the backup's `LiveSessions`, target §9); nothing there
-starts a worker.
+while Durable has a task that can run or a sleep is armed. A's row is `pending` (its index column) while it reports a
+conversation at work (`busy`), a task Durable can run (`active`, the harness's `wake().active`: also work outside a run,
+such as a compaction asked by hand on an idle conversation or a background one that outlived its run) or a wake
+(`wakeAt`). Whenever the runner changes, the start pass sweeps data of sessions with no A row and starts each pending
+session (`SessionStart`), so such a compaction resumes after a restart without anyone opening the session (resumed, it
+asks for its summary again). A session whose machine is gone is retried at every pass, as a busy one is. Other
+plugins' server code lists sessions through a Selection of `SessionWorkspace` held as the server (the backup's
+`LiveSessions`, target §9); nothing there starts a worker.
 
 ### Searching transcripts
 
@@ -233,22 +247,35 @@ references, mentions' expansions emptied), `entries(query)` (earlier pages, at m
 `submit({ parts, whenBusy, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
 `steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
-queue), `returns()` and `take({ item })` (the caller's queued messages Stops withdrew, each taken back once), `abort()`.
-One local object per
-conversation follows Durable's view once, however many people read it. Its contract is at version 7: a page's holder
+queue), `returned` (followed state: the caller's queued messages Stops withdrew, live, from the conversation's
+`ReturnsDoc`) and `take({ item })` (each taken back once), `abort()` (Stop), `compact({ instructions? })` (Configure:
+Durable's manual compaction, started once the harness is ready and answered once it ended, as pi's `/compact`: refused
+"Nothing to compact yet" when there was nothing to cut, and with the error when its summary failed (else the
+transcript's marker would just go); one asked by hand at a time per conversation (a second meanwhile refused "A
+compaction is already running"); the summary placed at once when idle, else at the run's next step;
+`hand-compaction.ts`) and `cancelCompaction({ task })` (Stop: a running compaction by its task in `pi.live`'s
+`compactions`, `compaction-cancel.ts`: a background or hand-asked one aborted alone (`abortTask`; the run goes on, a
+waiting `compact` answers as for any aborted one), a blocking one, which its run waits for and which aborted alone would
+fail the run, by stopping the conversation as Stop does (the run "Stopped", a hand-asked compaction with it); one no
+longer listed is left as it ended; an automatic one cancelled may start again at the run's next step, as in pi). One
+local object per conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its
+contract is at version 10: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
-person: any of their sign-ins), never a holder of Stop: Stop withdraws every person's queued input at once (each
-Stop keeps each person's in the conversation's `ReturnsDoc`, `stop.ts`, and a composer of theirs takes them back into
-the draft, in queue order, on any device, `transcript/taken-back.ts`; agents' and plugins' inputs are kept queued for the next run, Durable's `onAbort:
-"keep"`), a person's own
-message is theirs alone. The session's own worker and the server are refused, as for `submit`.
+person: any of their sign-ins), never a holder of Stop: Stop withdraws every person's typed queued message at once,
+each kept in the conversation's `ReturnsDoc` (`stop.ts`) until a composer of its sender's takes it back into the draft,
+in queue order, on any device (`transcript/taken-back.ts`); agents' and plugins' inputs and a widget's send stay queued
+for the next run (Durable's `onAbort: "keep"`). A person's own message is theirs alone. The session's own worker and
+the server are refused, as for `submit`.
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
 `entries`; a page or a gap that fails to load says so with Retry and asks no more until it is pressed (the list asks
-for earlier entries at every scroll frame), and so does a watch of the view that failed. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
+for earlier entries at every scroll frame), and so does a watch of the view that failed. Losing Read is not a load
+failure: the hold shows the conversation as unavailable. A watch that gets `forbidden` waits for a new view. An earlier
+page or gap refused for the same reason can load again once Read returns, without an error report or Retry.
+The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
 `EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
 change, never per token; the streaming answer and queued
 inputs are a live tail. An exact message or saved committed scroll anchor outside the loaded entries uses a bounded
@@ -258,7 +285,8 @@ card with `toolCard(self, name, card)`; a drawn input of its kind (placed by the
 by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`; queued in `rows/live-rows.tsx`).
 
 **The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
-final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the
+final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"; GitHub's
+HTML drawn, `githubTags`, a picture a link to it, `imageLinks`); a run of the
 agent's work between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
 `Ticker` (`rows/activity-row.tsx`, Max's [Ticker](https://radius.earendil.com/artifact/01m8rx7vrqfsrsr1tawmy7khx1)
 spec): while the agent works each step rolls in as it happens, a braille comet (pi's terminal loader, the `WorkingMark` token, `rows/working-mark.tsx`) starting the line in
@@ -287,6 +315,8 @@ being written stays plain to avoid running the highlighter on each delta. A clos
 block settles; if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
+A handoff shows the note from Durable's `pi.reset` entry below the marker, as selectable text with its line breaks.
+An empty reset shows only its marker (`rows/marker-row.tsx`).
 A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
 `picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
 through that message's or result's pictures, also those its grid counts instead of showing. A picture whose bytes
@@ -314,7 +344,11 @@ no run holds the step, it says the run isn't there. Live thinking stays on the r
 A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
 the line doesn't roll and the end isn't announced): both are keyed by the row before them (`afterKey`), so the live
 tail's `working` row ("Working…" before the first step, a thought streaming) and `compacting` row ("Compacting
-context…") carry the key their committed row takes. While the agent works, the last committed activity is its run's
+context…", with its task) carry the key their committed row takes. A running compaction's marker has one control for a
+reader with Stop, "· Cancel" (Elanor's `Marker.Action`, named "Cancel compaction"; Max's Marker spec), which calls
+`cancelCompaction` with its row's task: the marker goes with nothing in its place (a blocking one's run shows
+"Stopped"); one that ended meanwhile shows "Context compacted" only when it placed a summary, one that failed or had
+nothing to cut just goes; a failure of the cancel is said above the composer's field, as a Stop's. While the agent works, the last committed activity is its run's
 line (`goingRow`,
 `RunState`): `going`, showing the streaming answer's steps before its text itself, until that answer has words, which
 end the run (`answered`: quiet, its summary); a run ended by an answer of only thinking stays settled. The line rolls
@@ -332,7 +366,8 @@ on where it was; texts there as the transcript opened (`openedTexts`) start from
 handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
 its last letter. Until the agent is done and the last letter on screen shows (`Reveals.anyWriting`), the turn goes on:
 the list's `holding` keeps its end's measured room (`[data-transcript-room]`, below the rows), so a shorter thought
-after a longer one, or the thought going as the answer comes, moves nothing below; a width change (a pane resized, a
+after a longer one, or the thought going as the answer comes, moves nothing below; the room is at most a quarter of the
+viewport (a call's output folding once it ended brings the rows down by the rest, never a screen of blank); a width change (a pane resized, a
 side view opened or closed beside the list) wraps the rows anew, which holds no room: each kept height carries the
 width it was measured at, and a row measured anew at another width moves the held room with its height, so the room as
 drawn stays (`list/virtual-list.tsx`, `list/heights.ts`); once over, the room closes in `movement.disclosure`'s time,
@@ -350,7 +385,12 @@ edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"),
 in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
 the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
-press and a release once there.
+press and a release once there. Rows changing above the reader keep the first visible row in place: the browser's
+anchor, else by hand (Safari, and Chromium at the first pixel, where it keeps none). By hand, a correction is a
+transform while a finger is down or a wheel's scroll goes on (its momentum too), written to the position at rest: Safari
+scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step. The first row (the edge)
+is never the anchor: it stays first as an earlier page arrives below it, and a reader kept by it at the top would be
+carried page by page to the conversation's start.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
@@ -362,6 +402,12 @@ press and a release once there.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
+  For a reader with Configure on the feed, a send whose said text is `/compact [instructions]` compacts the context
+  instead (`compact-command.ts`; pi's built-in command: never a message, and a prompt template named `compact` is left
+  out, `COMPACT_COMMAND`); the `/` list offers it as a command (`compact-completion.tsx`), and the command menu's
+  Compact context… (`menu-commands.tsx`) asks for the instructions as its query. A refusal ("Nothing to compact yet")
+  is said above the field: a `/compact` send's as any refused send's, the menu's as a refused model pick's. Without Configure the text goes to the
+  agent as typed. The transcript's "Compacting context…" marker shows the compaction from its start.
   Renders nothing without Send, and nothing while A or the choice loads; a refused or failed A or choice says so where
   the composer goes. A pick and a send go out at once, unordered: a send right after a pick may go to the previous
   model. No model to answer is said above the field, Elanor's warning `Notice` in the composer's `header`, announced
@@ -422,32 +468,47 @@ press and a release once there.
   back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
   running code, against its own jobs. Upload chips are never stored (`draft.ts`: while a draft holds one, the draft as
   the composer holds it is page state beside the stored words), so a page load drops them.
+- `TranscriptColumn`: the conversation's column (`column.tsx`, `column.module.css`, Max's Transcript spec, "Column"),
+  where the rows, the transcript's own lines and the dock stand, and what another plugin lines up with them (the coding
+  app's start composer): at most 832px, padded 32px in a view wider than 42rem and 12px in a narrower one (a named
+  container, the conversation's view), so all share their keylines. In a wide one it sets
+  `--transcript-composer-hang`, so a composer's text stands on the keylines, the frame 16px past them, and
+  `--transcript-composer-hang-inset`, the 16px written out once, by which what stands beside the composer hangs with it
+  (the subagents' bar, the start composer's first-login card); in a narrow one the frame stands on the column's edges
+  and the footer's texts 2px inside it. 42rem, not Max's 40rem: Elanor's footer goes narrow at a 40rem panel, which a
+  hung panel is at a 42rem view. What reaches past a row's text in the column (a run line's fill, a touch target)
+  stays within its padding (`--transcript-column-padding`): the list never scrolls sideways.
 - `TranscriptDock`: the area below the transcript's list that holds what a conversation's view shows there (the
-  subagents' bar, the composer; `dock.tsx`, `dock.module.css`, Max's Transcript spec, "Dock"). As wide as the list's
-  column and padded as it is, 32px in a view wider than 42rem and 12px in a narrower one (each a named container, the
-  conversation's view), so the composer and the rows share their keylines; in a wide one it sets
-  `--transcript-composer-hang`, so the composer's text stands on the keylines, the frame 16px past them, and the bar
-  starts where the frame does; in a narrow one the frame stands on the dock's edges and the footer's texts 2px inside
-  it. 42rem, not Max's 40rem: Elanor's footer goes narrow at a 40rem panel, which a hung panel is at a 42rem view. Its
-  foot is the room below the composer to the window's bottom edge: 16px (24px in a narrow view on a touch screen), or
-  the bottom safe area an app's host gives and 6px where that is more, the composer's own 6px below it included; none
-  with the on-screen keyboard up, the field then 6px above it. It carries the chrome's `data-main-foot`, so the chrome's
-  main area and the coding app's session frame leave out their own bottom padding below it. What reaches past a row's
-  text in the column (a run line's fill, a touch target) stays within its padding (`--transcript-column-padding`): the
-  list never scrolls sideways.
+  subagents' bar, the composer; `dock.tsx`, `dock.module.css`, Max's Transcript spec, "Dock"), in the conversation's
+  column. Its foot is the room below the composer to the window's bottom edge: 16px (24px in a narrow view on a touch
+  screen), or the bottom safe area an app's host gives and 6px where that is more, the composer's own 6px below it
+  included; none with the on-screen keyboard up, the field then 6px above it. It carries the chrome's
+  `data-main-foot`, so the chrome's main area and the coding app's session frame leave out their own bottom padding
+  below it.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
   shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
   app's frame wrap their conversation in it, the start screen its block (`attach-drop.tsx`).
 
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
-folder are chosen, the start screen (`look="phrase"`, picked for one session's make only: a pick never changes the
-Defaults it starts from), a project's make step, the session defaults' rows
-and where backups go (settings rows). It reads the machines through `useMachines` (`Machines`, the rows' `status`
-greying an offline one), the home through a held `Files { workspace, machine }` (its `home()`, asked once per reference
-and shared by every caller on the page), Recent through `RecentFolders { machine }` (held only while the choices show).
-Browse… is the files plugin's `FolderPicker` drawn inline (`frame: "inline"`), its engine Files' (paging, links,
-the machine rule, stale answers dropped); without the files plugin there is no Browse…. Browsing is
-state of the choices, not of the history: the page's Back closes the sheet. `SessionLocation` reads the session's
+folder are chosen, the start screen (`look="phrase"`: the folder's path below the home, "at <machine>" after it off This device,
+"~/code/webshop" or "~/code/webshop at build-box", its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
+the Defaults it starts from), a project's make step, the session defaults' rows
+and where backups go (settings rows). The start screen and the session defaults pick a `LocationChoice`
+(`takes: "choice"`): the location page offers "Scratch folder" first on the machine shown, and the words say
+"Scratch folder" ("a scratch folder" in a phrase, "on build-box" after it off This device; `null` one on This device);
+the place's own location (`preset`: the start screen's project folder; for a session's moves the nearest defaults'
+folder, `location-preset.ts`) comes first in a group of its own, the way back to it; a project's folder, where backups go and
+a session's move pick folders only. A move's dialog offers no folder where the destination's default is a scratch
+folder (`follow-folder.ts`). A press opens the command menu (the commands plugin's `useOpenCommandMenu`) on
+the location page, the one Change location… and Change default location… answer: the machine a chip in the menu's
+field (`useCommandMenuChip`; Backspace in the empty field takes it away and the page lists the machines), its home,
+Recent, Browse… and the other machines below an empty query; words search the machine's folders below its home
+(`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full one) lists that folder's subfolders
+(`Files.complete`) under "Use <path>", and Tab on a folder (`onContinue`) types its path to go into it, as Browse…
+does for the current folder. A path typed or found is placed by the machine at the pick (`Files.folder`). It reads the
+machines through `useMachines` (`Machines`, the rows' `status`: an offline one shown, not picked), the home through a
+held `Files { workspace, machine }` (its `home()`, asked once per reference and shared by every caller on the page),
+Recent through `RecentFolders { machine }` (held only while the page shows). `SessionLocation` reads the session's
 location as the composer's hold of A gives it and draws it in the same words.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for

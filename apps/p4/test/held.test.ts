@@ -13,12 +13,17 @@
 // the member); a reference follows the union of what its takes named until it is released (a holder's give, a take
 // naming nothing let go of nothing; a take naming more, one `follow` for the union); lingering, it keeps following with
 // no message, writes reaching it; a take within the linger reads at once and sends nothing; a member a reader watched
-// without naming it goes with the screen; released, nothing is kept. In a browser, on the base probe
+// without naming it goes with the screen; released, nothing is kept. A plugin apply (the host's `reloadState` moving)
+// releases every lingering reference at each move, one in use staying live and followed; one taken last before the
+// apply ended goes at the turn's end of its last give (a late call's too) unless taken again in that turn, then lingers
+// as any; a retired generation's contract, lingering at the apply or kept by a call across it, is collected. In a
+// browser, on the base probe
 // (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld` share one object; both unmounted
 // and mounted again within the linger, the page holds no new one; two readers of one refused hold make one attempt and
 // one report (a reader moved under another host: `held-hooks.test.tsx`).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { type ReloadState, reloadState } from "@earendil-works/chord";
 import {
 	binaryCodec,
 	constant,
@@ -36,7 +41,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, within } from "@earendil-works/p4/v1/testing";
-import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/web/held-store.ts";
+import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Reloads, type Taken } from "../src/api/v1/web/held-store.ts";
 import { collected, eventually } from "./until.ts";
 
 const testNames = plugin("test");
@@ -75,7 +80,7 @@ async function take(store: HeldStore, id: string) {
 describe("held references", () => {
 	it("two takes of one contract and params share one reference and one object", async (t) => {
 		const { host, made } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 500, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 500, cap: 4 });
 		const a = await take(store, "x");
 		const b = await take(store, "x");
 		assert.equal(a.ref, b.ref);
@@ -90,7 +95,7 @@ describe("held references", () => {
 
 	it("lingers with no user: a take inside the linger gets the same reference, after it the reference is released", async (t) => {
 		const { host, made } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 200, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 200, cap: 4 });
 		const first = await take(store, "x");
 		first.give();
 		assert.equal(store.lingering, 1);
@@ -114,7 +119,7 @@ describe("held references", () => {
 
 	it("past the cap the oldest lingering reference is released at the turn's end; references in use never count", async (t) => {
 		const { host } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 2_000, cap: HELD_LINGER_CAP });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 2_000, cap: HELD_LINGER_CAP });
 		const used = await take(store, "in-use");
 		const taken: Extract<Taken<typeof Counted>, { kind: "held" }>[] = [];
 		for (let i = 0; i < HELD_LINGER_CAP + 1; i++) taken.push(await take(store, `n${i}`));
@@ -143,7 +148,7 @@ describe("held references", () => {
 
 	it("keeps a reference while a call is out: off the linger and out of the cap; its give lingers it again, once", async (t) => {
 		const { host } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 2_000, cap: 1 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 2_000, cap: 1 });
 		const kept = await take(store, "kept");
 		kept.give();
 		assert.equal(store.lingering, 1);
@@ -171,14 +176,14 @@ describe("held references", () => {
 
 	it("keeps nothing for a reference filed no more (released) or never (another store's)", async (t) => {
 		const { host } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 2_000, cap: 4 });
 		const gone = await take(store, "gone");
 		gone.give();
 		store.drain();
 		store.keep(gone.ref)();
 		assert.equal(store.lingering, 0);
 		assert.equal(store.peek(Counted, "gone"), undefined, "nothing filed again");
-		const elsewhere = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const elsewhere = new HeldStore(host, reloadState(host), { lingerMs: 2_000, cap: 4 });
 		const theirs = await take(elsewhere, "theirs");
 		store.keep(theirs.ref)();
 		assert.equal(elsewhere.lingering, 0, "the other store's take untouched");
@@ -188,7 +193,7 @@ describe("held references", () => {
 
 	it("keeps the cap once per turn: a burst giving back past it and taking again finds every reference", async (t) => {
 		const { host, made } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 30_000, cap: 4 });
 		const taken: Extract<Taken<typeof Counted>, { kind: "held" }>[] = [];
 		for (let i = 0; i < 6; i++) taken.push(await take(store, `n${i}`));
 		// Six given back and taken again in one turn (StrictMode's replayed mount): each taken from the linger.
@@ -216,7 +221,7 @@ describe("held references", () => {
 
 	it("an ended reference leaves at once: nothing peeks it, none lingers; another's live lease stays", async (t) => {
 		const { host } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 30_000, cap: 32 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 30_000, cap: 32 });
 		const kept = await take(store, "kept");
 		const gone = await take(store, "gone");
 		gone.give();
@@ -236,7 +241,7 @@ describe("held references", () => {
 	for (const count of [1, 48])
 		it(`a host closed before ${count} references' state watches start leaves none to peek`, async (t) => {
 			const { host } = await counting(t);
-			const store = new HeldStore(host, { lingerMs: 30_000, cap: 32 });
+			const store = new HeldStore(host, reloadState(host), { lingerMs: 30_000, cap: 32 });
 			const ids = Array.from({ length: count }, (_, at) => `id${at}`);
 			const taken = ids.map((id) => {
 				const one = store.take(Counted, { id }, id);
@@ -256,7 +261,7 @@ describe("held references", () => {
 
 	it("a host close leaves no ended reference for a first render to peek", async (t) => {
 		const { host } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 30_000, cap: 32 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 30_000, cap: 32 });
 		const one = await take(store, "x");
 		one.give();
 		await host.close(context);
@@ -275,7 +280,7 @@ describe("held references", () => {
 				return host.hold(Type, params, ctx);
 			}) as typeof host.hold,
 		};
-		const store = new HeldStore(counted, { lingerMs: 500, cap: 4 });
+		const store = new HeldStore(counted, reloadState(host), { lingerMs: 500, cap: 4 });
 		const bad = { id: 1 } as never;
 		const first = store.take(Counted, bad, "bad");
 		const second = store.take(Counted, bad, "bad");
@@ -302,7 +307,7 @@ describe("held references", () => {
 	it("drained, every lingering reference is released at once, its timer cleared; one in use stays", async (t) => {
 		const { host } = await counting(t);
 		// A linger longer than any case: only the drain can release it.
-		const store = new HeldStore(host, { lingerMs: 3_600_000, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 3_600_000, cap: 4 });
 		const lingering = await take(store, "x");
 		const used = await take(store, "y");
 		lingering.give();
@@ -321,7 +326,7 @@ describe("held references", () => {
 
 	it("other params hold apart", async (t) => {
 		const { host, made } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 500, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 500, cap: 4 });
 		const x = await take(store, "x");
 		const y = await take(store, "y");
 		assert.notEqual(x.ref, y.ref);
@@ -332,7 +337,7 @@ describe("held references", () => {
 
 	it("an ended reference stays with its users and the next take holds anew", async (t) => {
 		const { host, made } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 500, cap: 4 });
+		const store = new HeldStore(host, reloadState(host), { lingerMs: 500, cap: 4 });
 		const first = await take(store, "x");
 		first.ref.release();
 		await eventually(
@@ -350,7 +355,7 @@ describe("held references", () => {
 
 	it("a host's store goes with its host", async () => {
 		const store = (() => {
-			const host = { hold: () => assert.fail("nothing is held") };
+			const host = createHost<P4Principal>({ onError: () => {} });
 			return new WeakRef(heldStoreOf(host));
 		})();
 		assert.ok(await collected([store]));
@@ -430,7 +435,7 @@ function takeShown(store: HeldStore, follow?: readonly ("shown" | "other")[]) {
 describe("a hold's follow", () => {
 	it("travels in the hold: the reference goes live with the member, no follow of its own", async (t) => {
 		const { page, sent } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		const before = sent.length;
 		const taken = takeShown(store, ["shown"]);
 		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
@@ -446,7 +451,7 @@ describe("a hold's follow", () => {
 
 	it("follows the union of what its takes named until released: a holder's give lets go of nothing", async (t) => {
 		const { page, sent } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		const a = takeShown(store, ["shown"]);
 		await until(a.ref.state, (state) => state.kind === "live", within("x live", context));
 		const before = sent.length;
@@ -465,7 +470,7 @@ describe("a hold's follow", () => {
 
 	it("names added by later takers, one at a time, stay followed together (a lease anew over the union)", async (t) => {
 		const { page } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		const plain = takeShown(store);
 		await until(plain.ref.state, (state) => state.kind === "live", within("x live", context));
 		const shown = takeShown(store, ["shown"]);
@@ -483,7 +488,7 @@ describe("a hold's follow", () => {
 
 	it("lingering, keeps following: no message, writes still reach it", async (t) => {
 		const { page, sent } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		const taken = takeShown(store, ["shown"]);
 		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
 		taken.give();
@@ -500,7 +505,7 @@ describe("a hold's follow", () => {
 
 	it("taken in the linger by a holder naming nothing: reads at once, sends nothing, lets go of nothing", async (t) => {
 		const { page, sent } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		// Held naming nothing, then named by a later taker: the names a lease follows, not the hold's own.
 		const first = takeShown(store);
 		const named = takeShown(store, ["shown", "other"]);
@@ -522,7 +527,7 @@ describe("a hold's follow", () => {
 	// Astra, round 1, must 3: a refused follow left an unowned entry filed, outside the linger cap.
 	it("a follow naming no followed member is refused for its taker alone: nothing filed, others kept", async (t) => {
 		const { page } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 0, cap: 0 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 0, cap: 0 });
 		// An untyped caller (a JavaScript plugin) naming a plain member.
 		const refused = store.take(Shown, { id: "x" }, "x", ["label" as never]);
 		assert.equal(refused.kind, "refused");
@@ -535,7 +540,7 @@ describe("a hold's follow", () => {
 		meanwhile.give();
 		refused.give();
 		// A valid holder, then the bad name: refused alone, the valid one keeps its reference and its member.
-		const held = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const held = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		const valid = held.take(Shown, { id: "y" }, "y", ["shown"]);
 		assert.equal(valid.kind, "held");
 		const bad = held.take(Shown, { id: "y" }, "y", ["label" as never]);
@@ -550,7 +555,7 @@ describe("a hold's follow", () => {
 
 	it("a member a reader watched without naming it goes with its screen", async (t) => {
 		const { page } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 30_000, cap: 4 });
 		const taken = takeShown(store);
 		const watch = await taken.ref.shown.watch(context);
 		assert.equal(watch.value, 1);
@@ -562,7 +567,7 @@ describe("a hold's follow", () => {
 
 	it("released past the linger, keeps nothing", async (t) => {
 		const { page, sent } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 50, cap: 4 });
+		const store = new HeldStore(page, reloadState(page), { lingerMs: 50, cap: 4 });
 		const taken = takeShown(store, ["shown"]);
 		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
 		taken.give();
@@ -573,6 +578,255 @@ describe("a hold's follow", () => {
 		assert.equal(store.lingering, 0);
 		await transported();
 		assert.deepEqual(sent.slice(-1), ["release"], "its follows went with its release");
+	});
+});
+
+/**
+ * Plugin applies as a test moves them, the store's `reloads`: a revision moved by one at an apply's start (`applying`)
+ * and again at its end, as the client moves a host's (Chord's `reloadState`).
+ */
+function applies() {
+	let state: ReloadState = { revision: 0, applying: false };
+	const followers = new Set<() => void>();
+	const move = (applying: boolean) => {
+		state = { revision: state.revision + 1, applying };
+		for (const changed of followers) changed();
+	};
+	const reloads: Reloads = {
+		read: () => state,
+		subscribe: (changed) => {
+			followers.add(changed);
+			return () => followers.delete(changed);
+		},
+	};
+	return { reloads, start: () => move(true), end: () => move(false) };
+}
+
+/** Lets a turn end: the store's queued work at the turn's end (the cap, a reference given back then) runs. */
+const turnEnded = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * `Counted` as one plugin generation declares it: a contract object of its own, its address function a closure of
+ * that generation's code; the second is weakly held, so a case sees whether anything still keeps the generation.
+ */
+function generation() {
+	const hostAddress = () => Server();
+	const Type = testNames.remote("counted", {
+		version: 1,
+		params: { id: str() },
+		hostAddress,
+		state: { made: int() },
+	});
+	return { Type, code: new WeakRef(hostAddress) };
+}
+
+/** An object per `id` whose `a` takes `b` again when its live context ends (its release). */
+const Leaving = testNames.remote("leaving", {
+	version: 1,
+	params: { id: str() },
+	hostAddress: () => Server(),
+	state: { id: str() },
+});
+
+describe("held references across a plugin apply", () => {
+	it("each move of the reloads releases every lingering reference; one in use stays, live", async (t) => {
+		const { host, made } = await counting(t);
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const used = await take(store, "used");
+		const before = await take(store, "before");
+		before.give();
+		assert.equal(store.lingering, 1);
+		apply.start();
+		assert.deepEqual([store.lingering, store.peek(Counted, "before")], [0, undefined], "released at the start");
+		const during = await take(store, "during");
+		const late = await take(store, "late");
+		late.give();
+		await turnEnded();
+		apply.end();
+		assert.equal(store.peek(Counted, "late"), undefined, "given back while applying: gone at the turn's end");
+		assert.equal(store.peek(Counted, "used"), used.ref, "in use: never released");
+		assert.equal(used.ref.state.value.kind, "live");
+		assert.equal(store.peek(Counted, "during"), during.ref);
+		assert.equal(made.count, 4);
+		used.give();
+		during.give();
+	});
+
+	it("taken last before the apply ended, given back after it: gone at the turn's end, not lingering", async (t) => {
+		const { host } = await counting(t);
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const before = await take(store, "before");
+		apply.start();
+		const during = await take(store, "during");
+		apply.end();
+		before.give();
+		during.give();
+		assert.equal(store.lingering, 0, "neither lingers");
+		assert.equal(store.peek(Counted, "before"), before.ref, "kept until the turn's end");
+		await turnEnded();
+		assert.deepEqual(
+			[store.peek(Counted, "before"), store.peek(Counted, "during")],
+			[undefined, undefined],
+			"both released",
+		);
+		await eventually(
+			() => [before.ref.state.value.kind, during.ref.state.value.kind],
+			(kinds) => kinds.every((kind) => kind === "ended"),
+		);
+		// Taken after the apply: the linger as before.
+		const after = await take(store, "after");
+		after.give();
+		await turnEnded();
+		assert.equal(store.peek(Counted, "after"), after.ref);
+		assert.equal(store.lingering, 1);
+		store.drain();
+	});
+
+	it("given back and taken again in one turn after an apply (StrictMode's replayed mount): kept, then lingering", async (t) => {
+		const { host, made } = await counting(t);
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const first = await take(store, "x");
+		apply.start();
+		apply.end();
+		first.give();
+		const again = store.take(Counted, { id: "x" }, "x");
+		await turnEnded();
+		assert.equal(again.kind === "held" ? again.ref : undefined, first.ref, "the same reference");
+		assert.equal(made.count, 1, "no object made anew");
+		// The retake was a reader's since the apply: given back, it lingers as any.
+		again.give();
+		await turnEnded();
+		assert.deepEqual([store.lingering, store.peek(Counted, "x")], [1, first.ref]);
+		store.drain();
+	});
+
+	// Astra, slice 4b round 1, must 2: the release queued by the stale give ran after the fresh reader's linger began.
+	it("given back after an apply, then taken and given back by a fresh reader in the same turn: the fresh linger stands", async (t) => {
+		const { host } = await counting(t);
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const first = await take(store, "x");
+		apply.start();
+		apply.end();
+		first.give();
+		const fresh = store.take(Counted, { id: "x" }, "x");
+		fresh.give();
+		await turnEnded();
+		assert.deepEqual(
+			[store.lingering, store.peek(Counted, "x"), first.ref.state.value.kind],
+			[1, first.ref, "live"],
+			"the fresh reader's linger",
+		);
+		store.drain();
+	});
+
+	// Astra, slice 4b round 1, must 1: the drain released a reference its own release had taken again.
+	it("a drain whose release takes another lingering reference again leaves that one with its taker", async (t) => {
+		const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		t.after(() => host.close(context));
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const retaken: { take?: Taken<typeof Leaving> } = {};
+		// `a`'s object, ending with its release, takes `b` again in its abort handler: synchronously, inside the drain.
+		const facet = defineFacet((served) =>
+			served.serve(Leaving, ({ id }, _principal, self) => {
+				if (id === "a")
+					self.onLive((ctx) =>
+						ctx.abortSignal?.addEventListener("abort", () => {
+							retaken.take = store.take(Leaving, { id: "b" }, "b");
+						}),
+					);
+				return { id: constant(id) };
+			}),
+		);
+		await host.load([{ name: "leaving", facet }], context);
+		const taken = ["a", "b"].map((id) => {
+			const one = store.take(Leaving, { id }, id);
+			if (one.kind !== "held") throw one.error;
+			return one;
+		});
+		for (const one of taken) await until(one.ref.state, (state) => state.kind === "live", within("live", context));
+		for (const one of taken) one.give();
+		assert.equal(store.lingering, 2);
+		apply.start();
+		const again = retaken.take;
+		assert.ok(again?.kind === "held", "taken again inside the drain");
+		assert.equal(again.ref, taken[1]!.ref, "the lingering one");
+		await turnEnded();
+		assert.equal(again.ref.state.value.kind, "live", "never released under its taker");
+		assert.equal(store.peek(Leaving, "b"), again.ref);
+		again.give();
+	});
+
+	it("a call out keeps its reference through an apply; given back late, it doesn't linger", async (t) => {
+		const { host } = await counting(t);
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const taken = await take(store, "x");
+		const call = store.keep(taken.ref);
+		taken.give();
+		apply.start();
+		apply.end();
+		assert.equal(store.peek(Counted, "x"), taken.ref, "neither move cancels the call");
+		assert.equal(taken.ref.state.value.kind, "live");
+		// A retired generation's late call made after the apply keeps it too, but takes nothing: still no linger.
+		const later = store.keep(taken.ref);
+		call();
+		assert.equal(store.peek(Counted, "x"), taken.ref, "the later call still keeps it");
+		later();
+		await turnEnded();
+		assert.deepEqual([store.lingering, store.peek(Counted, "x")], [0, undefined], "the last give released it");
+	});
+
+	it("a reference in use keeps following its members through an apply: no lease ends", async (t) => {
+		const { page, sent } = await linked(t);
+		const apply = applies();
+		const store = new HeldStore(page, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		const taken = takeShown(store, ["shown"]);
+		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
+		const before = sent.length;
+		apply.start();
+		apply.end();
+		await transported();
+		assert.deepEqual(sent.slice(before), [], "nothing let go");
+		await taken.ref.set(2, context);
+		await transported();
+		assert.equal(taken.ref.shown.value, 2, "still followed");
+		taken.give();
+		await turnEnded();
+		await transported();
+		assert.deepEqual(sent.slice(-1), ["release"], "given back after the apply: released");
+	});
+
+	it("a retired generation's contract goes with the apply: lingering at it, or given back late by a call", async (t) => {
+		const { host } = await counting(t);
+		const apply = applies();
+		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });
+		// Two generations' readers: the first given back before the apply (it lingers), the second's call out across it.
+		// The call's give is let go once called, as `useAction` lets it go (a give keeps its entry).
+		const call: { give?: () => void } = {};
+		const [lingered, called] = (() => {
+			const first = generation();
+			const second = generation();
+			const left = store.take(first.Type, { id: "x" }, "x");
+			const out = store.take(second.Type, { id: "x" }, "x");
+			if (left.kind !== "held" || out.kind !== "held") throw new Error("refused");
+			call.give = store.keep(out.ref);
+			left.give();
+			out.give();
+			return [first.code, second.code];
+		})();
+		assert.equal(store.lingering, 1);
+		apply.start();
+		apply.end();
+		call.give?.();
+		call.give = undefined;
+		await turnEnded();
+		assert.equal(store.lingering, 0);
+		assert.ok(await collected([lingered, called]), "both generations' code collected");
 	});
 });
 

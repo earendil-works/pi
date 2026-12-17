@@ -115,11 +115,7 @@ describe("a file on another machine", () => {
 			await FILE_EXPANDER.expand(subject, there, BUDGET, ctx),
 			{
 				kind: "expanded",
-				attributes: [
-					["machine", OTHER],
-					["path", join(dir, "a.txt")],
-					["note", ELSEWHERE],
-				],
+				attributes: [["note", ELSEWHERE]],
 				content: [{ type: "text", text: "words there" }],
 			},
 			"the block says it lives elsewhere",
@@ -138,15 +134,17 @@ describe("a file on another machine", () => {
 });
 
 describe("a text file", () => {
-	it("is read whole within the budget, with its machine and path", async () => {
+	it("is read whole within the budget, its machine and path its ids", async () => {
 		await writeFile(join(dir, "deploy.md"), "# Deploy\nstep one\n");
+		const subject = { machine: MACHINE, path: join(dir, "deploy.md") };
+		assert.deepEqual(FILE_EXPANDER.ids(subject), [
+			["machine", MACHINE],
+			["path", join(dir, "deploy.md")],
+		]);
 		const expanded = await expand(join(dir, "deploy.md"));
 		assert.deepEqual(expanded, {
 			kind: "expanded",
-			attributes: [
-				["machine", MACHINE],
-				["path", join(dir, "deploy.md")],
-			],
+			attributes: [],
 			content: [{ type: "text", text: "# Deploy\nstep one\n" }],
 		});
 	});

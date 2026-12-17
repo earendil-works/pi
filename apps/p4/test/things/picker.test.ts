@@ -37,7 +37,7 @@ import {
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import type { Who } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { managedByKey, partyKey, partyOf, sourceKey, thingItemKey } from "../../src/things/contract.ts";
+import { managedByKey, NO_WORKSPACE, partyKey, partyOf, sourceKey, thingItemKey } from "../../src/things/contract.ts";
 import type { AgentPickRow } from "../../src/things/lists.ts";
 import { AgentsPicker, PickerList } from "../../src/things/lists.ts";
 import { inviteGroupRows } from "../../src/things/picker.ts";
@@ -106,13 +106,14 @@ function picking(
 		workspace,
 		query = "",
 		purpose = "people",
-	}: { workspace: WorkspaceId; query?: string; purpose?: "people" | "agents" | "inviteGroup" },
+		parent = NO_WORKSPACE,
+	}: { workspace: WorkspaceId; query?: string; purpose?: "people" | "agents" | "inviteGroup"; parent?: WorkspaceId },
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
 			if (purpose === "agents") {
-				const ref = await ctx.get(AgentsPicker, { workspace, screen: "test" });
+				const ref = await ctx.get(AgentsPicker, { workspace, screen: "test", parent });
 				(await ref.list.watch(ctx)).start(async () => {});
 				await until(ref.list, (list) => list !== undefined, within("the agents' first page", ctx));
 				// The query is the view's input: a new one starts the window again with its first page (each case's next
@@ -424,10 +425,21 @@ describe("the agents' picker", () => {
 					["", true],
 				],
 			);
+			const visible = held.rows() as readonly AgentPickRow[];
+			assert.ok(visible[0]?.madeAt !== undefined, "a named agent carries the session's creation time");
+			assert.equal(visible[0]?.place?.workspace, team);
+			assert.equal(visible[1]?.madeAt, undefined, "an unnamed agent does not expose its session creation time");
+			assert.equal(visible[1]?.place, undefined, "an unnamed agent does not expose its workspace");
 			await held.search("sec");
 			assert.deepEqual(labels(held.rows()), ["Second"], "an unnamed agent matches no name");
 			await held.search("secr");
 			assert.deepEqual(labels(held.rows()), [], "an unnamed agent matches no name");
+		});
+		await picking(ann.principal, { workspace: team, purpose: "agents", parent: other }, async (held) => {
+			assert.deepEqual(labels(held.rows()), [], "only the selected workspace’s sessions (and no unnamed agent)");
+		});
+		await picking(ann.principal, { workspace: team, purpose: "agents", query: "tea" }, async (held) => {
+			assert.deepEqual(labels(held.rows()), ["Second"], "global search can match the session's workspace");
 		});
 	});
 

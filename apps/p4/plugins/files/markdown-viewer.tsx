@@ -15,7 +15,6 @@ export const MARKDOWN_VIEWER: FileViewer = {
 	title: messages.message("viewerMarkdown"),
 	extensions: ["md", "markdown", "mdown", "mkd"],
 	holds: "text",
-	previews: false,
 	component: MarkdownViewer,
 };
 

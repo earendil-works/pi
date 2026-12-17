@@ -11,6 +11,7 @@ import type { PreferenceChoiceProps } from "./contract.web.ts";
  */
 export function PreferenceChoicePart({
 	value,
+	placeholder,
 	options,
 	onPick,
 	labelledBy,
@@ -31,7 +32,7 @@ export function PreferenceChoicePart({
 				value={value}
 			>
 				<Dropdown.Trigger aria-describedby={describedBy} aria-labelledby={labelledBy} {...data}>
-					<Dropdown.Value />
+					<Dropdown.Value placeholder={placeholder} />
 					<Dropdown.Icon />
 				</Dropdown.Trigger>
 				<Dropdown.Portal>

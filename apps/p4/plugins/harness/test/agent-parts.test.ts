@@ -1039,6 +1039,24 @@ describe("one owner per name, departures before arrivals", () => {
 	});
 });
 
+describe("a part given anew by its plugin", () => {
+	// Hot swap: a slot whose build was kept (nothing it is built from changed) kept the build's whole part result, that
+	// plugin's first generation, for good.
+	it("keeps nothing of its old result when its slot's extension stays the same", async () => {
+		const parts = agentParts();
+		const holding = holdingOf({});
+		const first = (() => {
+			const result = { ready: async () => {} };
+			parts.apply(holding, tablesOf(partsOf({ a: () => result }), NO_INTERFACES));
+			return new WeakRef(result);
+		})();
+		const installed = registry.snapshot().extension("a");
+		parts.apply(holding, tablesOf(partsOf({ a: () => ({ ready: async () => {} }) }), NO_INTERFACES));
+		assert.equal(registry.snapshot().extension("a"), installed, "the same extension: the build kept");
+		assert.ok(await collected([first]), "the old result collected");
+	});
+});
+
 describe("calls into a part, guarded per kind", () => {
 	it("gives a kind whose `again` throws nothing; the others keep theirs", () => {
 		const parts = agentParts();

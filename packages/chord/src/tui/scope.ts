@@ -9,10 +9,10 @@
 
 import { BACKGROUND_CONTEXT, withAbortSignal } from "../context/index.ts";
 import type { Contract, EventMember, ParamsOf } from "../contracts/index.ts";
-import type { MessageData, Principal } from "../data/index.ts";
+import type { Principal } from "../data/index.ts";
 import type { Host, Reference } from "../host/index.ts";
 import type { Registry } from "../registries/index.ts";
-import { hostLanguage, type Language, type Messages, type Translator } from "../surfaces/index.ts";
+import { hostLanguage, type Messages, type Translator } from "../surfaces/index.ts";
 import { type LiveRef, liveGrant } from "../surfaces/live.ts";
 import { type PageState, pageState } from "../surfaces/page-state.ts";
 import type { NativeWatchable, Watchable } from "../watch.ts";
@@ -175,19 +175,7 @@ export class TuiScope<P extends Principal = Principal> {
 	messages<N extends string, M>(messages: Messages<N, M>): Translator<N, M> {
 		const language = hostLanguage(this.#host);
 		this.#releases.push(language.subscribe(() => this.#changed()));
-		let bound: { readonly language: Language | undefined; readonly t: PlainTranslator } | undefined;
-		const current = (): PlainTranslator => {
-			const now = language.read();
-			// A translator's overloads are one function's, keyed by the catalog's shape: called here as that function.
-			if (bound === undefined || bound.language !== now) {
-				bound = { language: now, t: messages.in(now) as unknown as PlainTranslator };
-			}
-			return bound.t;
-		};
-		const t: PlainTranslator = Object.assign((key: string, ...args: unknown[]) => current()(key, ...args), {
-			render: (message: MessageData) => current().render(message),
-		});
-		return t as unknown as Translator<N, M>;
+		return messages.reading(language.read);
 	}
 
 	/** Follows the reference state `state` until `dispose`, once. */
@@ -208,6 +196,3 @@ export class TuiScope<P extends Principal = Principal> {
 		return withAbortSignal(this.#abort.signal, BACKGROUND_CONTEXT);
 	}
 }
-
-/** A translator as the function it is: any key, any arguments. */
-type PlainTranslator = ((key: string, ...args: unknown[]) => string) & { render(message: MessageData): string };

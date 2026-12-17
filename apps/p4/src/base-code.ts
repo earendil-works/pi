@@ -14,12 +14,17 @@
 // started the build, so the first apply after such a request may wait a full deadline (knowing the start would take a
 // Chord change).
 //
+// Every record is keyed by Chord's names of its files (`chordNamed`, once per record), and the page base's are kept
+// once it built, so an apply asks which of the files whose code a restart would load the page's base read (`pageRead`):
+// its web step publishes nothing then (`applying.ts`).
+//
 // An installed release records nothing: its code changes only by an upgrade, which restarts. The supervisor is in none
 // of the bases: `p4 restart` starts a new one.
 
+import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
-import type { Plugins } from "@earendil-works/chord/plugins";
+import type { BaseInputs, Plugins } from "@earendil-works/chord/plugins";
 import { editedSince, nodeBaseInputs, processConditions, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
 import type { BaseComparison, EpochMs, ServerBase } from "@earendil-works/p4/v1";
 
@@ -63,13 +68,15 @@ type PageBuild =
 
 /**
  * What an apply asks of the bases' records: whether every base is compared, once it is recorded; why the page's build
- * is not waited for (`pageLate`: past its deadline, running on; the apply's web step must not wait for it either); and
+ * is not waited for (`pageLate`: past its deadline, running on; the apply's web step must not wait for it either);
+ * which of the changed base files the page's base read (`pageRead`: the apply's web step publishes nothing then); and
  * the start of the recording without a wait (the owner's `ControlPlugins`: base edits are named from then on, before
  * any apply).
  */
 export type Bases = {
 	compared(context: Context): Promise<BaseComparison>;
 	pageLate(): string | undefined;
+	pageRead(files: readonly string[]): string[];
 	record(): void;
 };
 
@@ -77,6 +84,7 @@ export type Bases = {
 export const INSTALLED_BASES: Bases = {
 	compared: async () => ({ kind: "compared" }),
 	pageLate: () => undefined,
+	pageRead: () => [],
 	record: () => {},
 };
 
@@ -92,6 +100,8 @@ export class BaseRecords implements Bases {
 	#page: Promise<void> | undefined;
 	/** Where the page's build stands: what `compared` and `pageLate` answer for it. */
 	#pageBuild: PageBuild = { kind: "building" };
+	/** The page base's files, by Chord's names (`chordNamed`), once it built. */
+	#pageFiles: ReadonlySet<string> | undefined;
 	readonly #scans = new Map<"server" | "worker", Scan>();
 
 	constructor(options: BaseRecordsOptions, own: Context) {
@@ -130,6 +140,12 @@ export class BaseRecords implements Bases {
 		return this.#pageBuild.kind === "late" ? this.#pageBuild.why : undefined;
 	}
 
+	/** The files of `files` (Chord's names of base files) the page's base read; none before it built. */
+	pageRead(files: readonly string[]): string[] {
+		const read = this.#pageFiles;
+		return read === undefined ? [] : files.filter((file) => read.has(file));
+	}
+
 	/** Starts the recording in the server's own work if nothing started it: the page's build, then the scans. */
 	record(): void {
 		if (this.#own.abortSignal?.aborted === true) return;
@@ -165,9 +181,14 @@ export class BaseRecords implements Bases {
 		const built = await page.build();
 		// The server's close ended the build: nothing to report or record.
 		if (this.#own.abortSignal?.aborted === true) return;
-		if (built.kind === "built") return plugins.watchBase(built.inputs);
+		if (built.kind === "built") {
+			const named = await chordNamed(built.inputs);
+			this.#pageFiles = new Set(named.keys());
+			return plugins.watchBase(named);
+		}
+		// No page base runs: the page's step fails with the build's own error, so no files are kept here.
 		report("web", built.error);
-		return plugins.watchBase(new Map([[resolve(page.entry), NOT_BUILT]]));
+		return plugins.watchBase(await chordNamed(new Map([[page.entry, NOT_BUILT]])));
 	}
 
 	/** Scans the Node base `base` once `page` is recorded, and adds its record; a failure is kept until the next try. */
@@ -181,8 +202,9 @@ export class BaseRecords implements Bases {
 			const deadline = AbortSignal.timeout(BASE_RECORD_MS);
 			try {
 				const inputs = await nodeBaseInputs(entry, conditions, withAbortSignal(deadline, this.#own));
+				// Recorded once Chord has the record: until then a comparison waits for this scan (an edit it would name).
+				await plugins.watchBase(await chordNamed(editedSince(inputs, loadedAt)));
 				this.#scans.set(base, { kind: "recorded" });
-				await plugins.watchBase(editedSince(inputs, loadedAt));
 			} catch (error) {
 				// The server's close ended the scan: nothing to report or keep.
 				if (this.#own.abortSignal?.aborted === true) return;
@@ -194,6 +216,18 @@ export class BaseRecords implements Bases {
 		})();
 		this.#scans.set(base, { kind: "scanning", done });
 	}
+}
+
+/**
+ * `inputs` (a base's record, by the paths its build or scan read) keyed by the names Chord's watcher gives its files:
+ * each one's real path, or the path made absolute where none resolves (a file gone). The one place a base's files are
+ * named, once per record: its code's comparison and `pageRead` match Chord's list by them.
+ */
+async function chordNamed(inputs: BaseInputs): Promise<BaseInputs> {
+	const named = await Promise.all(
+		[...inputs].map(async ([file, hash]) => [await realpath(file).catch(() => resolve(file)), hash] as const),
+	);
+	return new Map(named);
 }
 
 /** Why a recording (`what`) is not waited for: "the scan took longer than 180 s". */

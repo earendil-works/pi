@@ -1,20 +1,19 @@
-// A file shown by its viewers (`file-showing.ts`: which viewers, the one chosen, its status, Download), in one of two
-// looks. In place (`inline`, a tool card's file) a file card (`FileCard`): its name, its size, its viewers' menu (when
-// it has several: the chosen one's name opening the others) and Download in the header, the file in the card's media,
-// cut to the card's height with Show more, its placeholder while loading, the viewer's text in its place when it fails.
-// In the File pane (`pane`) flat, no card around it (its tab names it): the whole file, the viewer shown before a newly
-// chosen one kept until that one is ready, and at the pane's foot, staying in sight, its size and the type its name
-// says (`FileTypes`), its viewers' menu and Download, one height whatever the file has. A line asked for the file
+// A file shown by its viewers (`file-showing.ts`: which viewers, the one chosen, its status, Download) in the File
+// pane, flat, no card around it (its tab names it): the whole file, the viewer shown before a newly chosen one kept
+// until that one is ready, and at the pane's foot, staying in sight, its size and the type its name says (`FileTypes`),
+// its viewers' menu (when it has several: the chosen one's name opening the others), Download and its "…" menu (Show in
+// Files where the pane is in a session's area, Copy path), one height whatever the file has. A line asked for the file
 // (`AskedLines`, a link of `FileLinks`) is marked by its viewers and brought into sight once its viewer shows; a file
 // shown otherwise than as text (a page, Markdown rendered) shows its text for it.
-import { Button, FileCard, IconButton, Text } from "@earendil-works/elanor-react";
+import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
-	DescriptionIcon,
 	DownloadIcon,
 	ExpandMoreIcon,
 	Menu,
+	MoreHorizIcon,
+	useAction,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
@@ -22,11 +21,12 @@ import {
 	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AskedLines } from "./asked-line.ts";
 import type { FileEntry } from "./contract.ts";
 import { FileTypes } from "./contract.ts";
-import type { FilePlace, FileViewer } from "./contract.web.ts";
+import { FilesPane, type FileViewer } from "./contract.web.ts";
 import { FileButton } from "./file-button.tsx";
 import { fileKey } from "./file-open.ts";
 import { type FileShowing, useFileShowing } from "./file-showing.ts";
@@ -36,35 +36,21 @@ import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import { TEXT_VIEWER } from "./text-viewer.tsx";
 
-/** File `entry` (resolved) of `machine`, read through `files`, shown at `place` (see the file's head). */
+/**
+ * File `entry` (resolved) of `machine`, read through `files`, in the File pane (see the file's head). Every viewer chosen
+ * so far stays mounted, the one shown drawn: one chosen anew shows once it has, the one before it shown until then, so
+ * switching never empties the pane for a moment and a viewer chosen again shows at once.
+ */
 export function FileView({
 	files,
 	machine,
 	entry,
-	place,
 }: {
 	readonly files: FilesAccess;
 	readonly machine: MachineId;
 	readonly entry: FileEntry;
-	readonly place: FilePlace;
 }) {
 	const showing = useFileShowing(files, entry);
-	return place === "pane" ? (
-		<FlatFile entry={entry} machine={machine} showing={showing} />
-	) : (
-		<CardFile entry={entry} showing={showing} />
-	);
-}
-
-/** What a look draws: the file's entry and how it shows. */
-type LookProps = { readonly entry: FileEntry; readonly showing: FileShowing };
-
-/**
- * The File pane's look (see the file's head). Every viewer chosen so far stays mounted, the one shown drawn: one chosen
- * anew shows once it has, the one before it shown until then, so switching never empties the pane for a moment and a
- * viewer chosen again shows at once.
- */
-function FlatFile({ entry, machine, showing }: LookProps & { readonly machine: MachineId }) {
 	const { t } = useMessages(messages);
 	const { viewer, opened, statusOf, keyOf, onStatusOf } = showing;
 	const ready = statusOf(viewer).kind !== "loading";
@@ -80,7 +66,7 @@ function FlatFile({ entry, machine, showing }: LookProps & { readonly machine: M
 	const body = useRef<HTMLDivElement>(null);
 	const line = useAskedLine(fileKey({ machine, path: entry.path }), showing, shown, status.kind === "shown", body);
 	return (
-		<div className={styles.sheet} data-files-file={entry.path} data-files-place="pane">
+		<div className={styles.sheet} data-files-file={entry.path}>
 			<div className={styles.sheetBody} data-files-shown={shown.viewer} data-files-status={status.kind} ref={body}>
 				{status.kind === "loading" ? <Text className={styles.sheetNote}>{t("loading")}</Text> : null}
 				{status.kind === "failed" ? (
@@ -91,7 +77,7 @@ function FlatFile({ entry, machine, showing }: LookProps & { readonly machine: M
 				{/* Mounted while they load and after they failed: each reports both. */}
 				{opened.map((each) => (
 					<div hidden={each !== shown || status.kind !== "shown"} key={keyOf(each)}>
-						<each.component file={showing.file} line={line} onStatus={onStatusOf(each)} place="pane" />
+						<each.component file={showing.file} line={line} onStatus={onStatusOf(each)} />
 					</div>
 				))}
 			</div>
@@ -109,8 +95,69 @@ function FlatFile({ entry, machine, showing }: LookProps & { readonly machine: M
 				>
 					<DownloadIcon />
 				</FileButton>
+				<FileMenu machine={machine} name={entry.name} path={entry.path} />
 			</div>
 		</div>
+	);
+}
+
+/**
+ * The File pane's "…" menu of file `path` named `name` on `machine`: Show in Files (the Files pane at the file, its
+ * folder shown and the file its current row) where the pane is in a session's area, and Copy path (the file's full path
+ * on its machine).
+ */
+function FileMenu({
+	machine,
+	name,
+	path,
+}: {
+	readonly machine: MachineId;
+	readonly name: string;
+	readonly path: string;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const side = useSessionSide();
+	const copying = useAction();
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Trigger render={<FileMenuButton label={t("fileMenu", name)} />}>
+				<MoreHorizIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup data-files-file-menu="">
+						{side === undefined ? null : (
+							<Menu.Item data-files-show-in-files="" onClick={() => side.open(FilesPane, { machine, path })}>
+								{t("showInFiles")}
+							</Menu.Item>
+						)}
+						<Menu.Item
+							data-files-copy-path=""
+							onClick={() => copying.run(() => navigator.clipboard.writeText(path))}
+						>
+							{t("copyPath")}
+						</Menu.Item>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
+/** The "…" menu's trigger labelled `label`, the foot's icon buttons' look; what a trigger gives it passes through. */
+function FileMenuButton({ label, ...trigger }: { readonly label: string } & ComponentProps<typeof IconButton>) {
+	const narrow = useNarrowViewport();
+	return (
+		<IconButton
+			{...trigger}
+			aria-label={label}
+			className={styles.fileButton}
+			data-files-file-menu-button=""
+			data-narrow={narrow ? "" : undefined}
+			density="compact"
+			hierarchy="tertiary"
+		/>
 	);
 }
 
@@ -149,7 +196,7 @@ function useAskedLine(
 export function LoadingFile({ name }: { readonly name: string }) {
 	const { t } = useMessages(messages);
 	return (
-		<div className={styles.sheet} data-files-place="pane">
+		<div className={styles.sheet}>
 			<div className={styles.sheetBody}>
 				<Text className={styles.sheetNote}>{t("loading")}</Text>
 			</div>
@@ -158,6 +205,9 @@ export function LoadingFile({ name }: { readonly name: string }) {
 				<FileButton data={{ "data-files-download": "" }} disabled label={t("downloadFile", name)} onClick={NOTHING}>
 					<DownloadIcon />
 				</FileButton>
+				<FileMenuButton disabled label={t("fileMenu", name)}>
+					<MoreHorizIcon />
+				</FileMenuButton>
 			</div>
 		</div>
 	);
@@ -169,53 +219,6 @@ const NOTHING = () => {};
 /** The MIME type file `name`'s extension says, by the types plugins add (`FileTypes`); `undefined` where none does. */
 function useTypeNamed(name: string): string | undefined {
 	return typeIn(useRegistry(FileTypes), name);
-}
-
-/** The look in place (see the file's head). */
-function CardFile({ entry, showing }: LookProps) {
-	const { t } = useMessages(messages);
-	const { viewer } = showing;
-	const { component: Viewer } = viewer;
-	const status = showing.statusOf(viewer);
-	return (
-		<div className={styles.file} data-files-file={entry.path} data-files-place="inline">
-			<FileCard.Root
-				className={styles.card}
-				status={status.kind === "shown" ? "loaded" : status.kind === "failed" ? "error" : "loading"}
-			>
-				<FileCard.Icon>
-					<DescriptionIcon />
-				</FileCard.Icon>
-				<FileCard.Title>{entry.name}</FileCard.Title>
-				<FileCard.Description>{t("size", entry.size)}</FileCard.Description>
-				<FileCard.Actions>
-					<ViewerMenu showing={showing} />
-					<IconButton
-						aria-label={t("downloadFile", entry.name)}
-						data-files-download=""
-						disabled={showing.downloading}
-						onClick={showing.download}
-					>
-						<DownloadIcon />
-					</IconButton>
-				</FileCard.Actions>
-				<FileCard.Media
-					data-files-shown={viewer.viewer}
-					errorLabel={status.kind === "failed" ? status.text : undefined}
-					showLessLabel={t("showLess")}
-					showMoreLabel={t("showMore")}
-				>
-					<Viewer
-						file={showing.file}
-						key={showing.keyOf(viewer)}
-						onStatus={showing.onStatusOf(viewer)}
-						place="inline"
-					/>
-				</FileCard.Media>
-			</FileCard.Root>
-			<Refusal showing={showing} />
-		</div>
-	);
 }
 
 /**

@@ -54,20 +54,23 @@ export type Availability = { readonly kind: "readable" } | { readonly kind: "una
 /** How much one mention's expansion may take: text bytes (UTF-8), text lines, images. */
 export type Budget = { readonly bytes: number; readonly lines: number; readonly images: number };
 
+/** An attribute of a `<mention>` block: its name and its value (escaped when written). */
+export type MentionAttribute = readonly [string, string];
+
 /**
- * What a type's `expand` answers: the subject expanded (the ids with their kind as attributes of its `<mention>` block,
- * the content within the budget, and what was left out and how to get it, in `cut`), unavailable to the agent (with
- * why and what would make it readable, `reason`: fixed words naming nothing the agents may not know; none: the
- * plugin's own), or failed with a reason the model reads.
+ * What a type's `expand` answers: the subject expanded (what was read of it as attributes of its `<mention>` block, the
+ * content within the budget, and what was left out and how to get it, in `cut`), unavailable to the agent (with why
+ * and what would make it readable, `reason`: fixed words; none: the plugin's own), or failed with a reason the model
+ * reads. The subject's ids are the type's `ids`, on every block.
  */
 export type Expanded =
 	| {
 			readonly kind: "expanded";
 			/**
-			 * Attribute names and values for the `<mention>` block: the ids with their kind (`thing`, `kind`, `path`),
-			 * and fixed words the model needs to use them (`note`: a file read on another machine than its tools').
+			 * Attribute names and values for the `<mention>` block after the ids: what was read of the subject (a name, a
+			 * path) and fixed words the model needs to use it (`note`: a file read on another machine than its tools').
 			 */
-			readonly attributes: readonly (readonly [string, string])[];
+			readonly attributes: readonly MentionAttribute[];
 			readonly content: readonly (TextContent | ImageContent)[];
 			/** What was left out and how to get it ("312 more items; checklist__read gives them"). */
 			readonly cut?: string;
@@ -81,6 +84,13 @@ export type Expanded =
  * ask or the send's deadline.
  */
 export type MentionTypeWorker<R extends JsonValue> = {
+	/**
+	 * The ids naming `subject`, with their kind, as the agents' tools take them (`workspace`, `thing`, `machine` and
+	 * `path`): from the subject alone, no read. Every block of a mention carries them, also one the agents can't read:
+	 * the person who mentioned it passes on what it names, and an id opens nothing by itself, so the agent can hand it to
+	 * someone who can read it, or read it once it may.
+	 */
+	readonly ids: (subject: R) => readonly MentionAttribute[];
 	/** Whether the agents may read what `subject` names now: no content read (a grant, a thing opened for the call). */
 	readonly available: (subject: R, at: ExpandAt, ctx: Ctx<P4Principal>) => Availability | Promise<Availability>;
 	/**

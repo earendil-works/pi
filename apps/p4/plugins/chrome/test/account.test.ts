@@ -7,10 +7,10 @@
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { pluginFile } from "../../../test/support.ts";
 import {
 	chromePage,
 	ERROR_TEXT,
@@ -130,7 +130,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 		try {
 			// A plugin of the user root whose web facet fails to build: the owner's chip says Apply failed.
 			await mkdir(page.server.userRoot, { recursive: true });
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await page.server.apply(context);
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "Apply failed"`);

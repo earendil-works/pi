@@ -112,10 +112,7 @@ export function shellStandIn(): ShellStandIn {
 					await subscriber.entry.notFollowed(followed.get(follower) ?? [], ctx);
 				}
 			};
-			return {
-				read: async ({ names }) =>
-					Object.fromEntries(names.filter((name) => held.has(name)).map((name) => [name, held.get(name)!])),
-			};
+			return {};
 		});
 	});
 	return {

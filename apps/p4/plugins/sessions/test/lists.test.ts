@@ -81,6 +81,7 @@ async function report(session: SessionId, { lastMessageAt, answeredAt, run = { k
 				lastMessageAt: ids.epochMs(lastMessageAt),
 				answeredAt: ids.epochMs(answeredAt),
 				wakeAt: null,
+				active: false,
 			};
 			assert.deepEqual(await own.report(report, ctx), { kind: "applied" });
 		},

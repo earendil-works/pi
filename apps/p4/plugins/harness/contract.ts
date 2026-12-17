@@ -18,6 +18,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
 	TypedPath,
 	union,
 	unknown,
@@ -54,7 +55,7 @@ export function conversationId(key: ConversationKey): ConversationId {
 
 /**
  * A conversation's tools allowlist (a subagent's, set by the main agent only): direct tool names (`read`, `bash`) and
- * code-mode namespaces (`pi__notes__notes`); `[]`: no tools but `subagent`, which every subagent keeps. `null` on a
+ * code-mode namespaces (`pi__markdown_documents__document`); `[]`: no tools but `subagent`, which every subagent keeps. `null` on a
  * setting: none of its own, everything the main agent has.
  */
 export const ToolsAllowlist = arr(str({ min: 1, max: 200 }));
@@ -88,14 +89,16 @@ export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhig
 export const ThinkingLevel = oneOf(...THINKING_LEVELS);
 
 /**
+ * A model choice's fields but its provider (`ModelChoice`'s): what another form of a choice takes too (a config file
+ * naming the provider by key).
+ */
+export const MODEL_CHOICE_REST = { model: str<ModelId>({ max: 200 }), thinking: ThinkingLevel };
+
+/**
  * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
  * the thinking level.
  */
-export const ModelChoice = obj({
-	provider: str<ProviderId>({ max: 200 }),
-	model: str<ModelId>({ max: 200 }),
-	thinking: ThinkingLevel,
-});
+export const ModelChoice = obj({ provider: str<ProviderId>({ max: 200 }), ...MODEL_CHOICE_REST });
 
 /** A model choice (see `ModelChoice`). */
 export type ModelChoice = Static<typeof ModelChoice>;
@@ -349,4 +352,27 @@ export const SessionInputs = harnessPlugin.remote("inputs", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: { submit: method(ServerInput) },
+});
+
+/** A thing the agents showed (`pi__things__workspace__open`): its id. */
+export const ShownThing = obj({ thing: ThingId });
+
+/** A thing the agents showed (see `ShownThing`). */
+export type ShownThing = Static<typeof ShownThing>;
+
+/**
+ * What the agents show the people viewing session `session` (the things tools' `open`), on its worker: each `shown`
+ * event is a thing for every session area showing the session when it comes to open beside it, without taking the
+ * focus, whichever conversation the area shows (a subagent's too). An event, never kept: a page opening the session
+ * later gets only the call's card. Its tick is named like the agent thing's Read (`admitBySessionAccess`), which every
+ * holder has.
+ */
+export const ShownThings = harnessPlugin.remote("shown-things", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { shown: ShownThing },
+	ticks: { read: { gives: ["shown"] } },
 });

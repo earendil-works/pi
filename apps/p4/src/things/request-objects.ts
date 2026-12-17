@@ -1,0 +1,122 @@
+// A signed-in person's Inbox and individual requests. Opening an asking conversation is a separate permission.
+
+import {
+	allow,
+	type Ctx,
+	constant,
+	deny,
+	type FacetHost,
+	forbidden,
+	isChordError,
+	type P4Principal,
+	type SessionId,
+	type TickName,
+} from "@earendil-works/p4/v1";
+import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
+import { AccessHandles, ThingsStore } from "./contract.server.ts";
+import { sourceKey } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { Request, RequestInbox, type RequestView, type StoredRequestView } from "./request-contract.ts";
+
+const NOT_GIVEN = messages.message("notGiven");
+const DENIED = deny("things: the request is not given to this caller", NOT_GIVEN);
+
+/** Serves a person's requests and Inbox, binding every response to their authenticated person. */
+export function serveRequestObjects(host: FacetHost<P4Principal>): void {
+	host.serve(
+		Request,
+		({ request }, principal, _admitted, self) => {
+			if (principal.kind !== "person") throw forbidden("things: only people hold requests", { message: NOT_GIVEN });
+			const { person } = principal;
+			const store = self.get(ThingsStore, {});
+			return {
+				read: async (_args, ctx) =>
+					projectRequest(await store.readRequest({ request, person }, ctx), (session) =>
+						mayReadTranscript(session, principal, ctx),
+					),
+				answer: ({ answer }, ctx) => store.answerRequest({ request, person, answer }, ctx),
+				decline: ({ why }, ctx) =>
+					store.declineRequest({ request, person, ...(why === undefined ? {} : { why }) }, ctx),
+				withdraw: (_args, ctx) => store.withdrawRequest({ request, person }, ctx),
+			};
+		},
+		{
+			admit: ({ request }, principal, self) => {
+				if (principal.kind !== "person") return constant(DENIED);
+				const { person } = principal;
+				const asker = sourceKey({ kind: "person", person });
+				const store = self.get(ThingsStore, {});
+				const heads = self.liveQuery(store.requestHeads.one, { request }, { first: 1 });
+				const members = self.liveQuery(store.requestRecipients.one, { request, person }, { first: 1 });
+				const access = self.registry(AccessHandles);
+				return self.derive([heads, members, access, store.requestAccessRevision], ([head, member, handle]) => {
+					const row = head.rows[0];
+					const eligible = member.rows[0];
+					if (row === undefined || eligible === undefined) return DENIED;
+					const granted: TickName<typeof Request>[] = ["view"];
+					if (eligible && handle?.mayRespondToRequest(row.workspace, row.atLeast, person)) granted.push("respond");
+					if (row.byKey === asker) granted.push("ask");
+					return allow({ granted });
+				});
+			},
+		},
+	);
+	host.serve(
+		RequestInbox,
+		(_params, principal, _admitted, self) => {
+			if (principal.kind !== "person") throw forbidden("things: only people hold the Inbox", { message: NOT_GIVEN });
+			const { person } = principal;
+			const store = self.get(ThingsStore, {});
+			const latest = self.liveQuery(store.inboxChanges.latest, { person }, { first: 1 });
+			return {
+				revision: self.derive([latest, store.requestAccessRevision], ([page, access]) => {
+					const newest = page.rows[0];
+					return newest === undefined ? "" : `${newest}:${access}`;
+				}),
+				count: (_args, ctx) => store.inboxCount({ person }, ctx),
+				page: async (args, ctx) => {
+					const { rows, ...page } = await store.inboxPage({ ...args, person }, ctx);
+					const bySession = new Map<SessionId, Promise<boolean>>();
+					const mayRead = (session: SessionId) => {
+						let reading = bySession.get(session);
+						if (reading === undefined) {
+							reading = mayReadTranscript(session, principal, ctx);
+							bySession.set(session, reading);
+						}
+						return reading;
+					};
+					return { ...page, rows: await Promise.all(rows.map((row) => projectRequest(row, mayRead))) };
+				},
+			};
+		},
+		{ admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
+	);
+}
+
+async function projectRequest(
+	{ askingSession, conversation, ...view }: StoredRequestView,
+	mayRead: (session: SessionId) => Promise<boolean>,
+): Promise<RequestView> {
+	if (askingSession !== undefined && !(await mayRead(askingSession))) return { ...view, asker: "Agent" };
+	return conversation === undefined ? view : { ...view, conversation };
+}
+
+async function mayReadTranscript(session: SessionId, principal: P4Principal, ctx: Ctx<P4Principal>): Promise<boolean> {
+	try {
+		const { answer } = await ctx.get(
+			SessionAccess,
+			{ session, callerKey: callerKey(principal) },
+			{ readyTimeout: 1_000 },
+		);
+		const held = await answer.watch(ctx);
+		try {
+			return held.value?.ticks.includes("read") === true;
+		} finally {
+			await held.stop();
+		}
+	} catch (error) {
+		if (isChordError(error, "unavailable") || isChordError(error, "not_ready") || isChordError(error, "forbidden"))
+			return false;
+		throw error;
+	}
+}

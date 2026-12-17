@@ -3,7 +3,8 @@
 // rows a list reads (a new cut changes them row by row, an unchanged model keeping its row) and one definition by id;
 // none for a thing without a row of its provider, or a provider no plugin contributes; a provider whose module won't
 // load told as data (its catalog failed, no models); a provider's models shared by its accounts, each copied only once
-// some account's cut has it, read again only for a new entry of that provider, and let go with the entry.
+// some account's cut has it, read again only for a new entry of that provider, and let go with the entry; its image and
+// classifier models listed apart (uncut, one with a chat model's id left out), each with a definition and a revision.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -283,6 +284,57 @@ describe("the account", () => {
 			await turns();
 			assert.equal(catalogs, before, "another provider's change read this one's models again");
 		}, context);
+	});
+
+	it("lists its catalog's image and classifier models apart, uncut, each with a definition and a revision", async () => {
+		const typed = (type: "image" | "classifier", id: string) => ({
+			type,
+			id,
+			name: id,
+			api: `test-${type}`,
+			provider: "test-typed",
+			baseUrl: "https://example.invalid",
+			input: ["text" as const],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			...(type === "image" ? { output: ["image" as const] } : { contextWindow: 1000 }),
+		});
+		const draw = typed("image", "draw");
+		const judge = typed("classifier", "judge");
+		const chat = provider.getModels().map((model) => ({ ...model, provider: "test-typed" }));
+		const withTyped: Provider = {
+			...provider,
+			id: "test-typed",
+			getModels: () => chat,
+			// A classifier with a chat model's id is left out: definitions are looked up by id.
+			// The typed models' literals are pi-ai's image and classifier models, their unions widened by the helper.
+			getAllModels: () => [...chat, draw, judge, typed("classifier", "small")] as never,
+		};
+		s = await providersServer([{ flow: own.flow("test.typed"), provider: withTyped }], [accountModels]);
+		const thing = await s.thing();
+		await createAccount(s, thing, own.providerType("test-typed"), own.flow("test.typed"));
+		const account = await s.host.get(
+			ModelProviderAccount,
+			{ provider: thing, providerType: own.providerType("test-typed") },
+			context,
+		);
+		assert.deepEqual(account.typed.value, [
+			{ type: "image", model: "draw", name: "draw", input: ["text"], output: ["image"] },
+			{ type: "classifier", model: "judge", name: "judge", input: ["text"] },
+		]);
+		assert.deepEqual(
+			(await accountModelsOf(s, thing, "test-typed")).map(({ model }) => model),
+			["small"],
+			"the rows are the cut chat models alone",
+		);
+		// An image model, as above.
+		assert.deepEqual(await account.definition({ model: own.model("draw") }, context), modelDefinition(draw as never));
+		const bound = await account.bound({ model: own.model("judge") }, context);
+		assert.equal((bound?.definition as { type?: string } | undefined)?.type, "classifier");
+		assert.equal(
+			await account.model({ model: own.model("draw") }, context),
+			null,
+			"Settings' fields are chat models'",
+		);
 	});
 
 	it("lets its provider's shared models go with the registry's entry", async () => {

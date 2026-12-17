@@ -2,16 +2,18 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is five small plugins in [`recipes/`](recipes/): `rc-counter`
-(the smallest whole plugin: a kind with a view), `rc-tally` (a kind: a number people and agents count up), `rc-team`
+[`target-api.md`](target-api.md) is the design. The code is six small plugins in [`recipes/`](recipes/): `rc-counter`
+(the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
+a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface) and `rc-ops` (server code and people driving a real
 server). Every block below is an excerpt from those checked files,
-with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
+with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests
+(`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
 maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md)
-§2 "Names"): rename it in `plugin(...)` when you copy one. Or start from `p4 plugin new` (planned), which writes
+§2 "Names"): rename it in `plugin(...)` when you copy one. Or start from `p4 plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
 
 ---
@@ -207,6 +209,107 @@ it("lets a Viewer read the count, not increment it", async () => {
 
 Next: [a kind with a state and a method](#i-want-a-kind-with-a-state-and-a-method) (`rc-tally`: input, events, a
 setting, an agent tool, a later version).
+
+### I want a text several people and agents edit at once
+
+A kind whose thing is a text (a pad, a document's Markdown) that everyone with Write types into at the same time, each
+seeing the others' text and cursors live; readers watch it, their cursor shown too. Three lines on each side: the
+members in the contract, the server side in `thingServer`, one hook and one component on the page.
+
+```ts
+// rc-pad/contract.ts
+// The pad kind (`acme.pad.pad`): a text several people and agents edit at once. Read follows it (and shows the
+// reader's cursor); Write edits it, replaces exact text in it (what an agent's tool calls) and includes Read. Data only:
+// every facet imports it.
+import { arr, editor, int, method, obj, participant, TextReplacement, viewer } from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+import { padPlugin } from "./plugin.ts";
+
+/** A pad's one view (`acme.pad.pad`). */
+export const PadView = padPlugin.view("pad");
+
+/** The pad's shared text: its members `text`, `textOpen`, `textEdit`, `textSelect`, `textCursors`. */
+export const PadText = padPlugin.text("text");
+
+/** A pad: its shared text. */
+export const PadKind = padPlugin.thing("pad", {
+  version: 1,
+  make: { atLeast: editor },
+  state: { ...PadText.state },
+  methods: {
+    ...PadText.methods,
+    /** Replaces exact text in the text now, merged with whoever types (an agent's edit); answers the row's counter. */
+    replace: method(obj({ edits: arr(TextReplacement, { min: 1 }) }), int({ min: 0 })),
+  },
+  events: { ...PadText.events },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
+    write: {
+      label: messages.message("tickWrite"),
+      gives: ["read", "replace", ...PadText.writes],
+      atLeast: participant,
+    },
+  },
+});
+```
+
+```ts
+// rc-pad/server.ts
+// The pad kind on the server: its text, kept by the base (one per pad, stored, retired with the pad), and what a pad
+// is for one caller (the things layer admits; nothing here checks a caller).
+import { defineFacet } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { PadKind, PadText } from "./contract.ts";
+import { padPlugin } from "./plugin.ts";
+
+/** Every pad's text, in the base's store (`documentSource`, the default source). */
+const Text = padPlugin.textServer(PadKind, PadText);
+
+export default defineFacet((host) => {
+  thingServer(host, PadKind, {
+    texts: [Text],
+    implement: ({ thing, caller, self }) => {
+      const text = Text.at(self, thing, caller);
+      // An agent's replacement shows on every page as its cursor, named by its session, for a moment.
+      return { ...text.members, replace: async ({ edits }, ctx) => (await text.replace(edits, ctx)).counter };
+    },
+  });
+});
+```
+
+```tsx
+// rc-pad/web.tsx (the view)
+/** A pad: its text, open while shown. */
+function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
+  const text = useCollabText(PadText, held.can.read, held.can.write);
+  const errorText = useErrorText();
+  const { t } = useMessages(messages);
+  switch (text.kind) {
+    case "none":
+    case "loading":
+      return null;
+    case "failed":
+      return <ErrorLine text={errorText(text.error)} />;
+    case "open":
+      return <TextEditor label={t("text")} language="markdown" text={text} />;
+  }
+}
+```
+
+- **An agent's edit** goes through the same text: in `implement`, `Text.at(self, thing, caller).replace([{ old, new }],
+  ctx)` (the pad's `replace`) replaces on the text as it is now, merged with whoever types; never a whole-text write
+  from an older read. Every page shows it as the agent's cursor, named by its session, for a few seconds.
+- **Its own words in a method** take the server's writers the same way: `read(ctx)` for the text now (a "Save version"
+  writing it into a table of your own), `setText(text, ctx)` for a whole new text as its difference.
+- **A text on a kind that exists already** goes into its next version by `evolve`: `e.addMembers(PadText)` adds the
+  text's members, typed, and the ticks' `gives` spread `reads` and `writes` (target-api §4, "A text on an existing
+  kind").
+- **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
+  (target-api §4, "A text per thing").
+
+Test: the editor on page stand-ins with the owner's rules in the test (`test/text-editor.stand-ins.test.tsx`), two
+browsers typing at once (`test/text-editor.test.ts`), the server side through real holds
+(`test/things/thing-text.test.ts`). Read more: target-api §4, "A text per thing".
 
 ### I want a kind with a state and a method
 
@@ -526,6 +629,46 @@ Test: `rc-team/test/server.test.ts`, "the message of the day".
 
 See: target [§3](target-api.md#3-things-definething),
 [§8](target-api.md#things-a-workspace-is-made-with) (its last paragraph).
+
+### I want my kind to be restrictable by an admin
+
+An entry of device policy (`/etc/pi/pi.json`'s `kinds`) naming a kind applies only when its server says it may; an
+entry naming an interface its owner lets policy restrict (`thingInterface(host, Face, { restrict: true })`) also
+binds the kinds implementing it that don't (seeded ones excepted). For `make` alone (no
+more of these made, the existing ones blocked):
+
+```ts
+thingServer(host, ModelProviderKind, { policy: { restrict: {} }, implement: ... });
+```
+
+For a kind whose things connect somewhere, `allow` and `deny` judge what each thing runs. The kind gives a `prepared`
+value (its input placed once, after the caller's permission), what that value runs, and how to settle a thing whose
+row an older version or a crash left unjudged:
+
+```ts
+thingServer(host, ServerKind, {
+  policy: { restrict: { runs: {
+    prepared: ServerPrepared,                                   // checked when a keeper hands one in
+    prepare: async ({ url }, { workspace, by }, ctx) => ({ url }),
+    runsOf: ({ url }) => ({ kind: "url", url }),                 // pure
+    recover: (thing, ctx) => store.recover(thing, ctx),         // mark, read the document, settle
+  } } },
+  making: async ({ prepared }) => ...,                          // gets the prepared value
+  implement: ...,
+});
+```
+
+- A change of what a thing runs after its make goes through one write: `Things.markRuns`, the document's write with
+  `writeBlock` in its `tx.check`, then `Things.settleRuns` with what committed (target §4, "What a thing runs").
+- A blocked thing gives no answer anywhere, server code included: nothing to check in its methods. A connection kept
+  open holds `ThingBlocks { thing, kind }` and runs an attempt only while its `block` is `null`; a runs kind's, only
+  while `runBlock(judged, captured)` admits what the attempt captured.
+- Seeded kinds and workspace kinds can't be restricted; an entry naming one is reported, never applied.
+
+Test: `test/things/policy-answers.test.ts` (a blocked thing, a registration change, what follows a judgement),
+`test/things/runs-facts.test.ts` (the mark and the settle).
+
+See: target [§4](target-api.md), "Device policy: a kind an admin may restrict".
 
 ### I want to tell holders something happened: events
 
@@ -873,7 +1016,7 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 // rc-team/hub-app.tsx
 import { HostedView, type Target, type ViewRoute } from "@earendil-works/p4/v1/web";
 
-/** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
+/** The focus's own view by the order (a team's board, a document's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
   return (
     <HostedView
@@ -976,36 +1119,33 @@ See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`),
 
 ### I want files of a type shown my way
 
-A file shows (the File pane, a tool card's preview) by every viewer listing its extension. Add yours from your web
-facet with `fileViewer` (`/v1/web/files`); your component draws inside the card's media and reports how it stands:
+A file shows in the File pane by every viewer listing its extension. Add yours from your web facet with `fileViewer`
+(`/v1/web/files`); your component draws the file in the pane and reports how it stands:
 
 ```tsx
 // md/web.tsx
 fileViewer(self, {
 	viewer: mdPlugin.id("rendered"), title: messages.message("rendered"), extensions: ["md", "markdown"],
-	holds: "text", // the text viewer stays a tab after yours; "bytes" leaves it out
-	previews: true, // a tool card's file shows in place by it; false where the card holds its text already
-	component: ({ file, place, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
+	holds: "text", // the text viewer stays a choice after yours; "bytes" leaves it out
+	component: ({ file, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
 });
 ```
 
-- The viewers listing an extension are the card's tabs, in plugin order; the first shows at the start.
-- `onStatus`: nothing reported is loading (the card's placeholder); `{ kind: "shown" }` shows your media;
+- The viewers listing an extension are the choices of the pane's viewers menu, in plugin order; the first shows at the
+  start.
+- `onStatus`: nothing reported is loading (the pane says so); `{ kind: "shown" }` shows your media;
   `{ kind: "failed", text }` says `text` in its place. Your component stays mounted through all three.
 - Read through `file`: `text(ctx)` (the text up to `Files.read`'s limit), `url(lasts, ctx)` (a download address:
   `"once"` for a fetch, `"day"` for a player's ranged reads), `page(ctx)` (an HTML file as a sandboxed page). The page's
   CSP is the page's: a blob URL shows in an `img`, a frame or a player; anything else a plugin's own `Http` `csp`.
-- `place` is `"pane"` (the File pane: the whole file, flat, no card around it) or `"inline"` (a card, cut to its
-  height).
 - A file type your plugin knows (its extension's MIME type):
   `fileTypes(self, [{ extension: "rs", type: "text/x-rust" }])` (`/v1/files`), from your page facet for the File
   pane's foot and from your server facet for the download route's type. A download stays an attachment (never shown
   on Pi's origin), so a type makes nothing run; how a file shows is your viewer's.
-- `FilePreview { session, path }` shows a file in place by its viewers (nothing for a file only the text viewer
-  shows); the transcript's `PathChip { path }` is its chip, opening it in the File pane's pending tab (a folder's, its
+- The transcript's `PathChip { path }` is a file's chip, opening it in the File pane's pending tab (a folder's, its
   label ending in a slash, in the Files pane).
 
-See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePreview`).
+See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePane`).
 
 ### I want another transcript or composer for every session
 
@@ -1093,7 +1233,8 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
   opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
-- An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
+- An install-wide setting uses `PiSettings` (`/v1/web`), owners only. Its row appears in This Pi by default, or in
+  Pi's Things section with `section: "things"`.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).
@@ -1103,8 +1244,9 @@ screens"](apps.md#settings-screens).
 A contribution to the coding app's registries (this recipe and the two after it) needs the coding plugin installed:
 on a Pi without it, it is reported (`registry_undeclared`) and ignored.
 
-The coding rail draws a row's icon and its line (its end: a count, a status, a time) from `CodingRailRows`
-(`/v1/web/coding`), one entry per kind, the first in plugin order winning a kind; without one, the kind's own icon and no line.
+The coding rail draws a row's icon, its line (its end's words: a count, a time) and its mark (a status) from
+`CodingRailRows` (`/v1/web/coding`), one entry per kind, the first in plugin order winning a kind; without one, the
+kind's own icon, no line and no mark.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1113,8 +1255,12 @@ export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIco
 	self.contribute(CodingRailRows, [TEAM_ROWS]);
 ```
 
-- `icon` and `line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
-  its rows in the things view.
+- `icon`, `line` and `mark` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's
+  entry styles its rows in the things view.
+- `mark` draws at the row's end in the line's place while it draws something (the line then stays for assistive
+  technology alone), so the marks and lines of a level all end at one edge; no box is kept where it draws nothing. A
+  kind with a mark has no lead: its rows start with their name, as a
+  session's do; only a row that folds (a present place) keeps its fold as its lead.
 - A line that holds something holds per row while the row shows, for the rail's whole life: draw it from the row's own
   facts (a session's time is the coding plugin's own entry; the teams' line says "On the way" for a team the reader is
   only on the path through), never from a hold per row (a team's whole children list, to count it).
@@ -1123,8 +1269,10 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-A row's menu (right click or ⋯; on a phone ⋯ only) shows the base items by the roles rules, then your
-`CodingRailActions` (`/v1/web/coding`) by `order` (50-89 sit between Copy link and Hide): on every row, or where
+A row's menu (right click, ⋯ or Shift+F10 on a focused row; on a phone ⋯ only) is the base items by the roles rules, your
+`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Pin or Unpin 2 (a session's),
+Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90 (70-89 is the usual place;
+a tie sits after the base item). Archive and Delete… always end it, apart (no undo). Yours show on every row, or where
 `appliesTo` holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
 
 ```tsx
@@ -1132,7 +1280,7 @@ A row's menu (right click or ⋯; on a phone ⋯ only) shows the base items by t
 export const OPEN_BOARD: RailAction = {
 	id: teamPlugin.id("open-board"),
 	title: messages.message("openBoard"),
-	order: 60,
+	order: 70,
 	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
 	run: async (row, _ctx, links) =>
 		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),
@@ -1149,9 +1297,10 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 ### I want my own group in the coding rail
 
-The rail draws the groups `CodingRailSections` (`/v1/web/coding`) holds, by `order`: Active is 10 and Places (the
-tree) 50, the coding plugin's own entries, so yours sits above, between or below them; a person who hides the tree leaves the
-rail to the other groups.
+The rail draws the groups `CodingRailSections` (`/v1/web/coding`) holds, by `order`: Pinned is 10 and Places (the
+tree) 50, the coding plugin's own entries, so yours sits above, between or below them. A `title` is drawn above your
+group whatever it draws; a group that is sometimes empty draws its own label and nothing at all while empty, as Pinned
+does.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1193,9 +1342,8 @@ export function Unavailable({ why }: { readonly why: string | undefined }) {
   refusal's words where the host gave some, else the base's `NotAvailable` (the words every host draws for unavailable),
   a failure's line (`ErrorLine`), so a failure never looks like no teams. The plugin says unavailable in one small
   component of its own (`Unavailable`), which its board, overview, sessions view and team rows draw too.
-- `model.level(held)` gives the level's rows as the rail draws them (the same objects while they stay, each with its
-  path from Pi): draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and
-  the menu.
+- `model.level(held)` gives all the level's rows (the same objects while they stay, each with its path from Pi):
+  draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and the menu.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
 [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
@@ -1218,26 +1366,26 @@ server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing
 // rc-ops/setup.ts
 import { type Context, type FolderPath, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
-import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
+import { type DocumentId, DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 
-/** Makes the project "Home" below Pi for person `owner`, working in `folder`, with the notebook "Groceries"; their ids. */
+/** Makes the project "Home" below Pi for person `owner`, working in `folder`, with the document "Groceries"; their ids. */
 export async function setUpHome(
   things: Reference<typeof Things>,
   { owner, folder }: { owner: PersonId; folder: FolderPath },
   ctx: Context,
-): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
+): Promise<{ readonly home: WorkspaceId; readonly document: DocumentId }> {
   const pi = await things.pi({}, ctx);
   const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
   const input = { folder }; // the project's sessions start there, on this device
   const { workspace: home } = await makeWorkspace(things, Project, { workspace: pi, name: "Home", input, by }, ctx);
-  const { thing: notebook } = await makeThing(
+  const { thing: document } = await makeThing(
     things,
-    NotesKind,
+    DocumentKind,
     { workspace: home, name: "Groceries", input: {}, by },
     ctx,
   );
-  return { home, notebook };
+  return { home, document };
 }
 ```
 
@@ -1289,30 +1437,30 @@ On the page a person makes as themselves: `useMakeIn()` answers `makeIn(workspac
 same checks as the add dialog. Offer it only while the workspace's `makes` offers the kind.
 
 ```tsx
-// rc-team/new-notebook.tsx
+// rc-team/new-document.tsx
 import { mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { useWorkspace } from "@earendil-works/p4/v1/web";
 
 /** What the button reads of the workspace: what the reader may make there. */
 const MAKES = ["makes"] as const;
 
-export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) {
+export function NewDocument({ workspace }: { readonly workspace: WorkspaceId }) {
   const hold = useWorkspace(workspace, MAKES);
-  if (hold.kind !== "ready" || !mayMake(hold.held.data.makes, NotesKind)) return null;
+  if (hold.kind !== "ready" || !mayMake(hold.held.data.makes, DocumentKind)) return null;
   // The sheet's owner is mounted only while the make is offered: losing it unmounts the owner, and its open sheet
   // leaves its history entry with it.
-  return <NewNotebookSheet workspace={workspace} />;
+  return <NewDocumentSheet workspace={workspace} />;
 }
 ```
 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
-- The sheet's Make runs `makeIn` through `useAction`, then moves to the new notebook with `useLinks().open({ kind:
+- The sheet's Make runs `makeIn` through `useAction`, then moves to the new document with `useLinks().open({ kind:
   "thing", workspace, thing })`: the page navigates, a host showing targets in its own parts shows it its way.
 - The form is a component inside the open sheet: each opening starts with no name and no old refusal, and a make that
   answers after its sheet closed (Back) checks it is still shown before it moves or closes anything, so it never acts
   on a sheet opened since. The make itself commits either way (test: `rc-team/test/team-page.test.tsx`, "New
-  notebook").
+  document").
 - A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`; what it starts with is
   its kind's `making`'s.
 - The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
@@ -1350,20 +1498,20 @@ describe("people", () => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
       await share.setRole({ party: ANN(), role: "editor" }, ctx);
     });
-    assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read", "write"]);
+    assert.deepEqual(await ticksOf(home, document, callerKey(ann)), ["read", "write"]);
     await as(owner, async (ctx) => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
       await share.unsetRole({ party: ANN() }, ctx);
     });
-    assert.equal(await ticksOf(home, notebook, callerKey(ann)), undefined);
+    assert.equal(await ticksOf(home, document, callerKey(ann)), undefined);
   });
 
-  it("gives Ann a role on the notebook alone", async () => {
+  it("gives Ann a role on the document alone", async () => {
     await as(owner, async (ctx) => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
-      await share.setRole({ party: ANN(), role: "viewer", thing: notebook }, ctx);
+      await share.setRole({ party: ANN(), role: "viewer", thing: document }, ctx);
     });
-    assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read"]);
+    assert.deepEqual(await ticksOf(home, document, callerKey(ann)), ["read"]);
   });
 
   it("invites by a link whose secret is only in its fragment", async () => {
@@ -1415,7 +1563,7 @@ every side, through a place below too; an Admin row from above still passes it. 
 (`usePeople(workspace, { thing })`, `ShareList`) shows who has which rung on it and where that comes from. An invite
 link to the thing opens it where it lives, its path inert crumbs for a newcomer with no other role.
 
-Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the notebook alone".
+Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the document alone".
 
 See: target [§11](target-api.md#11-roles-who-may).
 
@@ -1451,7 +1599,7 @@ See: target [§10](target-api.md#10-people-persons-groups-invites).
 there, its rung, where its row sits, who set it, what it would have without its row here); `Workspace.setRole` and
 `unsetRole` change a row.
 
-The switches: `rc-team/write-switches.tsx` (a Participant row on the notebook for each person listed, or none). A
+The switches: `rc-team/write-switches.tsx` (a Participant row on the document for each person listed, or none). A
 switch changes only the row it writes: where Write comes from elsewhere (a role from above, a higher row of their own
 there) it shows on and is disabled, never an off that changes nothing or takes Edit with it (`switchOf`); one change at
 a time (`action.pending`), a refusal on its `ErrorLine`.
@@ -1462,8 +1610,8 @@ a time (`action.pending`), a refusal on its `ErrorLine`.
   party would have without its own row (`PartyInherited`) and who Private would stop (`usePrivatePreview`) are objects
   of their own, held only where a sheet shows them.
 - Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
-- `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
-  Private.
+- `<Share workspace thing? />` is the built-in one with role menus, Why?, Add access for one recipient, Invite link,
+  the open links, and Private.
 
 Test: `rc-team/test/team-page.test.tsx`, "the may write switch".
 
@@ -1572,13 +1720,13 @@ commit) and `removeThing` (removing is deleting: its kind's `deleted` runs).
 // rc-ops/test/ops.test.ts
 import { it } from "node:test";
 import { Workspace, withTicks } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { callerKey } from "@earendil-works/p4/v1/server";
 
   it("moves a thing below in one commit, and deletes it", async () => {
     const { thing: list } = await as(owner, async (ctx) => {
       const make = withTicks(await ctx.get(Workspace, { workspace: home }), "make")!;
-      return make.makeThing({ kind: NotesKind.name, name: "To do", input: {} }, ctx);
+      return make.makeThing({ kind: DocumentKind.name, name: "To do", input: {} }, ctx);
     });
     await as(owner, async (ctx) => {
       const move = withTicks(await ctx.get(Workspace, { workspace: work }), "move")!; // Move here and at `from`
@@ -1622,7 +1770,7 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
     const parent = await as(owner, async (ctx) => {
       // The report, live while held (Move on the parent); nothing written.
       const preview = await ctx.get(MovePreview, { parent: home, workspace: work, to: away });
-      // What comes down from Home now and won't below Away: the notebook and the model provider.
+      // What comes down from Home now and won't below Away: the document and the model provider.
       assert.deepEqual(preview.report.value.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
       const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
       await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
@@ -1815,7 +1963,7 @@ asking the same list shares one.
 // rc-team/team-board.tsx
 import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import {
   ErrorLine,
   SettingsIcon,
@@ -1828,22 +1976,22 @@ import {
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
-import { NewNotebook } from "./new-notebook.tsx";
+import { NewDocument } from "./new-document.tsx";
 import styles from "./team-board.module.css";
 import { Unavailable } from "./unavailable.tsx";
 
-/** The board: the notebooks linked here or coming down, that the reader is let in on. */
+/** The board: the documents linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps) {
-  const notebooks = useThings(workspace, { kind: NotesKind });
+  const documents = useThings(workspace, { kind: DocumentKind });
   const narrow = useNarrowViewport();
   const links = useLinks();
   const { t } = useMessages(messages);
   // Sorted once per list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
-  const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
+  const rows = useMemo(() => (documents.kind === "ready" ? [...documents.rows].sort(compareNames) : []), [documents]);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
       <Stack direction="row" gap="small">
-        <NewNotebook workspace={workspace} />
+        <NewDocument workspace={workspace} />
         <InviteButton workspace={workspace} />
         <IconButton
           aria-label={t("settings")}
@@ -1853,16 +2001,16 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
           <SettingsIcon />
         </IconButton>
       </Stack>
-      {notebooks.kind === "unavailable" ? (
-        <Unavailable why={notebooks.why} />
-      ) : notebooks.kind === "failed" ? (
-        <ErrorLine text={notebooks.error} />
-      ) : notebooks.kind === "loading" ? (
+      {documents.kind === "unavailable" ? (
+        <Unavailable why={documents.why} />
+      ) : documents.kind === "failed" ? (
+        <ErrorLine text={documents.error} />
+      ) : documents.kind === "loading" ? (
         <Text>{t("loading")}</Text>
       ) : (
         <div className={styles.grid}>
           {rows.map((row) => (
-            <Notebook
+            <DocumentLink
               key={row.thing}
               row={row}
               href={links.href({ kind: "thing", workspace, thing: row.thing })}
@@ -1874,10 +2022,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
   );
 }
 
-/** One notebook's link: rendered again only when its row or its address changes. */
-const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingListRow; readonly href: string }) {
+/** One document's link: rendered again only when its row or its address changes. */
+const DocumentLink = memo(function DocumentLink({ row, href }: { readonly row: ThingListRow; readonly href: string }) {
   return (
-    <ButtonLink data-team-notebook={row.thing} href={href}>
+    <ButtonLink data-team-document={row.thing} href={href}>
       {row.name}
     </ButtonLink>
   );
@@ -1894,9 +2042,9 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
   (`unavailable`: the host's words, else the base's Not available), the failure's words in an `ErrorLine` where its
   hold failed (`failed`: never as a refusal).
 - The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
-- Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
+- Each document is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
-  it stays in that app (the hub shows the notebook's view there); a `{ kind: "view", view }` destination would name
+  it stays in that app (the hub shows the document's view there); a `{ kind: "view", view }` destination would name
   the view outright and leave the app. The gear is a move (`useLinks().open(target, { kind: "settings" })`).
 
 See: target [§14](target-api.md#14-lists-finding-things).
@@ -2004,7 +2152,7 @@ See: target [§14](target-api.md#14-lists-finding-things),
 `useThing(Kind, workspace, thing, read)` and `useWorkspace(workspace, read)` answer a `Hold`: `loading`,
 `unavailable`, `failed` (its words in `error`) or `ready` with `held` (the members `read` names in `held.data`, what
 each granted tick lets the person do in `held.can`); `useLocate(target)` answers where a target sits
-(its path and row) for a deep link, one identical `unavailable` for everything no list would show. `NewNotebook` above
+(its path and row) for a deep link, one identical `unavailable` for everything no list would show. `NewDocument` above
 holds its workspace so; a thing id of `undefined` holds nothing (`loading`).
 
 - Never page through lists to find one id: `useLocate` is a keyed read.
@@ -2184,7 +2332,7 @@ Its agents live in its fixed agent thing; a person with Send there writes to the
 (`/v1/sessions`), one conversation of the session on its worker: `submit({ parts, whenBusy, requestId })` (Send:
 words, and mentions as
 `{ kind: "mention", type, subject, label }`; `whenBusy` how it reaches an agent that is working, `"steer"` at its next
-step or `"followUp"` once its run ended), `abort()` (Stop), `returns()` and `take({ item })` (the caller's queued messages a Stop withdrew). The first hold
+step or `"followUp"` once its run ended), `abort()` (Stop), `returned` (followed state) and `take({ item })` (the caller's queued messages a Stop withdrew). The first hold
 starts the worker.
 
 ```ts
@@ -2334,17 +2482,17 @@ describe("a secret", () => {
       const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
       await until(vault, (id) => id !== "", within("the file vault", ctx));
       const secrets = await ctx.get(Secrets, {});
-      const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+      const token = await secrets.put({ thing: document, value: new TextEncoder().encode("sk-123") }, ctx);
       // Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
       const value = await withSecret(
         secrets,
-        { thing: notebook, token },
+        { thing: document, token },
         (bytes) => new TextDecoder().decode(bytes),
         ctx,
       );
       assert.equal(value, "sk-123");
-      await secrets.remove({ thing: notebook, token }, ctx);
-      await assert.rejects(secrets.get({ thing: notebook, token }, ctx));
+      await secrets.remove({ thing: document, token }, ctx);
+      await assert.rejects(secrets.get({ thing: document, token }, ctx));
     });
   });
 });
@@ -2352,7 +2500,7 @@ describe("a secret", () => {
 
 - Never the value in state, a make input, a log or a feature plugin's store row: a credential comes into a make as a
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
-- Every `put` uses Pi's active vault. The owner can change it under Settings → This Pi → Secrets. To offer a vault,
+- Every `put` uses Pi's active vault. The owner can change it under Settings → Things → Vault. To offer a vault,
   serve a `VaultV1` kind and contribute its backend to `VaultBackends` on compatible hosts. Set `migration.label` for
   the name shown in Settings and provide `migration.input` if the kind's make needs input beyond an empty object.
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
@@ -2373,8 +2521,9 @@ See: target [§15](target-api.md#15-secrets-the-vault).
 
 ### I want to keep Pi's vault key in macOS Keychain
 
-When the Pi server itself runs on macOS, open **Settings → This Pi → Secrets**, expand **Current vault**, choose
-**macOS Keychain**, and select **Migrate vault**. If macOS prompts for access, respond on the Mac that runs the server.
+When the Pi server itself runs on macOS, open **Settings → Things → Vault** and choose **macOS Keychain** under
+**Current vault**. Review the confirmation and select **Migrate vault**. To rotate the key in the same backend,
+choose the current vault and select **Rotate key**. If macOS prompts for access, respond on the Mac that runs the server.
 Opening Settings does not read the key. Pi creates a fresh key and moves the saved secrets without changing their
 bindings. If migration stops before the switch, you can resume or cancel it; after the switch, resume to move the
 remaining secrets.
@@ -2670,7 +2819,7 @@ with `route.go` (a history step) or `route.replace`; it never writes the address
 
 ```tsx
 // rc-tally/web.tsx
-import { BuildIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { BuildIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { TallyKind, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
@@ -2678,7 +2827,6 @@ import { TallyRoute } from "./tally-route.ts";
 import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
-  pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), icon: BuildIcon });
   thingPage(self, TallyKind, {
     title: messages.message("kindTitle"),
     icon: BuildIcon,
@@ -2819,8 +2967,8 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 
 ### I want an app for home
 
-Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app on Pi's
-Settings face), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
+Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app in
+Preferences under This Pi), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
 at its first start), so a new app shows there as a tile and in Switch app (unless it registers `listed: false`), and
 draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
 also draws anywhere the address names it.
@@ -2846,8 +2994,8 @@ export function TeamsHome({ path }: AppProps) {
 ```
 
 - At home it gets `{ root: null, path: [], focus: null }`.
-- Link to it with `homePath(piece, app)`: the chrome's Plugins chip links the coding app's Plugins page so,
-  `homePath(["~plugins"], CodingApp)`, the app's id as data.
+- Link to it with `homePath(piece, app)`: the chrome's Plugins chip links its own Plugins app so,
+  `homePath([], PluginsApp)`; another plugin links an app it can't import by the app's id as data.
 - The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).
@@ -2860,7 +3008,7 @@ body is the query container.
 
 ```css
 /* rc-team/team-board.module.css */
-/* The board's notebooks: one column, three where the pane is wide enough (the pane's body is the query container). */
+/* The board's documents: one column, three where the pane is wide enough (the pane's body is the query container). */
 .grid {
   display: grid;
   gap: var(--semantic-dimension-space-gap-small);
@@ -2882,9 +3030,10 @@ See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.m
 ### I want a control in the window's title bar
 
 The window's top row is the chrome's title bar ([`page.md`](page.md) "Phone and desktop"): the chrome's statuses and
-the account at its end, the same for every app, and no title. A control that must stay in reach while your main area
-changes goes in a `TitleBarItem` at its start; it shows while the screen declaring it is mounted. Your screen names
-itself in its content. The hub app at the hub itself:
+the account at its end, the same for every app; the chrome names nothing itself. A control that must stay in reach
+while your main area changes goes in a `TitleBarItem` at its start; it shows while the screen declaring it is mounted.
+Your screen names itself in its content, or in the bar with `TitleBarTitle` where nothing else on screen says where the
+reader is (below). The hub app at the hub itself:
 
 ```tsx
 // rc-team/hub-app.tsx
@@ -2915,25 +3064,28 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 - A folded item's own content shows in ⋯ as it shows in the bar; a press of a button or link there closes ⋯ first, but
   for one opening a popup of its own (`aria-haspopup`).
 - In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
-- The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone); their rails say where
-  the page is.
-- In an app sharing the row (`appView`'s `frame: "shared"`, on a desktop) the bar draws no row of its own: your items
-  sit at the row's end, right before the chrome's, over the app's top, and the rest of the row is the app's
-  ([`page.md`](page.md) "Phone and desktop").
+- `TitleBarTitle { title, subtitle?, icon? }` names the screen in the bar after the items: a heading, the icon before
+  it, the title on the bar's text baseline (centred on the bar as the host's controls are, whatever the subtitle), the
+  subtitle under it in Elanor's smallest UI type and the secondary colour, within the bar; any content. It
+  takes only the room the items leave, never making one fold: as that room shrinks it truncates, drops its icon below 8rem, and goes below 4rem (the title's own width, a container query: the bar's room, not the viewport's). The latest mounted shows; with none the bar has no title. Give one only where nothing else on
+  screen names what shows: the coding app's rail selects the session or the focus, so it gives a title only while the
+  rail is out of view (a phone, a collapsed sidebar: `plugins/coding/screen-title.tsx`).
+- The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone) and, while their rail
+  is out of view, the screen's title.
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
   and desktop"): it shows after the app's and the screen's items and folds first.
 
 Test your items where they show: `[data-title-bar] <your hook>` (folded ones are under `[data-title-bar-panel]` while
-⋯ is open). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).
+⋯ is open; a title under `[data-title-bar-title]`). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).
 
 See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](target-api.md#the-chrome).
 
 ### I want a sheet that Back closes
 
 `useSheet()` owns one history entry for the stack of sheets, and `SheetFrame` draws a sheet as a modal from 48rem and
-a drawer below; the rules are [`page.md`](page.md)'s. `NewNotebook` ([make a thing from the
-page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-notebook")`, draws it while
-`sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`. The control that opens the
+a drawer below; the rules are [`page.md`](page.md)'s. `NewDocument` ([make a thing from the
+page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-document")`, draws it while
+`sheet.isOpen("new-document")`, and navigates to the new document before `sheet.close()`. The control that opens the
 first sheet is a button: inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
@@ -3062,9 +3214,11 @@ import { messages } from "./messages.ts";
 - An object names what the reader knows: never an id from the arguments.
 - A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
   row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
-- To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
-  that ends without error; the agents' `open` opens its thing for everyone viewing there
-  (`apps/p4/plugins/harness/open-card.tsx`).
+- To react when a call ends while someone watches (not on a reload): `arrived(call, { side })`, once per call
+  that ends without error, in each transcript of the call's conversation that watched it; no built-in card uses it now.
+  (What must reach every page
+  viewing the session, whichever conversation it shows, is an event of the session's instead: the agents' `open` emits
+  on `Shows`, `apps/p4/plugins/harness/shown-things.ts`.)
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
 (`apps/p4/test/plugins/transcript-probe/web.tsx`). See: target [§18](target-api.md#tool-cards).
@@ -3174,7 +3328,7 @@ import { TallyKind } from "./contract.ts";
   // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
   thingMention(self, TallyKind, {
     expand: async (tally) => {
-      // Read, as it is now: without it the agents may not read the tally (no id, no content).
+      // Read, as it is now: without it the agents may not read the tally (its id, no content).
       const read = withTicks(tally, "read");
       if (read === undefined) return { kind: "unavailable" };
       return { kind: "expanded", content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }] };
@@ -3183,13 +3337,14 @@ import { TallyKind } from "./contract.ts";
 ```
 
 - The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
-  model reads a snapshot and the id to read it again with your tools. `kind` is in agent form (`acme__tally__tally`,
+  model reads a snapshot and the id to read it again with your tools; the plugin writes `kind` and `thing`, also on a
+  block the agents can't read. `kind` is in agent form (`acme__tally__tally`,
   `agentKind(TallyKind.name)`), as every listing the agents read names it.
 - `expand` gets the tally opened for this call as the agents (`getThing`, as your tools open it; released when the call
   settles), the budget, and the call scope `ctx` for what you read with it. Answer `{ kind: "unavailable" }` when the
   tick you read with is not on it: the model gets the label, `available="false"` and a `reason` (yours, `{ kind:
   "unavailable", reason }`: why, and what would let the agents read it, naming nothing they may not know; else the
-  plugin's own), no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+  plugin's own), the tally's kind and id, no content. Don't throw for it: a thrown error is reported as a bug and the model reads
   "it could not be read".
 - Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
   lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
@@ -3197,11 +3352,13 @@ import { TallyKind } from "./contract.ts";
 - Nothing is held for a mentionable kind: the check and the expansion open the thing for their call, so a kind may be
   mentionable and nothing else. A thing the agents can't open with a tick is never expanded. Don't check the sender:
   the agents read as themselves.
-- A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
-  page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page"). The list renders its
-  source once per place the composer looks in (`SourceProps.scope`: the composer's own, `base`, then each a chip adds),
-  so key items by what they name; a type naming a place gives `scope`, so a chip of it widens where the others look
-  (§18, "Scopes: where a source looks").
+- A mention type that is no thing (a file, a person, a session) is `defineMentionType` in your contract with
+  `mentionType` on the page and `mentionExpander` on the worker (its `ids(subject)`: the ids your tools take, on every
+  block, read or not) (target §6, "Mentions"; §18, "Mentions on the page"; the sessions plugin's
+  `session-mention-web.ts` and `session-expansion.ts` are a small whole one). The list renders its source once per
+  place the composer looks in (`SourceProps.scope`: the composer's own, `base`, then each a chip adds), so key items by
+  what they name; a type naming a place gives `scope`, so a chip of it widens where the others look (§18, "Scopes:
+  where a source looks").
 
 To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
 as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
@@ -3221,16 +3378,22 @@ import { TallyKind } from "./contract.ts";
     onDragStart={(event) => {
       const target = { kind: "thing", workspace, thing: row.thing } as const;
       const mention = mentionPart(thingMentionType(TallyKind), { workspace, thing: row.thing }, row.name);
-      dragMentions(event.dataTransfer, [mention], new URL(links.href(target), location.href).href);
+      const address = new URL(links.href(target), location.href).href;
+      // `from`: the workspace the drag starts in (where a mention's bytes are read, `DraggedMentions`).
+      dragMentions(event.dataTransfer, { from: workspace, mentions: [mention] }, address);
+      event.dataTransfer.setData("text/uri-list", address);
     }}
   >
 ```
+
+The coding rail's rows drag the same way (`coding/rail-row-view.tsx`): a mentionable kind's thing needs nothing more
+than its `thingMention`.
 
 A drop target of your own takes mentions with `carriesMentions(data, [type.name])` while they are over it and
 `droppedMentions(data)` at the drop.
 
 Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
-the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
+its ids kept), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
 ("a mentioned tally"). See: target
 [§6](target-api.md#mentions).
 
@@ -3333,8 +3496,9 @@ describe("counting", () => {
 - `kindServer`, `refused` and `within` are `/v1/testing`'s, as are `testPlugin`, `testServer` and `testHarness`; a
   workspace kind or several plugins beside the kind's: `kindServer`'s `beside` (another plugin as it ships:
   `pluginFacet`).
-- The recipe plugins have no plan test and no browser test: copy notes' plans (`plugins/notes/test/plans.test.ts`) and
-  its view's browser test (`plugins/notes/test/notes-view.test.ts`).
+- The recipe plugins have no plan test and no browser test: copy HTML widgets' plans
+  (`plugins/html-widgets/test/plans.test.ts`) and Markdown documents' view's browser test
+  (`plugins/markdown-documents/test/document-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 
@@ -3436,7 +3600,8 @@ with `kindServer.giving` (real references held as the session's agent; `runTool`
 them).
 
 - A tick taken back between two calls refuses the second: give the agents a lower role on the server between two
-  scripts (`plugins/notes/test/worker.test.ts`, "refuse a write ...").
+  scripts (`plugins/markdown-documents/test/worker.test.ts`, "refuse a write where the agents may only read, with the
+  fix").
 - The type check catches a tool that drops `structuredOutput` on a success or answers a value of another shape, with
   `defineTool` from `/v1/worker/harness` (`/v1/worker`'s is Durable's, which types no value); only a script through
   code mode catches what the types let through (harness.md, "Values for scripts").
@@ -3444,7 +3609,7 @@ them).
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
 The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held (`h.held`
-waits for one), an acting kind's never are (a tally or a notebook made there is used at once). `h.respond` sets the
+waits for one), an acting kind's never are (a tally or a document made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -3554,7 +3719,7 @@ let folder: FolderPath;
 let owner: PagePerson;
 let ann: PagePerson;
 let home: WorkspaceId;
-let notebook: NotebookId;
+let document: DocumentId;
 let session: SessionId;
 /** The caller key of `session`'s agents (their worker's principal). */
 let agents: CallerKey;
@@ -3566,7 +3731,7 @@ beforeEach(async () => {
   // People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
   owner = await machineOwner(t, context);
   ann = await person(t, { name: "Ann" }, context);
-  ({ home, notebook } = await asServer(async (ctx) =>
+  ({ home, document } = await asServer(async (ctx) =>
     setUpHome(await ctx.get(Things, {}), { owner: owner.person, folder }, ctx),
   ));
   const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);

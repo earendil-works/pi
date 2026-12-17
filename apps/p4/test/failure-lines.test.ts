@@ -1,22 +1,27 @@
-// Failures as `pi.control.plugins` and `p4 apply` show them (`src/failure-lines.ts`): an error's
-// message a line each, as Chord formats it, nothing parsed out; a thrown value that can't be shown named by its type,
-// never a throw (a page's report of its plugins formats what plugin code threw).
+// Failures as `pi.control.plugins`, `p4 apply` and the server's log show them (`src/failure-lines.ts`): an error's
+// message a line each, as Chord formats it, nothing parsed out; a Chord error with its code; a thrown value that can't
+// be shown named by its type, never a throw (a page's report of its plugins formats what plugin code threw).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { failedPlugins, linesOf } from "../src/failure-lines.ts";
+import { ChordError } from "@earendil-works/p4/v1";
+import { failedPlugins, failureLines } from "../src/failure-lines.ts";
 
 describe("failure lines", () => {
 	it("are an error's message a line each: a failed build's located errors as Chord wrote them", () => {
 		const error = new Error('plugin "coding": its web facet failed to build:\nrail.tsx:41:12: Expected ";"');
-		assert.deepEqual(linesOf(error), [
+		assert.deepEqual(failureLines(error), [
 			'plugin "coding": its web facet failed to build:',
 			'rail.tsx:41:12: Expected ";"',
 		]);
 	});
 
+	it("are a Chord error by its code and message", () => {
+		assert.deepEqual(failureLines(new ChordError({ code: "unavailable", message: "gone" })), ["unavailable: gone"]);
+	});
+
 	it("are anything else as text, and a report's failed plugins each with their lines", () => {
-		assert.deepEqual(linesOf("broken"), ["broken"]);
+		assert.deepEqual(failureLines("broken"), ["broken"]);
 		assert.deepEqual(failedPlugins([{ plugin: "a", error: new Error("a: setup threw") }]), [
 			{ plugin: "a", lines: ["a: setup threw"] },
 		]);
@@ -29,15 +34,27 @@ describe("failure lines", () => {
 				throw new Error("no message");
 			},
 		});
-		assert.deepEqual(linesOf(Object.create(null)), ["a thrown object that can't be shown"]);
-		assert.deepEqual(linesOf(getter), ["a thrown object that can't be shown"]);
+		const throwingString = {
+			toString: () => {
+				throw new Error("no text");
+			},
+		};
+		const throwingTag = Object.create(null, {
+			[Symbol.toStringTag]: {
+				get: () => {
+					throw new Error("no tag");
+				},
+			},
+		});
+		for (const value of [Object.create(null), getter, throwingString, throwingTag])
+			assert.deepEqual(failureLines(value), ["[an unprintable object]"]);
 		assert.deepEqual(
 			failedPlugins([
 				{ plugin: "a", error: Object.create(null) },
 				{ plugin: "b", error: new Error("b: broken") },
 			]),
 			[
-				{ plugin: "a", lines: ["a thrown object that can't be shown"] },
+				{ plugin: "a", lines: ["[an unprintable object]"] },
 				{ plugin: "b", lines: ["b: broken"] },
 			],
 		);

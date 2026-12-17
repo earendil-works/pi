@@ -52,20 +52,35 @@ const AT_END = 4;
 export class Scrollers {
 	readonly #main: HTMLElement;
 	/**
-	 * Every element in the main area the page scrolled, until `take` finds it gone: as many as the page scrolled
-	 * between two steps.
+	 * Every element in the main area the page scrolled, until `take` finds it gone (also when a new element is heard:
+	 * as many as the page scrolled between two steps), each held weakly: an element the main area lost (a view drawn
+	 * anew in its place, as an apply of its plugin draws it) goes with its subtree before any step.
 	 */
-	readonly #scrolled = new Set<HTMLElement>();
-	/** The restores of the entry arrived at still waiting, with what each puts back. */
+	readonly #scrolled = new Set<WeakRef<HTMLElement>>();
+	/** The slot in `#scrolled` of each element there, so one scrolled again takes no second. */
+	readonly #slots = new WeakMap<HTMLElement, WeakRef<HTMLElement>>();
+	/**
+	 * The restores of the entry arrived at still waiting, with what each puts back. One whose element leaves the main
+	 * area ends (`#changed`): it would keep the element and what it holds.
+	 */
 	readonly #waiting = new Map<HTMLElement, { readonly restore: Waiting; readonly kept: KeptScroller }>();
 	/** The scrollers of the entry arrived at that no element takes yet. */
 	#pending: KeptScroller[] = [];
-	/** Looking for the pending scrollers' elements as the main area's elements come. */
-	#search: MutationObserver | undefined;
+	/** Whether the pending scrollers' elements are looked for as the main area's elements come. */
+	#searching = false;
+	/** The main area's changes, observed while a restore waits or a pending scroller has no element yet (`#watch`). */
+	readonly #changes = new MutationObserver((records) => this.#changed(records));
+	#watching = false;
+	/**
+	 * The elements whose restore mark comes off at the next frame (restores that reached their position at once), held
+	 * weakly, and that one frame, cancelled at `close`: a background tab draws no frame, and neither the elements nor
+	 * this code may stay for it.
+	 */
+	#unmark: { readonly frame: number; readonly elements: WeakRef<HTMLElement>[] } | undefined;
 	readonly #acted = () => this.#endSearch();
 	readonly #heard = (event: Event) => {
 		const target = event.target;
-		if (target !== this.#main && target instanceof HTMLElement) this.#scrolled.add(target);
+		if (target !== this.#main && target instanceof HTMLElement) this.#note(target);
 	};
 
 	constructor(main: HTMLElement) {
@@ -81,9 +96,9 @@ export class Scrollers {
 	 */
 	take(): readonly KeptScroller[] {
 		const kept: KeptScroller[] = [...this.#pending];
-		for (const element of this.#scrolled) if (!this.#main.contains(element)) this.#scrolled.delete(element);
-		for (const element of this.#scrolled) {
-			if (this.#inScrolled(element)) continue;
+		const scrolled = this.#inMain();
+		for (const element of scrolled) {
+			if (scrolled.some((other) => other !== element && other.contains(element))) continue;
 			const waiting = this.#waiting.get(element);
 			if (waiting !== undefined && !waiting.restore.yielded()) {
 				kept.push(waiting.kept);
@@ -104,13 +119,11 @@ export class Scrollers {
 		this.stop();
 		this.#pending = [...kept];
 		this.#find();
-		if (this.#pending.length === 0) return;
-		this.#search = new MutationObserver(() => {
-			this.#find();
-			if (this.#pending.length === 0) this.#endSearch();
-		});
-		this.#search.observe(this.#main, { childList: true, subtree: true });
-		for (const type of PERSON) this.#main.addEventListener(type, this.#acted, { capture: true, passive: true });
+		if (this.#pending.length > 0) {
+			this.#searching = true;
+			for (const type of PERSON) this.#main.addEventListener(type, this.#acted, { capture: true, passive: true });
+		}
+		this.#watch();
 	}
 
 	/** Ends the restores and the search of the entry arrived at (the page moved on). */
@@ -118,18 +131,63 @@ export class Scrollers {
 		this.#endSearch();
 		for (const { restore } of [...this.#waiting.values()]) restore.stop();
 		this.#waiting.clear();
+		this.#watch();
 	}
 
-	/** Stops listening, and every restore (the frame unmounts). */
+	/** Stops listening, and every restore (the frame unmounts); the restore marks still due come off now. */
 	close(): void {
 		this.stop();
 		this.#main.removeEventListener("scroll", this.#heard, { capture: true });
+		if (this.#unmark === undefined) return;
+		cancelAnimationFrame(this.#unmark.frame);
+		this.#unmarked();
 	}
 
-	/** Whether `element` is inside another scrolled element. */
-	#inScrolled(element: HTMLElement): boolean {
-		for (const other of this.#scrolled) if (other !== element && other.contains(element)) return true;
-		return false;
+	/** Keeps `element` as scrolled, once; a new one first drops the slots of elements gone or out of the main area. */
+	#note(element: HTMLElement): void {
+		if (this.#slots.has(element)) return;
+		this.#inMain();
+		const slot = new WeakRef(element);
+		this.#slots.set(element, slot);
+		this.#scrolled.add(slot);
+	}
+
+	/** The scrolled elements still in the main area, in the order they were first scrolled; the others' slots dropped. */
+	#inMain(): HTMLElement[] {
+		const found: HTMLElement[] = [];
+		for (const slot of this.#scrolled) {
+			const element = slot.deref();
+			if (element !== undefined && this.#main.contains(element)) {
+				found.push(element);
+				continue;
+			}
+			this.#scrolled.delete(slot);
+			if (element !== undefined) this.#slots.delete(element);
+		}
+		return found;
+	}
+
+	/**
+	 * The main area changed: a waiting restore whose element left it ends (a view drawn anew in its place, or gone),
+	 * also where no search runs; the search looks for the pending scrollers' elements.
+	 */
+	#changed(records: readonly MutationRecord[]): void {
+		if (this.#waiting.size > 0 && records.some((record) => record.removedNodes.length > 0))
+			for (const [element, { restore }] of this.#waiting) if (!this.#main.contains(element)) restore.stop();
+		if (this.#searching) {
+			this.#find();
+			if (this.#pending.length === 0) this.#endSearch();
+		}
+		this.#watch();
+	}
+
+	/** Observes the main area's changes while a restore waits or the search runs, and only then. */
+	#watch(): void {
+		const needed = this.#searching || this.#waiting.size > 0;
+		if (needed === this.#watching) return;
+		this.#watching = needed;
+		if (needed) this.#changes.observe(this.#main, { childList: true, subtree: true });
+		else this.#changes.disconnect();
 	}
 
 	/** Restores each pending scroller an element now takes the place of. */
@@ -137,7 +195,7 @@ export class Scrollers {
 		this.#pending = this.#pending.filter((kept) => {
 			const element = elementAt(this.#main, kept[0]);
 			if (element === undefined) return true;
-			this.#scrolled.add(element);
+			this.#note(element);
 			const aim = aimOf(element, kept);
 			// Marked from before its scroll until that scroll's event (dispatched before the next frame's callbacks), also
 			// where the restore reaches the position at once and marks nothing: a list following its end on its own tells
@@ -147,6 +205,7 @@ export class Scrollers {
 			const restored = restore(element, aim, () => {
 				this.#waiting.delete(element);
 				delete element.dataset.scrollWanted;
+				this.#watch();
 			});
 			if (restored.kind === "waiting") {
 				this.#waiting.set(element, { restore: restored, kept });
@@ -154,21 +213,35 @@ export class Scrollers {
 				// says where it lies (page.md, "A list keeps its reader's row").
 				const first = kept[4][0];
 				if (first !== undefined && !aim().final) element.dataset.scrollWanted = first[0];
-			} else
-				requestAnimationFrame(() => {
-					if (!this.#waiting.has(element)) delete element.dataset.restoring;
-				});
+			} else this.#unmarkAtFrame(element);
 			return false;
 		});
 	}
 
+	/** Takes `element`'s restore mark off at the next frame (`#unmark`). */
+	#unmarkAtFrame(element: HTMLElement): void {
+		this.#unmark ??= { frame: requestAnimationFrame(() => this.#unmarked()), elements: [] };
+		this.#unmark.elements.push(new WeakRef(element));
+	}
+
+	/** Takes the restore marks due off, but where a restore of the element waits by now (it keeps its mark). */
+	#unmarked(): void {
+		// Set from the frame's request until here (its frame runs, or `close` cancels it and calls this).
+		const due = this.#unmark!.elements;
+		this.#unmark = undefined;
+		for (const slot of due) {
+			const element = slot.deref();
+			if (element !== undefined && !this.#waiting.has(element)) delete element.dataset.restoring;
+		}
+	}
+
 	/** Stops looking for the pending scrollers' elements: they stay at their start. */
 	#endSearch(): void {
-		if (this.#search === undefined) return;
-		this.#search.disconnect();
+		if (!this.#searching) return;
+		this.#searching = false;
 		for (const type of PERSON) this.#main.removeEventListener(type, this.#acted, { capture: true });
-		this.#search = undefined;
 		this.#pending = [];
+		this.#watch();
 	}
 }
 

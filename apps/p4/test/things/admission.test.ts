@@ -287,6 +287,30 @@ describe("calls after a thing went (target §22)", () => {
 		held.release();
 	});
 
+	it("an archive denies the server the things in it, held there or at Pi, already or anew; a restore lets them in", async () => {
+		const team = await plain(pi, "Team");
+		const thing = await board(team, "Archived");
+		const here = await w.host.get(Board.contract, { workspace: team, thing }, context);
+		const atPi = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		assert.equal(await atPi.doRead!(context), "server");
+		await store.setArchived({ parent: pi, workspace: team, archived: true }, context);
+		for (const held of [here, atPi]) {
+			await until(
+				held.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("denied once archived", context),
+			);
+		}
+		// An archived thing has no live row: `gone`, which binds server code like any block.
+		await assert.rejects(w.host.get(Board.contract, { workspace: team, thing }, context), { code: "forbidden" });
+		await assert.rejects(w.host.get(Board.contract, { workspace: pi, thing }, context), { code: "forbidden" });
+		await store.setArchived({ parent: pi, workspace: team, archived: false }, context);
+		await until(atPi.state, (state) => state.kind === "live", within("let in once restored", context));
+		assert.equal(await atPi.doRead!(context), "server");
+		here.release();
+		atPi.release();
+	});
+
 	it("a server reference held through Pi's alias (`PI_WORKSPACE`) is let in: Pi is never removed", async () => {
 		const thing = await board(pi, "Shared");
 		const read = await w.host.get(Board.contract, { workspace: PI_WORKSPACE, thing }, context).then(

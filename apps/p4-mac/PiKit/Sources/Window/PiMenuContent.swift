@@ -1,9 +1,13 @@
 // The content of every menu of Pis: the switcher's (PiSwitcher.swift), File › New Window for Pi (PiCommands.swift) and
 // the Dock's (PiAppDelegate.swift, through `NSHostingMenu`). One SwiftUI view: a section per source, in the directory's
 // order, titled as the source, with a line while it has no answer yet or its last refresh failed (its Pis then the ones
-// it had), and each Pi by its state dot and name. SwiftUI keeps the menu AppKit draws in step with the directory, also
-// while it is open: when it opens, the directory refreshes by itself (any menu's tracking, PiDirectory.swift), and an
-// answer that comes meanwhile shows in place.
+// it had), and each Pi by its state dot and name. A source of an account that is signed out offers its sign-in instead
+// ("Sign In to Radius…": in the person's browser, BrowserSignIn.swift, no window of the app's); one whose account is
+// not offered Pis, or that
+// cannot list where it asks (an older default Pi), is left out. The Pis are the directory's of the source (`PiDirectory.pis(of:)`: a Radius Pi This Mac lists is This Mac's). A
+// Pi the app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line saying so. SwiftUI keeps the
+// menu AppKit draws in step with the directory, also while it is open: when it opens, the directory refreshes by itself
+// (any menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in place.
 //
 // A pick either sets the window's Pi, through toggles that check the window's Pi (the switcher), or opens a Pi in a
 // window (File, the Dock). ⌥ held as an item is picked opens a new window instead: read from the pick's own event
@@ -28,33 +32,45 @@ struct PiMenuContent: View {
 
 	var body: some View {
 		ForEach(directory.sources, id: \.identity) { source in
-			Section(source.title) {
-				switch source.listing {
-				case .loading: Text("Looking for Pis…", bundle: .module)
-				case .failed: Text("Couldn't list the Pis.", bundle: .module)
-				case .loaded: EmptyView()
+			switch source.listing {
+			case .notEnabled, .unavailable: EmptyView()
+			case .loading, .loaded, .failed, .signedOut: section(of: source)
+			}
+		}
+	}
+
+	/// The section of `source`: its header, its line, its Pis.
+	private func section(of source: any PiSource) -> some View {
+		Section(source.title) {
+			switch source.listing {
+			case .loading: Text("Looking for Pis…", bundle: .module)
+			case .failed: Text("Couldn't list the Pis.", bundle: .module)
+			case .signedOut(let signIn):
+				Button(String(localized: "Sign In to \(source.title)…", bundle: .module)) { BrowserSignIn.app(signIn) }
+			case .loaded, .notEnabled, .unavailable: EmptyView()
+			}
+			let pis = directory.pis(of: source)
+			switch pick {
+			case .window(let selection):
+				// Toggles, not an inline picker: a picker is a section of its own, drawn with a line under the
+				// source's header.
+				ForEach(pis) { pi in
+					Toggle(
+						isOn: Binding(
+							get: { selection.wrappedValue == pi.id }, set: { _ in selection.wrappedValue = pi.id })
+					) {
+						PiMenuLabel(pi: pi)
+					}
+					.disabled(!pi.showable)
 				}
-				let pis = source.listing.pis
-				switch pick {
-				case .window(let selection):
-					// Toggles, not an inline picker: a picker is a section of its own, drawn with a line under the
-					// source's header.
-					ForEach(pis) { pi in
-						Toggle(
-							isOn: Binding(
-								get: { selection.wrappedValue == pi.id }, set: { _ in selection.wrappedValue = pi.id })
-						) {
-							PiMenuLabel(pi: pi)
-						}
+			case .open(let open, let placement):
+				ForEach(pis) { pi in
+					Button {
+						open?(pi.id, Self.placement(placement, for: NSApp.currentEvent))
+					} label: {
+						PiMenuLabel(pi: pi)
 					}
-				case .open(let open, let placement):
-					ForEach(pis) { pi in
-						Button {
-							open?(pi.id, Self.placement(placement, for: NSApp.currentEvent))
-						} label: {
-							PiMenuLabel(pi: pi)
-						}
-					}
+					.disabled(!pi.showable)
 				}
 			}
 		}
@@ -71,7 +87,8 @@ struct PiMenuContent: View {
 	}
 }
 
-/// A Pi in a menu: its state dot and its name.
+/// A Pi in a menu: its state dot and its name, with a line under it for a Pi the app cannot show (the item's
+/// subtitle: AppKit's, from the second text).
 private struct PiMenuLabel: View {
 	let pi: Pi
 
@@ -81,5 +98,6 @@ private struct PiMenuLabel: View {
 		} icon: {
 			PiStateDot(state: pi.state)
 		}
+		if !pi.showable { Text("This app can't show this Pi.", bundle: .module) }
 	}
 }

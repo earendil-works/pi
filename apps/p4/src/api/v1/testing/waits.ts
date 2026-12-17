@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, type TestContext } from "node:test";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
-import { CaseWaits } from "./case-waits.ts";
+import { CaseWaits, isTestFile } from "./case-waits.ts";
 
 /** A wait a case began: what names it, and what ends it once the case timed out. */
 type Begun = { readonly what: () => string; readonly end: AbortController };
@@ -15,12 +15,11 @@ type Begun = { readonly what: () => string; readonly end: AbortController };
  */
 const begun = new CaseWaits<Begun>();
 
-// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set; a bench importing this file is not
-// one): a case that timed out prints the waits its body began (its own, `case-waits.ts`), and those still under way end.
+// A case that timed out prints the waits its body began (its own, `case-waits.ts`), and those still under way end.
 // A case's signal aborts when it ended: a timeout's before the case's afterEach hooks, any other end after them, so the
 // print happens at the abort when this file's afterEach, which forgets the case's waits, has not run yet. It runs after a
 // suite's own afterEach, and one that fails skips it: a case that passed and whose teardown failed prints its waits too.
-if (process.env.NODE_TEST_CONTEXT !== undefined) {
+if (isTestFile()) {
 	beforeEach((context) => {
 		// A hook before each case: its context is the case's.
 		const test = context as TestContext;

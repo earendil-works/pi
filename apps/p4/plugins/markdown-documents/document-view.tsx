@@ -1,179 +1,205 @@
-// The document kind's view: a version rendered (Elanor's Markdown: raw HTML shows as text, only web and mail addresses
-// become links), under a bar that steps through the versions; for a writer on the newest version, Edit opens its
-// Markdown in a text area, and Save writes the next version from the version the edit started from (`base`), refused
-// when another was written meanwhile, through the save route (`page-save.ts`). The edit is a stored draft (`draft.ts`):
-// a switch of tabs or a reload finds it.
+// The document kind's view: the document's live text, read or edited, as one toggle (`DocumentEditing`). Read, it is
+// rendered (Elanor's Markdown: raw HTML shows as text, only web and mail addresses become links) and follows the text
+// as others write, the reader's place kept (`reading-place.ts`); for a writer, Edit opens the text in the live editor
+// (`TextEditor`: everyone's typing and cursors at once), and Done goes back once every edit made is the owner's
+// (`session.flush()`). Every edit is kept as it is made: there is no Save.
 //
-// Text selected in the version shown gets Comment; the comments not sent yet are listed above it, their words
-// highlighted, until Send (`comments.tsx`). Each of Elanor's blocks is drawn after a hidden marker with its place in
-// the Markdown (`source-range.ts`), which is how a selection becomes a place in the Markdown. A comment is made on the
-// version it was started on, also when a newer one arrives while it is written.
+// Text selected in the rendered text gets Comment; the comments not sent yet are listed above it in both modes, their
+// words highlighted while read (`comments.tsx`). Each of Elanor's blocks is drawn after a hidden marker with its place
+// in the Markdown (`source-range.ts`), which is how a selection becomes a place in the Markdown, and that place an
+// anchor in the live text (`rendered-text.ts`: the renderer reads `\r\n` as `\n`), which moves with the edits.
 
 import { MarkdownBlock, MarkdownRoot, useMarkdownBlocks } from "@earendil-works/elanor-markdown/react";
-import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, Text } from "@earendil-works/elanor-react";
+import type { TextAnchor } from "@earendil-works/p4/v1";
 import {
 	type Access,
-	ChevronLeftIcon,
-	ChevronRightIcon,
 	ErrorLine,
-	type SlotHandle,
 	slotOf,
+	TextEditor,
 	type ThingViewProps,
 	useAction,
+	useCollabText,
+	useErrorText,
 	useHost,
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/p4/v1/web";
-import { memo, type RefObject, useMemo, useRef, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	type RefObject,
+	useDeferredValue,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { CommentDrafts, type DraftComments, draftsOf } from "./comment-drafts.ts";
 import { CommentForm, CommentsPanel, useSelectedRange } from "./comments.tsx";
-import { COMMENTS_MAX, type DocumentId, type DocumentKind } from "./contract.ts";
-import type { ShownVersion } from "./document-route.ts";
+import { COMMENTS_MAX, type DocumentId, type DocumentKind, DocumentText } from "./contract.ts";
 import styles from "./documents.module.css";
-import { DocumentDraft, type Draft } from "./draft.ts";
-import { useCommentHighlights } from "./highlights.ts";
+import { DocumentEditing } from "./editing.ts";
+import { type Mark, useCommentHighlights } from "./highlights.ts";
+import { type OpenText, type Shown, useShownText } from "./live-text.ts";
 import { messages } from "./messages.ts";
-import { savedVersion } from "./page-save.ts";
+import { type Placement, usePlacedComments } from "./placed-comments.ts";
 import { useReadingPlace } from "./reading-place.ts";
+import { type RenderedText, renderedText } from "./rendered-text.ts";
 import { BLOCK, BLOCK_END, type SourceRange } from "./source-range.ts";
-import { type ShownText, useVersionText } from "./version-text.ts";
 
-/** What the view reads: the newest version, in the hold's first answer. */
-export const DOCUMENT_READ = ["newest"] as const;
+/** What the view reads in the hold's first answer: nothing; the text opens as a session of its own. */
+export const DOCUMENT_READ = [] as const;
 
 /** A document's Read and Write, as the view acts on them. */
 type Read = Access<typeof DocumentKind.contract, "read">;
 type Write = Access<typeof DocumentKind.contract, "write">;
 
 /** The document view (`DocumentView`). */
-export function DocumentScreen({
-	thing,
-	held,
-	route,
-}: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ, ShownVersion>) {
-	const { newest } = held.data;
+export function DocumentScreen({ thing, held }: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ>) {
+	const text = useCollabText(DocumentText, held.can.read, held.can.write);
+	const errorText = useErrorText();
 	const read = held.can.read;
-	// A version past the newest (an address from elsewhere, a document written again) shows the newest.
-	const shown = route.value === "newest" || route.value >= newest.version ? newest.version : route.value;
-	const go = (version: number) => route.go(version === newest.version ? "newest" : version);
-	const host = useHost();
-	// The edit's draft: its value followed here, its handle for the reader and the editor to set it.
-	const [draft] = usePageSlot(DocumentDraft, thing);
-	const drafts = useMemo(() => slotOf(host, DocumentDraft, thing), [host, thing]);
-	const write = held.can.write;
 	// Read gives every reader a view; a hold let in without it (none today) shows nothing.
 	if (read === undefined) return null;
-	if (draft !== null && write !== undefined) return <Editor draft={draft} slot={drafts} write={write} />;
+	switch (text.kind) {
+		case "none":
+		case "loading":
+			return null;
+		case "failed":
+			return <ErrorLine text={errorText(text.error)} />;
+		case "open":
+			return <Document document={thing} read={read} text={text} write={held.can.write} />;
+	}
+}
+
+/** The open document: read or edited, the comments not sent yet above it in both modes. */
+function Document({
+	document,
+	read,
+	write,
+	text,
+}: {
+	readonly document: DocumentId;
+	readonly read: Read;
+	readonly write: Write | undefined;
+	readonly text: OpenText;
+}) {
+	const { session, writable } = text;
+	const host = useHost();
+	// Every change of the text renders the view once: the comments' places and the rendered text follow it.
+	const shown = useShownText(session);
+	const [editing] = usePageSlot(DocumentEditing, document);
+	const modes = useMemo(() => slotOf(host, DocumentEditing, document), [host, document]);
+	const [comments] = usePageSlot(CommentDrafts, document);
+	const commentSlot = useMemo(() => slotOf(host, CommentDrafts, document), [host, document]);
+	const placements = usePlacedComments(session, shown, comments, commentSlot);
+	// The last write of the comments to browser storage failed: they last only as long as the page.
+	const [unsaved, setUnsaved] = useState(false);
+	const change = (next: (now: DraftComments | null) => DraftComments | null) =>
+		setUnsaved(!commentSlot.set(next(commentSlot.read())));
+	const panel =
+		comments === null ? null : (
+			<CommentsPanel
+				current={commentSlot.read}
+				drafts={comments}
+				onChange={change}
+				placements={placements}
+				read={read}
+				session={session}
+				unsaved={unsaved}
+			/>
+		);
+	// Write withdrawn while editing reads the text again; the mode is kept for when it comes back.
+	if (editing && writable && write !== undefined)
+		return <Editing onDone={() => modes.set(false)} panel={panel} text={text} write={write} />;
 	return (
 		<Reader
-			document={thing}
-			drafts={drafts}
-			newest={newest.version}
-			onGo={go}
-			read={read}
+			comments={comments}
+			onChange={change}
+			onEdit={writable ? () => modes.set(true) : undefined}
+			panel={panel}
+			placements={placements}
+			session={session}
 			shown={shown}
-			writable={write !== undefined}
 		/>
 	);
 }
 
-/** A comment being written: the version it is on and its place there. */
-type Writing = { readonly version: number; readonly range: SourceRange };
+/** A comment being written: its anchor in the live text and its place in the Markdown drawn when it was started. */
+type Writing = { readonly anchor: TextAnchor; readonly range: SourceRange };
 
-/** A version rendered under the bar of versions, with Edit on the newest for a writer and Comment on a selection. */
+/** The live text rendered, Comment on a selection, Edit for a writer (`onEdit`). */
 function Reader({
-	document,
-	drafts,
-	read,
+	session,
 	shown,
-	newest,
-	writable,
-	onGo,
+	comments,
+	placements,
+	panel,
+	onChange,
+	onEdit,
 }: {
-	readonly document: DocumentId;
-	readonly drafts: SlotHandle<Draft | null>;
-	readonly read: Read;
-	readonly shown: number;
-	readonly newest: number;
-	readonly writable: boolean;
-	readonly onGo: (version: number) => void;
+	readonly session: OpenText["session"];
+	readonly shown: Shown;
+	readonly comments: DraftComments | null;
+	readonly placements: readonly Placement[];
+	readonly panel: ReactNode;
+	readonly onChange: (next: (now: DraftComments | null) => DraftComments | null) => void;
+	readonly onEdit: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const text = useVersionText(read, shown);
-	const host = useHost();
-	const [comments] = usePageSlot(CommentDrafts, document);
-	const commentSlot = useMemo(() => slotOf(host, CommentDrafts, document), [host, document]);
-	// The last write of the comments to browser storage failed: they last only as long as the page.
-	const [unsaved, setUnsaved] = useState(false);
+	// A run of changes (another's typing on a long text) renders the text once it settles, not at each.
+	const settled = useDeferredValue(shown);
+	const latest = useMemo(() => renderedText(settled.text.toString()), [settled]);
+	// What is drawn: the text before `latest` for one layout, so the reader's place is noted on it first.
+	const [drawn, setDrawn] = useState(latest);
+	const reading = drawn !== latest;
 	const content = useRef<HTMLDivElement>(null);
-	// What the bar names is what is drawn: the version read last while the next one loads.
-	const drawn = text.kind === "text" ? text.version : shown;
-	const selected = useSelectedRange(content, text.kind === "text" && !text.reading ? text.markdown : undefined);
+	useReadingPlace(content, drawn.markdown, reading);
+	useLayoutEffect(() => {
+		if (reading) setDrawn(latest);
+	}, [reading, latest]);
+	const selected = useSelectedRange(content, reading ? undefined : drawn.markdown);
 	const [writing, setWriting] = useState<Writing>();
-	// Comments go on one version at a time, at most what one send carries, none while a send of them is out.
-	const takes = (version: number, now: DraftComments | null) =>
-		now === null || (now.version === version && !now.sending && now.comments.length < COMMENTS_MAX);
-	const commentable = selected !== undefined && writing === undefined && takes(drawn, comments);
+	// Comments go on the text drawn only while it is the session's text now (its offsets are the anchor's), at most what
+	// one send carries, none while a send of them is out.
+	const takes = (now: DraftComments | null) => now === null || (!now.sending && now.comments.length < COMMENTS_MAX);
+	const current = !reading && settled === shown;
+	const commentable = current && selected !== undefined && writing === undefined && takes(comments);
 	// Whether the comment being written couldn't be added (the comments changed in another pane meanwhile).
 	const [refusedAdd, setRefusedAdd] = useState(false);
-	const change = (next: (now: DraftComments | null) => DraftComments | null) =>
-		setUnsaved(!commentSlot.set(next(commentSlot.read())));
-	const add = ({ version, range }: Writing, words: string) => {
-		// On the version it was started on, to the comments as they are now (another pane may have changed them): where
-		// they can't take it, the form stays with its words and says why, and the comments stay as they are.
-		const now = commentSlot.read();
-		if (!takes(version, now)) {
-			setRefusedAdd(true);
-			return;
-		}
-		change(() => draftsOf(version, [...(now?.comments ?? []), { ...range, text: words }]));
-		setRefusedAdd(false);
+	const start = (range: SourceRange) =>
+		setWriting({ anchor: session.anchor(drawn.source(range.start), drawn.source(range.end)), range });
+	const add = ({ anchor, range }: Writing, words: string) => {
+		// To the comments as they are now (another pane may have changed them): where they can't take it, the form stays
+		// with its words and says why, and the comments stay as they are.
+		let added = false;
+		onChange((now) => {
+			if (!takes(now)) return now;
+			added = true;
+			const comment = { anchor, selected: range.selected, text: words };
+			return draftsOf([...(now?.comments ?? []), comment]);
+		});
+		setRefusedAdd(!added);
+		if (!added) return;
 		setWriting(undefined);
 		content.current?.ownerDocument.getSelection()?.removeAllRanges();
 	};
-	// Edit starts from the newest version's text, once that is what is drawn.
-	const from = writable && text.kind === "text" && !text.reading && text.version === newest ? text : undefined;
+	const marks = useMemo(() => marksOf(comments, placements, drawn), [comments, placements, drawn]);
 	return (
 		<div
 			className={styles.view}
 			data-markdown-documents-selected={selected === undefined ? undefined : ""}
-			data-markdown-documents-view={drawn}
+			data-markdown-documents-view=""
 		>
 			<div className={styles.bar}>
-				<IconButton
-					aria-label={t("version", shown - 1)}
-					data-markdown-documents-older=""
-					disabled={shown <= 1}
-					onClick={() => onGo(shown - 1)}
-				>
-					<ChevronLeftIcon />
-				</IconButton>
-				<Text data-markdown-documents-version={drawn}>{t("version", drawn)}</Text>
-				<IconButton
-					aria-label={t("version", shown + 1)}
-					data-markdown-documents-newer=""
-					disabled={shown >= newest}
-					onClick={() => onGo(shown + 1)}
-				>
-					<ChevronRightIcon />
-				</IconButton>
-				{shown === newest ? null : (
-					<Button
-						data-markdown-documents-newest=""
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => onGo(newest)}
-					>
-						{t("newest")}
-					</Button>
-				)}
 				{commentable ? (
 					<Button
 						className={styles.end}
 						data-markdown-documents-comment=""
 						density="compact"
 						hierarchy="secondary"
-						onClick={() => setWriting({ version: drawn, range: selected })}
+						onClick={() => start(selected)}
 						// The selection stays while the button is pressed: a press would collapse it first.
 						onMouseDown={keepSelection}
 						onPointerDown={keepSelection}
@@ -181,13 +207,13 @@ function Reader({
 						{t("comment")}
 					</Button>
 				) : null}
-				{from === undefined ? null : (
+				{onEdit === undefined ? null : (
 					<Button
 						className={commentable ? undefined : styles.end}
 						data-markdown-documents-edit=""
 						density="compact"
 						hierarchy="secondary"
-						onClick={() => drafts.set({ base: from.version, markdown: from.markdown })}
+						onClick={onEdit}
 					>
 						{t("edit")}
 					</Button>
@@ -204,10 +230,8 @@ function Reader({
 					refused={refusedAdd ? t("cannotAdd") : undefined}
 				/>
 			)}
-			{comments === null ? null : (
-				<CommentsPanel drafts={comments} drawn={drawn} onChange={change} read={read} unsaved={unsaved} />
-			)}
-			<Body comments={comments} content={content} text={text} />
+			{panel}
+			<Body content={content} drawn={drawn} marks={marks} reading={reading} />
 		</div>
 	);
 }
@@ -217,50 +241,47 @@ function keepSelection(event: { preventDefault(): void }): void {
 	event.preventDefault();
 }
 
-/**
- * The version drawn into `content`: its Markdown rendered, the reader's place kept across versions, the words of the
- * comments not sent yet on it highlighted.
- */
-function Body({
-	text,
-	content,
-	comments,
-}: {
-	readonly text: ShownText;
-	readonly content: RefObject<HTMLDivElement | null>;
-	readonly comments: DraftComments | null;
-}) {
-	const { t } = useMessages(messages);
-	useReadingPlace(content, text.kind === "text" ? text.version : undefined, text.kind === "text" && text.reading);
-	const on = text.kind === "text" && comments?.version === text.version ? comments.comments : NO_COMMENTS;
-	useCommentHighlights(content, on, text.kind === "text" ? text.version : undefined);
-	switch (text.kind) {
-		case "loading":
-			return null;
-		case "failed":
-			return <ErrorLine text={text.error} />;
-		case "text":
-			return (
-				<div
-					aria-busy={text.reading}
-					className={styles.text}
-					data-markdown-documents-text={text.version}
-					data-selectable=""
-					ref={content}
-				>
-					{text.markdown === "" ? (
-						<Text className={styles.faded}>{t("empty")}</Text>
-					) : (
-						// Keyed by version: what Elanor keeps per text (a task's tick) is that version's alone.
-						<Blocks key={text.version} markdown={text.markdown} />
-					)}
-				</div>
-			);
-	}
+/** The comments placed in the live text, as highlighted in `drawn`: their places in its Markdown. */
+function marksOf(
+	comments: DraftComments | null,
+	placements: readonly Placement[],
+	drawn: RenderedText,
+): readonly Mark[] {
+	if (comments === null) return NO_MARKS;
+	return comments.comments.flatMap(({ selected }, index) => {
+		const placement = placements[index];
+		if (placement?.kind !== "range") return [];
+		return [{ start: drawn.rendered(placement.from), end: drawn.rendered(placement.to), selected }];
+	});
 }
 
-/** No comments on the version drawn: one array, so the highlights' effect keyed on it runs only when they change. */
-const NO_COMMENTS: DraftComments["comments"] = [];
+/** No comments highlighted: one array, so the highlights' effect keyed on it runs only when they change. */
+const NO_MARKS: readonly Mark[] = [];
+
+/** The text drawn into `content`: its Markdown rendered, the words of the comments not sent yet highlighted. */
+function Body({
+	drawn,
+	reading,
+	content,
+	marks,
+}: {
+	readonly drawn: RenderedText;
+	readonly reading: boolean;
+	readonly content: RefObject<HTMLDivElement | null>;
+	readonly marks: readonly Mark[];
+}) {
+	const { t } = useMessages(messages);
+	useCommentHighlights(content, marks, drawn.markdown);
+	return (
+		<div aria-busy={reading} className={styles.text} data-markdown-documents-text="" data-selectable="" ref={content}>
+			{drawn.markdown === "" ? (
+				<Text className={styles.faded}>{t("empty")}</Text>
+			) : (
+				<Blocks markdown={drawn.markdown} />
+			)}
+		</div>
+	);
+}
 
 /**
  * `markdown` rendered with Elanor's blocks, each after a hidden marker with its place in the Markdown: the blocks'
@@ -283,59 +304,42 @@ const Blocks = memo(function Blocks({ markdown }: { readonly markdown: string })
 	);
 });
 
-/** The edit not saved yet: its Markdown in a text area, Save and Cancel, the refusal's words under them. */
-function Editor({
-	draft,
-	slot,
+/**
+ * The live editor over the text, the comments not sent yet above it, and Done: back to reading once every edit made is
+ * the owner's (an edit refused for good says why under the editor, taken back, and Done stays).
+ */
+function Editing({
+	text,
 	write,
+	panel,
+	onDone,
 }: {
-	readonly draft: Draft;
-	readonly slot: SlotHandle<Draft | null>;
+	readonly text: OpenText;
 	readonly write: Write;
+	readonly panel: ReactNode;
+	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
-	// The last write to browser storage failed: the draft lasts only as long as the page.
-	const [unsaved, setUnsaved] = useState(false);
 	const action = useAction(write);
-	const save = async () => {
-		const saved = await action.run((ctx) => savedVersion(write, draft, ctx));
-		// Only the edit this save wrote (the text area takes nothing while it is out): one cancelled meanwhile and
-		// started again is another draft, and stays.
-		if (saved.kind === "done" && slot.read() === draft) slot.set(null);
+	// The refusal's words show under the editor (`TextEditor`): the action's error would say them twice.
+	const done = async () => {
+		if ((await action.run(() => text.session.flush())).kind === "done") onDone();
 	};
 	return (
-		<div className={styles.view} data-markdown-documents-editing={draft.base}>
+		<div className={styles.view} data-markdown-documents-editing="">
 			<div className={styles.bar}>
-				<Text>{t("version", draft.base)}</Text>
 				<Button
 					className={styles.end}
-					data-markdown-documents-cancel=""
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => slot.set(null)}
-				>
-					{t("cancel")}
-				</Button>
-				<Button
-					data-markdown-documents-save=""
+					data-markdown-documents-done=""
 					density="compact"
 					disabled={action.pending}
-					onClick={() => void save()}
+					onClick={() => void done()}
 				>
-					{t("save")}
+					{t("done")}
 				</Button>
 			</div>
-			<ErrorLine text={action.error} />
-			{unsaved ? <Text className={styles.faded}>{t("unsaved")}</Text> : null}
-			<TextArea
-				aria-label={t("source")}
-				className={styles.source}
-				data-markdown-documents-source=""
-				disabled={action.pending}
-				monospace
-				onValueChange={(markdown: string) => setUnsaved(!slot.set({ base: draft.base, markdown }))}
-				value={draft.markdown}
-			/>
+			{panel}
+			<TextEditor className={styles.source} label={t("source")} language="markdown" text={text} />
 		</div>
 	);
 }

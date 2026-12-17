@@ -45,35 +45,28 @@ describe("the person's entries changed", () => {
 
 describe("a value typed or imported", () => {
 	it("reads entries, dropping $schema, and refuses what isn't one", () => {
-		assert.deepEqual(
-			readEntries('{ "$schema": "x", "a.b": { "add": ["mod+t", { "key": "f2", "inKeptViews": true }] } }'),
-			{
-				kind: "entries",
-				entries: { "a.b": { add: ["mod+t", { key: "f2", inKeptViews: true }] } },
-			},
-		);
+		assert.deepEqual(readEntries('{ "$schema": "x", "a.b": { "add": ["mod+t", { "key": "f2", "args": 1 }] } }'), {
+			kind: "entries",
+			entries: { "a.b": { add: ["mod+t", { key: "f2", args: 1 }] } },
+		});
 		for (const text of [
 			"[",
 			"[]",
 			'{ "a.b": [] }',
 			'{ "a.b": { "add": ["mod+nope"] } }',
 			'{ "a.b": { "drop": [] } }',
+			'{ "a.b": { "add": [{ "key": "f2", "inKeptViews": true }] } }',
 		])
 			assert.equal(readEntries(text).kind, "invalid", text);
 	});
 
-	it("sees a change of a key's args or flag alone, and none where only the writing differs", () => {
+	it("sees a change of a key's args alone, and none where only the writing differs", () => {
 		const before = { a: { add: [{ key: "mod+shift+t", args: { n: 1, list: [1, 2] } }] } };
 		assert.equal(
 			changesBetween(before, { a: { add: [{ key: "mod+shift+t", args: { n: 1, list: [1, 3] } }] } }).length,
 			1,
 		);
-		assert.equal(
-			changesBetween(before, {
-				a: { add: [{ key: "mod+shift+t", args: { n: 1, list: [1, 2] }, inKeptViews: true }] },
-			}).length,
-			1,
-		);
+		assert.equal(changesBetween(before, { a: { add: [{ key: "mod+shift+t" }] } }).length, 1);
 		assert.deepEqual(
 			changesBetween(before, { a: { add: [{ key: "shift+mod+t", args: { list: [1, 2], n: 1 } }] } }),
 			[],

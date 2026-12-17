@@ -6,18 +6,15 @@ import {
 	BuildIcon,
 	ComputerIcon,
 	interfaceHeading,
-	pluginTitle,
 	type ThingSettingsProps,
 	thingPage,
 } from "@earendil-works/p4/v1/web";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { composeMachineSettingsParts, MachineSettingsExtras, MachineSettingsParts } from "./machine-settings-parts.ts";
 import { messages } from "./messages.ts";
-import { environmentsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(MachineSettingsParts, { compose: composeMachineSettingsParts });
-	pluginTitle(self, { plugin: environmentsPlugin.name, title: messages.message("plugin"), icon: ComputerIcon });
 	// A machine is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
 	interfaceHeading(self, MachineV1, { title: messages.message("machines"), icon: BuildIcon, face: { share: false } });
 	thingPage(self, ThisDevice, {

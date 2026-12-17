@@ -1179,7 +1179,10 @@ describe("a workspace's children", () => {
 			engine.attachList({ list: "share", workspace: team, asker, thing: "" }, observer),
 			engine.attachList({ list: "picker", workspace: team, asker, purpose: "people" }, observer),
 		]);
-		const { detach: archived } = (await engine.attachArchived({ workspace: team, caller: viewer }, observer))!;
+		const { detach: archived } = (await engine.attachArchived(
+			{ kind: "below", workspace: team, caller: viewer },
+			observer,
+		))!;
 		const { detach: selection } = (await engine.attachView(
 			{ selection: "test.none", viewer: { kind: "person", person: ann.id }, workspace: team },
 			observer,

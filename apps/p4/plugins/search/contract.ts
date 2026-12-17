@@ -21,6 +21,8 @@ import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { searchPlugin } from "./plugin.ts";
 
+export { messages } from "./messages.ts";
+
 /** Current session metadata, independent of the indexed text. */
 export const SearchPlace = obj({
 	title: str(),

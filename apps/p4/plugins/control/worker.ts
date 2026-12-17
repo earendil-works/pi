@@ -1,29 +1,76 @@
-// The control plugin on a session's worker: the agents' apply and restart tools (target §6).
+// The control plugin on a session's worker: the agents' apply, restart, config, list, switch and plugin source tools
+// (target §6).
 // Each call holds `pi.control.agent-plugins { session }` for its call scope, which asks at the call whether the
 // session's agents hold Work on This device. When the object answering `apply` was replaced before it returned (a
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
 // does not. `restart` restarts the session's worker with the server and the run goes on after; a rerun of the call
 // after it (replay safe) finds a server started later than the one it memoized before asking, and answers without
 // asking again. A restart onto a checkout the server would not start on (not installed or built as it is now) is
-// refused with each problem and what to run, and the server keeps running.
+// refused with each problem and what to run, and the server keeps running. A switch cut off (its worker reloaded or
+// stopped, as turning off a plugin the session runs on does) is never run again and claims nothing: the change goes on
+// in the server, and the list says where it stands.
 
 import {
+	arr,
+	bool,
+	type Context,
+	type Ctx,
+	configReportLines,
 	contribute,
 	defineFacet,
 	isChordError,
+	type JsonValue,
 	lit,
+	NewPluginArgs,
 	obj,
+	opt,
+	type P4Principal,
+	PluginName,
+	PluginSourceKey,
+	type Reference,
 	type SessionId,
 	type Static,
+	SwitchRequest,
 	sleep,
+	str,
 	union,
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
-import { type AgentApplied, AgentPlugins, APPLIED } from "./agent-contract.ts";
-import { applyAnswer, restartedText } from "./answer.ts";
+import {
+	type AgentApplied,
+	AgentConfig,
+	AgentPluginList,
+	AgentPlugins,
+	APPLIED,
+	NewPluginAnswer,
+} from "./agent-contract.ts";
+import {
+	applyAnswer,
+	recordFailed,
+	restartedText,
+	type SwitchHints,
+	sourceAnswer,
+	sourceRowLines,
+	switchAnswer,
+} from "./answer.ts";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { APPLY_TOOL, CONTROL_TOOLS, RESTART_TOOL } from "./tool-names.ts";
+import {
+	APPLY_TOOL,
+	CHECK_UPDATES_TOOL,
+	CONFIG_TOOL,
+	CONTROL_TOOLS,
+	INSTALL_TOOL,
+	LIST_TOOL,
+	NEW_TOOL,
+	REMOVE_TOOL,
+	RESTART_TOOL,
+	RETRY_TOOL,
+	SOURCES_TOOL,
+	SWITCH_TOOL,
+	UPDATE_TOOL,
+} from "./tool-names.ts";
 
 /** The memo a restart keeps before it asks: when the server it asked started. */
 const RESTART_FROM = "pi.control.restart-from";
@@ -58,10 +105,20 @@ export default defineFacet((host) => {
 				namespace: {
 					name: CONTROL_TOOLS,
 					description:
-						"Apply your edits of Pi's plugins (their files on the server's machine) and restart the server for " +
-						"edits of its own code; both need Work on This device.",
+						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
+						"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
+						"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
+						"folder), and make a new plugin; each needs Work on This device.",
 				},
-				tools: [applyTool(session), restartTool(session)],
+				tools: [
+					applyTool(session),
+					restartTool(session),
+					configTool(session),
+					listTool(session),
+					switchTool(session),
+					...sourceTools(session),
+					newTool(session),
+				],
 			}),
 		]);
 	});
@@ -75,7 +132,10 @@ function applyTool(session: SessionId) {
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
 			"one too), as `p4 apply` does; the pages get the new web scripts published and load them after this call " +
 			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
-			'the Plugins page and in the server log). Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
+			"the Plugins page and in the server log). While a file of the page's base code changed the web step " +
+			"publishes nothing and fails `base code changed: restart first` with those files: restart " +
+			`(${RESTART_TOOL}), then apply. ` +
+			'Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
 			"added, changed or removed, and the apply's record (each step's hosts, what failed there with Chord's " +
 			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
 			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}, ` +
@@ -105,7 +165,7 @@ function applyTool(session: SessionId) {
 			return {
 				...answered<ApplyToolAnswer>({ kind: "applied", ...applied }),
 				output: [{ type: "text" as const, text: appliedText(applied) }],
-				isError: failedApply(applied),
+				isError: recordFailed(applied.record),
 			};
 		},
 	});
@@ -162,6 +222,266 @@ function restartTool(session: SessionId) {
 	});
 }
 
+/**
+ * `config`: the server's config files as `p4 config` prints them: each layer's sources (the device policy's, the Pi's
+ * own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and the
+ * owners' reports waited for. Nothing of a credential is in it.
+ */
+function configTool(session: SessionId) {
+	return defineTool({
+		name: CONFIG_TOOL,
+		description:
+			"Reads the server's config files (pi.json, mcp.json, models.json, keybindings.json and the plugins' own), as " +
+			"`p4 config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
+			"ends, the values its file lets show (others as `(set)`), its problems (a file that doesn't parse, an owner " +
+			"or mode refused), and each owner's entries (applied, not applied, waiting, held, next start) with why. " +
+			"Answers why a setting is what it is (`bash` off: the coding tools' entry). `check: true` reads every file " +
+			"again first and waits for every owner's report (`checked` false when one didn't come). Values that may be " +
+			"secret are never shown. Needs Work on This device.",
+		parameters: obj({ check: opt(bool()) }),
+		structuredOutputSchema: AgentConfig,
+		execute: async ({ check }, _api, context) => {
+			const report = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).config(check === undefined ? {} : { check }, ctx),
+				context,
+			);
+			return {
+				// A report is JSON by its schema (`AgentConfig`); its optional fields' `undefined` is TypeScript's alone.
+				structuredOutput: report as AgentConfig & { [key: string]: JsonValue },
+				output: [{ type: "text" as const, text: configReportLines(report.files).join("\n") }],
+			};
+		},
+	});
+}
+
+/** `list`: every listed plugin as `p4 plugin list --json` prints it. */
+function listTool(session: SessionId) {
+	return defineTool({
+		name: LIST_TOOL,
+		description:
+			"Lists Pi's plugins as `p4 plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
+			"`origin` (earendil, installed, yours), its `switch` (`required`; `free` with `on` and whether the app or the " +
+			"manifest's default set it; `locked` with `on` and what locks it: pi.json, the device policy, or the base; " +
+			"`null` for a refused or shadowed folder), its `state` (off, off_pending: off but not removed everywhere " +
+			"yet, on_pending: on but not running everywhere yet, loaded, changed, failed, needs_install, refused, " +
+			"shadowed), the plugins it `requires` and those of them that are off (`needs`). Needs Work on This device.",
+		parameters: obj({}),
+		structuredOutputSchema: AgentPluginList,
+		execute: async (_args, _api, context) => {
+			const list = await chord(async (ctx) => (await ctx.get(AgentPlugins, { session })).list({}, ctx), context);
+			return answered<AgentPluginList>(list);
+		},
+	});
+}
+
+/** What the switch tool says to send instead of a refused switch: the plugins to name with it, or `others: "leave"`. */
+const TOOL_HINTS: SwitchHints = {
+	also: (named, more) => `send plugins: ${JSON.stringify([...named, ...more])}`,
+	alone: 'send others: "leave"',
+	restartBy: RESTART_TOOL,
+};
+
+/**
+ * `switch`: plugins turned on or off through the server's one change queue, answered as the owner's switch is. A
+ * refusal (nothing written) and a switch not delivered everywhere yet are error results, the answer still their value;
+ * the text says what to send instead (the plugins it needs, or `others: "leave"`).
+ */
+function switchTool(session: SessionId) {
+	return defineTool({
+		name: SWITCH_TOOL,
+		description:
+			"Turns plugins on or off (`on`), as the Plugins page's switch and `p4 plugin on|off` do: written, then " +
+			"rolled out to the server, every session's worker and the pages. The switch is checked whole first: a " +
+			"plugin required, locked (pi.json, the device policy, the base) or unknown refuses it, and so does a " +
+			"plugin other plugins need (turning off) or one needing plugins that are off (turning on): name them too, " +
+			'or send `others: "leave"` to switch the named plugins alone. Answers `{ kind: "delivered", switched, ' +
+			'sources, record, states }` (each switched plugin\'s state after); `{ kind: "refused", refusals }` (nothing ' +
+			'written) and `{ kind: "owed", …, why }` ' +
+			"(written, not on or off on every host yet: apply, or the same switch again, retries) are error results. " +
+			"Turning off a plugin this session runs on (sessions, the harness) ends this run: the call is cut off and " +
+			`never run again; ${LIST_TOOL} says where the change stands. Needs Work on This device.`,
+		parameters: SwitchRequest,
+		structuredOutputSchema: SwitchedAnswer,
+		execute: async (request, _api, context) => {
+			const answer = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).switch(request, ctx),
+				context,
+			);
+			const said = switchAnswer(request, answer, TOOL_HINTS);
+			return {
+				// An answer is JSON by its schema (`SwitchedAnswer`); its optional fields' `undefined` is TypeScript's alone.
+				structuredOutput: answer as SwitchedAnswer & { [key: string]: JsonValue },
+				output: [{ type: "text" as const, text: said.lines.join("\n") }],
+				isError: !said.ok,
+			};
+		},
+	});
+}
+
+/** The plugin sources' tools: two that read (replay safe) and four that change what runs (not). */
+function sourceTools(session: SessionId) {
+	/** Runs `call` on the session's `pi.control.agent-plugins` in `context`. */
+	const agents = <T>(
+		call: (ref: Reference<typeof AgentPlugins>, ctx: Ctx<P4Principal>) => Promise<T>,
+		context: Context,
+	) => chord(async (ctx) => call(await ctx.get(AgentPlugins, { session }), ctx), context);
+	/** The rows as a tool answers them: whole, with their lines as the text. */
+	const listed = (rows: readonly SourceRow[]) => ({
+		structuredOutput: { sources: rows } as { sources: SourceRow[] } & { [key: string]: JsonValue },
+		output: [{ type: "text" as const, text: sourceRowLines(rows).join("\n") || "No plugin sources." }],
+	});
+	/** A change as a tool answers it: the answer whole, its lines as the text, an error result when it failed. */
+	const changed = <T extends InstallAnswer | SourcesChanged>(answer: T) => {
+		const { lines, failed } = sourceAnswer(answer, RESTART_TOOL);
+		return {
+			// An answer is JSON by its schema; its optional fields' `undefined` is TypeScript's alone.
+			...answered(answer as T & { [key: string]: JsonValue }),
+			output: [{ type: "text" as const, text: lines.join("\n") }],
+			isError: failed,
+		};
+	};
+	const Rows = obj({ sources: arr(SourceRow) });
+	return [
+		defineTool({
+			name: SOURCES_TOOL,
+			description:
+				"Lists Pi's plugin sources (npm packages, git repositories, folders it installed plugins from): each with " +
+				"where it is listed (added here, pi.json, device policy), its version running, what it asks for when that " +
+				"differs, its plugins, its state (ready, failed and why, pending, missing) and its last update check. Needs " +
+				"Work on This device.",
+			parameters: obj({}),
+			structuredOutputSchema: Rows,
+			replay: "safe",
+			execute: async (_args, _api, context) => listed(await agents((ref, ctx) => ref.sources({}, ctx), context)),
+		}),
+		defineTool({
+			name: CHECK_UPDATES_TOOL,
+			description:
+				"Checks every plugin source that follows something (a range, a tag, a branch) for an update now: reads its " +
+				"registry or remote only, never installs or retries. Answers the sources with each one's check. Needs Work " +
+				"on This device.",
+			parameters: obj({}),
+			structuredOutputSchema: Rows,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				listed(await agents((ref, ctx) => ref.checkUpdates({}, ctx), context)),
+		}),
+		defineTool({
+			name: INSTALL_TOOL,
+			description:
+				"Installs a plugin source and rolls its plugins out: `npm:<package>[@<version|range|tag>]`, " +
+				"`git:<host>/<path>[@<ref>]`, a git URL, or an absolute folder (or ~/…). Its server code runs on the " +
+				"server's machine with access to all of this Pi's data: install only what the person asked for. Answers " +
+				'`{ kind: "installed", outcome, plugins, rollout, restartNeeded }`, `listed` (a source already), or ' +
+				"`refused`/`failed` with why (an error result, as a pending outcome or an owed rollout). Needs Work on " +
+				"This device.",
+			parameters: obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }),
+			structuredOutputSchema: InstallAnswer,
+			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.install(args, ctx), context)),
+		}),
+		defineTool({
+			name: REMOVE_TOOL,
+			description:
+				"Removes a plugin source added here (one listed in pi.json is the file's to edit; the device policy's " +
+				"can't be): its plugins stop, their data stays. Answers each source's outcome, the plugins that needed its " +
+				"own, and the rollout. `source` is a source's `source` field as the sources tool lists it. Needs Work on This " +
+				"device.",
+			parameters: obj({ source: PluginSourceKey }),
+			structuredOutputSchema: SourcesChanged,
+			execute: async (args, _api, context) =>
+				changed(await agents((ref, ctx) => ref.removeSource(args, ctx), context)),
+		}),
+		defineTool({
+			name: UPDATE_TOOL,
+			description:
+				"Updates a plugin source to what its last update check found, or to its newest match now (no `source`: every " +
+				"source with an update found), and rolls it out. Answers each source's outcome and the rollout. `source` is " +
+				"a source's `source` field as the sources tool lists it. Needs Work on This device.",
+			parameters: obj({ source: opt(PluginSourceKey) }),
+			structuredOutputSchema: SourcesChanged,
+			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.update(args, ctx), context)),
+		}),
+		defineTool({
+			name: RETRY_TOOL,
+			description:
+				"Tries a plugin source's install or link again (after it failed, or a folder came back): it fetches, " +
+				"installs and rolls out code. Answers the source's outcome and the rollout. `source` is a source's `source` " +
+				"field as the sources tool lists it. Needs Work on This device.",
+			parameters: obj({ source: PluginSourceKey }),
+			structuredOutputSchema: SourcesChanged,
+			execute: async (args, _api, context) =>
+				changed(await agents((ref, ctx) => ref.retrySource(args, ctx), context)),
+		}),
+	];
+}
+
+/**
+ * The new plugin tool's answer: the made repository and its install (`made`), or `replaced`: the object answering the
+ * call was replaced before it returned (a reload of the control plugin's server facet), so the folder may have been
+ * made, and installed, or not; never made again.
+ */
+const NewToolAnswer = union([NewPluginAnswer, obj({ kind: lit("replaced"), folder: str() })]);
+
+/** The new plugin tool's answer (see `NewToolAnswer`). */
+type NewToolAnswer = Static<typeof NewToolAnswer>;
+
+/** What the new plugin tool says after the made folder: the commands to run there, and the guide. */
+const NEXT_STEPS =
+	"Next, in a shell in that folder: npm install --ignore-scripts, npm run format, npm run check, npm test, npm run " +
+	'test:page. Read the guide: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+	`p4's folder). Edit, then ${APPLY_TOOL}.`;
+
+/**
+ * `new`: a plugin repository in a new folder on the server's machine (`ServerRuntime.newPlugin`), added as a folder
+ * source. Not replay safe (it writes): a restart answers `interrupted`; the folder then exists and the sources say
+ * whether it was installed.
+ */
+function newTool(session: SessionId) {
+	return defineTool({
+		name: NEW_TOOL,
+		description:
+			"Creates a new Pi plugin in a new folder on the server's machine and installs it as a plugin source: " +
+			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
+			'Read the guide first: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+			"p4's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +
+			"`folder` is a full path or ~/…, new and outside every plugin root; `name` dot-separated kebab-case parts " +
+			'(acme.reading-list). Answers `{ kind: "made", folder, files, install, lines, failed }`: the folder always, ' +
+			"the install as the plugin sources answered it (an error result when it failed or isn't known). Needs Work " +
+			"on This device.",
+		parameters: NewPluginArgs,
+		structuredOutputSchema: NewToolAnswer,
+		execute: async (args, _api, context) => {
+			const made = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).new(args, ctx),
+				context,
+			).catch((error: unknown) => {
+				// The object the call waits on ended under it: the folder may have been made; it is never made again.
+				if (isChordError(error, "released")) return null;
+				throw error;
+			});
+			if (made === null)
+				return {
+					...answered<NewToolAnswer>({ kind: "replaced", folder: args.folder }),
+					output: [
+						{
+							type: "text" as const,
+							text:
+								`The control object was replaced before this call returned: ${args.folder} may have been ` +
+								`made and installed. Check it, and ${SOURCES_TOOL}; don't make it again.`,
+						},
+					],
+					isError: true,
+				};
+			return {
+				// An answer is JSON by its schema; its optional fields' `undefined` is TypeScript's alone.
+				...answered(made as NewToolAnswer & { [key: string]: JsonValue }),
+				output: [{ type: "text" as const, text: [`Made ${made.folder}`, ...made.lines, NEXT_STEPS].join("\n") }],
+				isError: made.failed,
+			};
+		},
+	});
+}
+
 /** An apply's text for the model and the card: what it applied, then the record's lines. */
 function appliedText({ plugins, record }: AgentApplied): string {
 	const count = plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`;
@@ -169,14 +489,4 @@ function appliedText({ plugins, record }: AgentApplied): string {
 		plugins.length === 0 ? "Applied: nothing changed" : `Applied: ${count} (${plugins.join(", ")})`,
 		...applyAnswer(record, RESTART_TOOL).lines,
 	].join("\n");
-}
-
-/** Whether an apply failed somewhere: a plugin failing on a host, a host failing, or the apply stopped. */
-function failedApply({ record }: AgentApplied): boolean {
-	return (
-		record.stopped !== null ||
-		record.steps.some(({ hosts }) =>
-			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
-		)
-	);
 }

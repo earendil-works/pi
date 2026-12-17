@@ -18,7 +18,7 @@ it("keeps hits and bookmarks on a live apply of the search facet", async () => {
 	try {
 		const search = join(root, "search");
 		await cp(new URL("../", import.meta.url), search, { recursive: true });
-		t = await testServer({ leaveOut: ["search"], plugins: [search] }, context);
+		t = await testServer({ leaveOut: ["search"], shipped: [search] }, context);
 		const index = await t.host.get(SearchIndex, {}, context);
 		const start = await index.bookmark(TRANSCRIPT, context);
 		assert.ok(start);

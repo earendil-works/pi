@@ -17,13 +17,20 @@ use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle,
 use std::os::windows::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_IO_PENDING, FALSE, FILETIME, GENERIC_READ, GENERIC_WRITE, HANDLE,
-    INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_IO_PENDING, FALSE, FILETIME, GENERIC_READ,
+    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, LocalFree, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
-use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+use windows_sys::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows_sys::Win32::Security::{
+    GetLengthSid, GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+    TOKEN_USER, TokenUser,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CREATE_ALWAYS, CreateFileW, FILE_APPEND_DATA,
     FILE_ATTRIBUTE_NORMAL, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_FIRST_PIPE_INSTANCE,
@@ -33,6 +40,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     MoveFileExW, OPEN_ALWAYS, OPEN_EXISTING, PIPE_ACCESS_INBOUND, PIPE_ACCESS_OUTBOUND, ReadFile,
     WriteFile,
 };
+use windows_sys::Win32::System::Console::HPCON;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -46,13 +54,15 @@ use windows_sys::Win32::System::Pipes::{
     CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateEventW, CreateProcessW,
-    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, GetProcessId,
-    GetProcessTimes, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
-    OpenProcess, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-    PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, ResumeThread,
-    STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
-    WaitForSingleObject,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
+    CREATE_UNICODE_ENVIRONMENT, CreateEventW, CreateProcessW, DETACHED_PROCESS,
+    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
+    GetExitCodeProcess, GetProcessId, GetProcessTimes, INFINITE, InitializeProcThreadAttributeList,
+    LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcess, OpenProcessToken,
+    PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_TERMINATE, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
+    UpdateProcThreadAttribute, WaitForSingleObject,
 };
 use windows_sys::Win32::System::WindowsProgramming::PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
 use windows_sys::core::BOOL;
@@ -144,17 +154,16 @@ pub fn home() -> String {
 
 /// A NUL-terminated wide path; an embedded NUL fails like the standard library's path conversion (Node rejects such
 /// paths before any system call, which the client reports with the same code).
-fn wide(text: &str) -> io::Result<Vec<u16>> {
-    if text.contains('\0') {
+pub fn wide(text: impl AsRef<OsStr>) -> io::Result<Vec<u16>> {
+    let mut wide: Vec<u16> = text.as_ref().encode_wide().collect();
+    if wide.contains(&0) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "path contains a NUL byte",
         ));
     }
-    Ok(OsStr::new(text)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect())
+    wide.push(0);
+    Ok(wide)
 }
 
 /// libuv's `fs__mkdtemp`: `prefix` plus six characters from `[a-zA-Z0-9]`, retried while the name exists.
@@ -296,38 +305,33 @@ pub fn remove_file(path: &str) -> io::Result<()> {
 pub trait Pipe: AsRawHandle {}
 impl<T: AsRawHandle> Pipe for T {}
 
-/// The writing end, as `Pipe`.
-pub trait WritePipe: AsRawHandle {}
-impl<T: AsRawHandle> WritePipe for T {}
-
 /// How long one wait for an overlapped operation lasts before `stop` is looked at again.
 const STOP_POLL_MS: u32 = 100;
 
-/// Overlapped operations on one pipe handle, each completed or cancelled by the thread that started it, so nothing is
-/// left pending on a buffer that goes away.
+/// The event of overlapped operations, one at a time, each completed or cancelled by the thread that started it, so
+/// nothing is left pending on a buffer that goes away.
 struct Overlapped {
-    handle: HANDLE,
     event: OwnedHandle,
 }
 
 impl Overlapped {
-    fn new(pipe: &impl AsRawHandle) -> io::Result<Overlapped> {
+    fn new() -> io::Result<Overlapped> {
         // SAFETY: a manual-reset, unnamed event; ReadFile and WriteFile reset it when they start.
         let event = unsafe { CreateEventW(std::ptr::null(), TRUE, FALSE, std::ptr::null()) };
         if event.is_null() {
             return Err(io::Error::last_os_error());
         }
         Ok(Overlapped {
-            handle: pipe.as_raw_handle() as HANDLE,
             // SAFETY: the event created above, owned from here on.
             event: unsafe { OwnedHandle::from_raw_handle(event as _) },
         })
     }
 
-    /// Run one operation `start` begins with the `OVERLAPPED` it is given; the bytes it transferred, or `None` once
-    /// `stop` was set while it waited, after cancelling it.
+    /// Run one operation on `handle` that `start` begins with the `OVERLAPPED` it is given; the bytes it transferred,
+    /// or `None` once `stop` was set while it waited, after cancelling it.
     fn run(
         &self,
+        handle: HANDLE,
         stop: &AtomicBool,
         start: impl FnOnce(*mut OVERLAPPED) -> BOOL,
     ) -> io::Result<Option<u32>> {
@@ -344,7 +348,7 @@ impl Overlapped {
             // SAFETY: the event outlives the wait.
             let waited = unsafe { WaitForSingleObject(overlapped.hEvent, STOP_POLL_MS) };
             if waited == WAIT_OBJECT_0 {
-                return self.result(&overlapped, FALSE).map(Some);
+                return result(handle, &overlapped, FALSE).map(Some);
             }
             if waited == WAIT_TIMEOUT && !stop.load(Ordering::SeqCst) {
                 continue;
@@ -352,36 +356,37 @@ impl Overlapped {
             let failure = (waited != WAIT_TIMEOUT).then(io::Error::last_os_error);
             // SAFETY: cancels only this operation, then waits for it to finish before `overlapped` and the caller's
             // buffer go away.
-            unsafe { CancelIoEx(self.handle, &overlapped) };
-            let _ = self.result(&overlapped, TRUE);
+            unsafe { CancelIoEx(handle, &overlapped) };
+            let _ = result(handle, &overlapped, TRUE);
             return failure.map_or(Ok(None), Err);
         }
     }
+}
 
-    fn result(&self, overlapped: &OVERLAPPED, wait: BOOL) -> io::Result<u32> {
-        let mut transferred = 0u32;
-        // SAFETY: the OVERLAPPED of an operation started on this handle.
-        if unsafe { GetOverlappedResult(self.handle, overlapped, &mut transferred, wait) } == FALSE
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(transferred)
+/// What the overlapped operation on `handle` transferred, waiting for its end with `wait`.
+fn result(handle: HANDLE, overlapped: &OVERLAPPED, wait: BOOL) -> io::Result<u32> {
+    let mut transferred = 0u32;
+    // SAFETY: the OVERLAPPED of an operation started on this handle.
+    if unsafe { GetOverlappedResult(handle, overlapped, &mut transferred, wait) } == FALSE {
+        return Err(io::Error::last_os_error());
     }
+    Ok(transferred)
 }
 
 /// Read `pipe` until it ends, `on_data` returns false, or `stop` is set (looked at every 100 ms, also while no output
 /// arrives); the pipe closes when this returns.
 pub fn read_pipe(pipe: impl Pipe, stop: &AtomicBool, mut on_data: impl FnMut(&[u8]) -> bool) {
-    let Ok(io) = Overlapped::new(&pipe) else {
+    let Ok(io) = Overlapped::new() else {
         return;
     };
+    let handle = pipe.as_raw_handle() as HANDLE;
     let mut buffer = vec![0u8; 64 * 1024];
     while !stop.load(Ordering::SeqCst) {
-        let read = io.run(stop, |overlapped| {
+        let read = io.run(handle, stop, |overlapped| {
             // SAFETY: the buffer outlives the operation, which `run` completes or cancels before returning.
             unsafe {
                 ReadFile(
-                    io.handle,
+                    handle,
                     buffer.as_mut_ptr(),
                     buffer.len() as u32,
                     std::ptr::null_mut(),
@@ -401,35 +406,50 @@ pub fn read_pipe(pipe: impl Pipe, stop: &AtomicBool, mut on_data: impl FnMut(&[u
     }
 }
 
-/// Write all of `bytes`, waiting while the program does not read; false once the pipe is closed or `stop` is set
-/// (looked at every 100 ms, also while the write waits).
-pub fn write_pipe(pipe: &mut impl WritePipe, mut bytes: &[u8], stop: &AtomicBool) -> bool {
-    let Ok(io) = Overlapped::new(pipe) else {
-        return false;
-    };
-    while !bytes.is_empty() {
-        if stop.load(Ordering::SeqCst) {
-            return false;
-        }
-        let length = bytes.len().min(u32::MAX as usize) as u32;
-        let written = io.run(stop, |overlapped| {
-            // SAFETY: `bytes` outlives the operation, which `run` completes or cancels before returning.
-            unsafe {
-                WriteFile(
-                    io.handle,
-                    bytes.as_ptr(),
-                    length,
-                    std::ptr::null_mut(),
-                    overlapped,
-                )
-            }
-        });
-        match written {
-            Ok(Some(written)) if written > 0 => bytes = &bytes[written as usize..],
-            _ => return false,
-        }
+/// The daemon's end of a pipe a writer thread writes, with the event of its overlapped writes made once, so a write can
+/// stop when the program settles.
+pub struct PipeWriter<P> {
+    pipe: P,
+    io: Overlapped,
+}
+
+impl<P: AsRawHandle> PipeWriter<P> {
+    /// Make the event `pipe`'s writes wait on.
+    pub fn new(pipe: P) -> io::Result<PipeWriter<P>> {
+        Ok(PipeWriter {
+            pipe,
+            io: Overlapped::new()?,
+        })
     }
-    true
+
+    /// Write all of `bytes`, waiting while the program does not read; false once the pipe is closed or `stop` is set
+    /// (looked at every 100 ms, also while the write waits).
+    pub fn write_all(&mut self, mut bytes: &[u8], stop: &AtomicBool) -> bool {
+        let handle = self.pipe.as_raw_handle() as HANDLE;
+        while !bytes.is_empty() {
+            if stop.load(Ordering::SeqCst) {
+                return false;
+            }
+            let length = bytes.len().min(u32::MAX as usize) as u32;
+            let written = self.io.run(handle, stop, |overlapped| {
+                // SAFETY: `bytes` outlives the operation, which `run` completes or cancels before returning.
+                unsafe {
+                    WriteFile(
+                        handle,
+                        bytes.as_ptr(),
+                        length,
+                        std::ptr::null_mut(),
+                        overlapped,
+                    )
+                }
+            });
+            match written {
+                Ok(Some(written)) if written > 0 => bytes = &bytes[written as usize..],
+                _ => return false,
+            }
+        }
+        true
+    }
 }
 
 /// libuv's `search_path` for an argv command: a name with a directory is tried as given, otherwise the working
@@ -460,14 +480,8 @@ pub fn resolve_program(
             .into_iter()
             .find(|path| path.is_file())
     } else {
-        let path_variable = env
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
-            .and_then(|(_, value)| value.as_str().map(str::to_string))
-            .or_else(|| std::env::var("PATH").ok())
-            .unwrap_or_default();
         std::iter::once(std::path::PathBuf::from(cwd))
-            .chain(std::env::split_paths(&path_variable))
+            .chain(path_directories(env))
             .flat_map(|directory| candidates(&directory.join(program)))
             .find(|path| path.is_file())
     };
@@ -480,6 +494,19 @@ pub fn resolve_program(
         ));
     }
     Ok(found.to_string_lossy().into_owned())
+}
+
+/// The directories of `PATH`: the request's (its name in any case), else the daemon's.
+pub fn path_directories(env: &Map<String, Value>) -> Vec<std::path::PathBuf> {
+    std::env::split_paths(&variable(env, "PATH").unwrap_or_default()).collect()
+}
+
+/// An environment variable as a command gets it: the request's (its name in any case), else the daemon's.
+pub fn variable(env: &Map<String, Value>, name: &str) -> Option<String> {
+    env.iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .and_then(|(_, value)| value.as_str().map(str::to_string))
+        .or_else(|| std::env::var(name).ok())
 }
 
 /// Node's `isLegacyWslBashPath`: `^[a-z]:\\windows\\(system32|sysnative)\\bash\.exe$`, case-insensitive.
@@ -676,7 +703,7 @@ fn child_environment(env: &Map<String, Value>, inherit_env: bool) -> Vec<(String
 }
 
 /// A started command: its process and the daemon's ends of its pipes, as the standard library's `Child` has them. The
-/// pipes are opened for overlapped I/O, which `read_pipe` and `write_pipe` use.
+/// pipes are opened for overlapped I/O, which `read_pipe` and `PipeWriter` use.
 pub struct Child {
     process: OwnedHandle,
     pid: u32,
@@ -757,26 +784,137 @@ pub fn spawn(
     };
     let (our_stdout, their_stdout) = pipe(Flow::FromChild)?;
     let (our_stderr, their_stderr) = pipe(Flow::FromChild)?;
-    let mut line = wide(&command_line(program, args))?;
-    let environment = environment_block(launch.env, launch.inherit_env)?;
-    let cwd = wide(launch.cwd)?;
     let handles =
         [&their_stdin, &their_stdout, &their_stderr].map(|handle| handle.as_raw_handle() as HANDLE);
+    let (mut child, group) = start(program, args, launch, Streams::Handles(&handles))?;
+    child.stdin = our_stdin;
+    child.stdout = Some(our_stdout);
+    child.stderr = Some(our_stderr);
+    Ok((child, group))
+}
+
+/// Start `program` as `spawn` does, but attached to the pseudo-console `console` (`pty::windows`), which gives it its
+/// standard streams: it inherits no handle and has no pipes of the daemon's.
+pub fn spawn_in_console(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    console: HPCON,
+) -> io::Result<(Child, Group)> {
+    start(program, args, launch, Streams::Console(console))
+}
+
+/// Where a started program's standard streams go.
+enum Streams<'a> {
+    /// Its three standard handles, which are all it inherits; its window is hidden.
+    Handles(&'a [HANDLE; 3]),
+    /// A pseudo-console. Its standard handles are set, but null: otherwise a program started from a process with
+    /// redirected stdio, as the daemon is, writes to the daemon's stdout instead of the console.
+    Console(HPCON),
+}
+
+/// Create the process suspended, put it in its group, and let it run.
+fn start(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    streams: Streams,
+) -> io::Result<(Child, Group)> {
+    let (child, thread) = create(program, args, launch, streams, CREATE_SUSPENDED)?;
+    let fail = |child: Child, error: io::Error| {
+        // SAFETY: a valid process handle; the process never ran.
+        unsafe { TerminateProcess(child.process.as_raw_handle() as HANDLE, 1) };
+        Err(error)
+    };
+    let group = match group(&child) {
+        Ok(group) => group,
+        Err(error) => return fail(child, error),
+    };
+    // SAFETY: the main thread's handle, created suspended above.
+    if unsafe { ResumeThread(thread.as_raw_handle() as HANDLE) } == u32::MAX {
+        return fail(child, io::Error::last_os_error());
+    }
+    Ok((child, group))
+}
+
+/// Start `program` outside every group of the daemon's, for a process that outlives it (a kept terminal's holder):
+/// without a console (`DETACHED_PROCESS`), out of a job the daemon runs in where that job allows it (Node's job for its
+/// children does, silently; one that forbids it keeps the program in it), and in no job of the daemon's. Its stdin and
+/// stdout are pipes (the daemon's ends overlapped, for `read_pipe` and `PipeWriter`), its stderr the null device, and
+/// those are all it inherits. It runs in the system folder, which is never removed while it runs there.
+pub fn spawn_detached(program: &str, args: &[String]) -> io::Result<Child> {
+    let (our_stdin, their_stdin) = pipe(Flow::ToChild)?;
+    let (our_stdout, their_stdout) = pipe(Flow::FromChild)?;
+    let their_stderr = open_inheritable(
+        &wide("NUL")?,
+        GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+    )?;
+    let handles =
+        [&their_stdin, &their_stdout, &their_stderr].map(|handle| handle.as_raw_handle() as HANDLE);
+    let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let launch = Launch {
+        cwd: &system,
+        env: &Map::new(),
+        inherit_env: true,
+    };
+    let detached = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    let created = create(
+        program,
+        args,
+        &launch,
+        Streams::Handles(&handles),
+        detached | CREATE_BREAKAWAY_FROM_JOB,
+    );
+    // A job that forbids breaking away refuses the start; then the program stays in that job, as everything else does.
+    let created = match created {
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+            create(program, args, &launch, Streams::Handles(&handles), detached)
+        }
+        other => other,
+    };
+    let (mut child, _thread) = created?;
+    child.stdin = Some(our_stdin);
+    child.stdout = Some(our_stdout);
+    Ok(child)
+}
+
+/// `CreateProcessW` with `streams` and the creation flags `flags` adds; the process and its main thread.
+fn create(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    streams: Streams,
+    flags: u32,
+) -> io::Result<(Child, OwnedHandle)> {
+    let mut line = wide(command_line(program, args))?;
+    let environment = environment_block(launch.env, launch.inherit_env)?;
+    let cwd = wide(launch.cwd)?;
     let policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
     let mut attributes = AttributeList::new(2)?;
-    attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &handles)?;
-    if keeps_children_in_package(program) {
-        attributes.set(PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy)?;
-    }
     // SAFETY: zeroed structs are valid; the fields set are what the call reads.
     let mut startup: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
     startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    [
-        startup.StartupInfo.hStdInput,
-        startup.StartupInfo.hStdOutput,
-        startup.StartupInfo.hStdError,
-    ] = handles;
+    let (inherit, window) = match streams {
+        Streams::Handles(handles) => {
+            attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles)?;
+            [
+                startup.StartupInfo.hStdInput,
+                startup.StartupInfo.hStdOutput,
+                startup.StartupInfo.hStdError,
+            ] = *handles;
+            // Ignored with `DETACHED_PROCESS`, which has no console at all.
+            (TRUE, CREATE_NO_WINDOW)
+        }
+        Streams::Console(console) => {
+            attributes.set_console(console)?;
+            (FALSE, 0)
+        }
+    };
+    if keeps_children_in_package(program) {
+        attributes.set(PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy)?;
+    }
     startup.lpAttributeList = attributes.pointer();
     // SAFETY: as above.
     let mut information: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
@@ -787,11 +925,8 @@ pub fn spawn(
             line.as_mut_ptr(),
             std::ptr::null(),
             std::ptr::null(),
-            TRUE,
-            CREATE_SUSPENDED
-                | CREATE_NO_WINDOW
-                | CREATE_UNICODE_ENVIRONMENT
-                | EXTENDED_STARTUPINFO_PRESENT,
+            inherit,
+            flags | window | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
             environment.as_ptr().cast(),
             cwd.as_ptr(),
             &startup.StartupInfo,
@@ -811,24 +946,11 @@ pub fn spawn(
     let child = Child {
         process,
         pid: information.dwProcessId,
-        stdin: our_stdin,
-        stdout: Some(our_stdout),
-        stderr: Some(our_stderr),
+        stdin: None,
+        stdout: None,
+        stderr: None,
     };
-    let fail = |child: Child, error: io::Error| {
-        // SAFETY: a valid process handle; the process never ran.
-        unsafe { TerminateProcess(child.process.as_raw_handle() as HANDLE, 1) };
-        Err(error)
-    };
-    let group = match group(&child) {
-        Ok(group) => group,
-        Err(error) => return fail(child, error),
-    };
-    // SAFETY: the main thread's handle, created suspended above.
-    if unsafe { ResumeThread(thread.as_raw_handle() as HANDLE) } == u32::MAX {
-        return fail(child, io::Error::last_os_error());
-    }
-    Ok((child, group))
+    Ok((child, thread))
 }
 
 /// The packaged apps `keeps_children_in_package` starts so that their children stay in the job, by the file name of
@@ -922,14 +1044,47 @@ impl<'a> AttributeList<'a> {
 
     /// Set `attribute` to `value`.
     fn set<T>(&mut self, attribute: u32, value: &'a T) -> io::Result<()> {
-        // SAFETY: an initialized list; `value` outlives it (`'a`).
+        // SAFETY: `value` outlives the list (`'a`).
+        unsafe {
+            self.update(
+                attribute,
+                (value as *const T).cast(),
+                std::mem::size_of::<T>(),
+            )
+        }
+    }
+
+    /// Attach the process to the pseudo-console `console`. This attribute's value is the console's handle itself, not
+    /// a pointer to it.
+    fn set_console(&mut self, console: HPCON) -> io::Result<()> {
+        // SAFETY: the value is the handle, which the list holds as it is; nothing is pointed to.
+        unsafe {
+            self.update(
+                PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                console as *const std::ffi::c_void,
+                std::mem::size_of::<HPCON>(),
+            )
+        }
+    }
+
+    /// `UpdateProcThreadAttribute` with `value` of `size` as the call takes it.
+    ///
+    /// # Safety
+    /// What `value` points to, if anything, must outlive the list.
+    unsafe fn update(
+        &mut self,
+        attribute: u32,
+        value: *const std::ffi::c_void,
+        size: usize,
+    ) -> io::Result<()> {
+        // SAFETY: an initialized list; the caller keeps a pointed-to value alive.
         let set = unsafe {
             UpdateProcThreadAttribute(
                 self.pointer(),
                 0,
                 attribute as usize,
-                (value as *const T).cast(),
-                std::mem::size_of::<T>(),
+                value,
+                size,
                 std::ptr::null_mut(),
                 std::ptr::null(),
             )
@@ -948,8 +1103,149 @@ impl Drop for AttributeList<'_> {
     }
 }
 
+/// A security descriptor whose access list grants this process's user full access and nobody else any. A named pipe's
+/// default one lets every user read, while a Unix pipe or socket in a private folder is the user's alone.
+pub struct UserOnly(PSECURITY_DESCRIPTOR);
+
+// SAFETY: the descriptor is read-only memory, made once and kept for the process's life (`this_user`).
+unsafe impl Send for UserOnly {}
+// SAFETY: as above; nothing writes it after it was made.
+unsafe impl Sync for UserOnly {}
+
+impl UserOnly {
+    /// The descriptor admitting only the user `sid` (`S-1-5-21-…`).
+    fn admitting(sid: &str) -> io::Result<UserOnly> {
+        let sddl = wide(format!("D:P(A;;GA;;;{sid})"))?;
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: a NUL-terminated wide SDDL string; the call allocates the descriptor, freed on drop.
+        if unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                std::ptr::null_mut(),
+            )
+        } == FALSE
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(UserOnly(descriptor))
+    }
+
+    /// Security attributes with this descriptor, for a handle that is not inherited.
+    pub fn attributes(&self) -> SECURITY_ATTRIBUTES {
+        SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: self.0,
+            bInheritHandle: FALSE,
+        }
+    }
+}
+
+impl Drop for UserOnly {
+    fn drop(&mut self) {
+        // SAFETY: the descriptor `admitting` allocated, freed once.
+        unsafe { LocalFree(self.0) };
+    }
+}
+
+/// This process's user: its SID, as bytes and as text, and the descriptor admitting only it.
+struct ThisUser {
+    sid: Vec<u8>,
+    text: String,
+    access: UserOnly,
+}
+
+/// This process's user, made on first use. A failure is not kept: the next call tries again.
+fn this_user() -> io::Result<&'static ThisUser> {
+    static USER: OnceLock<ThisUser> = OnceLock::new();
+    if let Some(user) = USER.get() {
+        return Ok(user);
+    }
+    // SAFETY: the pseudo-handle of this process, valid without closing.
+    let sid = process_user(unsafe { GetCurrentProcess() })?;
+    let text = sid_text(&sid)?;
+    let access = UserOnly::admitting(&text)?;
+    // A thread that made it at the same time keeps the first; this copy is dropped.
+    Ok(USER.get_or_init(|| ThisUser { sid, text, access }))
+}
+
+/// The `UserOnly` descriptor of this process's user.
+pub fn user_only() -> io::Result<&'static UserOnly> {
+    this_user().map(|user| &user.access)
+}
+
+/// This process's user, as a SID string (`S-1-5-21-…`).
+pub fn user_sid() -> io::Result<&'static str> {
+    this_user().map(|user| user.text.as_str())
+}
+
+/// Whether the process `pid` runs as this process's user.
+pub fn same_user(pid: u32) -> bool {
+    let Ok(user) = this_user() else {
+        return false;
+    };
+    // SAFETY: a plain query; the handle is owned from here.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
+    if process.is_null() {
+        return false;
+    }
+    // SAFETY: the handle opened above.
+    let process = unsafe { OwnedHandle::from_raw_handle(process as _) };
+    // Two SIDs are equal byte for byte exactly when `EqualSid` says so.
+    process_user(process.as_raw_handle() as HANDLE).is_ok_and(|sid| sid == user.sid)
+}
+
+/// The user of the process `process`, as a SID's bytes.
+fn process_user(process: HANDLE) -> io::Result<Vec<u8>> {
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: a process handle with query access; the token is owned from here.
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == FALSE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the token opened above.
+    let token = unsafe { OwnedHandle::from_raw_handle(token as _) };
+    // TOKEN_USER and the SID after it: a SID has at most 68 bytes.
+    let mut buffer = [0usize; 16];
+    let mut size = 0u32;
+    // SAFETY: a buffer of the given size, aligned for TOKEN_USER.
+    if unsafe {
+        GetTokenInformation(
+            token.as_raw_handle() as HANDLE,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buffer) as u32,
+            &mut size,
+        )
+    } == FALSE
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the call wrote a TOKEN_USER at the buffer's start, whose SID lies in the buffer and is valid.
+    unsafe {
+        let sid = (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        Ok(std::slice::from_raw_parts(sid.cast::<u8>(), GetLengthSid(sid) as usize).to_vec())
+    }
+}
+
+/// A SID's text (`S-1-5-21-…`).
+fn sid_text(sid: &[u8]) -> io::Result<String> {
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: a valid SID, which the call only reads; it allocates the string, freed below.
+    if unsafe { ConvertSidToStringSidW(sid.as_ptr().cast_mut().cast(), &mut text) } == FALSE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a NUL-terminated string the call allocated, freed once read.
+    unsafe {
+        let length = (0..).take_while(|&index| *text.add(index) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast());
+        Ok(sid)
+    }
+}
+
 /// Which way a standard stream's pipe carries data.
-enum Flow {
+pub enum Flow {
     ToChild,
     FromChild,
 }
@@ -958,12 +1254,12 @@ enum Flow {
 const PIPE_BUFFER: u32 = 64 * 1024;
 
 /// A pipe for one standard stream: the daemon's end, opened for overlapped I/O, and the command's, inheritable. Its end
-/// is inheritable from its creation until `spawn` closes it, so a child the standard library starts meanwhile
-/// elsewhere in the daemon (`where bash.exe`) gets a copy too, until it exits; commands get only their own (the
-/// handle list).
-fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
+/// is inheritable from its creation until `spawn` (or `pty::windows::spawn`, once the console has its copy) closes it,
+/// so a child the standard library starts meanwhile elsewhere in the daemon (`where bash.exe`) gets a copy too, until
+/// it exits; commands get only their own (the handle list).
+pub fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let name = wide(&format!(
+    let name = wide(format!(
         r"\\.\pipe\pi-env-{}-{}-{:x}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed),
@@ -974,7 +1270,10 @@ fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
         Flow::ToChild => (PIPE_ACCESS_OUTBOUND, GENERIC_READ | FILE_WRITE_ATTRIBUTES),
         Flow::FromChild => (PIPE_ACCESS_INBOUND, GENERIC_WRITE | FILE_READ_ATTRIBUTES),
     };
-    // SAFETY: a NUL-terminated wide name; the handle is owned from here.
+    // Only this user may open it, as only the daemon may open a Unix pipe: another user can't even race the daemon's
+    // own open of the other end.
+    let attributes = user_only()?.attributes();
+    // SAFETY: a NUL-terminated wide name and security attributes that outlive the call; the handle is owned from here.
     let ours = unsafe {
         let handle = CreateNamedPipeW(
             name.as_ptr(),
@@ -984,7 +1283,7 @@ fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
             PIPE_BUFFER,
             PIPE_BUFFER,
             0,
-            std::ptr::null(),
+            &attributes,
         );
         if handle == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
@@ -1313,6 +1612,76 @@ pub fn path_identity(path: &str, metadata: &Metadata, follow: bool) -> (u64, u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_pipe_admits_only_this_user() {
+        use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        let (ours, _theirs) = pipe(Flow::FromChild).unwrap();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: a valid pipe handle; the call allocates the descriptor, freed below.
+        unsafe {
+            assert_eq!(
+                GetSecurityInfo(
+                    ours.as_raw_handle() as HANDLE,
+                    SE_KERNEL_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut descriptor,
+                ),
+                0
+            );
+        }
+        let sddl = dacl_text(descriptor);
+        // SAFETY: the descriptor GetSecurityInfo allocated.
+        unsafe { LocalFree(descriptor) };
+        // Protected (no inherited entries), one entry: full access for this user, nobody else. Rendered the same way,
+        // as SDDL names some users by an alias (`LA` for the built-in Administrator a CI runner may run as).
+        let expected = wide(format!("D:P(A;;FA;;;{})", user_sid().unwrap())).unwrap();
+        let mut made: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: a NUL-terminated wide SDDL string; the descriptor is freed when `UserOnly` drops.
+        let made = unsafe {
+            assert_ne!(
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    expected.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut made,
+                    std::ptr::null_mut(),
+                ),
+                FALSE
+            );
+            UserOnly(made)
+        };
+        assert_eq!(sddl, dacl_text(made.0));
+    }
+
+    /// A descriptor's access list as SDDL.
+    fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> String {
+        use windows_sys::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW;
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: a valid descriptor; the call allocates the string, freed once read.
+        unsafe {
+            assert_ne!(
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    descriptor,
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &mut text,
+                    std::ptr::null_mut(),
+                ),
+                FALSE
+            );
+            let length = (0..).take_while(|&index| *text.add(index) != 0).count();
+            let sddl = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+            LocalFree(text.cast());
+            sddl
+        }
+    }
+
     use std::io::Read;
     use std::sync::mpsc;
     use std::time::Duration;

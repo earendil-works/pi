@@ -120,10 +120,10 @@ async function signedInAgainDuringFetch(t: TestContext, ids: readonly string[], 
 	});
 }
 
-/** A new login of model provider `provider` at `providerType` with API key `key`, following `variable` when given. */
-async function signIn(provider: ProviderId, providerType: string, key: string, variable?: string) {
+/** A new login of model provider `provider` at `providerType` with API key `key`. */
+async function signIn(provider: ProviderId, providerType: string, key: string) {
 	const store = await s!.host.get(ModelProviderStore, {}, context);
-	await store.create(await held(provider, providerType, key, variable), context);
+	await store.create(await held(provider, providerType, key), context);
 }
 
 /** Model provider `provider` at `providerType` signs in again, with API key `key`. */
@@ -132,8 +132,8 @@ async function signInAgain(provider: ProviderId, providerType: string, key: stri
 	await store.replace(await held(provider, providerType, key), context);
 }
 
-/** A finished sign-in of model provider `provider` at `providerType` with API key `key` (following `variable`). */
-function held(provider: ProviderId, providerType: string, key: string, variable?: string) {
+/** A finished sign-in of model provider `provider` at `providerType` with API key `key`. */
+function held(provider: ProviderId, providerType: string, key: string) {
 	return holdProviderSignIn(
 		s!.host,
 		{
@@ -141,7 +141,6 @@ function held(provider: ProviderId, providerType: string, key: string, variable?
 			providerType: own.providerType(providerType),
 			flow: flowOf(builtInKindOf(providerType)!),
 			credential: { type: "api_key", key },
-			...(variable === undefined ? {} : { source: { kind: "env" as const, variable } }),
 		},
 		context,
 	);
@@ -262,21 +261,6 @@ describe("a Radius login", () => {
 });
 
 describe("when a login's list is fetched again", () => {
-	it("fetches at once with a followed variable's new key", async () => {
-		const ids = await started();
-		stand.answer = byKey(ids);
-		const thing = await s!.thing();
-		await signIn(thing, "openrouter", "k", "OPENROUTER_API_KEY");
-		await accountModelsOf(s!, thing, "openrouter", (rows) => rows.length === 2);
-		const store = await s!.host.get(ModelProviderStore, {}, context);
-		assert.deepEqual(await store.keyChanged({ variable: "OPENROUTER_API_KEY", key: "k2" }, context), {
-			changed: true,
-			failed: false,
-		});
-		const rows = await accountModelsOf(s!, thing, "openrouter", (rows) => rows.length === 1);
-		assert.deepEqual(idsOf(rows), [ids[2]]);
-	});
-
 	it("fetches at once when OpenRouter's pi.dev catalog is another than the one its list was built from", async () => {
 		const ids = await started({ modelCatalogOrigin: stand.origin });
 		const fresh = { ...(await definitionOf(ids[0]!)), id: "x/new", name: "x/new" };
@@ -562,3 +546,52 @@ function gatewayModel(id: string) {
 		maxTokens: 8_000,
 	};
 }
+
+describe("an own list's key source", () => {
+	// A reviewer's reproduction: a proxy's key was sent to OpenRouter's own address for the key's list.
+	it("fetches at the configured address, never the default one, with a proxy's key", async () => {
+		const ids = await started();
+		const targets: string[] = [];
+		mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+			targets.push(input instanceof Request ? input.url : String(input));
+			return Response.json({ data: [{ id: ids[0] }] });
+		});
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const config = await store.setConnection(
+			{ provider, owner: true, patch: { baseUrl: `${stand.origin}/proxy` } },
+			context,
+		);
+		await store.signInAt(
+			{ signIn: await held(provider, "openrouter", "test-proxy"), revision: config.revision },
+			context,
+		);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+			assert.deepEqual(targets, [`${stand.origin}/proxy/models/user`]);
+		});
+	});
+
+	// A reviewer's reproduction: owners' key values have no secret token, so one's list stayed shown for the next.
+	it("drops the list of an owner's former key value and fetches again", async () => {
+		const ids = await started();
+		stand.answer = byKey(ids);
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const config = await store.setKeyValue({ provider, keyValue: "!echo k", revision: own.revision("") }, context);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+			const before = account.refreshedAt.value;
+			await store.setKeyValue({ provider, keyValue: "!echo k2", revision: config.revision }, ctx);
+			const rows = await accountModelsOf(s!, provider, "openrouter");
+			assert.notDeepEqual(sorted(idsOf(rows)), sorted(ids.slice(0, 2)), "not the former key's list");
+			await until(
+				account.refreshedAt,
+				(now) => now.kind === "refreshed" && now !== before,
+				within("the new key's list", ctx),
+			);
+		});
+	});
+});

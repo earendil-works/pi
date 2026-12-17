@@ -34,9 +34,11 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   and what a make hands over", "I want to test my kind's server side"; a setting, one thing in Pi, events or a later
   change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §5 for its view, §14 for lists. Changing stored data: the next task.
-- **Source:** notes, the model kind: `plugins/notes/contract.ts` (`NotesKind`), `store.ts` (`NotesStore`),
-  `server.ts` (a paged list per caller `notesList`, a page read now `pageOf`); tested in `test/server.test.ts`, its
-  plans in `test/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
+- **Source:** the model kind is Markdown documents (`pi.markdown-documents`, which took over notes):
+  `plugins/markdown-documents/contract.ts` (`DocumentKind`, its text's members), `server.ts` (`thingServer` with the
+  text, `Text.start` in `making`); tested in `test/server.test.ts`. A store with a table and a named query read live:
+  `plugins/html-widgets/store.ts` (`WidgetsStore`), `server.ts` (`newestOf`), its plans in `test/plans.test.ts`. The
+  smallest
   kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
   Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
@@ -74,7 +76,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a gate on my kind's tool". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** an acting kind's tools: `plugins/notes/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
+- **Source:** an acting kind's tools: `plugins/markdown-documents/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
   `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone:
   `plugins/prompt/worker.ts`; files read through the request's environment: `plugins/prompt/project-context.ts`;
   `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
@@ -99,7 +101,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   "I want a control in the window's title bar", "I want a sheet that Back closes", "I want the
   built-in Settings and Share", "I want texts in the reader's language", "I want to test my page components fast".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
-- **Source:** `plugins/notes/notes-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
+- **Source:** `plugins/markdown-documents/document-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
   `src/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
 - **Chord:** `packages/chord/docs/shared-holds/design.md`; `packages/chord/src/react/`.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
@@ -186,6 +188,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
+| `radius-sharing.md` | 6.7k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
 | `pi-roam.md` | 1.5k | what Pi and Pi Roam are, for agents in every Pi: the overview the docs tools start with |
 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is
@@ -202,7 +205,7 @@ repository address (`https://github.com/earendil-works/pi/blob/main/apps/p4/docs
 | --- | --- |
 | `src/` | the base (a restart changes it): `bin.ts` (the command), `server.ts`, `worker.ts`, `app.ts`, `web/` |
 | `src/api/v1/` | the API plugins import |
-| `plugins/` | the built-in plugins, one repository (`plugins/package.json`: `"chord": { "plugins": ["*"] }`, no `package.json` per plugin), one line each in `../README.md`; `notes` is the model kind |
+| `plugins/` | the built-in plugins, one repository (`plugins/package.json`: `"chord": { "plugins": ["*"] }`, no `package.json` per plugin), one line each in `../README.md`; `markdown-documents` is the model kind (it took over notes) |
 | `test/`, `bench/` | the base's tests, its harness, benches; a plugin's tests are in its `test/` |
 
 ### Chord: what to read for which question

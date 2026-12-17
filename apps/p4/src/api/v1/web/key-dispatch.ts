@@ -6,15 +6,16 @@
 // start and walk outwards (`scope-walk.ts`), where at each scope the first bound command it has a handler for runs,
 // unless a two-step key of a command handled on the walk starts with this press (then it is a pending first step,
 // consumed, with a hint, until the next press completes it, or Escape, a focus change, a click or a change of the
-// bindings ends it). Off a Mac a Ctrl press inside a scope that keeps its Ctrl chords (a terminal) is considered beyond
-// it only for keys flagged `inKeptViews`, a second step too. A key's args are checked against the command's schema, a
-// key whose args fail skipped (a two-step one's at its first step). A held key's repeats run only a command that
-// `repeats`; the others' are consumed and run nothing (decided: the first press took the key, so its repeats are the
-// command's, never the browser's). A handler's promise is watched, not awaited: a rejection or a page action's failed
-// `Result` goes to the command menu to show (`CommandMenu`'s `failed`); its `{ page }` answer goes there to open. Each
-// decision goes to the key log (`KeyLog`) as it is made, the press's details (`KeyPress`) built only while one is
-// contributed. `decide` is pure over the press and the page's state, so `useCommandTakes` asks it what the dispatcher
-// would do. Browser only.
+// bindings ends it). A first press that types a control character (`isControlKey`: Ctrl+C, Ctrl+R) inside a scope that
+// keeps them (a terminal) is the content's: only the handlers in that scope and inside it are asked; every other key,
+// and the second step of a key already started, walks on as anywhere. A key's args are checked against the command's
+// schema, a key whose args fail skipped (a two-step one's at its first step). A held key's repeats run only a command
+// that `repeats`; the others' are consumed and run nothing (decided: the first press took the key, so its repeats are
+// the command's, never the browser's). A handler's promise is watched, not awaited: a rejection or a page action's
+// failed `Result` goes to the command menu to show (`CommandMenu`'s `failed`); its `{ page }` answer goes there to
+// open. Each decision goes to the key log (`KeyLog`) as it is made, the press's details (`KeyPress`) built only while
+// one is contributed. `decide` is pure over the press and the page's state, so `useCommandTakes` asks it what the
+// dispatcher would do. Browser only.
 
 import { checkValue, reportError } from "../index.ts";
 import { stepText } from "../shared/key-names.ts";
@@ -319,7 +320,7 @@ function firstStep(event: KeyboardEvent, pressed: Pressed, bindings: Bindings, i
 		return input.traced
 			? { kind: "went-on", why: "unbound", press: traced(written(pressed, input), [], undefined) }
 			: UNBOUND;
-	const walk = walked(candidates, "first", pressed, input);
+	const walk = walked(candidates, "first", event, input);
 	const press = input.traced ? traced(written(pressed, input), candidates, walk) : UNTRACED;
 	if (walk.chords.length > 0) {
 		const label = keyLabel([pressedStep(pressed, input.apple)], input.apple);
@@ -370,24 +371,26 @@ type Walk = {
 /**
  * Walks outwards from where a press starts for `candidates`: at each scope the first one it has a handler for whose
  * args pass is found; at a first step a two-step key of a command handled on the walk is gathered instead (its args
- * checked first, so one refused never holds back a one-step key); beyond a scope keeping the press (`keptScope`) only
- * keys flagged `inKeptViews` count.
+ * checked first, so one refused never holds back a one-step key); a scope keeping the press (`keptScope`) ends the walk.
  */
-function walked(candidates: readonly IndexedKey[], step: "first" | "second", pressed: Pressed, input: KeysInput): Walk {
+function walked(
+	candidates: readonly IndexedKey[],
+	step: "first" | "second",
+	event: KeyboardEvent,
+	input: KeysInput,
+): Walk {
 	const start = startScope(input.scopes, input.focused);
-	const kept = keptScope(start, pressed, input);
+	const kept = step === "first" ? keptScope(start, event, input) : undefined;
 	const walkedNames = input.traced ? ([] as string[]) : undefined;
 	const refused = input.traced ? ([] as Refusal[]) : undefined;
 	const chords = new Set<IndexedKey>();
 	let refusals = 0;
 	let found: Walk["found"];
-	let beyondKept = false;
 	for (let scope = start; scope !== undefined; scope = nextScope(scope, input.scopes)) {
 		if (skipped(scope, input.scopes)) continue;
 		walkedNames?.push(scope.name);
 		for (const candidate of candidates) {
 			const { bound } = candidate;
-			if (beyondKept && !bound.inKeptViews) continue;
 			const chord = step === "first" && bound.steps.length === 2;
 			if (chord ? chords.has(candidate) : found !== undefined) continue;
 			const handler = handlerIn(scope, bound.command);
@@ -399,20 +402,37 @@ function walked(candidates: readonly IndexedKey[], step: "first" | "second", pre
 			} else if (chord) chords.add(candidate);
 			else found = { bound, scope, handler };
 		}
-		if (scope === kept) beyondKept = true;
-		if (step === "second" && found !== undefined) break;
+		if (scope === kept || (step === "second" && found !== undefined)) break;
 	}
 	return { found, chords: [...chords], kept, refusals, walked: walkedNames, refused };
 }
 
-/**
- * The scope that keeps `pressed`: off a Mac, for a press holding Ctrl, the nearest scope from `start` out that keeps its
- * Ctrl chords; none on a Mac (programs never see Cmd) or without Ctrl.
- */
-function keptScope(start: Scope | undefined, pressed: Pressed, input: KeysInput): Scope | undefined {
-	if (input.apple || !pressed.ctrl) return undefined;
+/** The scope that keeps `event`: for a control key, the nearest scope from `start` out that keeps them; else none. */
+function keptScope(start: Scope | undefined, event: KeyboardEvent, input: KeysInput): Scope | undefined {
+	if (!isControlKey(event)) return undefined;
 	for (let scope = start; scope !== undefined; scope = nextScope(scope, input.scopes)) if (scope.keeps) return scope;
 	return undefined;
+}
+
+/** A letter key's place. */
+const LETTER_PLACE = /^Key[A-Z]$/;
+
+/** The places besides the letters whose key types a control character with Ctrl alone: `[`, `\`, `]`, `/`, Space. */
+const CONTROL_PLACES: ReadonlySet<string> = new Set(["BracketLeft", "Backslash", "BracketRight", "Slash", "Space"]);
+
+/** The characters that type a control character with Ctrl however they are reached: `@`, `^`, `_` (Shift+2, 6, -). */
+const CONTROL_CHARACTERS: ReadonlySet<string> = new Set(["@", "^", "_"]);
+
+/**
+ * Whether `event` types a control character in a terminal: Ctrl without Cmd or Alt, on a letter or one of
+ * `CONTROL_PLACES` with nothing else held, or on a key typing one of `CONTROL_CHARACTERS` (Ctrl+_ is undo in a shell's
+ * line editor). Ctrl+Shift with a letter types none: terminals leave those to the app. The same on every device: a
+ * Mac's terminal reads Ctrl+C as one too.
+ */
+function isControlKey(event: KeyboardEvent): boolean {
+	if (!event.ctrlKey || event.metaKey || event.altKey) return false;
+	if (CONTROL_CHARACTERS.has(event.key)) return true;
+	return !event.shiftKey && (LETTER_PLACE.test(event.code) || CONTROL_PLACES.has(event.code));
 }
 
 /** Why `bound`'s args are refused by its command's schema (a command without one takes none); none: they pass. */
@@ -446,7 +466,7 @@ function secondStep(event: KeyboardEvent, pressed: Pressed, pending: Pending, in
 		const second = bound.steps[1];
 		return second !== undefined && stepMatches(second, pressed, input.apple);
 	});
-	const walk = walked(completing, "second", pressed, input);
+	const walk = walked(completing, "second", event, input);
 	const press = input.traced ? traced(`${pending.text} ${written(pressed, input)}`, completing, walk) : UNTRACED;
 	if (walk.found !== undefined) return { kind: "run", press, ...walk.found };
 	return { kind: "went-on", why: completing.length === 0 ? "unbound" : missed(walk), press };

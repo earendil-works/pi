@@ -45,6 +45,7 @@ import {
 	defineThing as thingsKind,
 } from "../../../things/kind.ts";
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../things/marks.ts";
+import { defineRequest, type RequestDeclaration, type RequestType } from "../../../things/request-type.ts";
 import { type PluginRole, pluginRole } from "../../../things/rungs.ts";
 import {
 	defineSelection,
@@ -53,6 +54,13 @@ import {
 	type SelectionDefinition,
 	type SelectionKinds,
 } from "../../../things/selection-spec.ts";
+import {
+	defineThingText,
+	type TextMembers,
+	type ThingText,
+	type ThingTextOptions,
+	textMembers,
+} from "../../../things/thing-text.ts";
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
 import { type KindName, type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
@@ -111,8 +119,27 @@ export type Plugin<P extends string> = {
 		short: string,
 		options: ThingValueOptions<T>,
 	): ThingValue<K, T>;
+	/**
+	 * A shared text's members, named after `short` (target §4, "A text per thing"): spread its `state`, `methods` and
+	 * `events` into a kind's declaration, and its `reads` and `writes` into the ticks' `gives`.
+	 */
+	text<const S extends string>(short: S): TextMembers<S>;
+	/**
+	 * The server side of `text`, a shared text of each of `Kind`'s things, one of the plugin's own kinds: its owner per
+	 * thing, its store, its source; `thingServer(host, Kind, { texts })` serves it.
+	 */
+	textServer<K extends ThingKind, S extends string>(
+		Kind: K,
+		text: TextMembers<S>,
+		options?: ThingTextOptions<K>,
+	): ThingText<K, S>;
 	/** A workspace kind (target §8). */
 	workspace<const I extends Schema>(short: string, declaration: WorkspaceDeclaration<I>): WorkspaceKind<Static<I>>;
+	/** A type of request that a person may answer. */
+	request<const I extends Schema, const A extends Schema = Schema<Record<never, never>>, R = Static<A>>(
+		short: string,
+		declaration: RequestDeclaration<I, A, R>,
+	): RequestType<Static<I>, Static<A>>;
 	/** An interface (target §7). */
 	interface<
 		const S extends string,
@@ -210,9 +237,9 @@ export type Plugin<P extends string> = {
 };
 
 /**
- * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins' `plugin("pi.notes")`). Throws
- * for a name that is no plugin name (dot-separated segments of lowercase letters, digits, `_` and `-`) and for `p4`,
- * the base's.
+ * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins'
+ * `plugin("pi.markdown-documents")`). Throws for a name that is no plugin name (dot-separated segments of lowercase
+ * letters, digits, `_` and `-`) and for `p4`, the base's.
  */
 export function plugin<const P extends string>(name: P): Plugin<P> {
 	// Declaration policy: JavaScript callers reach this check.
@@ -236,7 +263,15 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 				throw new Error(`plugin "${name}": thing value "${short}" is of kind ${Kind.name}, another plugin's`);
 			return defineThingValue(id(short), Kind, options, { local, document: defineDocument });
 		},
+		text: (short) => textMembers(id(short), short),
+		textServer: (Kind, text, options) => {
+			// Declaration policy: another plugin's kind is another bundle's object, which this plugin never serves.
+			if (pluginOfName(Kind.name) !== (name as string))
+				throw new Error(`plugin "${name}": text "${text.short}" is of kind ${Kind.name}, another plugin's`);
+			return defineThingText(Kind, text, options ?? {}, { local, document: defineDocument });
+		},
 		workspace: (short, declaration) => defineWorkspace(id(short), declaration),
+		request: (short, declaration) => defineRequest(id(short), declaration),
 		interface: (short, declaration) => thingsInterface(id(short), declaration, remote),
 		// The declaration is `local`'s (`remote`'s) own for the full name, which TypeScript can't infer again through the
 		// definer's `NoInfer` parts.
@@ -324,7 +359,15 @@ function viewIdOf(name: string, id: string): string {
  */
 function kebab(part: string): boolean {
 	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
-	return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);
+	return new RegExp(`^${kebabPart()}$`).test(part);
+}
+
+/**
+ * One kebab-case part of a name, as a regular expression's source (no anchors): `kebab`'s rule, and the manifest
+ * schema's name pattern built from it. Not exported from `/v1`.
+ */
+export function kebabPart(): string {
+	return "[a-z][a-z0-9]*(-[a-z0-9]+)*";
 }
 
 /**

@@ -1,4 +1,4 @@
-// The Secrets settings contract serves committed inventory, guarded migrations and file-vault recovery.
+// The Vault settings contract serves committed inventory, guarded migrations and file-vault recovery.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -60,7 +60,7 @@ const configuredFacet = defineFacet((host) => {
 	});
 });
 
-describe("Secrets settings", () => {
+describe("Vault settings", () => {
 	it("does not seed a Keychain vault or offer it through ordinary Thing creation", () => {
 		assert.equal(MacKeychainKind.info.seed, undefined);
 		assert.equal(MacKeychainKind.info.make, undefined);

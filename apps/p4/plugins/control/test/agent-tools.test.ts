@@ -3,18 +3,22 @@
 // server's user root applies it and gets the record (the plugin applied, its failure's located lines while it is
 // broken, the call then an error result with the record still its value); with This device hidden in the session the
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
-// is refused saying why (a restart would only stop it). A supervised server's restart end to end is
-// `agent-e2e.test.ts`'s.
+// is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
+// checked; the list shows each plugin's switch and state, the switch turns a plugin off and on again, and a refused
+// switch is an error result with the refusal its value (a script gets the value); the plugin source tools install a
+// folder source and list it, behind the same Work; `new` makes a plugin repository in a new folder (`~/` in the server's
+// home) and installs it as a folder source, its plugin loaded, and refuses a folder that exists, a name a plugin of the
+// Pi has and a folder in a plugin root. A supervised server's restart end to end is `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerCommands } from "@earendil-works/p4/v1/server";
 import {
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -30,6 +34,7 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import { manifestOf } from "../../../test/support.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));
@@ -84,17 +89,53 @@ async function script(code: string): Promise<unknown> {
 
 /** How the last script's apply call ended, as its result lists it (`ok`, `error`): the card's "Apply failed". */
 async function applyStatus(): Promise<string | undefined> {
+	return (await lastCall("pi__control__plugins__apply"))?.status;
+}
+
+/** The last script's call of tool `name`, as its result lists it: how it ended. */
+async function lastCall(name: string): Promise<{ status: string } | undefined> {
 	const root = (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
 	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
 	// Code mode's result lists its script's calls in its details (the transcript's cards read them alike).
 	const calls = (result?.details as { calls?: { name: string; status: string }[] } | undefined)?.calls ?? [];
-	return calls.find(({ name }) => name === "pi__control__plugins__apply")?.status;
+	return calls.findLast((call) => call.name === name);
+}
+
+/**
+ * Writes a plugin named `name` in the user root's folder `folder`, requiring `requires`: its server facet serves the
+ * command `<folder>-ping` while it runs.
+ */
+async function plugin(folder: string, name: string, requires: readonly string[] = []): Promise<void> {
+	const dir = join(t.userRoot, folder);
+	await mkdir(dir, { recursive: true });
+	await writeFile(
+		join(dir, "plugin.json"),
+		JSON.stringify({ name, version: "1.0.0", title: name, description: `The plugin ${name}.`, requires }),
+	);
+	await writeFile(
+		join(dir, "server.ts"),
+		`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("${name}").id("ping"), (self) => {
+		self.contribute(ServerCommands, { name: "${folder}-ping", run: async () => "pong" });
+	});
+});
+`,
+	);
+}
+
+/** Whether the plugin in folder `folder` runs on the server: its command is served. */
+async function runs(folder: string): Promise<boolean> {
+	return (await t.host.registry(ServerCommands, context)).value.has(`${folder}-ping`);
 }
 
 /** Writes `text` as the user-root plugin `edited`'s server facet. */
 async function edit(text: string): Promise<void> {
-	await mkdir(t.userRoot, { recursive: true });
-	await writeFile(join(t.userRoot, "edited.server.ts"), text);
+	await mkdir(join(t.userRoot, "edited"), { recursive: true });
+	await writeFile(join(t.userRoot, "edited", "plugin.json"), manifestOf("edited"));
+	await writeFile(join(t.userRoot, "edited", "server.ts"), text);
 }
 
 /** Shows or hides This device in the session: hidden, the session's agents hold no Work on it. */
@@ -107,7 +148,7 @@ async function showDevice(shown: boolean): Promise<void> {
 	await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: device }, shown }, context);
 }
 
-describe("the agents' apply and restart", () => {
+describe("the agents' apply, restart and config", () => {
 	it("applies an edited plugin and answers the record, a failure with its located lines", async () => {
 		await edit(SERVER_OK);
 		const applied = (await script("return await tools.pi__control__plugins__apply({});")) as {
@@ -127,7 +168,7 @@ describe("the agents' apply and restart", () => {
 		assert.ok(failed.seq > applied.record.seq);
 		const lines = failed.failed.find(({ plugin }) => plugin === "edited")?.lines ?? [];
 		assert.ok(
-			lines.some((line) => /edited\.server\.ts:\d+:\d+: /.test(line)),
+			lines.some((line) => /^server\.ts:\d+:\d+: /.test(line)),
 			`the failure's located lines: ${JSON.stringify(failed)}`,
 		);
 		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");
@@ -141,13 +182,78 @@ describe("the agents' apply and restart", () => {
 			const refused = (await script(`
 				const apply = await tools.pi__control__plugins__apply({}).then(() => "applied", (e) => e.message);
 				const restart = await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message);
-				return { apply, restart };
-			`)) as { apply: string; restart: string };
-			for (const said of [refused.apply, refused.restart])
+				const config = await tools.pi__control__plugins__config({}).then(() => "read", (e) => e.message);
+				const list = await tools.pi__control__plugins__list({}).then(() => "listed", (e) => e.message);
+				const turned = await tools.pi__control__plugins__switch({ plugins: ["pi.ssh"], on: false })
+					.then(() => "switched", (e) => e.message);
+				const sources = await tools.pi__control__plugins__sources({}).then(() => "listed", (e) => e.message);
+				const install = await tools.pi__control__plugins__install({ source: "npm:acme" }).then(() => "installed", (e) => e.message);
+				const made = await tools.pi__control__plugins__new({ folder: "~/code/refused", name: "ana.refused", description: "D." }).then(() => "made", (e) => e.message);
+				return { apply, restart, config, list, turned, sources, install, made };
+			`)) as Record<"apply" | "restart" | "config" | "list" | "turned" | "sources" | "install" | "made", string>;
+			for (const said of Object.values(refused))
 				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
+			await assert.rejects(stat(join(t.home, "code", "refused")), { code: "ENOENT" }, "nothing made");
 		} finally {
 			await showDevice(true);
 		}
+	});
+
+	it("installs a folder plugin source and lists it; a removal of a source not listed is an error result", async () => {
+		const folder = join(t.dataDir, "..", "agents-plugin");
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			join(folder, "plugin.json"),
+			JSON.stringify({ name: "ana.agents", version: "1.0.0", title: "Agents", description: "Agents." }),
+		);
+		await writeFile(join(folder, "server.ts"), SERVER_OK);
+		const done = (await script(`
+			const installed = await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			const listed = await tools.pi__control__plugins__sources({});
+			const removed = await tools.pi__control__plugins__remove({ source: "npm:@acme/none" }).then(() => "removed", (e) => e.message);
+			return { installed: installed.kind, plugins: installed.plugins, sources: listed.sources.map((row) => row.layer ?? row.listing.layer), removed };
+		`)) as { installed: string; plugins: string[]; sources: string[]; removed: string };
+		assert.deepEqual([done.installed, done.plugins, done.sources], ["installed", ["ana.agents"], ["app"]]);
+		assert.match(done.removed, /no such plugin source is listed/);
+	});
+
+	it("makes a new plugin in a new folder and installs it as a folder source; refuses a taken folder, name or plugin root", async () => {
+		await mkdir(join(t.home, "code"), { recursive: true });
+		await mkdir(join(t.userRoot, "inner"), { recursive: true });
+		const made = (await script(`
+			const made = await tools.pi__control__plugins__new({ folder: "~/code/made", name: "ana.made", description: "Made by the agents." });
+			const listed = await tools.pi__control__plugins__list({});
+			const again = await tools.pi__control__plugins__new({ folder: "~/code/made", name: "ana.again", description: "D." }).then(() => "made", (e) => e.message);
+			const taken = await tools.pi__control__plugins__new({ folder: "~/code/other", name: "ana.made", description: "D." }).then(() => "made", (e) => e.message);
+			const root = await tools.pi__control__plugins__new({ folder: ${JSON.stringify(join(t.userRoot, "inner", "x"))}, name: "ana.inner", description: "D." }).then(() => "made", (e) => e.message);
+			return {
+				kind: made.kind, folder: made.folder, files: made.files.length, install: made.install.kind,
+				rollout: made.install.rollout?.kind, failed: made.failed,
+				loaded: listed.plugins.some((plugin) => plugin.name === "ana.made"), again, taken, root,
+			};
+		`)) as Record<string, unknown>;
+		assert.deepEqual(
+			{ ...made, again: undefined, taken: undefined, root: undefined },
+			{
+				kind: "made",
+				folder: join(t.home, "code", "made"),
+				files: 14,
+				install: "installed",
+				rollout: "applied",
+				failed: false,
+				loaded: true,
+				again: undefined,
+				taken: undefined,
+				root: undefined,
+			},
+		);
+		assert.equal((await lastCall("pi__control__plugins__new"))?.status, "error", "the last call, refused");
+		assert.match(String(made.again), /already exists: new makes a new folder/);
+		assert.match(String(made.taken), /ana\.made is a plugin of this Pi already/);
+		assert.match(
+			String(made.root),
+			/is in the plugin root .*: new makes a plugin as a source in a folder of its own/,
+		);
 	});
 
 	it("refuses a restart in a subagent's conversation: the main agent's only (scope main)", async () => {
@@ -184,10 +290,123 @@ describe("the agents' apply and restart", () => {
 		);
 	});
 
+	it("reads the config files, checked, showing nothing of a value its file doesn't let show", async () => {
+		const marker = "SECRET-MARKER-c0nf1g";
+		await writeFile(
+			join(t.dataDir, "pi.json"),
+			JSON.stringify({ kinds: { "acme.unregistered": { value: { apiKey: marker }, lock: true } } }),
+		);
+		const read = (await script("return await tools.pi__control__plugins__config({ check: true });")) as {
+			files: {
+				name: string;
+				layers: { layer: string; leaves: { at: string; value?: unknown; present?: true }[] }[];
+			}[];
+			checked: boolean;
+		};
+		assert.equal(read.checked, true, "every file settled and every owner reported");
+		const pi = read.files.find(({ name }) => name === "pi.json")?.layers.find(({ layer }) => layer === "pi");
+		assert.deepEqual(pi?.leaves, [
+			{ at: "/kinds/acme.unregistered/value", present: true },
+			{ at: "/kinds/acme.unregistered/lock", value: true },
+		]);
+		const text = h
+			.results()
+			.filter(({ tool }) => tool === "codemode")
+			.at(-1)!.text;
+		assert.doesNotMatch(
+			`${text}${JSON.stringify(read)}`,
+			new RegExp(marker),
+			"no credential in the answer or its text",
+		);
+	});
+
+	it("reads this Pi's mcp.json through its display: each server's name present, the keeper's records value-free", async () => {
+		const marker = "SECRET-MARKER-mcp";
+		await writeFile(
+			join(t.dataDir, "mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					web: { url: `https://mcp.example/mcp?key=${marker}` },
+					headers: { url: "https://h.example/mcp", headers: { Authorization: `Bearer ${marker}` } },
+				},
+			}),
+		);
+		const read = (await script("return await tools.pi__control__plugins__config({ check: true });")) as {
+			files: {
+				name: string;
+				layers: { layer: string; leaves: { at: string; value?: unknown; present?: true }[] }[];
+				entries: { at: string; status: string; text: string }[];
+			}[];
+		};
+		const mcp = read.files.find(({ name }) => name === "mcp.json");
+		assert.deepEqual(mcp?.layers.find(({ layer }) => layer === "pi")?.leaves, [
+			{ at: "/mcpServers/web", present: true },
+			{ at: "/mcpServers/headers", present: true },
+		]);
+		assert.deepEqual(mcp?.entries.map(({ at, status }) => [at, status]).sort(), [
+			["/mcpServers/headers", "not-applied"],
+			["/mcpServers/web", "applied"],
+		]);
+		const text = h
+			.results()
+			.filter(({ tool }) => tool === "codemode")
+			.at(-1)!.text;
+		assert.doesNotMatch(`${text}${JSON.stringify(read)}`, new RegExp(marker), "no value in the answer or its text");
+	});
+
 	it("refuses a restart where no supervisor runs the server, saying why", async () => {
 		const said = (await script(`
 			return { restart: await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message) };
 		`)) as { restart: string };
 		assert.match(said.restart, /without a supervisor/, "an unsupervised restart refused, saying why");
+	});
+});
+
+describe("the agents' list and switch", () => {
+	it("lists a plugin with its switch and state, turns it off and on again", async () => {
+		await plugin("polls", "acme.polls");
+		await t.apply(context);
+		const listed = (await script(`
+			const { plugins } = await tools.pi__control__plugins__list({});
+			return { polls: plugins.find(({ name }) => name === "acme.polls") };
+		`)) as { polls?: { switch: unknown; state: string; origin: string } };
+		assert.deepEqual(listed.polls && { switch: listed.polls.switch, state: listed.polls.state }, {
+			switch: { kind: "free", on: true, from: "default" },
+			state: "loaded",
+		});
+		const off = (await script(`
+			return await tools.pi__control__plugins__switch({ plugins: ["acme.polls"], on: false });
+		`)) as { kind: string; switched: unknown };
+		assert.deepEqual(
+			{ kind: off.kind, switched: off.switched },
+			{
+				kind: "delivered",
+				switched: [{ plugin: "acme.polls", on: false }],
+			},
+		);
+		assert.equal((await lastCall("pi__control__plugins__switch"))?.status, "ok", "a delivered switch is no error");
+		assert.equal(await runs("polls"), false, "its code left the server");
+		const on = (await script(`
+			return await tools.pi__control__plugins__switch({ plugins: ["acme.polls"], on: true });
+		`)) as { kind: string };
+		assert.equal(on.kind, "delivered");
+		assert.equal(await runs("polls"), true, "its code runs again");
+	});
+
+	it("answers a refused switch as an error result, its refusal the value", async () => {
+		// Folders no built-in has: the same folder name in two roots is one Chord name, which the built-in's holds.
+		await plugin("acme-files", "acme.files");
+		await plugin("acme-notes", "acme.notes", ["acme.files"]);
+		await t.apply(context);
+		const refused = (await script(`
+			return await tools.pi__control__plugins__switch({ plugins: ["acme.files"], on: false });
+		`)) as { kind: string; refusals: unknown };
+		assert.deepEqual(refused, { kind: "refused", refusals: [{ kind: "also", off: ["acme.notes"], on: [] }] });
+		assert.equal(
+			(await lastCall("pi__control__plugins__switch"))?.status,
+			"error",
+			"a refused switch is an error result",
+		);
+		assert.equal(await runs("acme-files"), true, "nothing written for a refused switch");
 	});
 });

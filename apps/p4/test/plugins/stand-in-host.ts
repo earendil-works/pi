@@ -19,6 +19,7 @@ export const STAND_IN_CONNECTION: MachineConnection = {
 		home: "/home/box" as FolderPath,
 		hidden: [],
 		platform: "posix",
+		uploads: "/home/box/uploads",
 		fetch: plainFetch,
 	},
 	close: () => {},

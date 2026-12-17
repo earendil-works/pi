@@ -1,6 +1,7 @@
-// The agents' `open` tool (target §6, "Looking around"): shows a thing to everyone viewing the session. On the worker it
-// only checks (the agents are let in on the thing) and answers; the opening is the page's, from the call's `details`:
-// every transcript that sees the call end opens it. Nothing is stored but the call.
+// The agents' `open` tool (target §6, "Looking around"): shows a thing on every page viewing the session. On the worker
+// it checks (the agents are let in on the thing), then emits the thing to every page showing the session (`Shows`,
+// `ShownThings`: an event, whichever conversation a page shows), and answers; each page's session area opens it.
+// Nothing is stored but the call, whose card a page opening the session later shows.
 
 import {
 	agentTool,
@@ -21,27 +22,31 @@ import { chord } from "@earendil-works/p4/v1/worker";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { OPEN_TOOL, type OpenDetails } from "./open-shown.ts";
+import { Shows } from "./shown-things.ts";
 
 /** What `open` answers: shown. */
 const Opened = obj({ opened: lit(true) });
 
-/** `open`: shows thing `thing` to everyone viewing the session (see the file's head). */
+/** `open`: shows thing `thing` on every page viewing the session (see the file's head). */
 export function openTool(session: WorkspaceId) {
 	return defineTool({
 		name: OPEN_TOOL,
 		description:
-			"Shows a thing to everyone viewing this session: it opens beside the conversation on their screens (without " +
-			"taking their focus), and the transcript shows a card with Open for anyone who comes later. `thing` is a " +
-			`row's \`thing\` from ${agentTool(Workspace.name, "things")}. Answers \`{ opened: true }\`; refused when ` +
-			"you can't reach the thing.",
+			"Shows a thing to every page viewing this session: it opens beside the conversation there (without taking the " +
+			"focus), and the transcript shows a card with Open for anyone who comes later. `thing` is a row's `thing` " +
+			`from ${agentTool(Workspace.name, "things")}. Answers \`{ opened: true }\`; refused when you can't reach the ` +
+			"thing.",
 		parameters: obj({ thing: ThingId }),
 		structuredOutputSchema: Opened,
+		// Safe on purpose: a replayed call shows the thing again, without the focus: harmless.
 		replay: "safe",
 		execute: async ({ thing }, api, context) => {
 			await chord(async (ctx) => checkReachable(thing, session, ctx), context);
 			const details: OpenDetails = { thing };
 			// Before the result: the call's live slot carries them too (a script's nested call keeps no result details).
 			await api.details(details, context);
+			// The worker's own object: emitted to the pages bound now, nothing kept.
+			await chord(async (ctx) => (await ctx.get(Shows, {})).show({ thing }, ctx), context);
 			return { ...answered({ opened: true as const }), details };
 		},
 	});

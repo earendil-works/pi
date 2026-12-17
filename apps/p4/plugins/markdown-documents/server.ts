@@ -1,89 +1,85 @@
-// The Markdown documents plugin on the server: the kind, over the store (`store.ts`), the send (`sends.ts`) and the
-// save route a person's page writes a version through (`save.ts`). The things layer makes, links, admits and deletes
-// documents. A make's first version is written before the commit that makes the document (`making`); its versions go
-// when the thing goes (`deleted`). Version 1 of the kind (an optional `base`) is accepted from no holder.
+// The Markdown documents plugin on the server: the kind over its live text (`DocumentText`, kept by the base: one per
+// document, persisted as it changes, retired with the document) and the send (`sends.ts`). The things layer makes,
+// links, admits and deletes documents. A make's first text is the text's before the commit that makes the document
+// (`making`). A document made before documents had a live text starts, at its text's first open, from its newest
+// version (`store.ts`); its old versions go when it goes (`deleted`). Versions 1 and 2 of the kind are accepted from no
+// holder.
 
-import {
-	type Ctx,
-	callerKeyOf,
-	defineFacet,
-	forbidden,
-	NO_TIME,
-	type P4Principal,
-	type Reference,
-	type Self,
-	type Watchable,
-} from "@earendil-works/p4/v1";
-import { Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
-import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { type DocumentId, DocumentKind, type VersionRow } from "./contract.ts";
+import { type Ctx, callerKeyOf, defineFacet, invalid, type P4Principal } from "@earendil-works/p4/v1";
+import { documentSource, Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
+import { DOCUMENT_BYTES_MAX, type DocumentId, DocumentKind, DocumentText } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { savePath, serveSave } from "./save.ts";
+import { markdownDocumentsPlugin } from "./plugin.ts";
 import { sent } from "./sends.ts";
 import { DocumentsStore, serveStore } from "./store.ts";
 
+/**
+ * Every document's live text: a person's typing bounded by `DOCUMENT_BYTES_MAX` UTF-16 code units, a server edit (the
+ * agents', a make's) by as many bytes of UTF-8, checked before anything is written; its first open starts from the
+ * document's newest old version, if it has one.
+ */
+const Text = markdownDocumentsPlugin.textServer(DocumentKind, DocumentText, {
+	maxLength: DOCUMENT_BYTES_MAX,
+	check: checkSize,
+	source: ({ thing, store }) => documentSource(store, { seed: (ctx) => newestVersion(thing, ctx) }),
+});
+
 export default defineFacet((host) => {
 	serveStore(host);
-	serveSave(host);
 	thingServer(host, DocumentKind, {
+		texts: [Text],
 		implement: ({ thing, workspace, caller, self }) => {
-			const store = self.get(DocumentsStore, {});
+			const text = Text.at(self, thing, caller);
 			// What the caller gets where they see the document (where it lives, its name) and that place's kind: for
 			// `send`.
 			const given = self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
 			const place = self.get(WorkspaceKindOf, { workspace }).kind;
 			const runtime = self.registry(ServerRuntime);
 			return {
-				newest: () => newestOf(self, store, thing),
-				readVersion: ({ version }, ctx) =>
-					store.read({ document: thing, ...(version === undefined ? {} : { version }) }, ctx),
-				writeVersion: ({ markdown, base }, ctx) => store.write({ document: thing, markdown, base }, ctx),
-				// The sign-ins asked at the call: a save is a person's, and a kind's object starts without the sign-in
-				// plugin.
-				saveUrl: async ({ base }, ctx) => ({
-					url: await signedUrl(ctx.principal, savePath(workspace, thing, base), ctx),
-				}),
-				edit: ({ edits }, ctx) => store.edit({ document: thing, edits }, ctx),
+				...text.members,
+				readText: async (_args, ctx) => ({ markdown: (await text.read(ctx)).text }),
+				writeText: async ({ markdown }, ctx) => {
+					await text.setText(markdown, ctx);
+					return null;
+				},
+				edit: async ({ edits }, ctx) => {
+					await text.replace(edits, ctx);
+					return null;
+				},
 				send: (args, ctx) =>
-					sent({ host: runtime.value.host, workspace, document: thing, store, given, place }, args, ctx),
+					sent({ host: runtime.value.host, workspace, document: thing, text, given, place }, args, ctx),
 			};
 		},
-		/** A new document: its first version (empty when the make gave none), before the commit that makes the thing. */
+		/**
+		 * A new document's first text (empty when the make gave none), before the commit that makes it: every read finds
+		 * it from then on, and only documents made before the live text read their old versions.
+		 */
 		making: async ({ thing, input }, ctx) => {
-			await (await ctx.get(DocumentsStore, {})).write({ document: thing, markdown: input.markdown ?? "" }, ctx);
+			await Text.start(thing, input.markdown ?? "", ctx);
 		},
-		/** Its versions go with it. The things layer may run this again; `clear` is safe to repeat. */
+		/** Its old versions go with it (its text goes with it too, the base's). `clear` is safe to repeat. */
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(DocumentsStore, {})).clear({ document: thing }, ctx);
 		},
 	});
 });
 
-/**
- * No version: what `newest` shows for a document whose versions are gone (its `deleted` ran); a make writes the first
- * before the document exists.
- */
-const NO_VERSION: VersionRow = { version: 1, writtenAt: NO_TIME };
-
-/** The document's newest version: the key's last row. */
-function newestOf(
-	self: Self<P4Principal>,
-	store: Reference<typeof DocumentsStore>,
-	document: DocumentId,
-): Watchable<VersionRow> {
-	const rows = self.liveQuery(store.versions.ofDocument, { document }, { first: 1 });
-	return self.derive([rows], ([{ rows }]) => rows[0] ?? NO_VERSION);
+/** Document `document`'s newest old version; empty for a document that has none. */
+async function newestVersion(document: DocumentId, ctx: Ctx<P4Principal>): Promise<string> {
+	const store = await ctx.get(DocumentsStore, {});
+	try {
+		return (await store.newest({ document }, ctx)) ?? "";
+	} finally {
+		store.release();
+	}
 }
 
-/**
- * Address `path` signed in as `principal`'s sign-in for one request (the page asks again for each save), refused for a
- * caller signed in otherwise (an agent, a bearer token): a link carries no bearer token.
- */
-async function signedUrl(principal: P4Principal | undefined, path: string, ctx: Ctx<P4Principal>): Promise<string> {
-	if (principal?.kind !== "person" || principal.signIn === undefined) {
-		throw forbidden("markdown-documents: saving through the page needs a person's sign-in", {
-			message: messages.message("noSignIn"),
-		});
-	}
-	return (await (await ctx.get(SignIns, {})).urlToken({ signIn: principal.signIn, path }, ctx)).url;
+/** Refuses a text past `DOCUMENT_BYTES_MAX` of UTF-8, saying its size. */
+function checkSize(text: string): void {
+	const bytes = Buffer.byteLength(text, "utf8");
+	if (bytes <= DOCUMENT_BYTES_MAX) return;
+	const mib = (bytes / (1024 * 1024)).toFixed(1);
+	throw invalid("args", `markdown-documents: the document is ${mib} MiB (${bytes} bytes of UTF-8); at most 2 MiB`, {
+		message: messages.message("tooLarge"),
+	});
 }

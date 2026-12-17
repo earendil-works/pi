@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type OpensWith } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { useRegistry } from "@earendil-works/p4/v1/web";
@@ -24,7 +24,7 @@ import { PI, PLACE } from "./things-stand-ins.tsx";
 const CANNOT = "[data-things-app-cannot-show='p4-test-app.app']";
 const APP = ids.view("p4-test-app.app");
 const place = ids.workspace("place");
-const plans = ids.thing("plans", NotesKind);
+const plans = ids.thing("plans", DocumentKind);
 
 /** Pi > Place, where Anna is an Editor, holding Plans; Place opening with `opensWith` when given. */
 function tree(opensWith?: OpensWith): StandInPlace {
@@ -40,7 +40,7 @@ function tree(opensWith?: OpensWith): StandInPlace {
 				name: "Place",
 				ticks: ["move", "rename", "hide", "share"],
 				...(opensWith === undefined ? {} : { opensWith }),
-				things: [{ thing: plans, kind: NotesKind.name, name: "Plans", ticks: ["read"] }],
+				things: [{ thing: plans, kind: DocumentKind.name, name: "Plans", ticks: ["read"] }],
 			},
 		],
 	};
@@ -70,7 +70,7 @@ async function opened(address: string, viewport: Viewport, opensWith?: OpensWith
 	page = await pageStandIns(
 		{
 			tree: tree(opensWith),
-			kinds: [NotesKind],
+			kinds: [DocumentKind],
 			builtIns: ["chrome", "things", "preferences"],
 			facets: [
 				{ name: "test-app", facet: testApp },

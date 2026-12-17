@@ -33,7 +33,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { Attachers, useAttachParts } from "./attachers.tsx";
+import { Attachers, PARTS_LOADING, type PartsReport, useAttachParts } from "./attachers.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
@@ -53,13 +53,7 @@ import {
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
 import { Queue, Send, Stop } from "./composer-keys.ts";
-import {
-	type Attach,
-	type AttachReport,
-	type ComposerPart,
-	ComposerParts,
-	type ComposerProps,
-} from "./contract.web.ts";
+import { type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { useFilesAtSend } from "./files-at-send.tsx";
 import { ChipsProvider } from "./mention-chip.tsx";
@@ -70,10 +64,13 @@ import { SendMenu } from "./send-menu.tsx";
 import { MessageSuggestions, type TriggerNamed } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
-import { type DraftUploads, useDraftUploads } from "./uploads.ts";
+import { type AttachPartNow, type DraftUploads, useDraftUploads } from "./uploads.ts";
 
 /** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
+
+/** Where no `attach` part is (the slot dropped): no part attaches. */
+const NOWHERE: AttachPartNow = () => undefined;
 
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
@@ -215,14 +212,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// Outside a session, files are held until a send makes one, while any `attach` part could take them there.
 	const holding = attaching && props.where.session === undefined;
 	const attachParts = useAttachParts();
-	// How files attach here: the `attach` parts' report while the slot is taken in a session (none: the composer takes
-	// no files; the slot dropped, its parts' last report goes with them).
-	const [reported, setAttach] = useState<Attach>();
-	const onReport = useCallback(
-		(report: AttachReport) => setAttach(report.kind === "attach" ? report.attach : undefined),
-		[],
-	);
-	const attach = attaching && !holding ? reported : undefined;
+	// How files attach here: the `attach` parts' report while the slot is taken in a session (none attaching: the
+	// composer takes no files; the slot dropped, its parts' last report is ignored).
+	const [reported, onReport] = useState<PartsReport>(PARTS_LOADING);
+	const report = attaching && !holding ? reported : undefined;
+	const attach = report?.kind === "attach" ? report : undefined;
 	const attachable = holding ? attachParts.length > 0 : attach !== undefined;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
@@ -231,11 +225,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		},
 		[attach, holding, uploads],
 	);
-	// The failures' Retry: held files go again with a send of the draft; else every failed upload again.
+	// The failures' Retry: held files go again with a send of the draft; else every failed upload again, through the
+	// part it went through (its current code); one whose part loads stays as it was; one whose part left, or another
+	// plugin's in its place, retries nothing and says so.
 	const retry = useCallback(() => {
 		if (holding) actions.current?.submit();
-		else uploads.retry();
-	}, [holding, uploads]);
+		else uploads.retry(report?.now ?? NOWHERE, t("retryGone"));
+	}, [holding, uploads, report, t]);
 	useImperativeHandle(
 		props.ref,
 		() => ({
@@ -255,8 +251,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		}),
 		[attachable, focusText],
 	);
-	// A queued message taken back to edit: the focus to the field, on a touch screen too, as the person asked to edit.
-	useEffect(() => store.onTakenBack(() => actions.current?.focus({ at: "end" })), [store]);
+	// A queued message taken back to edit: the focus to the field's end, on a touch screen too, as the person asked to
+	// edit. The focus given back by a control of the transcript that went (a compaction's Cancel): at the caret, not on
+	// a touch screen.
+	useEffect(
+		() => store.onFocus((why) => (why === "taken-back" ? actions.current?.focus({ at: "end" }) : focusText())),
+		[store, focusText],
+	);
 	const onClose = useCallback(() => {
 		store.dismiss();
 		focusText();
@@ -370,7 +371,6 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			uploads,
 			attaching,
 			holding,
-			onReport,
 			retry,
 		],
 	);

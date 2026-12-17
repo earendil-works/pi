@@ -4,5 +4,5 @@
 	"title": "Sessions",
 	"description": "The session workspace kind and its agent.",
 	"icon": "chat_bubble",
-	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.mentions", "pi.providers"]
+	"requires": ["pi.commands", "pi.environments", "pi.files", "pi.harness", "pi.mentions", "pi.providers"]
 }

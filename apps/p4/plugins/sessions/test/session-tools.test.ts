@@ -6,7 +6,7 @@
 // level; a call naming nothing and a model the providers don't offer are refused; a field whose tick the agents lack
 // refuses the call before any write (Share for `shared`; Configure, taken away, for the model, while a rename still
 // passes). Moving with `location`: the main agent moves the session's default and the main conversation, saying it
-// applies from the next run, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
+// applies from the next tool call or request, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
 // On stand-ins: the main conversation writes the session's choice and its own, the part left out as it runs now; a
 // subagent only its own, and never the session's other settings; two edits at once each write the whole choice (the
 // last commit wins); a level alone with no model yet is refused, nothing written.
@@ -261,7 +261,7 @@ describe("moving the session with edit", () => {
 		};
 	};
 
-	it("moves the session from the next run: its default and the main conversation, no recent folder", async () => {
+	it("moves the session at once: its default and the main conversation, no recent folder", async () => {
 		const before = (await stored()).location;
 		assert.ok(before !== null, "the session works somewhere at first");
 		const folder = join(t.home, "srv", "moved");
@@ -273,7 +273,7 @@ describe("moving the session with edit", () => {
 		)) as { location: unknown; note: string };
 		assert.equal(
 			moved.note,
-			`You'll work in ${folder} on This device from your next run (after this answer).`,
+			`You work in ${folder} on This device from your next tool call or request.`,
 			"the move answers the placed folder",
 		);
 		const location = { machine: before.machine, folder };

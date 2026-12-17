@@ -7,8 +7,8 @@
 // is this checkout's (`npm run build:daemon` in packages/env) or `P4_PI_ENV_DAEMONS`'s. Its kept terminals go through
 // the daemon in both modes that have one, and none on Node without one; a kept terminal's program outlives the
 // keeper's connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show
-// there: a command's parent (its shells don't name it: `$PPID` reads 1), kept terminals (pi-env's daemon keeps none on
-// Windows yet), and a failing daemon (its stand-in is a shell script).
+// there: a command's parent (its shells don't name it: `$PPID` reads 1) and a failing daemon (its stand-in is a shell
+// script). Windows' LOCALAPPDATA places uploads and scratch only for the profile's own home.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -30,9 +30,16 @@ import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/
 import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { closeTerminalScope } from "../../../test/kept-terminals.ts";
 import { eventually } from "../../../test/until.ts";
-import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
+import {
+	MachineConnections,
+	type MachineHost,
+	reachMachine,
+	reconnectMachine,
+	scratchRootOf,
+} from "../contract.server.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
+import { deviceUploads } from "../this-device.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -71,7 +78,7 @@ function daemon(): string {
 /** The environments plugin's server beside the things plugin's, started with the variables as they are now. */
 async function start(): Promise<KindServer<typeof ThisDevice>> {
 	const plugin = { name: "pi.environments", root: ROOT, server: environmentsServer };
-	n = await kindServer(plugin, ThisDevice, context, [deviceRuntime(dir)]);
+	n = await kindServer(plugin, ThisDevice, context, [deviceRuntime(dir, () => n!.host)]);
 	return n;
 }
 
@@ -113,6 +120,14 @@ async function parentOf(env: ExecutionEnv): Promise<number> {
 }
 
 describe("This device's host", () => {
+	it("keeps scratch in a substituted Windows home even when the profile sets LOCALAPPDATA", () => {
+		const profile = "C:\\Users\\Ann";
+		const env = { LOCALAPPDATA: "D:\\Local" };
+		const uploads = deviceUploads("win32", env, "C:\\test\\home", profile);
+		assert.equal(scratchRootOf({ uploads }), "C:\\test\\home\\AppData\\Local\\Pi\\scratch");
+		assert.equal(deviceUploads("win32", env, profile, profile), "D:\\Local\\Pi\\uploads");
+	});
+
 	it("hides Pi's data and state folders as This device spells them: a link to one, its target", async () => {
 		// Opus and Astra B, round 1: the backup's check compares placed folders with these, so they are placed too.
 		await mkdir(join(dir, "real-data"));
@@ -161,60 +176,59 @@ describe("This device's host", () => {
 });
 
 describe("This device's kept terminals", () => {
-	const keeps = { skip: WINDOWS && "pi-env's daemon keeps no terminals on Windows yet" };
-	it(
-		"keep a program across the keeper's connection: the next one lists it and attaches to it",
-		keeps,
-		async (test) => {
-			daemon();
-			const server = await start();
-			const scope = `test:${server.pi}`;
-			// A timeout can stop the keeper before the case gets to close its terminal.
-			test.after(() => closeTerminalScope(scope));
-			const { terminals } = await reach(server);
-			assert.ok(terminals !== undefined);
-			let first = "";
-			const opened = await terminals.open({
-				cwd: dir,
-				argv: ["/bin/sh"],
-				cols: 80,
-				rows: 24,
-				keep: { scope, tag: { case: 1 } },
+	// Text that only a command's output has, not its echo: cmd.exe on Windows, sh elsewhere.
+	const shell = WINDOWS
+		? { argv: ["cmd.exe"], mark: "set MARK=kept-%COMSPEC:~0,0%21", show: "echo %MARK%", again: "echo still-%MARK%" }
+		: { argv: ["/bin/sh"], mark: "MARK=kept-$((20+1))", show: "echo $MARK", again: "echo still-$MARK" };
+	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async (test) => {
+		daemon();
+		const server = await start();
+		const scope = `test:${server.pi}`;
+		// A timeout can stop the keeper before the case gets to close its terminal.
+		test.after(() => closeTerminalScope(scope));
+		const { terminals } = await reach(server);
+		assert.ok(terminals !== undefined);
+		let first = "";
+		const opened = await terminals.open({
+			cwd: dir,
+			argv: shell.argv,
+			cols: 80,
+			rows: 24,
+			keep: { scope, tag: { case: 1 } },
+			onData: (bytes) => {
+				first += new TextDecoder().decode(bytes);
+			},
+		});
+		const id = opened.kept as string;
+		try {
+			opened.write(`${shell.mark}\r${shell.show}\r`);
+			// The shell ran it before the connection goes: a write still in flight would go with it.
+			await eventually(
+				() => first,
+				(text) => text.includes("kept-21"),
+			);
+			await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
+			const again = await reach(server);
+			assert.notEqual(again.terminals, terminals, "a new connection");
+			const [listed] = await again.terminals!.list(scope);
+			assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
+			let output = "";
+			const attached = await again.terminals!.attach({
+				scope,
+				id,
 				onData: (bytes) => {
-					first += new TextDecoder().decode(bytes);
+					output += new TextDecoder().decode(bytes);
 				},
 			});
-			const id = opened.kept as string;
-			try {
-				opened.write("MARK=kept-$((20+1)); echo $MARK\r");
-				// The shell ran it before the connection goes: a write still in flight would go with it.
-				await eventually(
-					() => first,
-					(text) => text.includes("kept-21"),
-				);
-				await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
-				const again = await reach(server);
-				assert.notEqual(again.terminals, terminals, "a new connection");
-				const [listed] = await again.terminals!.list(scope);
-				assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
-				let output = "";
-				const attached = await again.terminals!.attach({
-					scope,
-					id,
-					onData: (bytes) => {
-						output += new TextDecoder().decode(bytes);
-					},
-				});
-				attached.write("echo still-$MARK\r");
-				await eventually(
-					() => output,
-					(text) => text.includes("still-kept-21"),
-				);
-			} finally {
-				await (await reach(server)).terminals!.close(scope, id);
-			}
-		},
-	);
+			attached.write(`${shell.again}\r`);
+			await eventually(
+				() => output,
+				(text) => text.includes("still-kept-21"),
+			);
+		} finally {
+			await (await reach(server)).terminals!.close(scope, id);
+		}
+	});
 });
 
 describe("This device's status", () => {

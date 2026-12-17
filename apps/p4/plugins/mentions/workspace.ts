@@ -1,6 +1,6 @@
 // Workspaces on the session's worker (target §6, "Mentions"): a workspace's mention, read as the agents.
-// Never read as the sender. Readable while the agents have a role there; else unavailable, saying a person can give
-// them one. Nothing is held: each call opens what it reads for its own scope, released when it settles.
+// Never read as the sender. Readable while the agents have a role there; else unavailable, its id and why (a person
+// can give them one), no name. Nothing is held: each call opens what it reads for its own scope, released when it settles.
 
 import {
 	agentKind,
@@ -18,8 +18,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { Machines } from "@earendil-works/p4/v1/environments";
-import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
-import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { type LocationChoiceOrNull, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { inEffectAt } from "@earendil-works/p4/v1/worker/harness";
 import { WorkspaceMention } from "./contract.ts";
 import { type Availability, type Expanded, mentionExpander } from "./contract.worker.ts";
@@ -27,7 +27,7 @@ import { type Availability, type Expanded, mentionExpander } from "./contract.wo
 const READABLE: Availability = { kind: "readable" };
 const UNAVAILABLE: Availability = { kind: "unavailable" };
 
-/** A workspace the agents have no role in: why, and what would make it readable (no id, no name). */
+/** A workspace the agents have no role in: why, and what would make it readable (no name). */
 const NO_ROLE: Expanded = {
 	kind: "unavailable",
 	reason: "this session's agents have no role in this workspace; a person can give them one",
@@ -36,6 +36,7 @@ const NO_ROLE: Expanded = {
 /** Registers workspaces on the worker. */
 export function workspaceExpander(self: FacetSelf): void {
 	mentionExpander(self, WorkspaceMention, {
+		ids: ({ workspace }) => [["workspace", workspace]],
 		available: async ({ workspace }, _at, ctx) =>
 			(await pathTo(workspace, ctx)) === undefined ? UNAVAILABLE : READABLE,
 		expand: async ({ workspace }, at, _budget, ctx) => {
@@ -53,7 +54,6 @@ export function workspaceExpander(self: FacetSelf): void {
 			return {
 				kind: "expanded",
 				attributes: [
-					["workspace", workspace],
 					["kind", agentKind(place.kind)],
 					["name", place.name],
 					["path", path.map((row) => row.name).join(" › ")],
@@ -100,7 +100,7 @@ type DefaultsAt =
 	| { readonly kind: "read"; readonly defaults: SessionDefaultsValue };
 
 /** What the text reads of a session defaults thing's values. */
-type SessionDefaultsValue = { readonly location: Location | null; readonly model: ModelChoice | null };
+type SessionDefaultsValue = { readonly location: LocationChoiceOrNull; readonly model: ModelChoice | null };
 
 const NONE: DefaultsAt = { kind: "none" };
 const UNREAD: DefaultsAt = { kind: "unread" };
@@ -109,19 +109,32 @@ const UNREAD: DefaultsAt = { kind: "unread" };
 async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<P4Principal>): Promise<string[]> {
 	switch (at.kind) {
 		case "none":
-			return ["No session defaults are in effect there: a session made there starts in This device's home folder."];
+			return [
+				"No session defaults are in effect there: a session made there starts in a new scratch folder on This device.",
+			];
 		case "unread":
 			return ["Its session defaults are not yours to read."];
 		case "read":
 			break;
 	}
-	const { location, model } = at.defaults;
+	const { location: choice, model } = at.defaults;
 	const chosen =
 		model === null ? "no model set" : `model ${model.model} (provider ${model.provider}), thinking ${model.thinking}`;
-	if (location === null)
-		return [`A session made there starts in This device's home folder, with ${chosen} (its session defaults).`];
-	const name = await machineName(workspace, location.machine, ctx);
-	const machine = name === undefined ? `machine ${location.machine}` : `"${name}" (machine ${location.machine})`;
+	if (choice === null)
+		return [
+			`A session made there starts in a new scratch folder on This device, with ${chosen} (its session defaults).`,
+		];
+	const named = async (id: string) => {
+		const name = await machineName(workspace, id, ctx);
+		return name === undefined ? `machine ${id}` : `"${name}" (machine ${id})`;
+	};
+	if (choice.kind === "scratch")
+		return [
+			`A session made there starts in a new scratch folder on ${await named(choice.machine)}, with ${chosen} (its ` +
+				"session defaults).",
+		];
+	const { location } = choice;
+	const machine = await named(location.machine);
 	return [
 		`A session made there starts in folder ${location.folder} on ${machine}, with ${chosen} (its session defaults).`,
 		`To work in its folder: ${agentTool(SessionWorkspace.name, "edit")}({ location: { machine: "${location.machine}", ` +

@@ -447,8 +447,9 @@ function ticksData(
 
 /**
  * An editor forwarding each edit an interface step or a kind may make to Chord's `editor` (which checks and versions
- * it), after `before` saw it (it records it, or refuses it by throwing); it returns itself, as Chord's does. Anything
- * but those edits is no function of it.
+ * it), after `before` saw it (it records it, or refuses it by throwing); it returns itself, as Chord's does. Chord's
+ * `addMembers` (a group of new members) is forwarded as the single adds it stands for, in its order, so what is
+ * recorded, replayed and mapped knows only single edits. Anything but those edits is no function of it.
  */
 export function forwarding(editor: object, before: (edit: EditName, args: readonly unknown[]) => void): object {
 	// Chord's editor: its edits are methods by these names; each returns the editor (one object per draft).
@@ -461,8 +462,24 @@ export function forwarding(editor: object, before: (edit: EditName, args: readon
 			return forwarded;
 		};
 	}
+	// Chord's editor types the group (`addMembers`' argument): state schemas, methods and event schemas by name.
+	forwarded.addMembers = (members) => {
+		const group = members as MemberGroup;
+		for (const [member, schema] of Object.entries(group.state ?? {})) forwarded.addState!(member, schema);
+		for (const [member, { args, result }] of Object.entries(group.methods ?? {}))
+			forwarded.addMethod!(member, args, result);
+		for (const [member, schema] of Object.entries(group.events ?? {})) forwarded.addEvent!(member, schema);
+		return forwarded;
+	};
 	return forwarded;
 }
+
+/** A group of new members as Chord's `addMembers` takes it (its other properties are not read). */
+type MemberGroup = {
+	readonly state?: Readonly<Record<string, Schema | Followed>>;
+	readonly methods?: Readonly<Record<string, Method>>;
+	readonly events?: Readonly<Record<string, Schema>>;
+};
 
 /** Applies the recorded `ops` to Chord's `editor` (a kind's contract's): the interface step replayed there. */
 export function replay(editor: object, ops: readonly EditOp[]): void {

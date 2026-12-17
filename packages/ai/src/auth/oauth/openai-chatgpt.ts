@@ -115,7 +115,7 @@ function startCallbackServer(expectedState: string): Promise<CallbackServer> {
 					return;
 				}
 
-				sendHtml(response, 200, oauthSuccessHtml("ChatGPT authentication completed. You can close this window."));
+				sendHtml(response, 200, oauthSuccessHtml("Signed in to ChatGPT. You may now close this page."));
 				resolveResult(authorizationResult);
 			} catch {
 				sendHtml(response, 500, oauthErrorHtml("Internal error while processing the callback."));

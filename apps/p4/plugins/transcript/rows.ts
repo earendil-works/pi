@@ -3,13 +3,13 @@
 // frame, but a new array only when its rows come or go. A script's nested calls are keyed alike settled and live, so
 // the list keeps their place. Every row comes from the row cache: an unchanged row is the same object.
 
-import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
+import { githubTags, repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
-import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
+import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { CODEMODE_TOOL } from "./cards.ts";
-import { answerOf, entryTime } from "./content.ts";
+import { answerOf, contentOf, entryTime, textOf } from "./content.ts";
 import type { NestedCall } from "./contract.web.ts";
 import { type Detail, groupsNotes } from "./detail.ts";
 import type { LiveSlices } from "./live-store.ts";
@@ -27,8 +27,6 @@ export type CallRef = {
 	readonly args: JsonObject;
 	readonly entry: EntryRecord;
 	readonly result: EntryRecord | undefined;
-	/** Who began the call's turn, as the loaded entries show it (`CardCall.turn`). */
-	readonly turn: InputAuthor | undefined;
 };
 
 /** One step of a run: a tool call, an answer's thinking, or (at detail 1) an answer's text that calls follow. */
@@ -139,7 +137,14 @@ export type Row =
 	| { readonly kind: "nested"; readonly key: string; readonly call: CallRef; readonly toolCall: string }
 	/** Another plugin's entry kind, drawn by its renderer (or its model message). */
 	| { readonly kind: "entry"; readonly key: string; readonly entry: EntryRecord }
-	| { readonly kind: "marker"; readonly key: string; readonly entry: EntryRecord; readonly marks: MarkerKind }
+	| {
+			readonly kind: "marker";
+			readonly key: string;
+			readonly entry: EntryRecord;
+			readonly marks: MarkerKind;
+			/** A handoff's note, from the reset entry's message. */
+			readonly handoffText?: string;
+	  }
 	/** An answer that failed: its error, as a notice. */
 	| { readonly kind: "failed"; readonly key: string; readonly entry: EntryRecord };
 
@@ -166,13 +171,20 @@ export type TailRow =
 	/** The answer being written; `alone`: it stands where the run's line waited, that line's key. */
 	| { readonly kind: "streaming"; readonly key: string; readonly alone: string | undefined }
 	| { readonly kind: "queued"; readonly key: string; readonly item: number }
-	| { readonly kind: "compacting"; readonly key: string }
+	/** A compaction running: its Durable task, which its Cancel names. */
+	| { readonly kind: "compacting"; readonly key: string; readonly task: number }
 	| { readonly kind: "run-failed"; readonly key: string }
 	/** A running script's call of a `standalone` tool (`toolCall`), its script's call `parent`. */
 	| { readonly kind: "live-nested"; readonly key: string; readonly parent: string; readonly toolCall: string };
 
 /** Any row the list draws. */
 export type AnyRow = Row | TailRow;
+
+/** The raw HTML an answer's Markdown draws, GitHub's (`answer-markdown.tsx`); the streaming row repairs with it too. */
+export const ANSWER_TAGS = githubTags;
+
+/** An answer's row: committed (`answer`) or being written (`streaming`); one component draws both. */
+export type AnswerRowOf = Extract<AnyRow, { readonly kind: "answer" | "streaming" }>;
 
 /** The committed entry of a message row, including a drawn plugin input. */
 export function messageEntry(row: AnyRow): EntryId | undefined {
@@ -271,9 +283,6 @@ export function committedRows(
 	}
 	const rows: Row[] = [];
 	const activity = new Activity(rows, cache, standalone, placement, detail);
-	// The conversation's start is a turn's edge; earlier entries to load or a gap leave the next input unknown (it may
-	// be a steer into a turn whose start isn't loaded) until a turn ends.
-	const turns = new Turns(items[0]?.kind !== "earlier");
 	rows.push(
 		cache.row("edge", [items[0]?.kind === "earlier"], () => ({
 			kind: "edge",
@@ -285,7 +294,6 @@ export function committedRows(
 		if (item.kind === "earlier") continue;
 		if (item.kind === "gap") {
 			activity.flush();
-			turns.unknown();
 			const key = `gap:${item.after}`;
 			rows.push(cache.row(key, [item], () => ({ kind: "gap", key, gap: item })));
 			continue;
@@ -294,18 +302,17 @@ export function committedRows(
 		switch (entry.kind) {
 			case KNOWN.toolResult: {
 				const id = (entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
-				if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));
+				if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));
 				break;
 			}
 			case KNOWN.system:
 				break;
 			case KNOWN.assistant:
-				assistantRows(entry, results, activity, rows, cache, calls, turns, duplicateAnswerTimes, revealEntry);
+				assistantRows(entry, results, activity, rows, cache, calls, duplicateAnswerTimes, revealEntry);
 				break;
 			case KNOWN.input:
 			case KNOWN.user: {
 				activity.flush();
-				turns.input(entry);
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "user", key, entry })));
 				break;
@@ -318,15 +325,18 @@ export function committedRows(
 			}
 			case KNOWN.reset: {
 				activity.flush();
-				const marks: MarkerKind = entry.model === undefined ? "reset" : "handoff";
 				const key = `m:${entry.id}`;
-				rows.push(cache.row(key, [entry], () => ({ kind: "marker", key, entry, marks })));
+				rows.push(
+					cache.row(key, [entry], () =>
+						entry.model === undefined
+							? { kind: "marker", key, entry, marks: "reset" }
+							: { kind: "marker", key, entry, marks: "handoff", handoffText: textOf(contentOf(entry)) },
+					),
+				);
 				break;
 			}
 			default: {
 				activity.flush();
-				// A drawn input (a plugin's kind the harness placed) is an input: it may begin a turn.
-				if (drawnInput(entry) !== undefined) turns.input(entry);
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "entry", key, entry })));
 			}
@@ -348,7 +358,6 @@ function assistantRows(
 	rows: Row[],
 	cache: RowCache<Row>,
 	calls: CallCache,
-	turns: Turns,
 	duplicateAnswerTimes: ReadonlySet<number>,
 	revealEntry: EntryId | undefined,
 ): void {
@@ -374,10 +383,9 @@ function assistantRows(
 			cache.row(key, [entry, alone], () => ({ kind: "answer", key, streamingKey: stream, entry, final, alone })),
 		);
 	}
-	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id), turns.author));
+	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id)));
 	// A turn ends with its answer (no calls), a stop or a failure.
 	const ended = called.length === 0 || message.stopReason === "aborted" || message.stopReason === "error";
-	if (ended) turns.end();
 	if (message.stopReason === "aborted") {
 		activity.flush();
 		const key = `stop:${entry.id}`;
@@ -388,35 +396,6 @@ function assistantRows(
 		rows.push(cache.row(key, [entry], () => ({ kind: "failed", key, entry })));
 	}
 	if (ended) activity.endTurn();
-}
-
-/**
- * Who began the turn being read: the author of the first input after a turn's end (an input entry's; Durable's own
- * `pi.user` has none), `undefined` once an input comes while it is unknown (after a gap, or above the loaded entries).
- */
-class Turns {
-	author: InputAuthor | undefined;
-	/** Whether the next input begins a turn: a turn ended before it. */
-	#atEdge: boolean;
-
-	constructor(atEdge: boolean) {
-		this.#atEdge = atEdge;
-	}
-
-	input(entry: EntryRecord): void {
-		if (!this.#atEdge) return;
-		this.author = inputAuthor(entry);
-		this.#atEdge = false;
-	}
-
-	end(): void {
-		this.#atEdge = true;
-	}
-
-	unknown(): void {
-		this.author = undefined;
-		this.#atEdge = false;
-	}
 }
 
 /**
@@ -574,21 +553,19 @@ class Activity {
 type ListedName = { readonly id: number; readonly name: string };
 
 /**
- * Each call's `CallRef`, kept per tool-call part while its result and its turn's author stay the same (weak: parts
- * leave with entries).
+ * Each call's `CallRef`, kept per tool-call part while its result stays the same (weak: parts leave with entries).
  */
 export class CallCache {
 	readonly #refs = new WeakMap<object, CallRef>();
 
-	/** The call of `part` in `entry`, with `result`, in a turn `turn` began. */
+	/** The call of `part` in `entry`, with `result`. */
 	of(
 		part: { readonly id: string; readonly name: string; readonly arguments: Record<string, unknown> },
 		entry: EntryRecord,
 		result: EntryRecord | undefined,
-		turn: InputAuthor | undefined,
 	): CallRef {
 		const kept = this.#refs.get(part);
-		if (kept !== undefined && kept.result === result && kept.turn === turn) return kept;
+		if (kept !== undefined && kept.result === result) return kept;
 		const ref: CallRef = {
 			kind: "call",
 			toolCall: part.id,
@@ -596,18 +573,17 @@ export class CallCache {
 			args: part.arguments as JsonObject,
 			entry,
 			result,
-			turn,
 		};
 		this.#refs.set(part, ref);
 		return ref;
 	}
 
 	/** The call of result `result` (call `id`) whose call isn't loaded: its tool's name, no arguments, the result. */
-	ofResult(result: EntryRecord, toolCall: string, turn: InputAuthor | undefined): CallRef {
+	ofResult(result: EntryRecord, toolCall: string): CallRef {
 		const kept = this.#refs.get(result);
-		if (kept !== undefined && kept.turn === turn) return kept;
+		if (kept !== undefined) return kept;
 		const name = (result.model?.[0] as { toolName?: string } | undefined)?.toolName ?? "";
-		const ref: CallRef = { kind: "result", toolCall, name, args: {}, entry: result, result, turn };
+		const ref: CallRef = { kind: "result", toolCall, name, args: {}, entry: result, result };
 		this.#refs.set(result, ref);
 		return ref;
 	}
@@ -688,6 +664,7 @@ export function tailRows(
 		rows.push({
 			kind: "compacting",
 			key: index === 0 ? afterKey("cmp", last.key) : `cmp:task:${compaction.taskId}`,
+			task: compaction.taskId,
 		});
 	}
 	const answer = slices.answer;
@@ -731,12 +708,16 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 	const key = answerKey(answer);
 	if (previous.some((row) => row.key === key)) return true;
 	// SAFETY: the live answer is the JSON form of an assistant message; its text parts are the same strings.
-	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text).text.trim() !== "";
+	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text, ANSWER_TAGS).text.trim() !== "";
 }
 
-/** Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place. */
+/**
+ * Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place, a
+ * compaction's marker for the same task (the first one's key follows the row before it, not its task).
+ */
 function sameTail(row: TailRow, other: TailRow): boolean {
 	if (row.key !== other.key) return false;
+	if (row.kind === "compacting") return other.kind === "compacting" && row.task === other.task;
 	if (row.kind === "working") return other.kind === "working" && row.state === other.state;
 	if (row.kind === "streaming") return other.kind === "streaming" && row.alone === other.alone;
 	return true;

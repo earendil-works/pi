@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "p4-test-boot",
+	"version": "0.0.0",
+	"title": "Boot",
+	"description": "A test plugin of p4's suite: boot."
+}

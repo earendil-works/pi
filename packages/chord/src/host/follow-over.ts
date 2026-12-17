@@ -7,9 +7,10 @@
 
 import { awaitWithContext, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { handedOut, keptError } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { RegistryValueSource } from "../registries/internal.ts";
-import { type Dependent, FollowedSource, handedOut } from "../state/internal.ts";
+import { type Dependent, FollowedSource } from "../state/internal.ts";
 import type { ChordMetrics } from "../telemetry.ts";
 import type { WatchCall, WatchEnd } from "../watch.ts";
 import { nextDelay } from "./backoff.ts";
@@ -441,5 +442,6 @@ class FollowOver implements Dependent {
 function folded(held: Held, call: WatchCall<JsonValue>): Held {
 	if (call.kind === "value") return { kind: "value", value: call.value };
 	const last = held.kind === "value" ? { value: held.value } : held.kind === "failed" ? held.last : undefined;
-	return { kind: "failed", error: call.error, last };
+	// Held until its attachment resolves (it may never): an inert copy.
+	return { kind: "failed", error: keptError(call.error), last };
 }

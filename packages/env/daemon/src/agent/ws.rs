@@ -166,7 +166,7 @@ impl Socket {
         }
         let socket = Arc::downgrade(self);
         std::thread::spawn(move || {
-            std::thread::sleep(CLOSE_WAIT);
+            std::thread::sleep(super::scaled(CLOSE_WAIT));
             if let Some(socket) = socket.upgrade() {
                 socket.terminate();
             }

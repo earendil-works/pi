@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.ports",
 	locale: "de",
 	messages: {
-		plugin: "Portweiterleitungen",
 		kindTitle: "Portweiterleitungen",
 		hiddenLine:
 			"Hier deaktiviert: Niemand hier und darunter sieht Portweiterleitungen, und Agenten hier können keine Ports weiterleiten.",

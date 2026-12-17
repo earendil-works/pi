@@ -77,8 +77,16 @@ function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineH
 		box: machine,
 		canonicalPath: async (path: string) => ({ ok: true, value: path }),
 		fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+		createDir: async () => ({ ok: true, value: undefined }),
 	};
-	return { env: env as unknown as ExecutionEnv, home: BOX_HOME, hidden: [], platform: "posix", fetch };
+	return {
+		env: env as unknown as ExecutionEnv,
+		home: BOX_HOME,
+		hidden: [],
+		platform: "posix",
+		uploads: BOX_UPLOADS,
+		fetch,
+	};
 }
 
 /** What a box's environment is in these tests: a stand-in naming where it was asked for. */
@@ -107,6 +115,7 @@ export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<P4Principal> {
 					},
 					// A box is on this machine: its requests are the plain fetch's.
 					fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
+					uploads: async () => BOX_UPLOADS,
 				},
 			]);
 		}),
@@ -118,6 +127,9 @@ export const BOX_ENVS = boxEnvs();
 
 /** Every box's home folder (`MachineHost.home`). */
 export const BOX_HOME = ids.folder("/home/box");
+
+/** Every box's uploads folder (`MachineHost.uploads`). */
+export const BOX_UPLOADS = "/home/box/uploads";
 
 /** One connection a box's connector made: its machine, its host, and how often the keeper closed it. */
 export type BoxConnection = { readonly machine: string; readonly host: MachineHost; closes: number };

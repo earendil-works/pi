@@ -1,5 +1,6 @@
-// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, and the
-// person's own modal route (its id and its piece's shape, so another plugin links to one of its sections). The
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, its
+// Plugins app (its id, so another plugin links to it), the person's own modal route (its id and its piece's shape, so
+// another plugin links to one of its sections), and whether the page's host keeps its sign-in (`HostKeepsSignIn`). The
 // components are tokens; their implementations come with the chrome's web facet (`Components`), as the modal route's
 // does (`modalRouteView`).
 
@@ -20,6 +21,13 @@ const chromeWeb = plugin("pi.chrome");
  * Sign out, over whatever page shows (`?modal=pi.chrome.me[/<section>]`); the account opens it.
  */
 export const MeModalRoute = chromeWeb.modalRoute("me");
+
+/**
+ * Whether the page's host keeps its sign-in (the macOS and Windows apps, the Radius shell: the host bridge contributes
+ * `true`): it signs the page in again whenever it shows signed out, so signing out would only sign in anew, and the
+ * chrome offers no Sign out of this page. True once any contribution is; none: a browser tab, Sign out offered.
+ */
+export const HostKeepsSignIn = chromeWeb.registry<boolean, boolean>("host-keeps-sign-in", { version: 1 });
 
 /**
  * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every
@@ -52,7 +60,8 @@ export const meRoute: RouteShape<MeRoute> = {
 	parse: (segments) => {
 		const [segment, ...rest] = segments;
 		if (segment === undefined) return { value: { kind: "start" }, inner: [] };
-		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's name.
+		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's
+		// name.
 		const kind = OWN.find((each) => each === segment);
 		if (kind !== undefined) return rest.length > 0 ? undefined : { value: { kind }, inner: [] };
 		return SECTION_NAME.test(segment) ? { value: { kind: "section", name: segment }, inner: rest } : undefined;
@@ -62,13 +71,27 @@ export const meRoute: RouteShape<MeRoute> = {
 
 /**
  * One control for the window's title bar, rendered where it is declared (it keeps its context), shown at the bar's
- * start, before the chrome's statuses and account; the bar has no title. The bar shows its items in tree order; when
- * they don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s
- * popover (a sheet on a phone). One control per item: the item is what folds; several controls share one only when
- * they must stay together, and fold as one. Only the page's top view fills the bar: inside a hosted view (a pane's
- * view) it renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
+ * start, before the title and the chrome's statuses and account. The bar shows its items in tree order; when they
+ * don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s popover
+ * (a sheet on a phone). One control per item: the item is what folds; several controls share one only when they must
+ * stay together, and fold as one. Only the page's top view fills the bar: inside a hosted view (a pane's view) it
+ * renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
  */
 export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }>("title-bar-item");
+
+/**
+ * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
+ * baseline, centred on the bar as the host's controls are, whatever the subtitle, and a `subtitle` under it in a
+ * smaller type and the secondary colour, within the bar; any content (a link to another place, a control). It takes
+ * only the room the items and the chrome's end items leave, never making an item fold: truncated, without its icon
+ * below 8rem of that room, gone below 4rem. The latest mounted shows; with none mounted the bar has no title. Not
+ * inside a hosted view, as `TitleBarItem`.
+ */
+export const TitleBarTitle = chromeWeb.component<{
+	readonly title: ReactNode;
+	readonly subtitle?: ReactNode;
+	readonly icon?: ReactNode;
+}>("title-bar-title");
 
 /**
  * Every listed app of the page the chrome's frame draws, as a list (the home app's main area, `AppCannotShow`'s ways
@@ -87,18 +110,15 @@ export const PersonInitial = chromeWeb.component<{ readonly name: string; readon
 );
 
 /**
- * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title
- * (its state at the end only when it isn't simply running), each opening its sheet (where it is, what fails of it on
- * each host). Nothing for anyone but an owner. The coding app hosts it in its main area.
+ * The owner's Plugins app (target §21, "Plugins"): the chrome's own, unlisted (no Switch app, tile or Opens with
+ * offers it), reached by the Plugins chip, Pi's Settings, the command menu and the corner button; its page the status,
+ * Apply, Restart needed and one row per plugin. Nothing for anyone but an owner.
  */
-export const PluginsPage = chromeWeb.component<{
-	/** `"host"`: the host's header names the page; it draws only its status line over the rows. */
-	readonly titled?: "host";
-}>("plugins-page");
+export const PluginsApp = chromeWeb.app("plugins");
 
 /**
  * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app
- * registered with `frame: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
+ * registered with `chrome: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
  * follows at once; unmounted, the frame forgets it (hidden again until the next app with the option says otherwise).
  */
 export function useChrome(visible: boolean): void {

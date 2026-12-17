@@ -30,7 +30,16 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { mcpNamespace, OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -59,12 +68,23 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-file-sign-in-")));
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
-			}),
-		),
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir: dir,
+						home: dir,
+						// Read when used: the machine keeper holds a machine's judgement through this host's root.
+						get host() {
+							return k.host;
+						},
+					}) as unknown as ServerRuntime,
+			});
+		}),
 	};
 	boxes = new BoxConnects();
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpFilesKind, context, [

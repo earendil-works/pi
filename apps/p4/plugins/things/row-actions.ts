@@ -6,6 +6,7 @@ import { type KindView, type ManagedRow, mayMake, type WorkspaceId } from "@eare
 import { useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { ThingPages } from "@earendil-works/p4/v1/web/kit";
 import { useCallback } from "react";
+import type { LockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
 
 /** The actions a row's sheet offers, each where the reader's ticks and the row give it. */
@@ -14,13 +15,13 @@ export type SheetActions = {
 	readonly open: boolean;
 	/** Rename (let in, living here, the workspace's Rename). */
 	readonly rename: boolean;
-	/** Move… (let in, living here, not fixed, the workspace's Move). */
+	/** Move… (let in, living here, neither fixed nor kept, the workspace's Move). */
 	readonly move: boolean;
 	/** Override here (from above, shown, an `override` kind the reader's `makes` offers here). */
 	readonly override: boolean;
-	/** Delete (living here, not fixed, the workspace's Move). */
+	/** Delete (living here, neither fixed nor kept, the workspace's Move). */
 	readonly remove: boolean;
-	/** Hide here (from above, the workspace's Hide). */
+	/** Hide here (from above, the workspace's Hide, not a lock's seed: it comes down everywhere). */
 	readonly hide: boolean;
 };
 
@@ -28,12 +29,13 @@ export type SheetActions = {
  * The actions of the sheets of `rows` at `workspace`, by row; `destination` is where the rows' own tap goes (the
  * thing's Settings face, or the thing: Open then for every thing let in). The place's `makes` is watched only while
  * one of `rows` is an `override` kind's thing from above (Override here), so the rows that need none ask nothing more.
- * One function while what it reads stays.
+ * No Hide while `locked` is loading. One function while what it reads stays.
  */
 export function useSheetActions(
 	workspace: WorkspaceId,
 	rows: readonly ManagedRow[],
 	destination: "settings" | "view",
+	locked: LockedSeeds,
 ): (row: ManagedRow) => SheetActions {
 	const pages = useRegistry(ThingPages);
 	const held = useWorkspace(workspace, NO_READ);
@@ -49,13 +51,13 @@ export function useSheetActions(
 			return {
 				open: row.letIn && (destination === "view" || (pages?.get(row.kind)?.value.views.length ?? 0) > 0),
 				rename: here && row.letIn && rename,
-				move: here && !row.fixed && row.letIn && move,
+				move: here && !row.fixed && row.kept === null && row.letIn && move,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
-				remove: here && !row.fixed && move,
-				hide: !here && hide,
+				remove: here && !row.fixed && row.kept === null && move,
+				hide: !here && hide && locked !== "loading" && !locked.has(row.thing),
 			};
 		},
-		[destination, pages, kinds, makes, rename, move, hide],
+		[destination, pages, kinds, makes, rename, move, hide, locked],
 	);
 }
 

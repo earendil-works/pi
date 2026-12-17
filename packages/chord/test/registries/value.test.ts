@@ -4,9 +4,11 @@ import { getEventListeners } from "node:events";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal, withCancel } from "../../src/context/index.ts";
 import { int, local, method, str } from "../../src/contracts/index.ts";
+import { ChordError } from "../../src/data/index.ts";
 import type { FollowObserver } from "../../src/host/follow.ts";
 import { createHost, defineFacet, type Native } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { watchStore } from "../../src/react/stores.ts";
 import { defineRegistry, type Registry } from "../../src/registries/index.ts";
 import type { NativeWatchCall, WatchEnd } from "../../src/watch.ts";
 import {
@@ -532,5 +534,191 @@ describe("a reload's new value adapter (fix round 1)", () => {
 		const actual = old.value;
 		await host.close(context);
 		expect(actual).toBe(21);
+	});
+});
+
+// Hot swap: an older reader's mapping and its failure go in the batch where the composition or the provider they were
+// made from is retired, so a reloaded plugin's code is collected though the reader does not read again.
+describe("retirement of mappings", () => {
+	const Fns = defineRegistry<() => number, readonly (() => number)[]>("app.mapped-fns", { version: 2 });
+	const FnsV1 = defineRegistry<() => number, () => number>("app.mapped-fns", { version: 1 });
+
+	/** A provider of `Fns` mapping the composition for version 1 readers with `map`, made with a token of its own. */
+	function provider(map: (fns: readonly (() => number)[], token: { n: number }) => () => number) {
+		const token = { n: 1 };
+		const facet = defineFacet((h) =>
+			h.serve(Fns, {
+				compose: (table) => table.map(({ value }) => value),
+				accepts: { 1: { value: (fns) => map(fns, token) } },
+			}),
+		);
+		return { ref: new WeakRef(token), plugin: { name: "@test/provider", facet } };
+	}
+
+	const first = (fns: readonly (() => number)[]) => () => fns[0]?.() ?? 0;
+
+	it("drops a mapping made by a provider that was replaced or removed", async () => {
+		for (const next of ["replaced", "removed"] as const) {
+			const host = createHost({ onError: () => {} });
+			const ref = await (async () => {
+				const { ref, plugin } = provider((fns, token) => () => token.n + fns.length);
+				await host.load([plugin], context);
+				return ref;
+			})();
+			const old = await host.registry(FnsV1, context);
+			expect(old.value()).toBe(1);
+			await host.reload(next === "replaced" ? [provider(first).plugin] : [], context);
+			await expectCollected(ref);
+			await host.close(context);
+		}
+	});
+
+	it("drops a mapping of a composition built from a contribution that left", async () => {
+		const host = createHost({ onError: () => {} });
+		const contributor = (n: number) => {
+			const token = { n };
+			const facet = defineFacet((_h, self) => self.contribute(Fns, () => token.n));
+			return { ref: new WeakRef(token), plugin: { name: "@test/contributor", facet } };
+		};
+		const { plugin: mapping } = provider(first);
+		const ref = await (async () => {
+			const { ref, plugin } = contributor(7);
+			await host.load([mapping, plugin], context);
+			return ref;
+		})();
+		const old = await host.registry(FnsV1, context);
+		expect(old.value()).toBe(7);
+		await host.reload([mapping, contributor(8).plugin], context);
+		await expectCollected(ref);
+		expect(old.value()).toBe(8);
+		await host.close(context);
+	});
+
+	it("drops a mapping failure with the provider that made it: its error's cause may hold the provider's code", async () => {
+		const host = createHost({ onError: () => {} });
+		const ref = await (async () => {
+			const { ref, plugin } = provider((_fns, token) => {
+				throw new Error("cannot map", { cause: () => token.n });
+			});
+			await host.load([plugin], context);
+			return ref;
+		})();
+		expect(await rejection(host.registry(FnsV1, context, { readyTimeout: 5 }))).toMatchObject({
+			message: "cannot map",
+		});
+		await host.reload([provider(first).plugin], context);
+		await expectCollected(ref);
+		expect((await host.registry(FnsV1, context)).value()).toBe(0);
+		await host.close(context);
+	});
+
+	it("has no fallback to a mapping by retired code: the new provider's first mapping failure fails its readers", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([provider(first).plugin], context);
+		const old = await host.registry(FnsV1, context);
+		expect(old.value()).toBe(0);
+		await host.reload(
+			[
+				provider(() => {
+					throw new Error("new mapping fails");
+				}).plugin,
+			],
+			context,
+		);
+		expect(() => old.value).toThrow("new mapping fails");
+		await host.close(context);
+	});
+});
+
+// Astra, round 1 of the hot-swap slice: a value an app keeps after `host.close` keeps neither the host nor retired code
+// through the failure it reads (kept as its stack text) or a store subscription kept after the close (stopped or not).
+describe("a value kept after close", () => {
+	const Kept = defineRegistry<number, number>("app.closed", { version: 1 });
+	const Writer = local("app.closed-writer", { version: 1, params: {}, members: {} });
+	const lanes = [
+		"object contributor",
+		"store subscribed",
+		"store stopped",
+		"provider removed",
+		"version not served",
+	] as const;
+
+	it.each(lanes)("%s: host and provider collected before the error is formatted", async (lane) => {
+		const kept = await (async () => {
+			const token = { id: 5 };
+			const host = createHost({ onError: () => {} });
+			const provider = {
+				name: "@test/provider",
+				facet: defineFacet((h) => {
+					h.serve(Kept, { compose: (table) => token.id + table.length });
+					if (lane === "object contributor")
+						h.serve(Writer, (_, self) => {
+							self.contribute(Kept, 1);
+							return {};
+						});
+				}),
+			};
+			await host.load([provider], context);
+			const value = await host.registry(Kept, context);
+			const stop = lane.startsWith("store") ? watchStore(value).subscribe(() => {}) : undefined;
+			if (lane === "store stopped") stop!();
+			if (lane === "provider removed") await host.reload([], context);
+			const Newer = defineRegistry<number, number>(Kept.name, { version: 2 });
+			const newer = { name: "@test/provider", facet: defineFacet((h) => h.serve(Newer, { compose: () => 1 })) };
+			if (lane === "version not served") await host.reload([newer], context);
+			await host.close(context);
+			return { value, stop, refs: [new WeakRef(host), new WeakRef(token)] };
+		})();
+		await expectCollected(...kept.refs);
+		const read = (): unknown => {
+			try {
+				return kept.value.value;
+			} catch (error) {
+				return (error as ChordError).code;
+			}
+		};
+		const expected = {
+			"object contributor": "released",
+			"store subscribed": 5,
+			"store stopped": 5,
+			"provider removed": "unavailable",
+			"version not served": "contract_mismatch",
+		}[lane];
+		expect(read()).toBe(expected);
+		kept.stop?.();
+	});
+});
+
+// Astra, round 1 of the hot-swap slice: a waiting lookup is told an equal failure of a new provider, so it keeps no
+// error of the one before (whose cause may close over its code).
+describe("waiters across a provider change", () => {
+	const Failing = defineRegistry<number, number>("app.failing", { version: 1 });
+
+	it("keeps no error of the provider before, though the new one fails the same way", async () => {
+		const host = createHost({ onError: () => {} });
+		const provider = (n: number) => {
+			const token = { n };
+			const facet = defineFacet((h) =>
+				h.serve(Failing, {
+					compose: () => {
+						throw new ChordError({ code: "unavailable", message: "same" }, { cause: () => token.n });
+					},
+				}),
+			);
+			return { ref: new WeakRef(token), plugin: { name: "@test/failing", facet } };
+		};
+		const ref = await (async () => {
+			const { ref, plugin } = provider(1);
+			await host.load([plugin], context);
+			return ref;
+		})();
+		const abort = new AbortController();
+		const waiting = host.registry(Failing, withAbortSignal(abort.signal, context)).catch((error: unknown) => error);
+		await flushed();
+		await host.reload([provider(2).plugin], context);
+		await expectCollected(ref);
+		abort.abort();
+		await waiting;
+		await host.close(context);
 	});
 });

@@ -6,7 +6,10 @@
 // this table passes (ConformanceTests.swift). The window's page model (PageModel.swift) feeds it what happens (WebKit's
 // navigations, the command channel, the sign-in's scripts, the page's bridge, the person's Reload, Sign in and Show
 // anyway) and runs the effects it returns; how it derives the events from WebKit's is written there. The cover shows
-// the state's debug line while the page is not on screen, and the fallback's words and actions.
+// the state's debug line while the page is not on screen, and the fallback's words and actions. What the person's
+// Reload does in each state (View › Reload, ⌘R) is a fact of the state beside the table (`reload`), not an event: on a
+// page shown it is WebKit's reload in place, which the table follows as any navigation (a sign-in would leave
+// `/_p4/signed-in` in the history, where Back stops); under the cover it is the cover's Reload.
 //
 // Signing in follows p4 (owner, 2026-12-04): the Pi's data store keeps one sign-in per Pi in the origin's
 // `localStorage["pi.sign-in"]`, shared by the Pi's windows as by a browser's tabs. A window opens `/_p4/signed-in`
@@ -839,6 +842,30 @@ enum WindowState: Equatable {
 		case .loading(let loading): loading.slow && loading.document
 		default: false
 		}
+	}
+
+	/// What the person's Reload (View › Reload, ⌘R) does in this state.
+	///
+	/// As a browser's: it loads again what is shown, retries on an error screen, never signs in or out. Nothing while
+	/// signed out (the cover offers Sign in) or while the window is already asking (signing in).
+	var reload: Reload? {
+		switch self {
+		case .shown: .inPlace
+		case .loading, .fallback, .measuring: .signIn
+		case .waitingForPi: .askAgain
+		case .connecting, .opening, .checking, .redeeming, .signedOut: nil
+		}
+	}
+
+	/// What the person's Reload does.
+	enum Reload: Equatable {
+		/// The web view reloads the page's address, in the same history entry: its new document is covered until it
+		/// says `ready`, as any commit's.
+		case inPlace
+		/// The cover's Reload: a sign-in with the kept sign-in, then the page's route (`Event.signInStarted`).
+		case signIn
+		/// The cover's Reload of a Pi that does not answer: the Pi is asked at once, never started.
+		case askAgain
 	}
 
 	/// Whether the page's answer about the pointer with the values numbered `sequence` counts: one with the values of

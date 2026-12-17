@@ -386,8 +386,10 @@ export function createLlamaProvider(): LlamaProviderController {
 				},
 			});
 		},
+		chatApis: ["openai-completions"],
 		stream: (model, context, options) => stream(model, context, options as ProviderStreamOptions | undefined),
 		streamSimple: (model, context, options) => streamSimple(model, context, options),
+		classifierApis: ["typesafe-system-one", "llama-cpp-classify"],
 		classify: (model, context, options) =>
 			(model.api === "typesafe-system-one" ? decisionClassifier : fallbackClassifier).classify(
 				model,

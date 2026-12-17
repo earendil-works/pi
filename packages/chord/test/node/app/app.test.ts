@@ -260,25 +260,28 @@ describe("applying changes one after another", () => {
 		const { app, root } = await testApp({ plugins: { echo: { "server.ts": ECHO_SERVER } } });
 		const echo = await app.host.get(Echo, {}, context);
 		const component = app.plugins.component;
-		const build = component.build.bind(component);
 		const reload = component.reload.bind(component);
 		const events: string[] = [];
-		const built = Promise.withResolvers<void>();
+		const rolling = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
-		// The first build read its files, then waits: unserialized, the second would build and roll out meanwhile.
-		component.build = async (names, ctx) => {
-			const n = events.filter((event) => event.startsWith("build")).length + 1;
-			events.push(`build ${n}`);
-			const result = await build(names, ctx);
-			if (n === 1) {
-				built.resolve();
-				await gate.promise;
-			}
-			return result;
-		};
-		// The server's rollout step reloads its host through the component: a rollout reaching the server.
+		// An apply reads its marks right before its build: each read is that apply's build starting (an apply's build is
+		// the component's own, not its public `build`, so the read is where a test sees it).
+		const marks = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(component), "state")!.get!.bind(component);
+		Object.defineProperty(component, "state", {
+			configurable: true,
+			get: () => {
+				events.push(`build ${events.filter((event) => event.startsWith("build")).length + 1}`);
+				return marks();
+			},
+		});
+		// The server's rollout step reloads its host through the component: a rollout reaching the server. The first
+		// waits: unserialized, the second apply would build and roll out meanwhile.
 		component.reload = async (host, result, ctx) => {
 			events.push("rollout");
+			if (events.filter((event) => event === "rollout").length === 1) {
+				rolling.resolve();
+				await gate.promise;
+			}
 			return reload(host, result, ctx);
 		};
 		// Each apply verifies what it builds from: an edit needs no wait for its mark (the second one changes no mark: the
@@ -290,11 +293,11 @@ describe("applying changes one after another", () => {
 		try {
 			await edit("v2");
 			const first = app.applyChanges(context);
-			await built.promise;
+			await rolling.promise;
 			await edit("v3");
 			const second = app.applyChanges(context);
 			await new Promise((resolve) => setTimeout(resolve, 100));
-			expect(events).toEqual(["build 1"]);
+			expect(events).toEqual(["build 1", "rollout"]);
 			gate.resolve();
 			await first;
 			await second;

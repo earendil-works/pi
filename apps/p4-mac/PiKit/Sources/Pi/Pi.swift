@@ -5,7 +5,10 @@
 //
 // This Mac's Pis are named by p4's names (`p4 --pi <name>`; the default Pi is `default`), their data directories in the
 // Pis folder (`packages/env/docs/paths.md`). A Pi's name is p4's rule wherever the app reads one (`p4 list`'s answer)
-// or uses one (the command a cover offers to copy): it holds nothing a shell reads.
+// or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi of the Radius account the
+// default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its gateway, its organization and
+// its Radius server id. A Pi of this Mac that registered with Radius says its server id (`radiusServer`), so the
+// directory lists it once, as this Mac's.
 
 import Foundation
 
@@ -18,6 +21,8 @@ public struct Pi: Identifiable, Hashable, Sendable {
 	public enum ID: Hashable, Codable, Sendable {
 		/// A Pi of this Mac, by its name (`p4 --pi <name>`; the default Pi is `default`).
 		case local(name: String)
+		/// A Pi of a Radius account: its gateway (an address), its organization's id and its Radius server id.
+		case radius(gateway: String, organization: String, server: String)
 	}
 
 	/// A Pi's state, as its source last saw it.
@@ -39,6 +44,9 @@ public struct Pi: Identifiable, Hashable, Sendable {
 		/// The command channel in its data directory (CommandChannel.swift); its website data store is keyed by that
 		/// directory (PiDataStore.swift).
 		case socket(dataDirectory: URL)
+		/// Through Radius (RadiusConnection.swift): its gateway, its organization's id and its Radius server id, opened
+		/// by the Pi in the data directory `via`, the one signed in to the account (the default Pi).
+		case radius(gateway: String, organization: String, server: String, via: URL)
 	}
 
 	/// Its identity.
@@ -49,6 +57,10 @@ public struct Pi: Identifiable, Hashable, Sendable {
 	let state: State
 	/// How a window reaches it, best first.
 	let routes: [Route]
+	/// The Radius server id it registered as, if its source knows one: a Pi of this Mac linked for remote access.
+	var radiusServer: String? = nil
+	/// Whether the app can show its page: not a Pi whose page speaks no host bridge (a p2 Pi listed by Radius).
+	var showable = true
 }
 
 extension Pi {
@@ -69,12 +81,17 @@ extension Pi {
 	}
 
 	/// The folder of the data directories of a Mac's Pis, each named as its Pi, for the home folder `home`:
-	/// `<home>/Library/Application Support/Pi/Pis` (`packages/env/docs/paths.md`).
+	/// `<home>/Library/Application Support/Pi/pis` (`packages/env/docs/paths.md`).
 	///
 	/// No variable moves it, as none moves p4's on macOS: the app started from Finder sees no shell's, and must find
 	/// the Pi `p4` in Terminal runs.
 	static func pisFolder(home: URL) -> URL {
-		home.appending(path: "Library/Application Support/Pi/Pis", directoryHint: .isDirectory)
+		home.appending(path: "Library/Application Support/Pi/pis", directoryHint: .isDirectory)
+	}
+
+	/// The data directory p4 keeps the Pi `name` in, for the home folder `home`: in its Pis folder.
+	static func dataDirectory(of name: String, home: URL) -> URL {
+		pisFolder(home: home).appending(path: name, directoryHint: .isDirectory)
 	}
 }
 
@@ -82,31 +99,40 @@ extension Pi.ID {
 	/// The default Pi: the one the app starts, and a new window's.
 	public static let defaultPi = Pi.ID.local(name: Pi.defaultName)
 
-	/// Its name where no source names it: a window restored before the list knows its Pi.
+	/// Its name where no source names it: a window restored before the list knows its Pi, a Radius Pi that reported
+	/// no name.
+	///
+	/// A Radius Pi's is the first group of its server id's digits.
 	var name: String {
 		switch self {
 		case .local(let name): name
+		case .radius(_, _, let server): String(server.prefix { $0 != "-" })
 		}
 	}
 
-	/// How a window reaches it where no source says: its data directory in the Pis folder of the home folder `home`
-	/// (the app's), as p4 keeps it.
+	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in the Pis folder of the
+	/// home folder `home` (the app's), as p4 keeps it; a Radius Pi through Radius, opened by the default Pi there.
 	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
 		switch self {
 		case .local(let name):
-			.socket(dataDirectory: Pi.pisFolder(home: home).appending(path: name, directoryHint: .isDirectory))
+			.socket(dataDirectory: Pi.dataDirectory(of: name, home: home))
+		case .radius(let gateway, let organization, let server):
+			.radius(
+				gateway: gateway, organization: organization, server: server,
+				via: Pi.dataDirectory(of: Pi.defaultName, home: home))
 		}
 	}
 
 	/// The command that starts it in Terminal: `p4` for the default Pi, else `p4 --pi <name>`; none for a name p4 does
-	/// not take (a value restored from another version, say), which p4 would refuse.
+	/// not take (a value restored from another version, say), which p4 would refuse, and none for a Radius Pi, which
+	/// runs elsewhere.
 	///
 	/// A name p4 takes needs no quoting: it holds nothing the shell reads.
 	var command: String? {
 		switch self {
 		case .local(Pi.defaultName): "p4"
 		case .local(let name) where Pi.isPiName(name): "p4 --pi \(name)"
-		case .local: nil
+		case .local, .radius: nil
 		}
 	}
 }

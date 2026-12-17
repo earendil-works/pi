@@ -1,17 +1,17 @@
 // The command menu in a browser (`menu-hold.tsx`, `menu.tsx`, `menu-parts.tsx`, `go-to.tsx`, `menu-button.tsx`), at
 // both widths, light and dark: mod+K opens it over the page, the field focused (the whole screen on a phone), and
 // Escape closes it with the focus back where it was; the arrows move the highlight, Enter runs the highlighted row as
-// a click does (Go to: two notebooks at Global, each opened at its address); a row's ⋯ "Change keys…" opens the
+// a click does (Go to: two documents at Global, each opened at its address); a row's ⋯ "Change keys…" opens the
 // person's settings at Keyboard shortcuts on its command; Back closes it whole, leaving no entry, and so does mod+K
 // pressed again. The title bar holds no button of the menu's, on a page the chrome draws (Pi's Settings face) and in
 // the coding app, at both widths; on a phone the coding app has the button at its drawer's head: a press closes the
-// drawer, then opens the menu, and a pick goes to the notebook. Skipped without `P4_BROWSER_TESTS=1` and
+// drawer, then opens the menu, and a pick goes to the document. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
@@ -40,11 +40,11 @@ type Opened = {
 	/** Where it opened: Pi's Settings face. */
 	readonly here: string;
 	readonly session: WorkspaceId;
-	readonly notes: ThingId;
+	readonly checklist: ThingId;
 	readonly plan: ThingId;
 };
 
-/** Pi's Settings face (a page the chrome draws) as the owner, with a session and the notebooks "Deploy notes" and "Deploy plan" at Global. */
+/** Pi's Settings face (a page the chrome draws) as the owner, with a session and the documents "Deploy checklist" and "Deploy plan" at Global. */
 async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light"): Promise<Opened> {
 	page = await openPage({ plugins: [], as: owner, viewport, colorScheme }, context);
 	const store = await thingsStore(page.server.host, context);
@@ -52,14 +52,14 @@ async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light
 		{ kind: SessionWorkspace.name, workspace: store.pi, name: "Deploy fix", input: {}, by: BY },
 		context,
 	);
-	const notebook = (name: string) =>
-		store.make({ kind: NotesKind.name, workspace: store.pi, name, input: {}, by: BY }, context);
-	const notes = await notebook("Deploy notes");
-	const plan = await notebook("Deploy plan");
+	const makeDocument = (name: string) =>
+		store.make({ kind: DocumentKind.name, workspace: store.pi, name, input: {}, by: BY }, context);
+	const checklist = await makeDocument("Deploy checklist");
+	const plan = await makeDocument("Deploy plan");
 	const here = await piSettings(page);
 	await page.open(here);
 	await page.browser.wait(`document.querySelector("[data-account]") !== null`);
-	return { page, here, session, notes, plan };
+	return { page, here, session, checklist, plan };
 }
 
 /** Presses `key` (its DevTools description) with `modifiers` (Alt 1, Ctrl 2, Meta 4, Shift 8). */
@@ -85,7 +85,7 @@ async function modOf(browser: Browser): Promise<number> {
 
 const OPEN = `document.querySelector("[data-command-menu] input") === document.activeElement`;
 const CLOSED = `document.querySelector("[data-command-menu]") === null`;
-const GO_TO_SHOWN = `document.querySelector('[data-command-row="Deploy notes"]') !== null && document.querySelector('[data-command-row="Deploy plan"]') !== null`;
+const GO_TO_SHOWN = `document.querySelector('[data-command-row="Deploy checklist"]') !== null && document.querySelector('[data-command-row="Deploy plan"]') !== null`;
 
 /** The highlighted row's title. */
 const HIGHLIGHTED = `document.querySelector("[data-command-menu] [data-command-row][data-highlighted]")?.dataset.commandRow`;
@@ -141,11 +141,11 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(OPEN);
 			await browser.type("[data-command-menu] input", "deploy");
 			await browser.wait(GO_TO_SHOWN);
-			await browser.wait(`${HIGHLIGHTED} === "Deploy notes"`);
+			await browser.wait(`${HIGHLIGHTED} === "Deploy checklist"`);
 			await press(browser, DOWN);
 			await browser.wait(`${HIGHLIGHTED} === "Deploy plan"`);
 			await press(browser, UP);
-			await browser.wait(`${HIGHLIGHTED} === "Deploy notes"`);
+			await browser.wait(`${HIGHLIGHTED} === "Deploy checklist"`);
 			await press(browser, DOWN);
 			await browser.wait(`${HIGHLIGHTED} === "Deploy plan"`);
 			await browser.enter();
@@ -155,16 +155,16 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`a click on a row runs it (${name})`, async () => {
-			const { page: opening, notes } = await opened(viewport);
+			const { page: opening, checklist } = await opened(viewport);
 			const { browser } = opening;
 			await press(browser, KEY_K, await modOf(browser));
 			await browser.wait(OPEN);
 			await browser.type("[data-command-menu] input", "deploy");
 			await browser.wait(GO_TO_SHOWN);
 			await browser.settled("[data-command-menu]");
-			await browser.click('[data-command-row="Deploy notes"]');
+			await browser.click('[data-command-row="Deploy checklist"]');
 			await browser.wait(CLOSED);
-			await at(browser, `/t/${notes}`);
+			await at(browser, `/t/${checklist}`);
 			assert.deepEqual(browser.errors, []);
 		});
 
@@ -228,7 +228,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		});
 
 	it("on a phone, the coding app's drawer head has the button: a press closes the drawer, then opens the menu", async () => {
-		const { page: opening, session, notes } = await opened(PHONE);
+		const { page: opening, session, checklist } = await opened(PHONE);
 		const { browser } = opening;
 		await opening.open(`/at/w/${session}?app=pi.coding.app`);
 		await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
@@ -242,12 +242,12 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(OPEN);
 		await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 		assert.equal((await browser.history()).index, before + 1, "the drawer's entry left, the menu's taken");
-		await browser.type("[data-command-menu] input", "deploy notes");
-		await browser.wait(`document.querySelector('[data-command-row="Deploy notes"]') !== null`);
+		await browser.type("[data-command-menu] input", "deploy checklist");
+		await browser.wait(`document.querySelector('[data-command-row="Deploy checklist"]') !== null`);
 		await browser.settled("[data-command-menu]");
-		await browser.click('[data-command-row="Deploy notes"]');
+		await browser.click('[data-command-row="Deploy checklist"]');
 		await browser.wait(CLOSED);
-		await at(browser, `/t/${notes}`);
+		await at(browser, `/t/${checklist}`);
 		assert.deepEqual(browser.errors, []);
 	});
 });

@@ -15,6 +15,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { CodingWorld } from "../../../test/coding-world.ts";
 import { pasteFiles, plainFile, uploadsIn } from "../../../test/page-uploads.ts";
+import { manifestOf } from "../../../test/support.ts";
 import { apply, BLOCK, chip, count, FIELD, LATER_PART, q, SEND, shot, startWorld } from "./start-attach-world.ts";
 
 describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
@@ -22,7 +23,7 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 		it(`says to attach a ${failed ? "failed" : "held"} file again after a plugin reload, offering no Retry`, async () => {
 			const dir = join(await mkdtemp(join(tmpdir(), "p4-start-reload-")), "transcript");
 			await cp("plugins/transcript", dir, { recursive: true });
-			const w = await startWorld(PHONE, { colorScheme: "dark", plugins: [dir], leaveOut: ["transcript"] });
+			const w = await startWorld(PHONE, { colorScheme: "dark", shipped: [dir], leaveOut: ["transcript"] });
 			const { browser } = w.page;
 			try {
 				await uploadsIn(browser, "fail");
@@ -51,7 +52,7 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 	it("gives a send under way back with the reattach words when a plugin apply replaces the composer", async () => {
 		const dir = join(await mkdtemp(join(tmpdir(), "p4-start-apply-")), "transcript");
 		await cp("plugins/transcript", dir, { recursive: true });
-		const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+		const w = await startWorld(DESKTOP, { shipped: [dir], leaveOut: ["transcript"] });
 		const { browser } = w.page;
 		try {
 			await uploadsIn(browser, "hold");
@@ -83,7 +84,8 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 		const part = join(root, "attach-later");
 		await mkdir(part);
 		await writeFile(join(part, "web.tsx"), LATER_PART);
-		const w = await startWorld(DESKTOP, { plugins: [dir, part], leaveOut: ["transcript", "files"] });
+		await writeFile(join(part, "plugin.json"), manifestOf("attach-later"));
+		const w = await startWorld(DESKTOP, { plugins: [part], shipped: [dir], leaveOut: ["transcript", "files"] });
 		const { browser } = w.page;
 		try {
 			await browser.type(FIELD, "apply me ");
@@ -108,7 +110,7 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 	it("says a later file again after its notice was closed for an earlier one", async () => {
 		const dir = join(await mkdtemp(join(tmpdir(), "p4-start-apply-")), "transcript");
 		await cp("plugins/transcript", dir, { recursive: true });
-		const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+		const w = await startWorld(DESKTOP, { shipped: [dir], leaveOut: ["transcript"] });
 		const { browser } = w.page;
 		const notice = "[data-upload-unheld]";
 		try {
@@ -160,7 +162,7 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 		const source = await readFile(start, "utf8");
 		assert.ok(source.includes(at), "the pause's place in the copy");
 		await writeFile(start, source.replace(at, `await new Promise((go) => { window.goUpload = go; });\n${at}`));
-		const w = await startWorld(DESKTOP, { plugins: [dir, coding], leaveOut: ["transcript", "coding"] });
+		const w = await startWorld(DESKTOP, { shipped: [dir, coding], leaveOut: ["transcript", "coding"] });
 		const { browser } = w.page;
 		try {
 			await uploadsIn(browser, "hold");
@@ -197,7 +199,7 @@ describe("an upload in a session across a plugin apply", { skip: BROWSER_SKIP },
 	async function removedAfterApply(): Promise<{ readonly w: CodingWorld; readonly dir: string }> {
 		const dir = join(await mkdtemp(join(tmpdir(), "p4-session-apply-")), "transcript");
 		await cp("plugins/transcript", dir, { recursive: true });
-		const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+		const w = await startWorld(DESKTOP, { shipped: [dir], leaveOut: ["transcript"] });
 		const { browser } = w.page;
 		await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 		await browser.wait(`${q("[data-coding-session] [data-composer-attach]")} !== null`);

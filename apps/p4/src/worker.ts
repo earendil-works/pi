@@ -2,6 +2,7 @@
 // It takes the session's lock (Chord's `processLock`) before it opens the session's store, so a previous worker that
 // still closes it (after a server's crash) finishes first. An ending worker takes no reload. Closing, it closes its
 // host, then its store (which settles the queued commits), and exits non-zero when a close failed or took over 3 s.
+// Its reporter drops what concerns the plugins excluded on purpose (`aboutExcluded`), as the runner last told them.
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";
@@ -23,8 +24,9 @@ import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/shared/control.ts";
-import type { SessionId } from "./api/v1/shared/ids.ts";
+import type { PluginName, SessionId } from "./api/v1/shared/ids.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { aboutExcluded } from "./excluded-names.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
@@ -52,6 +54,8 @@ function runWorker(): void {
 	const runtime = createPluginRuntime();
 	let started: WorkerRuntime | undefined;
 	let stopping = false;
+	/** The plugins excluded on purpose, as the runner last told (with the start, then whenever they change). */
+	let excluded: ReadonlySet<PluginName> = new Set();
 	/** Sends `message` to the server; resolves once it was sent (at once when the channel is gone). */
 	const sent = (message: FromWorker): Promise<void> =>
 		new Promise((resolve) => {
@@ -101,7 +105,12 @@ function runWorker(): void {
 		// and names the lock when it never said `locked`.
 		await processLock(message.lock, context);
 		void sent({ kind: "locked" });
-		started = await open(message, parent, () => void leave());
+		started = await open(
+			message,
+			parent,
+			() => void leave(),
+			() => excluded,
+		);
 		const report = await runtime.load(
 			started.host,
 			{
@@ -141,7 +150,10 @@ function runWorker(): void {
 	};
 	process.on("message", (message) => {
 		const control = workerControl<ToWorker>(message);
-		if (control?.kind === "start") start(control).catch(fatal);
+		if (control?.kind === "start") {
+			excluded = new Set(control.excluded);
+			start(control).catch(fatal);
+		} else if (control?.kind === "excluded") excluded = new Set(control.names);
 		else if (control?.kind === "reload") void reload(control.scripts);
 		else if (control?.kind === "shutdown") shutdown();
 	});
@@ -158,9 +170,14 @@ const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL(".
 
 /**
  * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
- * `WorkerRuntime.close` does.
+ * `WorkerRuntime.close` does; its reporter drops what concerns the plugins `excluded()` names now (`aboutExcluded`).
  */
-async function open(message: Start, parent: Link, close: () => void): Promise<WorkerRuntime> {
+async function open(
+	message: Start,
+	parent: Link,
+	close: () => void,
+	excluded: () => ReadonlySet<PluginName>,
+): Promise<WorkerRuntime> {
 	// The store's outbox keeps its persisted setting: the backup plugin switches it (`store.setOutbox`) as backup is
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
@@ -171,7 +188,9 @@ async function open(message: Start, parent: Link, close: () => void): Promise<Wo
 		principalKey: callerKey,
 		store,
 		heartbeat: { close: SERVER_SILENCE_MS },
-		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
+		onError: (error) => {
+			if (!aboutExcluded(error, excluded())) reportError(`p4 worker ${message.session}`, error, context);
+		},
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);
 	// pi-images on this thread (no image thread to start or keep): nothing of it loads before the first image, then one

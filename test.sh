@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
+# The full suite needs rg (ripgrep) and fd on PATH. The isolated home has no tools and coding-agent tests run offline.
 set -euo pipefail
+
+# A command supplied instead of the full suite (e.g. CI's Chord tests) has its own prerequisites.
+if [[ $# -eq 0 ]] && ! (type -P rg && type -P fd) >/dev/null; then
+	echo "./test.sh needs rg (ripgrep) and fd on PATH. Install both or add their directory to PATH." >&2
+	exit 1
+fi
 
 # Isolate user resources, credentials, temporary files, and tool configuration.
 temp_parent="${TMPDIR:-/tmp}"

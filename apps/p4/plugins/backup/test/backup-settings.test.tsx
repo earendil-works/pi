@@ -56,7 +56,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 function Part({ editing = false }: { readonly editing?: boolean }) {
 	const hold = useThing(BackupKind, pi, backup, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<BackupSettings held={hold.held} readOnly={!editing} route={NO_ROUTE} thing={backup} workspace={pi} />
+		<BackupSettings held={hold.held} readOnly={!editing} kept={null} route={NO_ROUTE} thing={backup} workspace={pi} />
 	) : null;
 }
 
@@ -362,7 +362,9 @@ describe("the backup thing's Settings part read only", () => {
 });
 
 /** A folder picker that picks `~/a`, then `~/b`, on its two buttons. */
-function TwoFolders({ onChange }: LocationPickerProps) {
+function TwoFolders(props: LocationPickerProps) {
+	// Where backups go is a folder: the picker takes no choice there.
+	const onChange = props.takes === "choice" ? undefined : props.onChange;
 	const machine = "this-device" as MachineId;
 	return (
 		<>

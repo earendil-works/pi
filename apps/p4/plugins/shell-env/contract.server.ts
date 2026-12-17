@@ -4,20 +4,17 @@
 // own `process.env`, which nothing here writes. Values reach only the server code that asked: never a page, a worker,
 // a log or a trace.
 
-import {
-	arr,
-	type Ctx,
-	map,
-	method,
-	type NativeWatchable,
-	obj,
-	type P4Principal,
-	str,
-	type TableItem,
-} from "@earendil-works/p4/v1";
+import type { Ctx, NativeWatchable, P4Principal, TableItem } from "@earendil-works/p4/v1";
 import { shellEnvPlugin } from "./plugin.ts";
 
-export { type ProgramOptions, type ProgramOutput, type ProgramTexts, runProgram } from "./run-program.ts";
+export {
+	ProgramFailed,
+	type ProgramFailure,
+	type ProgramOptions,
+	type ProgramOutput,
+	type ProgramTexts,
+	runProgram,
+} from "./run-program.ts";
 
 /**
  * Server code following variables: its name (`follower`, one of its plugin's: `<plugin>Plugin.id(short)`), the
@@ -47,16 +44,13 @@ export const ShellVariableFollowers = shellEnvPlugin.registry<
 >("followers", { version: 2 });
 
 /**
- * The login shell's environment on the server's machine, one object for the server. `read` runs the shell now for
- * `names` and answers the values of those set (an unset one absent). It follows the variables its followers
+ * The login shell's environment on the server's machine, one object for the server. It follows the variables its followers
  * (`ShellVariableFollowers`) name: the shell runs again only while something is followed, and only on a change, of one
  * of the startup files it read (Windows: of its registry's environment), never on a clock. Server code only.
  */
 export const ShellEnv = shellEnvPlugin.local("env", {
-	// 3: no `follow` or `instance`: the followers name their variables themselves.
-	version: 3,
+	// 4: no `read` (the login import's one-off read): its followers are told the values.
+	version: 4,
 	params: {},
-	members: {
-		read: method(obj({ names: arr(str()) }), map(str())),
-	},
+	members: {},
 });

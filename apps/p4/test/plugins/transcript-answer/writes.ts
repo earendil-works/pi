@@ -43,10 +43,18 @@ const NO_USAGE = {
 /** What the writes do: `TranscriptAnswer`'s methods. */
 export type AnswerWrites = Implementation<typeof TranscriptAnswer>;
 
-/** The writes over the Durable harness `durable` answers (the session's open one, or a stand-in's). */
-export function answerWrites(durable: (context: Context) => Promise<Harness>): AnswerWrites {
+/**
+ * The writes over the Durable harness `durable` answers (the session's open one, or a stand-in's); a script's `open`
+ * shows its things through `show` as each call ends, as the tool does (the worker's `Shows`, or a stand-in's).
+ */
+export function answerWrites(
+	durable: (context: Context) => Promise<Harness>,
+	show: (things: readonly string[], context: Context) => Promise<void>,
+): AnswerWrites {
 	// Calls written within one millisecond still get ids of their own.
 	let written = 0;
+	// The scripts whose `open` calls showed their things already (as they ended): a settle shows the others'.
+	const showed = new Set<string>();
 	return {
 		answer: async ({ text, thinking, at, conversation }, ctx) => {
 			await (await durable(ctx)).commit(
@@ -234,6 +242,12 @@ export function answerWrites(durable: (context: Context) => Promise<Harness>): A
 					}
 				}
 			}, ctx);
+			// As the tool does once each call's checks passed: a call seen ending shows then; one seen only in the
+			// script's result showed while the page didn't look.
+			if (step === "quick" || step === "end" || (step === "settle" && !showed.has(call))) {
+				showed.add(call);
+				await show(things, ctx);
+			}
 			return null;
 		},
 		nested: async ({ call, tool, args, step }, ctx) => {

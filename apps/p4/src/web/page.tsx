@@ -1,5 +1,6 @@
 // The page's entry, built into the base bundle: Chord's page host with p4's web modules and the base's page facet.
-// It renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light
+// It renders the one slot, `PageRoot`, which the chrome plugin fills (a notice with the command line's repair while
+// none does); everything else on the page is a plugin. Light
 // and dark follow the system through Elanor's tokens, so Chord's own themes are off.
 //
 // Signing in: the token a sign-in provider's route left in `localStorage` goes as the link's second subprotocol (the
@@ -12,11 +13,15 @@
 //
 // The service worker (`public/sw.js`) keeps the page and its code so the app starts without the network.
 //
-// Every report of Chord's page goes to the console; a plugin's web facet that failed to load also goes to the server
-// (`page-plugins.ts`), so the owner and the agents see it beside the build failures.
+// Every report of Chord's page goes to the console, but what concerns a plugin turned off (`quiet-reports.ts`); a
+// plugin's web facet that failed to load also goes to the server (`page-plugins.ts`), so the owner and the agents see
+// it beside the build failures.
+//
+// Each plugin apply's end mounts the page anew (`RemountAtApplies`): nothing made before it keeps a replaced
+// generation's code; what the page shows comes back from page state, slots, the address and the held references.
 
 import "./page.css";
-import { HostProvider } from "@earendil-works/chord/react";
+import { HostProvider, useHost } from "@earendil-works/chord/react";
 import { startPage } from "@earendil-works/chord/web";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
@@ -27,6 +32,7 @@ import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { PageCommandScope } from "../api/v1/web/command-scope.ts";
+import { RemountAtApplies } from "../api/v1/web/remount.ts";
 import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
@@ -39,8 +45,10 @@ import {
 } from "../app.ts";
 import { thingsPageFacet } from "../things/page-registries.ts";
 import { pageEngines } from "./engines.ts";
+import { NoRoot } from "./no-root.tsx";
 import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
 import { pagePluginReports } from "./page-plugins.ts";
+import { QuietReports } from "./quiet-reports.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 import { WEB_MODULES } from "./web-modules.ts";
@@ -102,10 +110,15 @@ async function stillSignedIn(token: string): Promise<boolean> {
 	return false;
 }
 
-/** The page: the chrome's root once its plugin loaded. */
+/**
+ * The page: the chrome's root once its plugin loaded. It renders after the first load (`startPage`'s `render`), so a
+ * usable `PageRoot` without a value means no plugin fills it: the notice then, never a blank page.
+ */
 function Root() {
+	const host = useHost();
 	const Page = useRegistry(PageRoot);
-	return Page === undefined ? null : <Page />;
+	if (Page !== undefined) return <Page />;
+	return host.usableRegistry(PageRoot) === undefined ? null : <NoRoot />;
 }
 
 // The head read the page's sign-in once and ran the plugins' signed-out scripts by that read (`HEAD_SIGNED_OUT`): the
@@ -139,6 +152,11 @@ if (!("navigation" in window)) {
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
 	const reports = pagePluginReports();
+	// Every report goes to the console but what concerns a plugin turned off (`quiet-reports.ts`).
+	const quiet = new QuietReports((error) => {
+		console.error("chord page:", error);
+		if (error.kind === "plugins") reports.failed(error.failed);
+	});
 	void startPage<P4Principal>({
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
@@ -153,18 +171,19 @@ function start(token: string): void {
 		onConnection: (state) => {
 			connection = state;
 			setConnection?.(state);
+			quiet.connection(state);
 		},
-		onError: (error) => {
-			console.error("chord page:", error);
-			if (error.kind === "plugins") reports.failed(error.failed);
-		},
+		onError: (error) => quiet.error(error),
 		render: (host) => {
 			reports.started(host);
+			quiet.started(host);
 			show(
 				<HostProvider host={host}>
-					<PageCommandScope>
-						<Root />
-					</PageCommandScope>
+					<RemountAtApplies>
+						<PageCommandScope>
+							<Root />
+						</PageCommandScope>
+					</RemountAtApplies>
 				</HostProvider>,
 			);
 		},

@@ -154,7 +154,7 @@ const TERMINAL_ENVIRONMENT = {
 /** Runs registered scripts' text in the sandbox and collects what registered (`chordFacet`). */
 class SandboxScripts {
 	readonly #channel: SandboxChannel;
-	/** The scripts the text being run registers. */
+	/** The scripts the text being run registers (none between runs: a run's are its caller's). */
 	#collected: RegisteredScript[] = [];
 
 	constructor(channel: SandboxChannel) {
@@ -164,10 +164,16 @@ class SandboxScripts {
 		};
 	}
 
-	/** Runs `text` (one or more registered scripts): what it registered. */
+	/**
+	 * Runs `text` (one or more registered scripts): what it registered, kept by nothing here (a replaced plugin's script
+	 * goes with its generation).
+	 */
 	run(text: string): RegisteredScript[] {
-		this.#collected = [];
-		this.#channel.evaluate(text, "chord-plugins.js");
-		return this.#collected;
+		try {
+			this.#channel.evaluate(text, "chord-plugins.js");
+			return this.#collected;
+		} finally {
+			this.#collected = [];
+		}
 	}
 }

@@ -26,6 +26,13 @@ export {
 export type { JsonObject } from "@earendil-works/pi-ai";
 // Durable's and pi-ai's roots whole, tied to the versions p4 pins.
 export * from "@earendil-works/pi-ai";
+// pi-ai's request code of each API a compatible endpoint speaks (and a built-in model provider's custom model on
+// another API than its provider's), each loaded at its first request.
+export { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+export { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+export { mistralConversationsApi } from "@earendil-works/pi-ai/api/mistral-conversations.lazy";
+export { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+export { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export * from "@earendil-works/pi-durable";
 // `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the
@@ -38,16 +45,20 @@ export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor, imageLimits } from "@earendil-works/pi-durable/tools";
 // pi-env's client, for machine kinds' environments (This device through its daemon, remote machines: an SSH host's
 // connection, a Radius machine's relayed channel as a `Transport`) and programs started there with plain pipes
-// (`openProcess`) and HTTP requests sent from there (`connectionFetch`: `pi-env http` on its connection); the daemons
-// it starts are found by `piEnvDaemons` (exported below).
+// (`openProcess`) and HTTP requests sent from there (`connectionFetch`: `pi-env http` on its connection), and where a
+// machine's uploads go (`envPathsOn` for This device, `remoteUploadsDir` from a daemon's `hello`); the daemons it
+// starts are found by `piEnvDaemons` (exported below).
 export {
 	Connection,
 	type ConnectionFetch,
 	connectionFetch,
+	envPathsOn,
 	LocalExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
+	type RemoteInfo,
 	type RemotePlatform,
+	remoteUploadsDir,
 	type SshConnectOptions,
 	sshConnection,
 	type Transport,

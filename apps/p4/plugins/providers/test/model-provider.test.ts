@@ -3,11 +3,8 @@
 // `info` for everyone let in (provider, its name, how it signed in, status, whether its models can be listed) and its
 // `models` list, never the credential; `authorize` only for agents with Use (a person and an agent without Use lack
 // it); `signInAgain` only with Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead
-// of the credential; deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A sign-in
-// server code held with a source (an environment variable its key follows) makes a login with that `source`, followed;
-// the maker's sign-in again makes it stored; while the variable is not followed (the store's `notFollowed`) its source
-// says so and the login keeps its key. A holder of version 1 of the interface (a page from before) reads its info with
-// no models.
+// of the credential; deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A holder
+// of version 1 of the interface (a page from before) reads its info with no models.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -28,7 +25,7 @@ import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ModelProviderV4, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -52,7 +49,7 @@ const holding = <T>(
 	principal: P4Principal,
 	workspace: WorkspaceId,
 	thing: ProviderId,
-	fn: (ref: Reference<typeof ModelProviderV4.contract>) => Promise<T>,
+	fn: (ref: Reference<typeof Anthropic.contract>) => Promise<T>,
 ) =>
 	s.host.root(
 		async (ctx) => fn(await ctx.get(Anthropic.contract, { workspace, thing }, { readyTimeout: 2000 })),
@@ -119,10 +116,8 @@ describe("making a model provider", () => {
 			"promptCache",
 			"provider",
 			"providerType",
-			"source",
 			"status",
 		]);
-		assert.deepEqual(visible.source, { kind: "stored" }, "a typed key is used as stored");
 		for (const path of [s.w.path, `${s.w.path}-wal`]) {
 			assert.equal((await readFile(path)).indexOf(Buffer.from(marker)), -1, "provider plaintext reached SQLite");
 		}
@@ -311,64 +306,6 @@ describe("ticks", () => {
 			ref.authorize!({}, context),
 		);
 		assert.equal(auth.auth.apiKey, "sk-second");
-	});
-});
-
-describe("a login following an environment variable", () => {
-	/** A login Ann made from a sign-in held with the source `ANTHROPIC_API_KEY`, in a workspace; its source now. */
-	async function envLogin() {
-		const ann = await s.person("Ann");
-		const ws = await s.workspace("s1");
-		const signIns = await s.host.get(CredentialSignIns, { person: ann.person }, context);
-		const attempt = await signIns.hold(
-			{
-				flow: flowOf(Anthropic),
-				credential: { type: "api_key", key: "sk-env" },
-				source: { kind: "env", variable: "ANTHROPIC_API_KEY" },
-			},
-			context,
-		);
-		const made = await s.things.make(
-			{
-				kind: Anthropic.name,
-				name: "Anthropic",
-				workspace: ws,
-				input: { attempt },
-				by: { kind: "person", person: ann.person },
-			},
-			context,
-		);
-		const thing = ids.thing(made, ModelProviderV2);
-		const sourceNow = () =>
-			s.host.root(
-				async (ctx) => (await ctx.get(Anthropic.contract, { workspace: ws, thing })).source.value,
-				context,
-				{ principal: ann },
-			);
-		return { ann, ws, thing, sourceNow };
-	}
-
-	it("is made from a sign-in held with its source, and is stored again after a sign-in again", async () => {
-		const { ann, ws, thing, sourceNow } = await envLogin();
-		assert.deepEqual(await sourceNow(), { kind: "env", variable: "ANTHROPIC_API_KEY", followed: true });
-		const again = await s.signIn(ann, flowOf(Anthropic), "api_key", "sk-typed");
-		await holding(ann, ws, thing, async (ref) => ref.signInAgain!({ attempt: again }, context));
-		await eventually(sourceNow, (source) => source?.kind === "stored");
-	});
-
-	it("says its variable is not followed while the server can't follow it, keeping its key", async () => {
-		const { ann, ws, thing, sourceNow } = await envLogin();
-		const store = await s.host.get(ModelProviderStore, {}, context);
-		await store.setNotFollowed({ variables: ["OTHER_KEY"] }, context);
-		assert.deepEqual(await sourceNow(), { kind: "env", variable: "ANTHROPIC_API_KEY", followed: true }, "another's");
-		await store.setNotFollowed({ variables: ["OTHER_KEY", "ANTHROPIC_API_KEY"] }, context);
-		await eventually(sourceNow, (source) => source?.kind === "env" && !source.followed);
-		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "sk-env", "its last key");
-		assert.deepEqual(
-			(await holding(ann, ws, thing, async (ref) => ref.info.value)).status,
-			"signedIn",
-			"still signed in",
-		);
 	});
 });
 

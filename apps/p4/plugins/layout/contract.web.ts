@@ -50,10 +50,11 @@ export {
  * A pane: its id (as the tree names it), its tab's title and icon (`icon`, before the title on its tab and on the
  * drag's ghost; none: the title alone), whether the person may close it, a header row of its own under its tab (a
  * view's controls; on a phone, under the chips), whether it is new to the person (`unseen`: a dot on its tab or chip
- * until the host clears it), its content (drawn while its group shows it), and whether that content stays mounted,
- * hidden, while another pane shows (`keepMounted`). Whether it is pending is the tree's (`PaneGroup.pending`,
- * `openPending`): its tab's title in italics until the person keeps it with a double-click on it (on a phone a double
- * tap on its chip), which the layout hands the host as an edit (`onChange`, `keep`).
+ * and "New" in its name for those who listen, until the host clears it), its content (drawn while its group shows it),
+ * and whether that content stays mounted, hidden, while another pane shows (`keepMounted`). Whether it is pending is
+ * the tree's (`PaneGroup.pending`, `openPending`): its tab's title in italics until the person keeps it with a
+ * double-click on it (on a phone a double tap on its chip), which the layout hands the host as an edit (`onChange`,
+ * `keep`).
  */
 export type Pane = {
 	readonly pane: PaneId;

@@ -8,8 +8,10 @@
 // number (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or
 // one of the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a
 // muted summary in words per thing (`InvitePreview`, held for the link as it stands, live), and one Create link. Then
-// the link to copy (`Workspace.invite`): its secret is only in its fragment and the server keeps only its hash, so it
-// shows this once.
+// the link to copy (`Workspace.invite`): the server keeps only its secret's hash, so it shows this once. A link the server
+// answered relative (the Pi has no public address) is completed with the page's origin; on a loopback address that link
+// works only on this device, which the sheet says, with the offer of a public address (`PublicAddressSetup`, a
+// plugin's).
 
 import { Button, CopyButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -19,6 +21,7 @@ import {
 	InviteAgents,
 	InvitePreview,
 	type InviteUses,
+	isLoopback,
 	NO_GROUP,
 	NO_THING,
 	RUNGS,
@@ -37,6 +40,7 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
+	useComponent,
 	useHeld,
 	useKindIcon,
 	useManagedThings,
@@ -50,6 +54,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useDialog, usePicker, useThingFaces } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
+import { PublicAddressSetup } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
@@ -115,7 +120,9 @@ export function Invite({
 	const [valid, setValid] = useState<string>(SEVEN_DAYS);
 	const [group, setGroup] = useState<Joins | undefined>(initialGroup);
 	// The link made, and the note it was made with.
-	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
+	const [made, setMade] = useState<
+		{ readonly url: string; readonly note: string; readonly local: boolean } | undefined
+	>(undefined);
 	const action = useAction(share);
 	if (!open) return null;
 	const count = usesOf(uses);
@@ -185,7 +192,8 @@ export function Invite({
 										},
 										ctx,
 									);
-									setMade({ url: new URL(link.url, location.origin).href, note: trimmed });
+									const url = new URL(link.url, location.origin);
+									setMade({ url: url.href, note: trimmed, local: !URL.canParse(link.url) && isLoopback(url) });
 								})
 							}
 						>
@@ -202,10 +210,25 @@ export function Invite({
 							{t("copy")}
 						</CopyButton>
 						<Text className={styles.muted}>{t("inviteLinkOnce")}</Text>
+						{made.local ? <LocalOnly /> : null}
 					</Stack>
 				)}
 			</div>
 		</SheetFrame>
+	);
+}
+
+/** Under a link that works only on this device: says so, then a plugin's offer of a public address, if any. */
+function LocalOnly() {
+	const { t } = useMessages(page);
+	const Setup = useComponent(PublicAddressSetup);
+	return (
+		<>
+			<Text className={styles.muted} data-things-invite-local="">
+				{t("inviteLinkLocal")}
+			</Text>
+			{Setup === undefined ? null : <Setup />}
+		</>
 	);
 }
 

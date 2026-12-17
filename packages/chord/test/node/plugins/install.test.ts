@@ -1,15 +1,27 @@
 // Tests of installing (slice 7c §5, slice 12 §2, §5; decision "A plugin is a folder of a repository"): the npm
 // arguments, run at the package's install top (once for the plugins sharing it), the command overridable; a failure
 // and an abort reject; git dependencies with a ref, a plugin inside a repository of several reached by path;
-// repositories installed from git and npm (chord.plugins, scope folders, the refusals, claims and cleanup). Git
-// repositories and tarballs are local: no network.
+// repositories installed from git and npm (chord.plugins, scope folders, the refusals, claims and cleanup); the fetch
+// alone (`fetchPlugin`: nothing read, run or installed; an npm package's unpacked size bounded before extraction,
+// refused with `FetchRefused` `unpacked_too_large`; an
+// abort kills the command's whole process group). Git repositories and tarballs are local: no network.
 
 import { execFileSync } from "node:child_process";
-import { mkdir, readdir, readFile, realpath, symlink, utimes } from "node:fs/promises";
-import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { readlinkSync } from "node:fs";
+import { mkdir, readdir, readFile, realpath, symlink, utimes, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../../src/context/index.ts";
-import { buildFacet, discoverPlugins, installDependencies, installPlugin } from "../../../src/node/plugins/index.ts";
+import {
+	buildFacet,
+	discoverPlugins,
+	FetchRefused,
+	fetchPlugin,
+	installDependencies,
+	installPlugin,
+} from "../../../src/node/plugins/index.ts";
 import { rejection } from "../../support.ts";
 import { gitRepository, KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
@@ -76,7 +88,7 @@ describe("installDependencies", () => {
 		const { context: aborted, cancel } = withCancel(context);
 		const running = installDependencies(plugin, aborted, { npmCommand: await fakeNpm(tools, 0, 5_000) });
 		setTimeout(() => cancel(new Error("stop")), 50);
-		expect(await rejection(running)).toMatchObject({ name: "AbortError" });
+		expect(await rejection(running)).toMatchObject({ message: "stop" });
 	});
 
 	// https://github.com/earendil-works/pi/issues/8417: ssh asks for a passphrase on the terminal despite
@@ -292,7 +304,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		});
 	});
 
-	it("reads npm 12's pack output, the packed tarballs by package name", async () => {
+	it("finds the packed tarball whatever npm prints (npm 12's output by package name)", async () => {
 		const source = await tempRoot();
 		await writeFiles(source, {
 			"package.json": JSON.stringify({ name: "@bob/clock", version: "1.2.0" }),
@@ -368,7 +380,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(await readdir(join(root, "..")).then((names) => names.includes("upload-pack-ran"))).toBe(false);
 	});
 
-	it("refuses a plugin name another root has, and leaves nothing behind (Opus M4)", async () => {
+	it("refuses a plugin name another root has, also one its claim would shadow in a stack, and leaves nothing behind (Opus M4; ERNDL-1839)", async () => {
 		const first = await tempRoot();
 		const root = await tempRoot();
 		await writePlugin(first, "alpha", { "worker.ts": "" });
@@ -377,6 +389,16 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(
 			await rejection(
 				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { roots }),
+			),
+		).toMatchObject({
+			message: `installPlugin: plugin "alpha" is in ${join(await realpath(first), "alpha")} already`,
+		});
+		expect(await readdir(root)).toEqual([]);
+		// Into the more specific root of a stack: its own empty claim of "alpha" shadows the other root's, still refused.
+		const stacked = [root, first].map((path) => ({ path, stack: "owner" }));
+		expect(
+			await rejection(
+				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { roots: stacked }),
 			),
 		).toMatchObject({
 			message: `installPlugin: plugin "alpha" is in ${join(await realpath(first), "alpha")} already`,
@@ -439,4 +461,289 @@ describe("installPlugin (slice 12 §5)", () => {
 		});
 		expect(await readdir(root)).toEqual([]);
 	});
+});
+
+/** A gzipped tarball `<dir>/fixture.tgz` of a package with a `size`-byte file (its archive a little larger). */
+async function tarballOf(dir: string, size: number): Promise<string> {
+	await writeFiles(dir, { "package/package.json": "{}", "package/blob.txt": "x".repeat(size) });
+	execFileSync("tar", ["-czf", "fixture.tgz", "package"], { cwd: dir });
+	return join(dir, "fixture.tgz");
+}
+
+/**
+ * A fake npm whose `pack` copies `tarball` into its `--pack-destination` as `packed` (a module-level `const packed` the
+ * script declares), then runs `then` (code using it), and prints `stdout` (npm's own output is never read), recording
+ * its arguments.
+ */
+async function packingNpm(dir: string, tarball: string, stdout = "", then = ""): Promise<readonly string[]> {
+	const script = join(dir, "pack-npm.mjs");
+	await writeFiles(dir, {
+		"stdout.txt": stdout,
+		"pack-npm.mjs": [
+			'import { chmodSync, copyFileSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
+			'import { join } from "node:path";',
+			"const args = process.argv.slice(2);",
+			`writeFileSync(${JSON.stringify(join(dir, "args.json"))}, JSON.stringify(args));`,
+			'const packed = join(args[args.indexOf("--pack-destination") + 1], "bob-clock-1.2.0.tgz");',
+			`copyFileSync(${JSON.stringify(tarball)}, packed);`,
+			then,
+			`process.stdout.write(readFileSync(${JSON.stringify(join(dir, "stdout.txt"))}));`,
+		].join("\n"),
+	});
+	return [process.execPath, script];
+}
+
+/** A tar header for `name` with `size` (a number written in octal, or a field's text as is) and entry type `type`. */
+function tarHeader(name: string, size: number | string, type: string): Buffer {
+	const header = Buffer.alloc(512);
+	header.write(name, 0, "latin1");
+	header.write("0000644\0", 100, "latin1");
+	header.write(typeof size === "number" ? `${size.toString(8).padStart(11, "0")}\0` : `${size}\0`, 124, "latin1");
+	header.write(type, 156, "latin1");
+	header.write("ustar\u000000", 257, "latin1");
+	header.fill(0x20, 148, 156);
+	let sum = 0;
+	for (const byte of header) sum += byte;
+	header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "latin1");
+	return header;
+}
+
+/** `data` padded to whole tar blocks. */
+function block(data: Buffer): Buffer {
+	return Buffer.concat([data, Buffer.alloc((512 - (data.length % 512)) % 512)]);
+}
+
+describe("fetchPlugin", () => {
+	it("writes a git repository at a ref into the folder and nothing else: no discovery, no dependencies", async () => {
+		const repository = await gitRepository(
+			"empty",
+			{ "package.json": JSON.stringify({ dependencies: { "left-pad": "1.0.0" } }), "readme.md": "" },
+			"v1",
+		);
+		const parent = await tempRoot();
+		const dir = join(parent, "package");
+		await fetchPlugin({ kind: "git", git: repository.url, ref: "v1" }, dir, context);
+		expect((await readdir(dir)).sort()).toEqual([".git", "package.json", "readme.md"]);
+		expect(await readdir(parent)).toEqual(["package"]);
+	});
+
+	it("packs an npm package without its scripts, refuses one over the bound before extracting it", async () => {
+		const tools = await tempRoot();
+		const parent = await tempRoot();
+		const dir = join(parent, "package");
+		const npmCommand = await packingNpm(tools, await tarballOf(await tempRoot(), 300));
+		const fetching = fetchPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, dir, context, {
+			npmCommand,
+			maxUnpackedBytes: 1000,
+		});
+		const refused = await rejection(fetching);
+		expect(refused).toBeInstanceOf(FetchRefused);
+		expect(refused).toMatchObject({
+			reason: "unpacked_too_large",
+			max: 1000,
+			message: expect.stringMatching(/pack @bob\/clock@1\.2\.0: unpacks to more than 1000 bytes$/),
+		});
+		expect(JSON.parse(await readFile(join(tools, "args.json"), "utf8"))).toContain("--ignore-scripts");
+		expect(await readdir(parent)).toEqual([]);
+	});
+
+	it("extracts an npm package within the bound, never reading what npm printed (a large file list)", async () => {
+		const tools = await tempRoot();
+		const parent = await tempRoot();
+		const dir = join(parent, "package");
+		const files = JSON.stringify([
+			{ filename: "x.tgz", files: Array.from({ length: 40_000 }, (_, i) => ({ path: `f${i}` })) },
+		]);
+		const npmCommand = await packingNpm(tools, await tarballOf(await tempRoot(), 300), files);
+		await fetchPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, dir, context, {
+			npmCommand,
+			maxUnpackedBytes: 64 * 1024,
+		});
+		expect((await readdir(dir)).sort()).toEqual(["blob.txt", "package.json"]);
+		expect(await readdir(parent)).toEqual(["package"]);
+	});
+
+	it("takes a relative folder from the working directory, a local tarball too", async () => {
+		const source = await tempRoot();
+		await writeFiles(source, {
+			"package.json": JSON.stringify({ name: "@bob/clock", version: "1.2.0" }),
+			"worker.ts": "export default { setup: () => {} };",
+		});
+		const packed = execFileSync("npm", ["pack", "--silent", "--pack-destination", source], {
+			cwd: source,
+			encoding: "utf8",
+		}).trim();
+		const parent = await tempRoot();
+		const relativeDir = relative(process.cwd(), join(parent, "package"));
+		await fetchPlugin(
+			{ kind: "npm", npm: "@bob/clock", version: `file:${join(source, packed)}` },
+			relativeDir,
+			context,
+			{
+				maxUnpackedBytes: 1024 * 1024,
+			},
+		);
+		expect((await readdir(join(parent, "package"))).sort()).toEqual(["package.json", "worker.ts"]);
+		expect(await readdir(parent)).toEqual(["package"]);
+	});
+
+	it("claims its folder first: an existing one is refused and left as it is; of two fetches into one, one wins", async () => {
+		const repository = await gitRepository("hello", { "worker.ts": "" }, "v1");
+		const parent = await tempRoot();
+		await writeFiles(parent, { "kept/keep.txt": "mine" });
+		expect(
+			await rejection(fetchPlugin({ kind: "git", git: repository.url, ref: "v1" }, join(parent, "kept"), context)),
+		).toMatchObject({ code: "EEXIST" });
+		expect(await readFile(join(parent, "kept", "keep.txt"), "utf8")).toBe("mine");
+		const dir = join(parent, "both");
+		const both = await Promise.allSettled([
+			fetchPlugin({ kind: "git", git: repository.url, ref: "v1" }, dir, context),
+			fetchPlugin({ kind: "git", git: repository.url, ref: "v1" }, dir, context),
+		]);
+		expect(both.map((each) => each.status).sort()).toEqual(["fulfilled", "rejected"]);
+		expect((await readdir(dir)).sort()).toEqual([".git", "worker.ts"]);
+	});
+
+	it("removes the folder it made when the fetch fails", async () => {
+		const parent = await tempRoot();
+		const missing = `file://${join(parent, "no-such.git")}`;
+		expect(
+			await rejection(fetchPlugin({ kind: "git", git: missing, ref: "v1" }, join(parent, "p"), context)),
+		).toMatchObject({
+			message: expect.stringMatching(/^git clone of .* failed \(exit \d+\): /),
+		});
+		expect(await readdir(parent)).toEqual([]);
+	});
+
+	it("bounds a package by its archive's bytes decompressed, whatever its tar headers say (a pax size, a non-octal size)", async () => {
+		// A pax record giving the next file 1,000,000 bytes over a ustar size of 0: GNU tar writes them all.
+		const pax = Buffer.from("16 size=1000000\n");
+		const withPax = [
+			tarHeader("PaxHeader/big", pax.length, "x"),
+			block(pax),
+			tarHeader("big", 0, "0"),
+			Buffer.alloc(1_000_000),
+		];
+		// A size field that isn't octal before a large file.
+		const nonOctal = [tarHeader("a", "9", "0"), tarHeader("big", 1_000_000, "0"), Buffer.alloc(1_000_000)];
+		for (const blocks of [withPax, nonOctal]) {
+			const tools = await tempRoot();
+			await writeFile(join(tools, "bomb.tgz"), gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)])));
+			const parent = await tempRoot();
+			const npmCommand = await packingNpm(tools, join(tools, "bomb.tgz"));
+			const fetching = fetchPlugin({ kind: "npm", npm: "clock", version: "1.0.0" }, join(parent, "p"), context, {
+				npmCommand,
+				maxUnpackedBytes: 100_000,
+			});
+			expect(await rejection(fetching)).toMatchObject({ reason: "unpacked_too_large", max: 100_000 });
+			expect(await readdir(parent)).toEqual([]);
+		}
+	});
+
+	it("rejects a packed file that is no tar archive at its extraction, leaving nothing behind", async () => {
+		const tools = await tempRoot();
+		await writeFile(join(tools, "junk.tgz"), gzipSync(Buffer.from("not a tar archive at all. ".repeat(100))));
+		const parent = await tempRoot();
+		const npmCommand = await packingNpm(tools, join(tools, "junk.tgz"));
+		expect(
+			await rejection(
+				fetchPlugin({ kind: "npm", npm: "clock", version: "1.0.0" }, join(parent, "p"), context, {
+					npmCommand,
+					maxUnpackedBytes: 100_000,
+				}),
+			),
+		).toMatchObject({ message: expect.stringMatching(/^extracting clock failed \(exit \d+\)/) });
+		expect(await readdir(parent)).toEqual([]);
+	});
+
+	it("rejects a packed file it can't read (missing, or unreadable) or that isn't gzip", async () => {
+		const tools = await tempRoot();
+		await writeFile(join(tools, "plain.tgz"), "not gzip");
+		const cases: readonly [string, string, RegExp][] = [
+			["a missing file", 'rmSync(packed); symlinkSync("/nonexistent-p4-test", packed);', /ENOENT/],
+			["not gzip", `copyFileSync(${JSON.stringify(join(tools, "plain.tgz"))}, packed);`, /incorrect header check/],
+			...(process.getuid?.() === 0
+				? []
+				: [["an unreadable file", "chmodSync(packed, 0);", /EACCES/] as [string, string, RegExp]]),
+		];
+		for (const [what, then, expected] of cases) {
+			const parent = await tempRoot();
+			const npmCommand = await packingNpm(tools, join(tools, "plain.tgz"), "", then);
+			const fetching = fetchPlugin({ kind: "npm", npm: "clock", version: "1.0.0" }, join(parent, "p"), context, {
+				npmCommand,
+				maxUnpackedBytes: 1000,
+			});
+			expect(await rejection(fetching), what).toMatchObject({
+				message: expect.stringMatching(
+					new RegExp(` pack clock@1\\.0\\.0: the packed archive can't be read: .*${expected.source}`),
+				),
+			});
+			expect(await readdir(parent), what).toEqual([]);
+		}
+	});
+
+	it.skipIf(process.platform !== "linux")(
+		"closes the packed file when it stops past the bound, an archive larger than the read-ahead too",
+		async () => {
+			const tools = await tempRoot();
+			await writeFile(join(tools, "large.tgz"), gzipSync(randomBytes(1024 * 1024)));
+			const npmCommand = await packingNpm(tools, join(tools, "large.tgz"));
+			const parents: string[] = [];
+			for (let attempt = 0; attempt < 3; attempt++) {
+				const parent = await tempRoot();
+				parents.push(parent);
+				const fetching = fetchPlugin({ kind: "npm", npm: "clock", version: "1.0.0" }, join(parent, "p"), context, {
+					npmCommand,
+					maxUnpackedBytes: 300,
+				});
+				expect(await rejection(fetching)).toMatchObject({ message: expect.stringMatching(/more than 300 bytes$/) });
+			}
+			// The listing's own descriptor is gone by the time it is read: only links that still resolve count.
+			const open = (await readdir("/proc/self/fd")).flatMap((fd) => {
+				try {
+					return [readlinkSync(join("/proc/self/fd", fd), { encoding: "utf8" })];
+				} catch {
+					return [];
+				}
+			});
+			expect(open.filter((target) => parents.some((parent) => target.startsWith(parent)))).toEqual([]);
+		},
+	);
+
+	it("refuses a source option before running anything", async () => {
+		const parent = await tempRoot();
+		expect(
+			await rejection(fetchPlugin({ kind: "git", git: "--upload-pack=x", ref: "v1" }, join(parent, "p"), context)),
+		).toMatchObject({ message: 'fetchPlugin: repository "--upload-pack=x" is refused' });
+		expect(await readdir(parent)).toEqual([]);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"an abort kills the command's whole process group and awaits it before removing the folder",
+		async () => {
+			const tools = await tempRoot();
+			const pidFile = join(tools, "grandchild.pid");
+			// npm that starts a long child of its own (as npm runs git or tar), which writes its pid.
+			const grandchild = `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60_000);`;
+			const script = join(tools, "slow-npm.mjs");
+			await writeFiles(tools, {
+				"slow-npm.mjs": [
+					'import { spawn } from "node:child_process";',
+					`spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit" });`,
+					"setTimeout(() => {}, 60_000);",
+				].join("\n"),
+			});
+			const parent = await tempRoot();
+			const { context: aborted, cancel } = withCancel(context);
+			const fetching = fetchPlugin({ kind: "npm", npm: "clock", version: "1.0.0" }, join(parent, "p"), aborted, {
+				npmCommand: [process.execPath, script],
+			});
+			const pid = Number(await vi.waitFor(() => readFile(pidFile, "utf8"), { timeout: 10_000 }));
+			cancel(new Error("stop"));
+			expect(await rejection(fetching)).toMatchObject({ message: "stop" });
+			// The grandchild held the command's output: the fetch settled only once it was gone (reaped soon after).
+			await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/), { timeout: 10_000 });
+			expect(await readdir(parent)).toEqual([]);
+		},
+	);
 });

@@ -4,14 +4,13 @@ import { teamPlugin } from "./plugin.ts";
 
 export const messages = teamPlugin.messages({
 	en: {
-		plugin: "Teams",
 		team: "Team",
 		board: "Board",
 		overview: "Overview",
 		home: "Teams",
 		tickRead: "Read",
 		tickEdit: "Edit",
-		newNotebook: "New notebook",
+		newDocument: "New document",
 		name: "Name",
 		make: "Make",
 		more: "More",

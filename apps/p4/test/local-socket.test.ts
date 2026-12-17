@@ -230,6 +230,7 @@ describe("asking a holder", () => {
 			{ kind: "starting", pid: -1, workers: [] },
 			{ kind: "starting", pid: "12", workers: [] },
 			{ kind: "starting", pid: 1234, workers: [1] },
+			{ kind: "starting", pid: 1234, workers: [], step: 5 },
 			{ kind: "running", pid: 1234, workers: [], port: 70_000, version: "v", startedAt: 0 },
 			{ kind: "stopping" },
 			"running",

@@ -4,42 +4,58 @@
 // a sign-in again or out) is retired, then leaves Secrets and the store's list as best it can
 // (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every secret of a
 // server the store no longer selects is removed, an interrupted sign-in's included. A server signed in through a
-// sign-in source is made only by the source's plugin, at the source's address. Server code of this plugin only: the
-// server kind checks who may.
+// sign-in source is made only by the source's plugin, at the source's address; any other is made with its transport
+// (`make`: a person's in Settings, the keeper's of this Pi's mcp.json). Server code of this plugin only: the server kind
+// checks who may.
 
 import {
+	type Context,
 	type Ctx,
 	type FacetHost,
 	forbidden,
 	invalid,
+	isChordError,
 	method,
 	obj,
+	opt,
 	type P4Principal,
 	PersonId,
 	PluginName,
 	reportError,
 	str,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
+import { type PolicySlice, policySlice, policySnapshot, sameSlice, ThingKinds } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { McpSignInSources } from "./contract.server.ts";
-import { McpAlias, McpServerId, McpTransport } from "./contract.ts";
+import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
+import { McpAlias, McpServerId, McpServerKind, McpTransport } from "./contract.ts";
 import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
-import { MCP_FLOW } from "./own.ts";
+import { changed, MCP_FLOW } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
-import { McpStore } from "./store.ts";
+import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
 	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
-	// (`FolderPath`: a Windows one too); `setAlias`.
-	version: 5,
+	// (`FolderPath`: a Windows one too); `setAlias`. 6: `make`; `setTransport`'s `writer` and its answer. 7:
+	// `setTransport`'s `life`; `followSource` judged by device policy, followed again when the policy changes, and
+	// answered once asked.
+	version: 7,
 	params: {},
 	members: {
-		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
-		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
+		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */
+		make: method(obj({ server: McpServerId, transport: McpTransport })),
+		/**
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in; see
+		 * `McpStore.setTransport`): answers what it did.
+		 */
+		setTransport: method(
+			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter, life: opt(str()) }),
+			SetTransportResult,
+		),
 		/** Writes MCP server `server`'s alias (`""`: its name): its tools' names only, its sign-in stays. */
 		setAlias: method(obj({ server: McpServerId, alias: McpAlias })),
 		/**
@@ -49,7 +65,11 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 		makeWithSource: method(
 			obj({ server: McpServerId, transport: McpTransport, source: str({ min: 1, max: 200 }), by: PluginName }),
 		),
-		/** Moves MCP server `server`, signed in through a source, to the source's address now (if it has one). */
+		/**
+		 * Asks MCP server `server`, signed in through a source, to move to the source's address now (if it has one),
+		 * bound to the document it read: answered once asked, the move made by this object's routine; one device policy
+		 * refuses there stays where it is until the policy changes.
+		 */
 		followSource: method(obj({ server: McpServerId })),
 		/** Drops deleted MCP server `server`'s data, telling its source (if it has one) it is gone. Safe to repeat. */
 		deleted: method(obj({ server: McpServerId })),
@@ -68,6 +88,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const store = self.get(McpStore, {});
 		const secrets = self.get(Secrets, {});
 		const sources = self.registry(McpSignInSources);
+		const policy = policySnapshot(self);
+		const kinds = self.registry(ThingKinds);
 		self.open(
 			async (ctx) => {
 				// Every secret of a server but the one it keeps goes (one a sign-in cancelled meanwhile put too).
@@ -91,11 +113,87 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				reportError(`mcp: retired secrets of ${server} stay for now`, error, ctx);
 			}
 		};
+		/**
+		 * Moves `server` to its source's address now, bound to the document read (`life`): a device policy refusal
+		 * leaves it where it is (the next policy change follows it again).
+		 */
+		const followSource = async (server: McpServerId, ctx: Ctx<P4Principal>) => {
+			const stored = await store.servers.get(server, ctx);
+			if (stored === undefined || stored.source === "") return;
+			const url = sources.value.get(stored.source)?.url();
+			if (url === undefined || (stored.transport?.kind === "http" && stored.transport.url === url)) return;
+			try {
+				const transport = { kind: "http", url } as const;
+				await store.setTransport({ server, transport, writer: CALLER, life: stored.life }, ctx);
+			} catch (error) {
+				if (!isChordError(error, "forbidden")) throw error;
+			}
+		};
+		/** Every server signed in through a source follows it (one at its address already writes nothing). */
+		const followAll = async (ctx: Ctx<P4Principal>) => {
+			for (const server of await store.ids({}, ctx)) {
+				try {
+					await followSource(server, ctx);
+				} catch (error) {
+					ctx.abortSignal?.throwIfAborted();
+					reportError(`mcp: ${server} couldn't follow its sign-in source`, error, ctx);
+				}
+			}
+		};
+		// The sign-in sources followed here, outside any connection (a server moved is closed while its change is
+		// marked, so its connection can't be what moves it): as this object goes live, then at each change of a source
+		// (its sign-in at another address) or of the sources contributed, folded into one follow of every server.
+		const moved = self.writable(0);
+		const follow = () => moved.set(moved.value + 1);
+		self.on(moved, (_moved, ctx) => followAll(ctx));
+		let live: Context | undefined;
+		self.onLive((ctx) => {
+			live = ctx;
+			watchSources(ctx);
+		});
+		/** Each source's changes watched under `context`, each change a follow, re-armed after it. */
+		let watching: (() => void) | undefined;
+		const watchSources = (context: Context) => {
+			watching?.();
+			const { context: round, cancel } = withCancel(context);
+			watching = cancel;
+			const arm = (entry: McpSignInSource) =>
+				void changed(entry.changes, round).then(() => {
+					if (round.abortSignal?.aborted === true) return;
+					follow();
+					arm(entry);
+				});
+			for (const entry of sources.value.values()) arm(entry);
+		};
+		self.on(sources, () => {
+			if (live === undefined) return;
+			watchSources(live);
+			follow();
+		});
+		// Device policy's part for MCP servers changed: each server signed in through a source follows it again, so one
+		// a policy kept at its old address moves once the new one is let in. The last part followed is kept, so a
+		// change folded with others is never lost (`sameSlice`).
+		let followed: PolicySlice | undefined;
+		self.on(policy, ({ value: now }) => {
+			const facts = kinds.value.get(McpServerKind.name)?.value.policy;
+			if (now === undefined || facts === undefined) return;
+			const slice = policySlice(now, facts);
+			if (followed === undefined || sameSlice(followed, slice)) {
+				followed = slice;
+				return;
+			}
+			followed = slice;
+			follow();
+		});
 		return {
-			setTransport: async (args, ctx) => {
-				await store.setTransport(args, ctx);
-				await cleanUp(args.server, ctx);
+			make: async ({ server, transport }, ctx) => {
+				await store.make({ server, transport, source: "" }, ctx);
 				return null;
+			},
+			setTransport: async (args, ctx) => {
+				const result = await store.setTransport(args, ctx);
+				if (result === "written") await cleanUp(args.server, ctx);
+				return result;
 			},
 			setAlias: async (args, ctx) => {
 				await store.setAlias(args, ctx);
@@ -111,9 +209,17 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					},
 					ctx,
 				);
-				// Delete only on a definite refusal. If the call was interrupted after committing, the next activation
-				// reads which token was selected before cleaning up.
-				if (!(await store.setToken({ server, token, url }, ctx))) {
+				// Delete only on a definite refusal (another address, or device policy holding the server back). If the call
+				// was interrupted after committing, the next activation reads which token was selected before cleaning up.
+				let selected: boolean;
+				try {
+					selected = await store.setToken({ server, token, url }, ctx);
+				} catch (error) {
+					if (isChordError(error, "forbidden"))
+						await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
+					throw error;
+				}
+				if (!selected) {
 					await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
 					throw invalid("args", `mcp: ${server}'s address changed during the sign-in`, {
 						message: messages.message("addressChanged"),
@@ -133,12 +239,10 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				await store.make({ server, transport, source }, ctx);
 				return null;
 			},
-			followSource: async ({ server }, ctx) => {
-				const stored = await store.servers.get(server, ctx);
-				const url =
-					stored === undefined || stored.source === "" ? undefined : sources.value.get(stored.source)?.url();
-				if (url === undefined || (stored?.transport?.kind === "http" && stored.transport.url === url)) return null;
-				await store.setTransport({ server, transport: { kind: "http", url } }, ctx);
+			// Asked by a connection finding its server not at its source's address (a move skipped while the thing wasn't
+			// live, a make still under way): every server follows again in this object's routine, under its lifetime.
+			followSource: async () => {
+				follow();
 				return null;
 			},
 			deleted: async ({ server }, ctx) => {
@@ -157,3 +261,6 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		};
 	});
 }
+
+/** A write a caller asks for (a source following its address). */
+const CALLER: McpWriter = { kind: "caller" };

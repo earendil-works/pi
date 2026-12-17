@@ -12,7 +12,9 @@ import {
 	and,
 	eq,
 	invalid,
+	ne,
 	type PartyKey,
+	type PersonId,
 	prefix,
 	query,
 	type ThingId,
@@ -105,6 +107,14 @@ export class RoleWrites {
 	async remove(tx: Tx, at: ThingOrWorkspaceId, party: Party): Promise<null> {
 		const key = { at, partyKey: partyKey(party) };
 		if ((await tx.get(this.#t.roles, key))?.archivedAt === NOT_ARCHIVED) tx.delete(this.#t.roles, key);
+		return null;
+	}
+
+	/** Removes the person's direct grants by party key, including grants on archived resources. */
+	async revokeDirectAccess(tx: Tx, person: PersonId): Promise<null> {
+		const key = partyKey({ kind: "person", person });
+		// A None row can stop a group grant from taking effect. Keep those rows.
+		tx.deleteWhere(this.#t.roles, (r) => and(eq(r.partyKey, key), ne(r.role, "none")));
 		return null;
 	}
 

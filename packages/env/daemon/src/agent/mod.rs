@@ -24,6 +24,21 @@ mod ws;
 
 pub use forwards::Forwards;
 
+/// `duration` scaled by `PI_ENV_AGENT_TIME_SCALE` (a factor, default 1), read once: the agent's tests set it below 1
+/// so the waits they exercise (reconnect retries, the heartbeat's tick, the local connect timeout, a close's wait) take
+/// a fraction of their real time. What the waits do is unchanged.
+fn scaled(duration: std::time::Duration) -> std::time::Duration {
+    static SCALE: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let scale = *SCALE.get_or_init(|| {
+        std::env::var("PI_ENV_AGENT_TIME_SCALE")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| *value > 0.0)
+            .unwrap_or(1.0)
+    });
+    duration.mul_f64(scale)
+}
+
 use net::Origin;
 use relay::{Agent, Tokens};
 use serde_json::{Value, json};

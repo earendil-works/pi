@@ -19,10 +19,21 @@ import { pluginOfName } from "./contract.ts";
 import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`). */
-export function thingInterface(host: FacetHost<P4Principal>, face: ThingInterface): void {
+/**
+ * Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`).
+ * `restrict`: device policy may restrict the kinds implementing it (an admin's entry for the interface binds every one
+ * of them, and a device policy that can't be read blocks them); else such an entry is reported, never applied.
+ */
+export function thingInterface(
+	host: FacetHost<P4Principal>,
+	face: ThingInterface,
+	options: { readonly restrict?: true } = {},
+): void {
 	const versions = historyOf(face).map(({ identity }) => identity);
-	contribute(host, `${face.name}.kind`, (self) => self.contribute(ThingInterfaces, { name: face.name, versions }));
+	const restrict = options.restrict === true;
+	contribute(host, `${face.name}.kind`, (self) =>
+		self.contribute(ThingInterfaces, { name: face.name, versions, restrict }),
+	);
 }
 
 /** A kind's registration at odds with its interface's owner (see `interfaceReports`): what to tell, and its parties. */

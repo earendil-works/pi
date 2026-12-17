@@ -7,7 +7,8 @@
 // out at its foot, the chosen section beside them under its heading and the close button, the section's link focused
 // as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows and Sign out below
 // them, then a section with Back to them. A failed Sign out shows under it, kept while the modal route shows: the page
-// stays signed in and Sign out stays offered. The section is the modal route's piece of the address (a plugin's section
+// stays signed in and Sign out stays offered. Where the page's host keeps its sign-in (`useSignOutOffered`) neither form
+// has Sign out. The section is the modal route's piece of the address (a plugin's section
 // followed by its own segments), chosen in place (the modal route is one history entry) at both widths, so a reload, a
 // copied link and a change of width keep it; a change of width swaps the modal for the sheet, and what a section drew
 // (an open sheet, its scroll) goes with it. A plugin's section no plugin offers (any more) is "Not available" there.
@@ -60,7 +61,7 @@ import { Preferences } from "./me-preferences.tsx";
 import { Profile } from "./me-profile.tsx";
 import { SignIns } from "./me-sign-ins.tsx";
 import { messages } from "./messages.ts";
-import { signingOut } from "./sign-out.ts";
+import { signingOut, useSignOutOffered } from "./sign-out.ts";
 import touch from "./top-bar.module.css";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -94,7 +95,8 @@ export function MeModalRoutePart({ route, close }: ModalRouteProps<MeRoute>) {
 	const narrow = useNarrowViewport();
 	const sections = useRegistry(PreferenceSections);
 	const groups = useGroups(sections);
-	const signOut = useAction();
+	const action = useAction();
+	const signOut = useSignOutOffered() ? action : undefined;
 	const shown = shownOf(route.value, groups, sections !== undefined, narrow);
 	return narrow ? (
 		<PhoneMe close={close} groups={groups} route={route} shown={shown} signOut={signOut} />
@@ -162,13 +164,14 @@ function closed(open: boolean, close: () => void): void {
 }
 
 /**
- * What both forms take: the groups of sections, what shows, the action Sign out runs through, the modal route's close
- * and its route (a plugin's section's own segments and their changes).
+ * What both forms take: the groups of sections, what shows, the action Sign out runs through (none: no Sign out, the
+ * page's host keeps its sign-in), the modal route's close and its route (a plugin's section's own segments and their
+ * changes).
  */
 type FormProps = {
 	readonly groups: readonly Group[];
 	readonly shown: Shown;
-	readonly signOut: Action;
+	readonly signOut: Action | undefined;
 	readonly close: () => void;
 	readonly route: ViewRoute<MeRoute>;
 };
@@ -233,20 +236,22 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 										</SideNavigation.Group>
 									))}
 								</SideNavigation.Root>
-								<div className={styles.navFoot}>
-									<Button
-										className={styles.signOut}
-										data-me-sign-out=""
-										disabled={signOut.pending}
-										hierarchy="tertiary"
-										iconStart={<LogoutIcon />}
-										onClick={() => signOut.run(signingOut)}
-										semantic="neutral"
-									>
-										{t("signOut")}
-									</Button>
-									<ErrorLine text={signOut.error} />
-								</div>
+								{signOut === undefined ? null : (
+									<div className={styles.navFoot}>
+										<Button
+											className={styles.signOut}
+											data-me-sign-out=""
+											disabled={signOut.pending}
+											hierarchy="tertiary"
+											iconStart={<LogoutIcon />}
+											onClick={() => signOut.run(signingOut)}
+											semantic="neutral"
+										>
+											{t("signOut")}
+										</Button>
+										<ErrorLine text={signOut.error} />
+									</div>
+								)}
 							</div>
 							{/* A section of its own scroll, at its top when another is chosen. */}
 							<div className={styles.pane} key={chosen?.key ?? shown.kind}>
@@ -359,17 +364,21 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 												</RowList>
 											</section>
 										))}
-										<RowList>
-											<ActionRow
-												data={{ "data-me-sign-out": "" }}
-												disabled={signOut.pending}
-												Icon={LogoutIcon}
-												label={t("signOut")}
-												onChoose={() => signOut.run(signingOut)}
-												plain
-											/>
-										</RowList>
-										<ErrorLine text={signOut.error} />
+										{signOut === undefined ? null : (
+											<>
+												<RowList>
+													<ActionRow
+														data={{ "data-me-sign-out": "" }}
+														disabled={signOut.pending}
+														Icon={LogoutIcon}
+														label={t("signOut")}
+														onChoose={() => signOut.run(signingOut)}
+														plain
+													/>
+												</RowList>
+												<ErrorLine text={signOut.error} />
+											</>
+										)}
 									</div>
 								) : chosen === undefined ? (
 									<Missing shown={shown} />

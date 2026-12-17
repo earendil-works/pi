@@ -26,5 +26,7 @@ export const catalog = {
 			"Die Gruppe, der du über diesen Link beitreten würdest, existiert nicht mehr. Bitte die Person, die ihn gesendet hat, um einen neuen Link.",
 		linkFailed: "Etwas ist schiefgegangen. Lade die Seite neu, um es erneut zu versuchen.",
 		ownerNotSignedOut: "Eigentümer können hier nicht abgemeldet werden.",
+		noAccess: (owner: string) => `Du hast keinen Zugriff auf dieses Pi. Bitte ${owner}, es mit dir zu teilen.`,
+		relayedSignInFailed: "Anmeldung bei diesem Pi fehlgeschlagen. Lade neu, um es erneut zu versuchen.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

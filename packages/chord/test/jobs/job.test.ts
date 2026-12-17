@@ -628,6 +628,36 @@ describe("run", () => {
 		expect(errors[0]).toMatchObject({ kind: "job_failed", object: "app.store", job: "app.echo", id: first.id });
 	});
 
+	it("keeps a run that threw as an inert copy: the code that made its error is collected while the outcome is kept (hot swap)", async () => {
+		let code: WeakRef<object> | undefined;
+		const { job, errors } = await declared(Echo, () => ({
+			run: async ({ text }) => {
+				const token = { text };
+				code = new WeakRef(token);
+				// The plugin's own error class: its getter keeps the plugin's code.
+				class QuotaError extends PluginError {
+					get left(): string {
+						return token.text;
+					}
+				}
+				const make = (): Error =>
+					text === "plugin"
+						? new QuotaError("quota", token.text, { left: 0 })
+						: new Error(token.text, { cause: () => token.text });
+				throw make();
+			},
+		}));
+		for (const text of ["plugin", "plain"]) {
+			const outcome = await (await job.start({ text }, context)).outcome(context);
+			// `job_failed` handed the app the error itself; the app keeps none of it here.
+			expect(jobReports(errors)).toEqual([`job_failed: ${text}`]);
+			errors.length = 0;
+			await expectCollected(code!);
+			const thrown = outcome.kind === "failed" && outcome.error.kind === "threw" ? outcome.error.error : undefined;
+			expect([thrown instanceof PluginError, thrown?.message]).toEqual([true, text]);
+		}
+	});
+
 	it("releases its ctx.get references when it settles", async () => {
 		const Other = local("app.other", {
 			version: 1,

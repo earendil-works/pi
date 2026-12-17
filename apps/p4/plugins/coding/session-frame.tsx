@@ -6,9 +6,9 @@
 //
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
-// coding app's own session screen has not: the window's title bar names no screen and the rail shows where it is. On a
-// desktop the app's own screen draws its area's top bands of tabs in the window's title row (`titleRow`), a placed
-// frame never.
+// coding app's own session screen has not: the rail shows where it is, and while the rail is out of view the window's
+// title bar names the session (`SessionTitle`). On a desktop the app's own screen draws its area's grid in the
+// window's title row (`titleRow`), a placed frame never.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -51,12 +51,15 @@ import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts"
 import { Areas, areaPart, type StoredArea } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
+import { SessionPinCommands } from "./commands.tsx";
 import type { SessionFrameProps } from "./contract.web.ts";
 import { SidePanelCommand } from "./pane-commands.tsx";
+import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
+import { useShownThings } from "./shown-things.ts";
 
 /** Where the frame is drawn: in the coding app, or placed by another app, which gives it its header. */
 const FramePlace = createContext<"app" | "placed">("app");
@@ -200,6 +203,8 @@ function FrameBody({
 	const placed = useContext(FramePlace) === "placed";
 	// Showing the session is being here (`SessionPresence`), with or without a header to say who else is.
 	useHeld(SessionPresence, { session }, NO_READ);
+	// What the agents show the people viewing the session opens in this area.
+	useShownThings(session, moves.side);
 	const things = useSessionThings(session);
 	const thingsButton = useMemo(
 		() =>
@@ -283,7 +288,9 @@ function FrameBody({
 							subagent={subagent}
 							things={moves.narrow ? undefined : thingsButton}
 						/>
-					) : null}
+					) : (
+						<SessionTitle conversation={shown} session={session} subagent={subagent} />
+					)}
 					<SessionArea
 						conversation={shown}
 						entries={parts.side}
@@ -291,10 +298,12 @@ function FrameBody({
 						moves={moves}
 						session={session}
 						stripEnd={thingsButton}
+						things={things}
 						titleRow={placed ? undefined : true}
 						transcript={conversation}
 					/>
 					<SessionPlaceCommands session={session} />
+					<SessionPinCommands session={session} />
 					<ConversationCommands conversation={shown} session={session} />
 					{shown === undefined ? null : <SessionCommands conversation={shown} session={session} />}
 					<SidePanelCommand moves={moves} />

@@ -1,4 +1,5 @@
-// One pi-ai provider's chat models on the server (`ProviderCatalog`), shared by every account of it.
+// One pi-ai provider's models on the server (`ProviderCatalog`), shared by every account of it: its chat models, and
+// apart its image and classifier models (pi-ai's model types beside chat; no summary, no picker shows them).
 // pi-ai's shipped models are merged with pi.dev's catalog, saved in the server's cache directory. The object goes live
 // only once it read the saved catalog, so no holder reads the shipped models while a saved catalog would change them;
 // a provider whose module won't load is told as data, its next registry entry tried again. Radius has no pi.dev
@@ -30,9 +31,11 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import {
+	type AnyModel,
 	getBuiltinModelDataGeneratedAt,
 	isModelType,
 	type ModelsStoreEntry,
+	type ModelTypeMap,
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
 import { CatalogCache } from "./catalog-cache.ts";
@@ -74,7 +77,7 @@ export function serveProviderCatalog(host: FacetHost<P4Principal>): void {
 			if (types.value.get(providerType)?.value === type) shipped.set(now);
 			return { value: now.kind, detach: () => {} };
 		});
-		// pi.dev's chat models of the provider as checked last (none until a catalog newer than the shipped models is).
+		// pi.dev's models of the provider as checked last (none until a catalog newer than the shipped models is).
 		const remote = self.writable<RemoteModels>(NO_REMOTE);
 		const { modelCatalogOrigin: origin, cacheDir } = runtime.value;
 		const refreshedAt = self.writable<ModelsRefreshedAt>(NO_CATALOG);
@@ -95,7 +98,8 @@ export function serveProviderCatalog(host: FacetHost<P4Principal>): void {
 				// pi-ai's models are kept as given (read only): an account makes a plain definition only of a model its cut
 				// has (`model-provider-account.ts`). They are JSON data; TypeScript can't tell.
 				const listed = now.shipped.merged(models.models) as unknown as { model: JsonValue; info: ModelInfo }[];
-				return { kind: "listed" as const, models: listed };
+				const typed = now.shipped.mergedTyped(models.typed) as unknown as JsonValue[];
+				return { kind: "listed" as const, models: listed, typed };
 			}),
 			catalogAt: self.derive([remote], ([models]) => models.catalogAt),
 			// A member is a derive (a writable is the object's own).
@@ -145,10 +149,14 @@ type CatalogSource = {
 };
 
 /**
- * pi.dev's chat models in use, and which catalog the models are: its `Last-Modified`, or the shipped models' generation
- * time while none is in use (so an update of the shipped models is another catalog too).
+ * pi.dev's chat models and typed models in use, and which catalog the models are: its `Last-Modified`, or the shipped
+ * models' generation time while none is in use (so an update of the shipped models is another catalog too).
  */
-type RemoteModels = { readonly models: readonly Model<Api>[]; readonly catalogAt: number };
+type RemoteModels = {
+	readonly models: readonly Model<Api>[];
+	readonly typed: readonly TypedModel[];
+	readonly catalogAt: number;
+};
 
 /** What a check changes of its object: the models from pi.dev, and when they were last refreshed. */
 type CatalogLive = {
@@ -291,18 +299,31 @@ function refreshedOf(entry: ModelsStoreEntry | undefined): ModelsRefreshedAt {
 /** When the shipped models were generated (0 when the manifest doesn't say: every catalog pi.dev published is newer). */
 const SHIPPED_AT = getBuiltinModelDataGeneratedAt() ?? 0;
 
-/** `entry`'s chat models of `providerType` and its `Last-Modified` when it is newer than the shipped models; none otherwise. */
+/**
+ * `entry`'s chat models and typed models of `providerType` and its `Last-Modified` when it is newer than the shipped
+ * models; none otherwise.
+ */
 function remoteModels(providerType: ProviderTypeId, entry: ModelsStoreEntry | undefined): RemoteModels {
 	const catalogAt = entry?.lastModified ?? 0;
 	if (entry === undefined || catalogAt <= SHIPPED_AT) return NO_REMOTE;
-	const models = entry.models.filter(
-		(model): model is Model<Api> => model.provider === providerType && isModelType(model, "chat"),
-	);
-	return { models, catalogAt };
+	const mine = entry.models.filter((model) => model.provider === providerType);
+	return {
+		models: mine.filter((model): model is Model<Api> => isModelType(model, "chat")),
+		typed: mine.filter(isTyped),
+		catalogAt,
+	};
 }
 
+/** Whether `model` is an image or a classifier model (the types `TypedModelType` names). */
+function isTyped(model: AnyModel): model is TypedModel {
+	return isModelType(model, "image") || isModelType(model, "classifier");
+}
+
+/** An image or classifier model of pi-ai's. */
+type TypedModel = ModelTypeMap["image" | "classifier"];
+
 /** No pi.dev catalog in use: the shipped models alone. Never changed. */
-const NO_REMOTE: RemoteModels = { models: [], catalogAt: SHIPPED_AT };
+const NO_REMOTE: RemoteModels = { models: [], typed: [], catalogAt: SHIPPED_AT };
 
 /** No entry for the provider (yet). */
 const NONE: Loaded = { kind: "none" };
@@ -353,7 +374,13 @@ const SHIPPED = new WeakMap<ModelProviderType, Promise<Shipped>>();
 function shippedOf(type: ModelProviderType): Promise<Shipped> {
 	let found = SHIPPED.get(type);
 	if (found === undefined) {
-		const loading = type.load().then((loaded) => new Shipped(loaded.getModels() as readonly Model<Api>[]));
+		const loading = type.load().then((loaded) => {
+			const all = loaded.getAllModels?.() ?? loaded.getModels();
+			return new Shipped(
+				all.filter((model): model is Model<Api> => isModelType(model, "chat")),
+				all.filter(isTyped),
+			);
+		});
 		SHIPPED.set(type, loading);
 		loading.catch(() => {
 			if (SHIPPED.get(type) === loading) SHIPPED.delete(type);
@@ -369,10 +396,20 @@ function shippedOf(type: ModelProviderType): Promise<Shipped> {
  */
 class Shipped {
 	readonly #models: readonly Model<Api>[];
+	readonly #typed: readonly TypedModel[];
 	readonly #listed = new WeakMap<Model<Api>, Listed>();
 
-	constructor(models: readonly Model<Api>[]) {
+	constructor(models: readonly Model<Api>[], typed: readonly TypedModel[]) {
 		this.#models = models;
+		this.#typed = typed;
+	}
+
+	/** The shipped image and classifier models with `remote` over them, one per type and id (as `merged`). */
+	mergedTyped(remote: readonly TypedModel[]): TypedModel[] {
+		if (remote.length === 0) return [...this.#typed];
+		const byKey = new Map<string, TypedModel>();
+		for (const model of [...this.#typed, ...remote]) byKey.set(`${model.type}:${model.id}`, model);
+		return [...byKey.values()];
 	}
 
 	/**

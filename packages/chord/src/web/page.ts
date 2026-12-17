@@ -22,7 +22,7 @@ import {
 import { sendPageTelemetry, TelemetryRecorder, type TelemetrySender } from "../telemetry-ingest/index.ts";
 import { pageEnvironment } from "./environment.ts";
 import { followLanguage } from "./language.ts";
-import { type PageBootstrap, PageScripts } from "./scripts.ts";
+import { type PageBootstrap, PageScripts, takeQueued } from "./scripts.ts";
 import { PageStyles } from "./styles.ts";
 import { followThemes } from "./themes.ts";
 
@@ -71,7 +71,7 @@ export async function startPage<P extends Principal>(options: PageOptions<P>): P
 	// Written by the page's inline bootstrap (the server's `PageAssets.bootstrap`).
 	const bootstrap = (globalThis as { readonly chordPage?: PageBootstrap }).chordPage;
 	if (bootstrap === undefined) throw new Error("startPage: the page has no Chord bootstrap (PageAssets.bootstrap)");
-	const scripts = new PageScripts(bootstrap);
+	const scripts = new PageScripts();
 	// From here on `PageStyles` follows the stylesheets' loads itself.
 	document.removeEventListener("load", bootstrap.watching, true);
 	document.removeEventListener("error", bootstrap.watching, true);
@@ -92,8 +92,8 @@ export async function startPage<P extends Principal>(options: PageOptions<P>): P
 			: undefined;
 	const client = await startClient<P>({
 		scripts: WebScripts,
-		base: scripts.base,
-		initial: scripts.initial,
+		base: bootstrap.base,
+		initial: takeQueued(bootstrap),
 		modules: options.modules,
 		core,
 		open: (events) => {

@@ -64,11 +64,14 @@ export const LocationOrNullV1 = union([
 	nul(),
 ]);
 
+/** A location as a column stores it: its folder without pattern or bounds (see `StoredLocationOrNull`). */
+export const StoredLocation = obj({ machine: str<MachineId>(), folder: FolderColumn });
+
 /**
  * A location or none as the location columns store it from version 2: no pattern or bounds (a column takes none: the
  * wire's `Location` checks them), so a folder in either system's spelling, and a later rule needs no migration.
  */
-export const StoredLocationOrNull = union([obj({ machine: str<MachineId>(), folder: FolderColumn }), nul()]);
+export const StoredLocationOrNull = union([StoredLocation, nul()]);
 
 /** The location columns' version 2 over `schema` (one holding `StoredLocationOrNull`); a version 1 cell is one already. */
 function locationColumn<T>(schema: Schema<T>) {
@@ -133,7 +136,14 @@ export const ROOT_MAIN = "1" as ConversationKey;
 export const AgentsV3 = evolveTable(AgentsV2, (t) => t.add("main", str<ConversationKey>({ default: ROOT_MAIN })));
 
 /** Every agent thing (see `AgentsV1`), version 4: its location in either system's spelling (`locationColumn`). */
-export const Agents = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(StoredLocationOrNull)));
+export const AgentsV4 = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(StoredLocationOrNull)));
+
+/**
+ * Every agent thing (see `AgentsV1`), version 5: `active` (1 or 0; see `OpenHarness.active`), which makes the row
+ * `pending` as well. The rows version 4 stored are 0 (their `pending` stays as it was: their worker's next report
+ * writes both).
+ */
+export const Agents = evolveTable(AgentsV4, (t) => t.add("active", int({ default: 0 })));
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;

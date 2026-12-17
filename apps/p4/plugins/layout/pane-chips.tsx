@@ -26,7 +26,7 @@ import type { PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
 import { SelectAllCommand } from "./pane-commands.tsx";
-import { Unseen } from "./tab-bar.tsx";
+import { Unseen, UnseenLabel } from "./tab-bar.tsx";
 import { groupOf, groupsOf, type PaneId, panesOf } from "./tree.ts";
 
 /** The phone's form of the layout, `root` being the layout's root element (its swipes' scope). */
@@ -99,6 +99,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 								}
 							>
 								{pane.title}
+								<UnseenLabel pane={pane} />
 							</Chip.Label>
 							<Unseen pane={pane} />
 							{pane.closable ? (

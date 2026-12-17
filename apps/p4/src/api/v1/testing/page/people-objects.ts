@@ -118,8 +118,7 @@ const RolePlaceRows = standInsPlugin.local("role-place-rows", {
 
 /** What the picker offers for a purpose, the source of `PickerList.list`. */
 const PickerRows = standInsPlugin.local("picker-rows", {
-	// 2: `PickerList` 2's rows.
-	version: 2,
+	version: 3,
 	params: { purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
@@ -129,8 +128,8 @@ const PickerRows = standInsPlugin.local("picker-rows", {
  * (`AgentsPicker`).
  */
 const AgentRows = standInsPlugin.local("agent-rows", {
-	version: 1,
-	params: { workspace: WorkspaceId, screen: str() },
+	version: 2,
+	params: { workspace: WorkspaceId, screen: str(), parent: WorkspaceId },
 	members: { rows: AgentPickRowOrder, search: method(obj({ query: str() })) },
 });
 
@@ -232,6 +231,7 @@ export function servePeople(
 	);
 	host.serve(
 		RolePlaces,
+		// A page asks for no activity (`useRolePlaces`): its rows carry none.
 		({ under, kind, containers, makes }, _principal, _admitted, self) => ({
 			list: self.list("list", self.get(RolePlaceRows, { under, kind, containers, makes }).rows).value,
 		}),
@@ -244,12 +244,12 @@ export function servePeople(
 		}),
 		{ admit: sharer },
 	);
-	host.serve(AgentRows, (_params, self) => {
+	host.serve(AgentRows, ({ parent }, self) => {
 		const typed = self.writable("");
 		return {
 			// The seed is fixed: each query's rows are made for its attachment, kept by nothing after it.
 			rows: self.ordered(typed, async (query, observer, context) =>
-				new StandInRows(AgentPickRowOrder, model.agents(query)).attach(observer, context),
+				new StandInRows(AgentPickRowOrder, model.agents(query, parent)).attach(observer, context),
 			),
 			search: async ({ query }) => {
 				typed.set(query);
@@ -260,7 +260,7 @@ export function servePeople(
 	host.serve(
 		AgentsPicker,
 		(params, _principal, _admitted, self) => {
-			const source = self.get(AgentRows, { workspace: params.workspace, screen: params.screen });
+			const source = self.get(AgentRows, params);
 			const list = self.list("list", source.rows, { first: PAGE });
 			return {
 				list: list.value,
@@ -279,6 +279,8 @@ export function servePeople(
 			list: self.list("list", self.get(PiRows, {}).people).value,
 			removePerson: (args, ctx) =>
 				calls.answer({ contract: AllPeople.name, params, method: "removePerson", args }, ctx),
+			revokeDirectAccess: (args, ctx) =>
+				calls.answer({ contract: AllPeople.name, params, method: "revokeDirectAccess", args }, ctx),
 			setOwner: (args, ctx) => calls.answer({ contract: AllPeople.name, params, method: "setOwner", args }, ctx),
 		}),
 		{ admit: admitOwner },

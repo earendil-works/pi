@@ -132,7 +132,7 @@ function HereShare({ session, reader }: { readonly session: SessionId; readonly 
 		<>
 			<ErrorLine text={refused} />
 			{/* A session's id is its workspace's. */}
-			<Share here={here} workspace={session as string as WorkspaceId} />
+			<Share here={here} inSheet workspace={session as string as WorkspaceId} />
 		</>
 	);
 }

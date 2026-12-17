@@ -2,6 +2,7 @@
 // with the server's records and rows belonging to the address; an existing address refused unless replaced; an export
 // holds the address's worker lock.
 
+import { existsSync } from "node:fs";
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,8 +106,9 @@ describe("export and import per address", () => {
 		const status = () =>
 			(workers.state.value as Record<string, { status: string } | undefined>)["project|p1"]?.status;
 		expect(status()).toBeUndefined();
+		const archive = join(base, "p1.tar");
 		let done = false;
-		const exporting = app.exportData(Project({ id: "p1" }), join(base, "p1.tar"), context).then(() => {
+		const exporting = app.exportData(Project({ id: "p1" }), archive, context).then(() => {
 			done = true;
 		});
 		await new Promise((resolve) => setTimeout(resolve, 50));
@@ -115,7 +117,9 @@ describe("export and import per address", () => {
 		let ranWhileExporting = false;
 		while (!done) {
 			heldWhileExporting ||= status() === "starting";
-			ranWhileExporting ||= status() === "running";
+			// The archive is renamed into place under the lock; the export resolves only after its cleanup, so a worker
+			// running before that is fine, one running before the archive is there is not.
+			ranWhileExporting ||= status() === "running" && !existsSync(archive);
 			await new Promise((resolve) => setTimeout(resolve, 5));
 		}
 		await exporting;

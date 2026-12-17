@@ -34,6 +34,8 @@ import {
 	kindServer,
 	pluginFacet,
 	refused,
+	serveConfigFiles,
+	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
@@ -71,18 +73,25 @@ beforeEach(async () => {
 	home = dir as FolderPath;
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, This device and the connection the data directory and home.
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						dataDir: dir,
 						stateDir: dir,
 						home,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
 					}) as unknown as ServerRuntime,
-			}),
-		),
+			});
+		}),
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,

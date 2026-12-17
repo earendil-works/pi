@@ -11,7 +11,7 @@
 // Held files: handed to a send, back held when it fails, its wait's progress, its files' failure no
 // refusal of its own, Retry sending again.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
-// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
+// Run by hand (the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -164,8 +164,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "} else if (s.following && s.glide === undefined) pin();\n\t\t\telse if (byHand",
-		replace: "} else if (false) pin();\n\t\t\telse if (byHand",
+		find: "} else if (s.following && s.glide === undefined) pin();",
+		replace: "} else if (false) pin();",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
@@ -347,10 +347,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only a committed answer reports itself shown",
 		file: `${T}/rows/answer-row.tsx`,
-		find: "final={false}",
-		replace: "final={false}\n\t\t\ttracker={useTranscript().shown}",
+		find: "tracker={committed ? shown : undefined}",
+		replace: "tracker={shown}",
 		tests: PAGE,
 	},
+
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,
@@ -361,7 +362,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a result whose call isn't loaded is a call of its own",
 		file: `${T}/rows.ts`,
-		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));",
+		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 	},
@@ -903,7 +904,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a send of held files hands them over to upload where it goes",
 		file: `${T}/uploads.ts`,
-		find: "if (sent.some((job) => job.attach === undefined)) {",
+		find: "if (sent.some((job) => job.part === undefined)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/uploads.test.tsx`],
 		fails: "a send of held files hands them over to upload",

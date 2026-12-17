@@ -19,12 +19,14 @@ import {
 	type TickName,
 	whileFollowed,
 } from "../../src/contracts/index.ts";
-import { broken, ChordError, isChordError } from "../../src/data/index.ts";
+import { broken, ChordError, type FailureCause, isChordError, type Principal } from "../../src/data/index.ts";
 import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
 	defineFacet,
+	type Facet,
+	type Host,
 	type HostError,
 	type ListHandle,
 	type Reference,
@@ -47,7 +49,9 @@ import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { TableHandle } from "../../src/store/table-handle.ts";
 import { prepareTables } from "../../src/store/table-migration.ts";
+import { LoadedFacets, type SetEntry } from "../../src/surfaces/index.ts";
 import {
+	expectCollected,
 	failLive,
 	failures,
 	fakeTimers,
@@ -1926,5 +1930,332 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 			Read.prototype.fetch = fetch;
 			await world.close();
 		}
+	});
+});
+
+describe("what a host keeps of a failure past its call (hot swap)", () => {
+	const Store = local("gc.store", { version: 1, params: {}, members: { n: int() } });
+	const Waiter = local("gc.waiter", { version: 1, params: {}, members: { n: int() } });
+	const Other = local("gc.other", { version: 1, params: {}, members: { n: int() } });
+	const waiter = defineFacet((h) => h.serve(Waiter, (_, self) => ({ n: self.get(Store, {}).n })));
+
+	/** A plugin of the set: its facet, the same object while its digest is the same. */
+	function entry(name: string, digest: string, facet: Facet<Principal>): SetEntry {
+		return { name, digest, dir: undefined, prepare: () => ({ kind: "facet", facet, digest }) };
+	}
+
+	/** `@gc/other`'s facet of generation `generation`, and a weak reference to what only its code keeps. */
+	function other(generation: number): { readonly facet: Facet<Principal>; readonly code: WeakRef<object> } {
+		const code = { generation };
+		const facet = defineFacet((h) => h.serve(Other, () => ({ n: constant(code.generation) })));
+		return { facet, code: new WeakRef(code) };
+	}
+
+	/**
+	 * Loads `@gc/store` (`store`), `@gc/waiter` (whose host-lifetime object gets the store at load) and `@gc/other`
+	 * through `LoadedFacets`, every frame captured (as a host started deeper, under an app's own start, captures them):
+	 * an error made during the load and kept would keep the load's frames, and with them every facet it loaded. Then
+	 * reloads `@gc/other` to its next generation; its first must be collected while the app keeps what `onError` got
+	 * (the reports it returns).
+	 */
+	async function otherCollected(
+		store: Facet<Principal>,
+		loadedThen: (host: Host) => Promise<void>,
+	): Promise<readonly HostError[]> {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		const limit = Error.stackTraceLimit;
+		Error.stackTraceLimit = Number.POSITIVE_INFINITY;
+		const first = async (): Promise<{ readonly loaded: LoadedFacets; readonly code: WeakRef<object> }> => {
+			const { facet, code } = other(0);
+			const sets = [
+				entry("@gc/store", "s", store),
+				entry("@gc/waiter", "w", waiter),
+				entry("@gc/other", "0", facet),
+			];
+			const { loaded } = await LoadedFacets.load(host, [], sets, context);
+			return { loaded, code };
+		};
+		try {
+			const { loaded, code } = await first().finally(() => {
+				Error.stackTraceLimit = limit;
+			});
+			await loadedThen(host);
+			const next = other(1);
+			const sets = [
+				entry("@gc/store", "s", store),
+				entry("@gc/waiter", "w", waiter),
+				entry("@gc/other", "1", next.facet),
+			];
+			await loaded.reload(host, sets, context);
+			await flushed();
+			await expectCollected(code);
+			return errors;
+		} finally {
+			await host.close(context);
+		}
+	}
+
+	it("a check that parked at load and went on keeps no cause", async () => {
+		const gate = Promise.withResolvers<void>();
+		const slow = defineFacet((h) =>
+			h.serve(Store, (_, self) => {
+				self.open(
+					() => gate.promise,
+					() => {},
+				);
+				return { n: constant(1) };
+			}),
+		);
+		setTimeout(() => gate.resolve(), 0);
+		// The waiter parks on the slow store at load (its first check's cause: "gc.store is loading"), then goes live.
+		const errors = await otherCollected(slow, async (host) => {
+			const waiting = await host.get(Waiter, {}, context);
+			expect(waiting.n.value).toBe(1);
+			waiting.release();
+		});
+		expect(errors).toEqual([]);
+	});
+
+	it("a failed state and its report keep their errors' stacks as text, causes included", async () => {
+		const broken = defineFacet((h) =>
+			h.serve(Store, () => {
+				throw new Error("no store configured");
+			}),
+		);
+		// The store fails broken at load and the waiter stays parked on it: both keep the factory's error (the waiter
+		// as its cause), and onError got the failure.
+		const errors = await otherCollected(broken, async (host) => {
+			const waiting = host.hold(Waiter, {}, context);
+			await flushed();
+			expect(waiting.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { message: "waiting for gc.store: gc.store: no store configured" } },
+			});
+			waiting.release();
+		});
+		expect(failures(errors)).toEqual(["gc.store: broken"]);
+	});
+
+	it("a parked attempt's first check keeps its cause only while it parks", async () => {
+		const A = local("gc.a", { version: 1, params: {}, members: { n: int() } });
+		const B = local("gc.b", { version: 1, params: {}, members: { n: int() } });
+		let checked: (() => Promise<FailureCause | undefined>) | undefined;
+		const a = {
+			name: "@gc/a",
+			facet: defineFacet((h) =>
+				h.serve(A, (_, self) => {
+					// The attempt itself: what a reload's report asks.
+					const attempt = self as unknown as { readonly checked: Promise<FailureCause | undefined> };
+					checked = () => attempt.checked;
+					return { n: self.get(B, {}).n };
+				}),
+			),
+		};
+		const b = { name: "@gc/b", facet: defineFacet((h) => h.serve(B, () => ({ n: constant(1) }))) };
+		const host = createHost({ onError: () => {} });
+		await host.load([a], context);
+		await flushed();
+		expect((await checked!())?.kind).toBe("waiting");
+		await host.reload([a, b], context);
+		const ref = await host.get(A, {}, context);
+		expect(ref.n.value).toBe(1);
+		// Its park is over: the check keeps no cause (it would keep its error for the attempt's life).
+		expect(await checked!()).toBeUndefined();
+		ref.release();
+		await host.close(context);
+	});
+
+	it("an error onError gets is the original, its stack (and its causes') made text: an app keeping it keeps no frames", async () => {
+		const R = local("gc.routine", { version: 1, params: {}, members: { n: int() } });
+		let thrown: Error | undefined;
+		let code: WeakRef<object> | undefined;
+		const { host, errors } = await loaded((h) =>
+			h.serve(R, (_, self) => {
+				self.onLive(async () => {
+					const token = { t: 1 };
+					code = new WeakRef(token);
+					const fail = (): never => {
+						thrown = new Error(`routine ${token.t}`, { cause: new Error("below") });
+						throw thrown;
+					};
+					fail();
+				});
+				return { n: constant(1) };
+			}),
+		);
+		const ref = await host.get(R, {}, context);
+		await vi.waitFor(() => expect(errors.some(({ kind }) => kind === "routine_failed")).toBe(true));
+		const report = errors.find(({ kind }) => kind === "routine_failed") as Extract<
+			HostError,
+			{ kind: "routine_failed" }
+		>;
+		expect(report.error).toBe(thrown);
+		thrown = undefined;
+		await expectCollected(code!);
+		ref.release();
+		await host.close(context);
+	});
+
+	for (const step of ["load", "reload"] as const) {
+		it(`a ${step} report keeps an inert copy of a setup's error: the rejected facet's code is collected`, async () => {
+			const host = createHost({ onError: () => {} });
+			if (step === "reload") await host.load([], context);
+			const { report, code } = await (async () => {
+				const code = { generation: 0 };
+				class SetupError extends Error {
+					get generation(): number {
+						return code.generation;
+					}
+				}
+				const facet = defineFacet(() => {
+					throw new SetupError("no setup", { cause: () => code.generation });
+				});
+				const report = await host[step]([{ name: "@gc/bad", facet }], context);
+				return { report, code: new WeakRef(code) };
+			})();
+			await expectCollected(code);
+			const { error } = report.failed[0]!;
+			expect([report.failed.length, (error as Error).message, ((error as Error).cause as Error).message]).toEqual([
+				1,
+				'plugin "@gc/bad": no setup',
+				"no setup",
+			]);
+			await host.close(context);
+		});
+	}
+
+	/** An error whose enumerable `diagnostic` is a getter that throws: copying it must not run it. */
+	function unreadable(): Error {
+		return Object.defineProperty(new Error("setup failed"), "diagnostic", {
+			enumerable: true,
+			get() {
+				throw new Error("resource closed");
+			},
+		});
+	}
+
+	it("a setup's error with a throwing accessor: the load reports it and loads the rest", async () => {
+		const Good = local("gc.good", { version: 1, params: {}, members: { n: int() } });
+		const host = createHost({ onError: () => {} });
+		const report = await host.load(
+			[
+				{
+					name: "@gc/bad",
+					facet: defineFacet(() => {
+						throw unreadable();
+					}),
+				},
+				{ name: "@gc/good", facet: defineFacet((h) => h.serve(Good, () => ({ n: constant(1) }))) },
+			],
+			context,
+		);
+		expect((report.failed[0]!.error as Error).message).toMatch(/setup failed$/);
+		expect((await host.get(Good, {}, context)).n.value).toBe(1);
+		await host.close(context);
+	});
+
+	it("a factory's error with a throwing accessor: the activation fails broken and the load goes on", async () => {
+		const Bad = local("gc.bad", { version: 1, params: {}, members: { n: int() } });
+		const { host, errors } = await loaded((h) =>
+			h.serve(Bad, () => {
+				throw unreadable();
+			}),
+		);
+		expect(failures(errors)).toEqual(["gc.bad: broken"]);
+		await host.close(context);
+	});
+
+	it("a call failing with an aggregate whose entry is a getter that throws: the caller gets that aggregate", async () => {
+		const Run = local("gc.aggregate", { version: 1, params: {}, members: { go: method() } });
+		let runs = 0;
+		const aggregate = new AggregateError([new Error("child")], "no result");
+		Object.defineProperty(aggregate.errors, 0, {
+			get() {
+				runs++;
+				throw new Error("resource closed");
+			},
+		});
+		const { host } = await loaded((h) =>
+			h.serve(Run, () => ({
+				go: async () => {
+					throw aggregate;
+				},
+			})),
+		);
+		const ref = await host.get(Run, {}, context);
+		expect([await ref.go(context).catch((error: unknown) => error), runs]).toEqual([aggregate, 0]);
+		ref.release();
+		await host.close(context);
+	});
+
+	it("a derive throwing a value with no string form: its activation fails broken, nothing is left unhandled", async () => {
+		const Odd = local("gc.odd", { version: 1, params: {}, members: { n: int() } });
+		const { host, errors } = await loaded((h) =>
+			h.serve(Odd, (_, self) => ({
+				n: self.derive([], () => {
+					throw Object.create(null);
+				}),
+			})),
+		);
+		expect(failures(errors)).toEqual(["gc.odd: broken"]);
+		await host.close(context);
+	});
+
+	it("a plugin name given twice in a reload: the report keeps a copy, the retired generation is collected", async () => {
+		const Same = local("gc.same", { version: 1, params: {}, members: { n: int() } });
+		const host = createHost({ onError: () => {} });
+		await host.load([], context);
+		const { report, code } = await (async () => {
+			const code = { generation: 0 };
+			const plugin = {
+				name: "@gc/same",
+				facet: defineFacet((h) => h.serve(Same, () => ({ n: constant(code.generation) }))),
+			};
+			return { report: await host.reload([plugin, plugin], context), code: new WeakRef(code) };
+		})();
+		expect(report.failed.map(({ plugin }) => plugin)).toEqual(["@gc/same"]);
+		await host.reload([], context);
+		await expectCollected(code);
+		await host.close(context);
+	});
+
+	it("a call's rejection is the error itself, its stack and its cause's made text: a caller keeping it keeps no frames", async () => {
+		const Run = local("gc.run", { version: 1, params: {}, members: { run: method() } });
+		const host = createHost({ onError: () => {} });
+		const { error, code } = await (async () => {
+			const code = { generation: 0 };
+			const facet = defineFacet((h) =>
+				h.serve(Run, () => ({
+					run: async () => {
+						throw new Error(`bad ${code.generation}`, { cause: new Error("why") });
+					},
+				})),
+			);
+			await host.load([{ name: "@gc/run", facet }], context);
+			const ref = await host.get(Run, {}, context);
+			const error = await ref.run(context).catch((thrown: unknown) => thrown);
+			ref.release();
+			return { error, code: new WeakRef(code) };
+		})();
+		await host.reload([], context);
+		await expectCollected(code);
+		expect((error as Error).message).toBe("bad 0");
+		await host.close(context);
+	});
+
+	it("a factory's error 10,000 causes deep, looping through an aggregate: the load reports it and goes on", async () => {
+		const Deep = local("gc.deep", { version: 1, params: {}, members: { n: int() } });
+		const root = new Error("head");
+		let deep = root;
+		for (let i = 0; i < 10_000; i++) deep = new Error("wrapped", { cause: deep });
+		root.cause = new AggregateError([root, deep], "both");
+		const { host, errors } = await loaded((h) =>
+			h.serve(Deep, () => {
+				throw deep;
+			}),
+		);
+		expect(failures(errors)).toEqual(["gc.deep: broken"]);
+		await host.close(context);
 	});
 });

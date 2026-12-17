@@ -13,7 +13,9 @@ import {
 	type Ctx,
 	forbidden,
 	invalid,
+	type JsonValue,
 	type KindName,
+	type MessageData,
 	type P4Principal,
 	type PluginName,
 	type Schema,
@@ -29,14 +31,17 @@ import { checkValue } from "@earendil-works/p4/v1/server";
 import type { Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import type { Checked, Permission } from "./checks.ts";
-import type { KindHook } from "./contract.server.ts";
-import type { Caller, Source } from "./contract.ts";
+import type { KindHook, RegisteredKind } from "./contract.server.ts";
+import type { Caller, KeptClaim, KeptFrom, Source } from "./contract.ts";
 import { pluginOfName } from "./contract.ts";
 import type { MakingAnswer, RegisteredHooks, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
-import type { KindInfo } from "./kind.ts";
+import { staleConfig } from "./kept.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import { type MakeRefusal, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { MadeAs, PendingMake, PendingMakesRun } from "./pending-makes.ts";
+import { makeBlock, type PolicyNow, policyRefusal } from "./policy.ts";
+import type { ThingRuns } from "./policy-compile.ts";
 import { type AsServer, checkRequirements, type Requirement, runChecks } from "./requires.ts";
 import type { Rung } from "./rungs.ts";
 import { type Changes, NO_VIEW, opensColumnsOf } from "./tables.ts";
@@ -48,7 +53,7 @@ import type { WorkspaceKindInfo } from "./workspace.ts";
  * its commit), the tree's writes and the pending makes.
  */
 export type MakeStore = {
-	kinds(): ReadonlyMap<KindName, TableItem<KindInfo>>;
+	kinds(): ReadonlyMap<KindName, TableItem<RegisteredKind>>;
 	workspaceKinds(): ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	hooks(): ReadonlyMap<KindName, TableItem<KindHook>>;
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked): Promise<R>;
@@ -61,6 +66,13 @@ export type MakeStore = {
 		kind: KindName,
 		ctx: Ctx<P4Principal>,
 	): Promise<MakeRefusal | undefined>;
+	/**
+	 * Whether `generation` is config file `file`'s current state (`ServerRuntime.config.current`): synchronous, for a
+	 * kept make's fence before its `making` and in its commit's check.
+	 */
+	configCurrent(file: string, generation: number): boolean;
+	/** The installed policy now; refused `unavailable` while none is (`policyNow`): synchronous, for a commit's check. */
+	policy(): PolicyNow;
 	/** Runs a `check` requirement as the server. */
 	readonly asServer: AsServer;
 	readonly tree: TreeWrites;
@@ -84,6 +96,17 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	/** A server make in Pi with no derived id (`ThingsStore.make`). */
 	readonly fixed?: true;
 	/**
+	 * A kept make's claim (`ThingsStore.make`, target §8 "Kept things"): its keeper, layer and file written in its first
+	 * commit, which commits only while the claim's generation is the file's current one.
+	 */
+	readonly kept?: KeptClaim;
+	/**
+	 * A server make's value of what the thing runs as its kind prepared it elsewhere (a keeper's placed entry), checked
+	 * against the kind's `prepared` schema and used instead of its `prepare` (`ThingsStore.make`, target §4 "Device
+	 * policy").
+	 */
+	readonly prepared?: JsonValue;
+	/**
 	 * A thing make's only (`ThingsStore.make`): the id derived from its key (`keyed-make.ts`), whose claim and wait keep
 	 * any other make of it away; none: a new one.
 	 */
@@ -92,7 +115,7 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 
 /** The kind a make is of, as the make path resolves it: a thing kind's data or a workspace kind's, and its plugin. */
 export type MakeTarget =
-	| { readonly kind: "thing"; readonly info: KindInfo; readonly plugin: PluginName }
+	| { readonly kind: "thing"; readonly info: RegisteredKind; readonly plugin: PluginName }
 	| { readonly kind: "workspace"; readonly info: WorkspaceKindInfo; readonly plugin: PluginName };
 
 /**
@@ -106,10 +129,26 @@ export type MakeWrite = {
 
 /**
  * One part of a make (the thing or workspace asked for, or one of the things the workspace is made with): what its jobs
- * know of it, its kind's hooks as registered when the make read them, and whether its `making` started written down
- * (only then is there anything to clear: its kind has a `deleted`, or it is a thing).
+ * know of it, its kind's hooks as registered when the make read them, whether its `making` started written down (only
+ * then is there anything to clear: its kind has a `deleted`, or it is a thing), and, for a thing, what device policy
+ * judges of it (`policy`: none for a workspace) and what it runs once prepared (`runs`: none for a kind whose things
+ * run nothing).
  */
-type Part = { readonly make: PendingMake; readonly hooks: KindHook | undefined; started: boolean };
+type Part = {
+	readonly make: PendingMake;
+	readonly hooks: KindHook | undefined;
+	/** A kept make's claim (the made thing's own part only): its file's state must stay current until the commit. */
+	readonly kept: KeptClaim | undefined;
+	started: boolean;
+	readonly policy: PartPolicy | undefined;
+	runs: ThingRuns | undefined;
+};
+
+/** Who device policy judges a thing part for (`makeBlock`): its kind's facts and who asks (the claim is the part's). */
+type PartPolicy = {
+	readonly facts: KindFacts;
+	readonly caller: "wire" | "server";
+};
 
 /** A thing a workspace is made with, prepared for the commit: its part, what the tree writes, its input as checked. */
 type PreparedThing = { readonly part: Part; readonly made: Made<ThingId>; readonly input: unknown };
@@ -134,17 +173,40 @@ export async function make<O extends "thing" | "workspace">(
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
 	const target = targetOf(store, request);
 	checkInput(target.info.input, request.input, request.kind);
+	// A kept make decided from a state of its file no longer current prepares nothing; its commit checks again.
+	if (request.kept !== undefined) fresh(store, request.kept);
+	const kept = keptFromClaim(request.kept);
 	const thing = request.thing ?? newId(target);
-	const own: Part = {
-		make: { thing, workspace: request.workspace, kind: request.kind },
-		hooks: store.hooks().get(request.kind)?.value,
-		started: false,
-	};
+	const hooks = store.hooks().get(request.kind)?.value;
 	const wire = request.caller === undefined || request.caller.kind === "server" ? undefined : request.caller;
 	// The kind is checked before anything is written or prepared, the refusal naming why, and again in the commit
 	// (target §8).
 	const refused = wire === undefined ? undefined : await store.makeRefusal(request.workspace, wire, request.kind, ctx);
 	if (refused !== undefined) throw mayNotMake(request, refused);
+	// What a thing runs, resolved once after the caller's Make (its `prepare` may place a folder), judged by device
+	// policy at `making`'s boundary and again in the commit.
+	const ran =
+		target.kind === "thing"
+			? await preparedOf(
+					hooks,
+					request.kind,
+					request.input,
+					request.prepared,
+					{ workspace: request.workspace, by: request.by },
+					ctx,
+				)
+			: undefined;
+	const own: Part = {
+		make: { thing, workspace: request.workspace, kind: request.kind },
+		hooks,
+		kept: request.kept,
+		started: false,
+		policy:
+			target.kind === "thing"
+				? { facts: target.info.policy, caller: wire === undefined ? "server" : "wire" }
+				: undefined,
+		runs: ran?.runs,
+	};
 	const parts = [own];
 	try {
 		const answer =
@@ -180,6 +242,8 @@ export async function make<O extends "thing" | "workspace">(
 										workspace: request.workspace,
 										input: request.input,
 										by: request.by,
+										kept,
+										prepared: ran?.prepared,
 									},
 									ctx,
 								),
@@ -189,7 +253,15 @@ export async function make<O extends "thing" | "workspace">(
 		// Things a workspace is made with: its kind's `making`'s (`newId` made a workspace's id).
 		const things =
 			target.kind === "workspace"
-				? await prepareThings(store, thing as WorkspaceId, target.info, answer.things, request.by, parts, ctx)
+				? await prepareThings(
+						store,
+						thing as WorkspaceId,
+						target.info,
+						answer.things,
+						{ by: request.by, caller: wire === undefined ? "server" : "wire" },
+						parts,
+						ctx,
+					)
 				: [];
 		// Just before the commit: what no commit can read (the workspace kind's own checks).
 		await runChecks(answer.requires, store.asServer, ctx);
@@ -201,6 +273,8 @@ export async function make<O extends "thing" | "workspace">(
 			showsThings: answer.showsThings,
 			private: answer.private,
 			fixed: request.fixed ?? false,
+			kept,
+			runs: ran?.runs,
 			plugin: target.plugin,
 		};
 		const stands = await store.write(
@@ -225,7 +299,10 @@ export async function make<O extends "thing" | "workspace">(
 			{
 				...(wire === undefined ? {} : { permission: offered(request, wire) }),
 				structure: (asks: Asks) => {
-					for (const part of parts) unchanged(store, part);
+					for (const part of parts) {
+						unchanged(store, part);
+						allowed(store, part);
+					}
 					write.structure?.(asks.reads, made, target);
 					checkRequirements(asks, answer.requires);
 				},
@@ -308,20 +385,25 @@ async function prepare<A>(
 	ctx: Ctx<P4Principal>,
 ): Promise<A | undefined> {
 	const hooks = part.hooks;
-	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)
+	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined) {
+		allowed(store, part);
 		return undefined;
+	}
 	// Both sorts share `pi.things.making`; only an ordinary Thing may acquire secrets before commit (its job is what lets
 	// it, and its retirement clears them), so a thing is always written down; a workspace only with a `deleted`.
 	const clears = hooks.deleted !== undefined || makes === "thing";
 	if (clears) await store.pending.begin({ ...part.make, makes }, ctx);
 	unchanged(store, part);
+	// Device policy at `making`'s boundary: nothing is prepared for a thing it refuses.
+	allowed(store, part);
 	part.started = clears;
 	return await run(hooks);
 }
 
 /**
  * The things `things` new workspace `workspace` of workspace kind `holder` is made with, by `by` (target §8: fixed ones
- * and starter things), added to `parts`, then each prepared in turn (its kind's `making`). Before any of their `making`
+ * and starter things; `caller`: whether the workspace's make came over the wire, as device policy judges them), added
+ * to `parts`, then each prepared in turn (what it runs, its kind's `making`). Before any of their `making`
  * starts, each gets a new id, and its kind's data and hooks are read in one step with its input's check, the
  * registration the make keeps to (`unchanged`); refused (`invalid`): a kind no plugin registers now, two of one kind,
  * an input its kind's schema refuses, a kind that only shapes workspaces made below in a leaf (`belowRefusal`, as a
@@ -332,7 +414,7 @@ async function prepareThings(
 	workspace: WorkspaceId,
 	holder: WorkspaceKindInfo,
 	things: readonly WorkspaceThing[],
-	by: Source,
+	{ by, caller }: { readonly by: Source; readonly caller: "wire" | "server" },
 	parts: Part[],
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly PreparedThing[]> {
@@ -346,10 +428,14 @@ async function prepareThings(
 		checkInput(registered.value.input, input, kind.name);
 		// A thing the workspace is made with: its id is made here.
 		const thing = uuidv7() as ThingId;
+		const facts = registered.value.policy;
 		const part: Part = {
 			make: { thing, workspace, kind: kind.name },
 			hooks: store.hooks().get(kind.name)?.value,
+			kept: undefined,
 			started: false,
+			policy: { facts, caller },
+			runs: undefined,
 		};
 		const made: Made<ThingId> = {
 			thing,
@@ -359,6 +445,8 @@ async function prepareThings(
 			by,
 			view: NO_VIEW,
 			fixed,
+			kept: null,
+			runs: undefined,
 			plugin: pluginOfName(registered.value.name),
 		};
 		return { part, made, input };
@@ -366,28 +454,78 @@ async function prepareThings(
 	parts.push(...resolved.map(({ part }) => part));
 	const prepared: PreparedThing[] = [];
 	for (const { part, made, input } of resolved) {
+		const ran = await preparedOf(part.hooks, made.kind, input, undefined, { workspace, by }, ctx);
+		// What it runs, now known: judged with the part (`allowed`) and written with the thing.
+		part.runs = ran?.runs;
 		const answer = await prepare(
 			store,
 			part,
 			"thing",
-			(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),
+			(hooks) =>
+				hooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null, prepared: ran?.prepared }, ctx),
 			ctx,
 		);
-		prepared.push({ part, input, made: { ...made, view: thingAnswerOf(answer).view } });
+		prepared.push({ part, input, made: { ...made, view: thingAnswerOf(answer).view, runs: ran?.runs } });
 	}
 	return prepared;
 }
 
 /**
+ * Thing kind `kind`'s input `input` as prepared by its policy hooks (`hooks`), and what it runs (none: the kind's things
+ * run nothing): `given` (a keeper's placed value, checked against the kind's `prepared` schema: a trust boundary) or
+ * the kind's own `prepare`, run once.
+ */
+async function preparedOf(
+	hooks: KindHook | undefined,
+	kind: KindName,
+	input: unknown,
+	given: JsonValue | undefined,
+	make: { readonly workspace: WorkspaceId; readonly by: Source },
+	ctx: Ctx<P4Principal>,
+): Promise<{ readonly prepared: unknown; readonly runs: ThingRuns } | undefined> {
+	const runs = hooks?.policy?.restrict?.runs;
+	if (runs === undefined) return undefined;
+	if (given !== undefined) {
+		const failed = checkValue(runs.prepared, given);
+		if (failed !== undefined) throw invalid("args", `things: prepared value of ${kind}: ${failed}`);
+	}
+	// A JSON `null` is a value the kind's schema may allow: only an absent one is prepared here.
+	const prepared = given === undefined ? await runs.prepare(input, make, ctx) : given;
+	return { prepared, runs: runs.runsOf(prepared) };
+}
+
+/**
+ * Throws (`forbidden`, its policy's reason) when device policy refuses thing part `part` now (`makeBlock`): at
+ * `making`'s boundary and in the commit's check, at its turn. A workspace part has nothing to judge.
+ */
+function allowed(store: MakeStore, part: Part): void {
+	const judged = part.policy;
+	if (judged === undefined) return;
+	// A thing part's id is a thing's (`policy` is only a thing's).
+	const block = makeBlock(
+		store.policy(),
+		judged.facts,
+		part.make.thing as ThingId,
+		part.runs,
+		part.kept ?? null,
+		judged.caller,
+	);
+	if (block !== undefined) throw policyRefusal(part.make.kind, block);
+}
+
+/**
  * Throws (`invalid`, `makeRefused`) unless `part`'s kind's registration (its hooks contribution, by identity: a kind's
- * data and hooks come from one contributor, so a reload or an uninstall replaces it) is still the one the make read:
- * checked right before its `making` starts and in the commit's check, at its turn, whoever makes it.
+ * data and hooks come from one contributor, so a reload or an uninstall replaces it) is still the one the make read,
+ * and (`staleConfig`) unless a kept make's file is still at the state it was decided from: checked right before its
+ * `making` starts (after its pending job's commit, so a state that changed meanwhile prepares nothing) and in the
+ * commit's check, at its turn, whoever makes it.
  */
 function unchanged(store: MakeStore, part: Part): void {
-	if (store.hooks().get(part.make.kind)?.value === part.hooks) return;
-	throw invalid("args", `things: ${part.make.kind} changed while it was made`, {
-		message: messages.message("makeRefused"),
-	});
+	if (store.hooks().get(part.make.kind)?.value !== part.hooks)
+		throw invalid("args", `things: ${part.make.kind} changed while it was made`, {
+			message: messages.message("makeRefused"),
+		});
+	if (part.kept !== undefined) fresh(store, part.kept);
 }
 
 /**
@@ -399,6 +537,16 @@ async function undo(store: MakeStore, parts: readonly Part[]): Promise<void> {
 		if (started) await store.pending.undo({ thing: make.thing, kind: make.kind });
 		else store.pending.settled(make.thing);
 	}
+}
+
+/** Who keeps a thing a make with `claim` makes, as its row and its kind's `making` get it; `null`: not a kept make. */
+function keptFromClaim(claim: KeptClaim | undefined): KeptFrom | null {
+	return claim === undefined ? null : { keeper: claim.keeper, layer: claim.layer, file: claim.file };
+}
+
+/** Throws (`staleConfig`) unless the generation `claim` was decided from is its file's current one. */
+function fresh(store: MakeStore, claim: KeptClaim): void {
+	if (!store.configCurrent(claim.file, claim.generation)) throw staleConfig(claim.file);
 }
 
 /** Throws (`invalid`) unless `input` fits `schema`, kind `kind`'s input: a trust boundary of the kind's. */
@@ -413,8 +561,23 @@ function checkInput(schema: Schema, input: unknown, kind: KindName): void {
  */
 function mayNotMake(request: MakeRequest, why: MakeRefusal = { key: "mayNotMake" }): Error {
 	return forbidden(`things: no Make for ${request.kind} in ${request.workspace} (${why.key})`, {
-		message: messages.message(why.key === "makeNeedsRung" ? NEEDS[why.rung] : why.key),
+		message: refusalMessage(why),
 	});
+}
+
+/** What a make refusal says: the rung it needs, the layer of a policy's refusal, or its key alone. */
+function refusalMessage(why: MakeRefusal): MessageData {
+	switch (why.key) {
+		case "makeNeedsRung":
+			return messages.message(NEEDS[why.rung]);
+		case "policyInvalid":
+		case "policyNoMake":
+		case "policyNotListed":
+		case "policyLocked":
+			return messages.message(why.key, why.by);
+		default:
+			return messages.message(why.key);
+	}
 }
 
 /** The message of a make below the rung it needs: one per rung, each worded whole (translations name the rung). */

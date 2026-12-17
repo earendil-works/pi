@@ -3,35 +3,92 @@
 // server over HTTP asking for that token: only the source's maker makes one, at the source's address (not a person,
 // not another plugin, not another address); its requests carry the source's token; signed out there, it waits, and
 // connects once the source signs in; its address and sign-in are the source's (no new transport, no sign-in of its
-// own); Read shows what it is signed in through; its deletion is told to the source.
+// own); Read shows what it is signed in through; its deletion is told to the source. Under device policy (a pi.json
+// state the test publishes): a move both policies refused is made once the new address is let in, with no
+// connection; a connection waiting for a refused move says so and connects once the source comes back; a move skipped
+// while its workspace was archived is made once restored and opened.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
 	isChordError,
+	type JsonValue,
 	type P4Principal,
 	type PluginFacet,
 	type Source,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import { type ServerConfig, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
+import { McpConnection } from "../connection.ts";
 import { McpSignInSources } from "../contract.server.ts";
 import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts";
+import { KeyedLine } from "../keyed-line.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { type HttpMcp, httpMcp } from "./http-server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/** Allows MCP servers only at `urls` (none: no restriction), as a new state of device policy's pi.json. */
+let allow: (urls: readonly string[] | undefined) => void = () => {};
+
+/**
+ * A config reader with no file set, but device policy's pi.json, whose state `allow` publishes (as the real reader
+ * tells a changed file): nothing restricted at first.
+ */
+function policedConfig(): ServerConfig {
+	const config = standInConfig();
+	const stateOf = (urls: readonly string[] | undefined, generation: number) => ({
+		...config.piConfig,
+		generation,
+		layers: {
+			admin:
+				urls === undefined
+					? ({ kind: "absent" } as const)
+					: ({
+							kind: "read",
+							value: { kinds: { [McpServerKind.name]: { allow: urls.map((url) => ({ url })) } } },
+							sources: [],
+						} as const),
+			pi: { kind: "absent" } as const,
+		},
+	});
+	return {
+		...config,
+		attach: (file) =>
+			file.name !== config.piConfig.name
+				? config.attach(file)
+				: async (observer) => {
+						let generation = 1;
+						allow = (urls) => {
+							const value = stateOf(urls, ++generation);
+							// A config state is JSON (the reader parsed it), as the real reader's observers are told it.
+							const ops = [["r", value as unknown as JsonValue]] as const;
+							observer.advance({ kind: "value", value, ops, retired: false }, context);
+						};
+						return { value: stateOf(undefined, generation), detach: () => {} };
+					},
+	} as ServerConfig;
+}
 
 /** The test source's maker. */
 const MAKER = ids.plugin("test.source");
@@ -53,17 +110,20 @@ beforeEach(async () => {
 	gone.length = 0;
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: policedConfig(),
 						dataDir: dir,
 						stateDir: dir,
 						home: dir,
 					}) as unknown as ServerRuntime,
-			}),
-		),
+			});
+		}),
 	};
 	const source: PluginFacet<P4Principal> = {
 		name: "test.source",
@@ -130,6 +190,10 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 		return (error.details as { message?: { key?: string } } | undefined)?.message?.key ?? error.code;
 	}
 }
+
+/** The message key a refusal carries. */
+const refusalKey = (error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+	error.details?.message?.key;
 
 /** Whether `status` is `kind`. */
 const is =
@@ -214,6 +278,120 @@ describe("a server signed in through a source", () => {
 				await until(edit.status, is("connected"), within("connected at the new address", ctx));
 			});
 			assert.ok(!http.authorizations().includes("Bearer secret-2"), "the new token never went to the old address");
+		} finally {
+			await next.close();
+		}
+	});
+});
+
+describe("a server signed in through a source, under device policy", () => {
+	/** The address `server`'s thing runs at, by its fact. */
+	const runsAt = async (server: McpServerId) => {
+		const row = await (await k.host.get(Things, {}, context)).judgedRow({ thing: server }, context);
+		return row?.runs?.kind === "url" ? row.runs.url : undefined;
+	};
+
+	/** Moves the source to `url` (signed in there with `secret`), and waits until its follow of `server` was refused. */
+	async function refusedMove(t: TestContext, server: McpServerId, url: string, secret: string): Promise<void> {
+		const runs = t.mock.method(KeyedLine.prototype, "run");
+		at = url;
+		token!.set(secret);
+		await eventually(() => {
+			if (runs.mock.calls.length === 0) throw new Error("the source's move not tried yet");
+		});
+		await assert.rejects(runs.mock.calls[0]!.result!, { code: "forbidden" }, "the move refused by the policy");
+		runs.mock.restore();
+		assert.equal(await runsAt(server), http.url, "still at its old address");
+	}
+
+	it("ends a connected attempt while its thing is marked changing, calls refused, and connects again once settled", async () => {
+		const server = await makeBy({ kind: "plugin", plugin: MAKER });
+		const connection = await k.host.get(McpConnection, { server }, context);
+		const things = await k.host.get(Things, {}, context);
+		try {
+			await until(connection.status, is("connected"), within("connected", context));
+			const { token: mark } = await things.markRuns({ thing: server }, context);
+			await until(connection.status, (status) => status.kind !== "connected", within("ended while marked", context));
+			// Its attempt ended, nothing connected: refused as not connected.
+			await assert.rejects(connection.call({ tool: "echo", arguments: {} }, context), (error: object) => {
+				assert.equal(refusalKey(error), "notConnected", "a call refused while marked");
+				return true;
+			});
+			await things.settleRuns(
+				{ thing: server, token: mark, current: { kind: "known", runs: { kind: "url", url: http.url } } },
+				context,
+			);
+			await until(connection.status, is("connected"), within("connected again once settled", context));
+		} finally {
+			connection.release();
+		}
+	});
+
+	it("moves once a new address both policies refused is let in, with no connection", async (t) => {
+		const server = await makeBy({ kind: "plugin", plugin: MAKER });
+		allow(["https://elsewhere.example/mcp"]);
+		await refusedMove(t, server, "https://denied.example/mcp", "secret-2");
+		allow(["https://denied.example/mcp"]);
+		await eventually(async () => {
+			const now = await runsAt(server);
+			if (now !== "https://denied.example/mcp") throw new Error(`moved on the relaxation: ${now}`);
+		});
+	});
+
+	it("connects again when its source comes back to its address after a refused move", async (t) => {
+		const server = await makeBy({ kind: "plugin", plugin: MAKER });
+		allow([http.url]);
+		await refusedMove(t, server, "https://denied.example/mcp", "secret-2");
+		const connection = await k.host.get(McpConnection, { server }, context);
+		try {
+			await until(
+				connection.status,
+				(status) => status.kind === "connecting" && status.problem?.message.key === "movingToSource",
+				within("waiting for its move", context),
+			);
+			at = http.url;
+			token!.set("secret-1");
+			await until(connection.status, is("connected"), within("connected back at its address", context));
+		} finally {
+			connection.release();
+		}
+	});
+
+	it("moves with its source once its workspace is restored, a move skipped while archived", async (t) => {
+		const workspace = await k.workspace(ids.session("area"));
+		const server = (await k.things.make(
+			{
+				kind: McpServerKind.name,
+				workspace,
+				name: "Archived",
+				input: { transport: { kind: "http", url: http.url }, source: "test" },
+				by: { kind: "plugin", plugin: MAKER },
+			},
+			context,
+		)) as McpServerId;
+		const archived = (on: boolean) => k.things.setArchived({ parent: k.pi, workspace, archived: on }, context);
+		const next = await httpMcp();
+		next.requireBearer("secret-2");
+		try {
+			// The store's line watched from before the archive: a move of its source is skipped (`gone`) while archived.
+			const runs = t.mock.method(KeyedLine.prototype, "run");
+			await archived(true);
+			at = next.url;
+			token!.set("secret-2");
+			await eventually(async () => {
+				const results = await Promise.allSettled(runs.mock.calls.map(({ result }) => result));
+				if (!results.some((r) => r.status === "fulfilled" && r.value === "gone"))
+					throw new Error("the source's move not skipped yet");
+			});
+			runs.mock.restore();
+			await archived(false);
+			const connection = await k.host.get(McpConnection, { server }, context);
+			try {
+				await until(connection.status, is("connected"), within("connected at the new address", context));
+				assert.equal(await runsAt(server), next.url, "moved once restored");
+			} finally {
+				connection.release();
+			}
 		} finally {
 			await next.close();
 		}

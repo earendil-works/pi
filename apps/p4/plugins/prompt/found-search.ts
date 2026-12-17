@@ -8,7 +8,7 @@ import type { TextItem } from "@earendil-works/p4/v1/web/transcript";
 import { offered, type Switches } from "./offered.ts";
 import { isMentionable, type SkillSubject } from "./skill-mention.ts";
 import type { Skill } from "./skills-list.ts";
-import { isCommandName } from "./template-file.ts";
+import { unpickable } from "./template-file.ts";
 import type { Template } from "./templates-list.ts";
 
 /** The skills of `skills` that `switches` offer and a mention can name (`isMentionable`), in the order found. */
@@ -30,9 +30,9 @@ export function matchingSkills(skills: readonly Skill[], query: string): readonl
 	}));
 }
 
-/** The prompt templates of `templates` that `switches` offer and `/` can type (`isCommandName`), in the order found. */
+/** The prompt templates of `templates` that `switches` offer and a person can pick (`unpickable`), in the order found. */
 export function offeredTemplates<T extends Template>(templates: readonly T[], switches: Switches): readonly T[] {
-	return offered(templates, switches).offered.filter(({ name }) => isCommandName(name));
+	return offered(templates, switches).offered.filter(({ name }) => unpickable(name) === undefined);
 }
 
 /**

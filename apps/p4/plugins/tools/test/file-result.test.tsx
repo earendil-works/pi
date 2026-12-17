@@ -1,7 +1,7 @@
 // The write card's result after the turn's answer (`coding-cards.tsx`, `madeFile`), on the real card: only for a write
 // that is done (one that failed, never ran or has no result, as a stopped answer's or a faulted call's, stays a step),
 // whatever its script did; a settled script's write by its subject's path, over the script's request, none for one listed without a
-// subject; a call of the run by its arguments. The file's chip and preview in a browser: `plugins/files/test/pane.test.ts`.
+// subject; a call of the run by its arguments. The file's chip in a browser, no preview beside it: `plugins/files/test/pane.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

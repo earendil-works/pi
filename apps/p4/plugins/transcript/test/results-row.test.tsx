@@ -81,7 +81,7 @@ function settled(toolCall: string, name: string): CallRef {
 		kind: "pi.tool-result",
 		model: [{ role: "toolResult", toolCallId: toolCall, content: [], isError: false }],
 	} as unknown as EntryRecord;
-	return { kind: "call", toolCall, name, args: {}, entry: result, result, turn: undefined };
+	return { kind: "call", toolCall, name, args: {}, entry: result, result };
 }
 
 /** The transcript's page facet and what it reads: the mention types, the preferences it adds a view to. */

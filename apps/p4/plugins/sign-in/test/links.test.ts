@@ -66,7 +66,7 @@ describe("a sign-in's links", () => {
 		"closes a sign-in's open link on its revoke also after the sign-in plugin reloaded since it opened",
 		BUILDS,
 		async () => {
-			const e = await kindE2E(context);
+			const e = await kindE2E(["sign-in"], context);
 			try {
 				const ada = await e.person("Ada");
 				const issued = await e.t.host.root(

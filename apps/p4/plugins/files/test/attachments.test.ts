@@ -10,12 +10,12 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { envPathsOn, OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { attachedName } from "../attachments.ts";
-import { Files, UPLOADS_FOLDER } from "../contract.ts";
+import { Files } from "../contract.ts";
 
 let server: TestServer;
 /** Pi's workspace. */
@@ -61,8 +61,8 @@ async function put(path: string, body: string): Promise<number> {
 	return response.status;
 }
 
-/** The workspace's uploads folder on This device, as the server's home places it. */
-const uploads = async () => join(await realpath(server.home), UPLOADS_FOLDER, pi);
+/** The workspace's folder in This device's uploads folder, as the server's home places it. */
+const uploads = async () => join(envPathsOn(process.platform, {}, await realpath(server.home)).uploads, pi);
 
 describe("an attachment", () => {
 	it("lands in the workspace's uploads folder, made when missing", async () => {

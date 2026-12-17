@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { copyFile, mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, LocaleChoice, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
@@ -20,6 +20,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { meOver } from "../../../test/page-tools.ts";
+import { pluginFile } from "../../../test/support.ts";
 import { Language } from "../language-preference.ts";
 
 /** The person's own modal route at its Preferences section, the language's control there, over home. */
@@ -181,17 +182,17 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 				await page.open(LANGUAGE);
 				await waitLanguage(browser, "en", "Browser language");
 				await mkdir(server.userRoot, { recursive: true });
-				const file = join(server.userRoot, "language-probe.web.ts");
+				const file = await pluginFile(server.userRoot, "language-probe", "web.ts");
 				const source = new URL("../../../test/plugins/language-probe/web.ts", import.meta.url);
 				await copyFile(source, file);
 				await server.apply(context);
 				await pick(browser, "de");
 				await waitLanguage(browser, "de", "Deutsch");
 				await browser.evaluate("window.sameDocument = true");
-				await rm(file);
+				await rm(dirname(file), { recursive: true });
 				await server.apply(context);
 				await waitLanguage(browser, "en", "de (not available)");
-				await copyFile(source, file);
+				await copyFile(source, await pluginFile(server.userRoot, "language-probe", "web.ts"));
 				await server.apply(context);
 				await waitLanguage(browser, "de", "Deutsch");
 				assert.equal(await browser.evaluate("window.sameDocument"), true);

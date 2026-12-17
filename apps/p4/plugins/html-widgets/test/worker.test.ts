@@ -4,7 +4,9 @@
 // the newest version reach the next request in the section `html-widgets`, one line each, escaped, cut, the first 5, each
 // with its kind and who reported it (a reader who can't write named as one), and leave it once a new version is
 // written. A mentioned widget expands to its newest version's HTML. `frames` lists no frame of a widget nobody has open
-// and `run` runs nothing in a frame that isn't.
+// and `run` runs nothing in a frame that isn't. `state` reads a widget's state (`{}` at 0 until changed) and
+// `change-state` changes it by Delta's ops, answering the revision that holds them; a change that doesn't apply, a
+// whole replacement and a widget the agents can't read are refused with what went wrong.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -186,6 +188,81 @@ describe("who has a widget open", () => {
 			return { open, ran };
 		`)) as { open: unknown; ran: { ok: boolean } };
 		assert.deepEqual([result.open, result.ran.ok], [{ frames: [] }, false]);
+	});
+});
+
+describe("a widget's state", () => {
+	it("is read by state and changed by change-state, which answers the revision that holds the change", async () => {
+		const result = await script(`
+			const { widget } = await tools.pi__html_widgets__widget__make({ name: "List", html: "<p>l</p>" });
+			const fresh = await tools.pi__html_widgets__widget__state({ widget });
+			const first = await tools.pi__html_widgets__widget__change_state({ widget, ops: [["s", ["done"], { a1: true }], ["s", ["items"], ["a", "b"]]] });
+			const second = await tools.pi__html_widgets__widget__change_state({ widget, ops: [["d", ["done", "a1"]], ["p", ["items"], 2, 0, ["c"]]] });
+			const now = await tools.pi__html_widgets__widget__state({ widget });
+			return { fresh, first, second, now };
+		`);
+		assert.deepEqual(result, {
+			fresh: { value: {}, revision: 0 },
+			first: { revision: 1 },
+			second: { revision: 2 },
+			now: { value: { done: {}, items: ["a", "b", "c"] }, revision: 2 },
+		});
+	});
+
+	it("refuses a change that doesn't apply and a whole replacement, writing nothing", async () => {
+		const { widget } = (await script(
+			`return await tools.pi__html_widgets__widget__make({ name: "Strict", html: "<p>s</p>" });`,
+		)) as { widget: WidgetId };
+		const change = (ops: string) =>
+			script(`return await tools.pi__html_widgets__widget__change_state({ widget: "${widget}", ops: ${ops} });`);
+		assert.deepEqual(await change(`[["s", ["n"], 1], ["s", ["missing", "key"], 2]]`), {
+			error: 'Error: html-widgets: nothing at ["missing"]',
+		});
+		assert.deepEqual(await change(`[["r", {}]]`), {
+			error: "Error: html-widgets: a change can't replace the whole state",
+		});
+		assert.deepEqual(await change(`[["s", ["__proto__"], 1]]`), {
+			error: "Error: html-widgets: unsafe path segment: __proto__",
+		});
+		assert.deepEqual(await script(`return await tools.pi__html_widgets__widget__state({ widget: "${widget}" });`), {
+			value: {},
+			revision: 0,
+		});
+	});
+
+	it("is refused where the agents can't read the widget", async () => {
+		const hidden = await t.host.root(
+			async (ctx) =>
+				(
+					await makeWorkspace(
+						await ctx.get(Things, {}),
+						Place,
+						{ workspace: pi, name: "Hidden", input: {}, by },
+						ctx,
+					)
+				).workspace,
+			context,
+		);
+		await store.setRole({ workspace: hidden, party: agents(), role: "none", source: by, by }, context);
+		const widget = await t.host.root(
+			async (ctx) =>
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						WidgetKind,
+						{ workspace: hidden, name: "Private", input: { html: "<p>p</p>" }, by },
+						ctx,
+					)
+				).thing,
+			context,
+		);
+		for (const call of [
+			`tools.pi__html_widgets__widget__state({ widget: "${widget}" })`,
+			`tools.pi__html_widgets__widget__change_state({ widget: "${widget}", ops: [["s", ["n"], 1]] })`,
+		]) {
+			const answer = (await script(`return await ${call};`)) as { error?: string };
+			assert.ok(answer.error?.startsWith(`Error: ${widget} is no `), answer.error);
+		}
 	});
 });
 

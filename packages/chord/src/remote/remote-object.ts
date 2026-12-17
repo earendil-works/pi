@@ -20,7 +20,7 @@ import {
 	type VersionData,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, isChordError } from "../data/index.ts";
-import { asChordError, invalid, stackless } from "../data/internal.ts";
+import { asChordError, invalid, keptError, stackless } from "../data/internal.ts";
 import type { Op } from "../delta/index.ts";
 import {
 	type AnyHost,
@@ -53,7 +53,7 @@ import {
 	type WireAddress,
 } from "../link/internal.ts";
 import { NO_ITEMS } from "../lists.ts";
-import { type DeriveSource, FirstOutcomes, handedOut } from "../state/internal.ts";
+import { type DeriveSource, FirstOutcomes } from "../state/internal.ts";
 import { capped, carrierOf, chordSpans, ended, OpenSpan, parentOf, spanFailed, untraced } from "../telemetry.ts";
 import { Bindings } from "./bindings.ts";
 import type { ConsumerSide } from "./consumer.ts";
@@ -555,9 +555,9 @@ export class RemoteObject implements Target {
 	 * `error`, still on the path, bound by its next link.
 	 */
 	unreachable(error: ChordError): void {
-		this.#failedWith(error);
+		const kept = this.#keepFailure(error);
 		if (this.#state.kind !== "ended")
-			this.#move({ kind: "failed", cause: { kind: "waiting", error }, retryAt: undefined });
+			this.#move({ kind: "failed", cause: { kind: "waiting", error: kept }, retryAt: undefined });
 	}
 
 	/**
@@ -570,8 +570,9 @@ export class RemoteObject implements Target {
 		this.#side = undefined;
 		const { error } = cause;
 		side?.release(this.#holdId, cause.kind === "denied" ? revoked(this.label, error) : error);
-		this.#failedWith(error);
-		if (this.#state.kind !== "ended") this.#move({ kind: "failed", cause, retryAt: undefined });
+		const kept = this.#keepFailure(error);
+		if (this.#state.kind !== "ended")
+			this.#move({ kind: "failed", cause: { kind: cause.kind, error: kept }, retryAt: undefined });
 	}
 
 	/** Its route's admission allows it: loading (again, after what held it back) until its next binding. */
@@ -792,19 +793,21 @@ export class RemoteObject implements Target {
 	}
 
 	/**
-	 * Keeps `error` as its last failure (its state's cause keeps the same error), its stack made text first: kept
-	 * unformatted, V8 keeps the frames' functions and receivers (a throwing `hostAddress`, a route's `resolve`, and what
-	 * they close over) for as long as the failure stands. Its hold's span ends failed with it.
+	 * Keeps `error` as its last failure, an inert copy (`keptError`), which it returns for its state's cause: the error
+	 * itself would keep what raised it (the frames of a throwing `hostAddress` or a route's `resolve`, a plugin's error
+	 * class) for as long as the failure stands. Its hold's span ends failed with it.
 	 */
-	#failedWith(error: ChordError): void {
-		this.#lastFailure = handedOut(error);
-		this.#held("failed", error);
+	#keepFailure(error: ChordError): ChordError {
+		const kept = keptError(error);
+		this.#lastFailure = kept;
+		this.#held("failed", kept);
+		return kept;
 	}
 
 	/** Fails broken with `error`: no automatic retry. */
 	#fail(error: ChordError): void {
-		this.#failedWith(error);
-		this.#move({ kind: "failed", cause: { kind: "broken", error }, retryAt: undefined });
+		const kept = this.#keepFailure(error);
+		this.#move({ kind: "failed", cause: { kind: "broken", error: kept }, retryAt: undefined });
 	}
 
 	/**
@@ -973,9 +976,9 @@ export class RemoteObject implements Target {
 	failed(message: Extract<Message, { readonly kind: "failed" }>): void {
 		// A plugin's error a provider failed with is this object's failure, as a ChordError.
 		const error = asChordError(errorFromWire(message.cause.error), this.label);
-		this.#failedWith(error);
+		const kept = this.#keepFailure(error);
 		const retryAt = message.retryIn === undefined ? undefined : Date.now() + message.retryIn;
-		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error }, retryAt });
+		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error: kept }, retryAt });
 	}
 
 	/**
@@ -1121,7 +1124,7 @@ export class RemoteObject implements Target {
 	#markEnded(error: ChordError): void {
 		this.#unpublish();
 		this.#held("ended");
-		this.#state = { kind: "ended", error: handedOut(error) };
+		this.#state = { kind: "ended", error: keptError(error) };
 		this.#bindings.clear();
 		this.#dependent = undefined;
 		this.#side = undefined;

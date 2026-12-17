@@ -44,34 +44,28 @@ pub struct Dirs {
 /// variable (`LOCALAPPDATA`, when it is an absolute path): it is the user's own, the same in every process.
 pub fn dirs(platform: Platform, home: &str, var: &dyn Fn(&str) -> Option<String>) -> Dirs {
     let home = trim(platform, home);
-    let (data, logs, env, tools) = match platform {
+    // Only the family folders differ by system: the names below them are lower case everywhere (docs/paths.md).
+    let (data, logs) = match platform {
         Platform::MacOs => (
             format!("{home}/Library/Application Support/Pi"),
             format!("{home}/Library/Logs/Pi"),
-            "Env",
-            "Tools",
         ),
         Platform::Windows => {
             let local = base(platform, var("LOCALAPPDATA"), || {
                 format!("{home}\\AppData\\Local")
             });
-            (
-                format!("{local}\\Pi"),
-                format!("{local}\\Pi\\Logs"),
-                "Env",
-                "Tools",
-            )
+            (format!("{local}\\Pi"), format!("{local}\\Pi\\logs"))
         }
         Platform::Posix => {
             let [(_, data), (_, state)] = defaults(home);
-            (format!("{data}/pi"), format!("{state}/pi"), "env", "tools")
+            (format!("{data}/pi"), format!("{state}/pi"))
         }
     };
     let separator = separator(platform);
     Dirs {
-        data: format!("{data}{separator}{env}"),
-        state: format!("{logs}{separator}{env}"),
-        tools: format!("{data}{separator}{tools}"),
+        data: format!("{data}{separator}env"),
+        state: format!("{logs}{separator}env"),
+        tools: format!("{data}{separator}tools"),
     }
 }
 
@@ -209,7 +203,7 @@ mod tests {
             (
                 "Windows: LOCALAPPDATA",
                 dirs(Platform::Windows, "C:\\Users\\ada", &windows).data,
-                "D:\\Local\\Pi\\Env",
+                "D:\\Local\\Pi\\env",
             ),
             (
                 "Linux: the home",

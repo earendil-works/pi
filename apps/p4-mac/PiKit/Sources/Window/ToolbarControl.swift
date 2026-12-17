@@ -1,9 +1,10 @@
 // The app's controls in the window's toolbar that the page keeps clear of (ChromeTracker.swift), each the page's region
-// by its id (SafeAreas.swift), in the bar's order from its leading edge: Back and Forward (PageHistory.swift),
-// then the Pi switcher (PiSwitcher.swift). AppKit lays the toolbar out, so the app reads the frame of the toolbar item
-// that holds a control, found by a marker view on it, through public API only (`NSToolbarItem.view`; an item named by
-// `ToolbarItem(id:)` would need a toolbar the person can customize). A marker sits on the control, not inside a menu's
-// label: SwiftUI draws a menu's label as the button's title and image, and puts no view of it in the window.
+// by its id (SafeAreas.swift), in the bar's order from its leading edge: Back and Forward and
+// Home (PageHistory.swift), then the Pi switcher (PiSwitcher.swift). AppKit lays the toolbar out, so the app reads the frame
+// of the toolbar item that holds a control, found by a marker view on it, through public API only
+// (`NSToolbarItem.view`; an item named by `ToolbarItem(id:)` would need a toolbar the person can customize). A marker
+// sits on the control, not inside a menu's label: SwiftUI draws a menu's label as the button's title and image, and
+// puts no view of it in the window.
 
 import AppKit
 import SwiftUI
@@ -12,6 +13,8 @@ import SwiftUI
 enum ToolbarControl: String, CaseIterable {
 	/// Back and Forward.
 	case backForward = "back-forward"
+	/// Home.
+	case home
 	/// The Pi switcher, named as Radius's shell names its own.
 	case piSwitcher = "pi-switcher"
 

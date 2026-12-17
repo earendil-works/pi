@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.environments",
 	locale: "de",
 	messages: {
-		plugin: "Rechner",
 		tickRead: "Ansehen",
 		tickUse: "Verwenden",
 		tickWork: "Hier arbeiten",
@@ -21,5 +20,6 @@ export const catalog = {
 		folderMissing: (path: string) => `Auf diesem Rechner gibt es keinen Ordner ${path}.`,
 		notAFolder: (path: string) => `${path} ist eine Datei, kein Ordner.`,
 		folderUnreadable: (path: string, why: string) => `Der Ordner ${path} kann nicht gelesen werden: ${why}`,
+		scratchUnmade: (path: string, why: string) => `Der Scratch-Ordner ${path} kann nicht angelegt werden: ${why}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

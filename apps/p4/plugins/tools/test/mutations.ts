@@ -2,7 +2,7 @@
 // the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
 // file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), only for a write that is
 // done; a script's write named by its tool's subject, a read by its arguments.
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -65,8 +65,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the switches are written in the kind's order, each once",
 		file: `${T}/server.ts`,
-		find: "tx.put(rows, { codingTools, disabled: inKindOrder(disabled) });",
-		replace: "tx.put(rows, { codingTools, disabled });",
+		find: "put(tx, codingTools, await storedIn(tx, codingTools), inKindOrder(disabled));",
+		replace: "put(tx, codingTools, await storedIn(tx, codingTools), disabled);",
 		tests: SERVER,
 		fails: "the row as written",
 	},
@@ -241,8 +241,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: switchTool flips one switch of the row as stored in its commit",
 		file: `${T}/server.ts`,
-		find: "const off = (await tx.get(rows, { codingTools }))?.disabled ?? NONE;",
-		replace: "const off = NONE;",
+		find: "const off = await storedIn(tx, codingTools);",
+		replace: "const off: CodingTool[] = [];",
 		tests: SERVER,
 	},
 	{
@@ -287,8 +287,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a written file's chip is named as the tools write it, a leading `@` kept",
 		file: `${T}/coding-cards.tsx`,
-		find: "<PathChip path={path} />",
-		replace: '<PathChip label={path.replace(/^@/, "")} path={path} />',
+		find: '<PathChip path={targetOf(call) ?? ""} />',
+		replace: '<PathChip label={(targetOf(call) ?? "").replace(/^@/, "")} path={targetOf(call) ?? ""} />',
 		// The result after the answer, with the files plugin's chip and File pane, in a browser.
 		tests: ["plugins/files/test/pane.test.ts"],
 		fails: "@@会議",

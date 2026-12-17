@@ -1,116 +1,165 @@
-// The Pi's `keybindings.json` on the server (target §21, "Commands and keys"): the Pi's defaults for everyone on it,
-// in its config folder beside `pi.json`. Read each time the object holding it goes live: at the first page after the
-// server's start, again once no page held it, at a reload of this plugin (Chord's config watcher isn't there yet: an
-// edit counts from then, not as it is saved); never written. Until a read ends, it says it is being read. A file
-// that reads keeps its changes (an entry that doesn't skipped) and is kept as the last good one; a broken one keeps the
-// last good one's changes in effect, so a mistyped edit never takes away the keys everyone has, until it is fixed; no
-// file, no changes. One object holds it (`PiKeysSource`, in memory while held); the pages follow its changes through
-// `PiKeys` (every person signed in) and its owners how it stands through `PiKeysFile` (the path and the errors are theirs
-// only).
+// The Pi's and the device policy's `keybindings.json` on the server (target §21, "Commands and keys"), read through the
+// base's config reader (`configFile`, target §28): live (an edit reaches every page as it is saved), comments and
+// trailing commas taken, a half-written save waited out. Each layer applies apart, the device policy's below the Pi's,
+// never a deep merge of the two: each layer's entries are checked on their own (`entriesOf`), a bad one skipped. A layer
+// that can't be read applies its last good changes since the server's start (`held`), else none. A host-lifetime object
+// reports the skipped entries of every generation (`p4 config check` waits for it), also while no page holds the keys;
+// the pages follow the changes (`PiKeys`, every person signed in), owners how each layer stands (`PiKeysFile`).
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
 	type Admission,
 	allow,
+	configSourceText,
 	constant,
+	contribute,
 	deny,
 	type FacetHost,
-	json,
 	type P4Principal,
-	str,
 } from "@earendil-works/p4/v1";
-import { admitOwner, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { readKeybindings } from "./keybindings-file.ts";
-import { FileStatus, KEYBINDINGS_FILE, PiKeys, PiKeysFile, type StoredChanges, StoredChangesSchema } from "./own.ts";
-import { commandsPlugin } from "./plugin.ts";
+import {
+	admitOwner,
+	type ConfigEntryReport,
+	type ConfigState,
+	configFile,
+	type LayerRead,
+} from "@earendil-works/p4/v1/server";
+import { type Entries, entriesOf } from "./keybindings-file.ts";
+import { KEYS_REPORTER, KeybindingsFile } from "./own.server.ts";
+import { type KeysLayerStatus, PiKeys, PiKeysFile, type StoredChanges, statusV1 } from "./own.ts";
 
-/** The file as read: its changes in effect and how it stands. */
-const PiKeysSource = commandsPlugin.local("pi-keys-source", {
-	version: 1,
-	params: {},
-	members: { path: str(), changes: StoredChangesSchema, status: FileStatus },
-});
+/** The file's state as the reader gives it: both layers, raw entries by command id. */
+type KeysState = ConfigState<Record<string, unknown>, Record<string, unknown>>;
 
-/** The last good file's changes, kept across starts: one row, the file's name its key. */
-const LastGood = commandsPlugin.table("last-good", {
-	version: 1,
-	columns: { file: str(), changes: json(StoredChangesSchema, { version: 1 }) },
-	key: ["file"],
-});
+/** A layer of it. */
+type KeysLayer = LayerRead<Record<string, unknown>>;
 
-/** Serves the file's objects on `host`. */
+/** Serves the file's objects on `host` (the facet contributes its declaration, `KeybindingsFile`). */
 export function servePiKeys(host: FacetHost<P4Principal>): void {
-	host.serve(PiKeysSource, (_params, self) => {
-		const runtime = self.registry(ServerRuntime);
-		const rows = self.table(LastGood);
-		const path = join(runtime.value.configDir, KEYBINDINGS_FILE);
-		const state = self.writable<Loaded>(READING);
-		self.onLive(async (ctx) => {
-			const read = await readText(path);
-			const loaded = await self.tx(async (tx): Promise<Loaded> => {
-				const last = await tx.get(rows, { file: KEYBINDINGS_FILE });
-				switch (read.kind) {
-					case "missing":
-						if (last !== undefined) tx.delete(rows, { file: KEYBINDINGS_FILE });
-						return { changes: NONE, status: MISSING };
-					case "read":
-						tx.put(rows, { file: KEYBINDINGS_FILE, changes: read.changes });
-						return { changes: read.changes, status: { kind: "read", skipped: read.skipped } };
-					case "broken":
-						return {
-							changes: last?.changes ?? NONE,
-							status: { kind: "broken", error: read.error, lastGood: last !== undefined },
-						};
-				}
-			}, ctx);
-			state.set(loaded);
+	// Host-lifetime: each generation reported, also while no page holds the keys.
+	contribute(host, KEYS_REPORTER, (own) => {
+		const file = configFile(own, KeybindingsFile);
+		own.on(own.follow(file.attach), ({ value: state }) => {
+			file.report({ generation: state.generation, reporter: KEYS_REPORTER, entries: reportOf(state) });
 		});
-		return {
-			path: constant(path),
-			changes: self.derive([state], ([loaded]) => loaded.changes),
-			status: self.derive([state], ([loaded]) => loaded.status),
-		};
 	});
 	host.serve(
 		PiKeys,
-		(_params, _principal, _admitted, self) => ({ keys: self.get(PiKeysSource, {}).changes }),
-		// Every person signed in reads the Pi's keys: they are the defaults everyone starts from.
+		(_params, _principal, _admitted, own) => {
+			const state = own.follow(configFile(own, KeybindingsFile).attach);
+			return {
+				keys: own.derive([state], ([now]) => changesOf(now.layers.pi)),
+				admin: own.derive([state], ([now]) => changesOf(now.layers.admin)),
+			};
+		},
 		{
+			// Every person signed in reads the Pi's keys: they are the defaults everyone starts from.
 			admit: (_params, principal) =>
 				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
+			// Version 1 has `keys` alone: a page from before reads the Pi's layer.
+			accepts: { 1: {} },
 		},
 	);
 	host.serve(
 		PiKeysFile,
-		(_params, _principal, _admitted, self) => {
-			const source = self.get(PiKeysSource, {});
-			return { path: source.path, status: source.status };
+		(_params, _principal, _admitted, own) => {
+			const state = own.follow(configFile(own, KeybindingsFile).attach);
+			return {
+				layers: own.derive([state], ([now]) => ({
+					admin: statusOf(now.layers.admin),
+					pi: statusOf(now.layers.pi),
+				})),
+			};
 		},
-		{ admit: admitOwner },
+		{
+			admit: admitOwner,
+			// Version 1 showed the Pi's layer as a path and a status.
+			accepts: {
+				1: {
+					state: {
+						path: ({ layers }) => statusV1(layers.pi).path,
+						status: ({ layers }) => statusV1(layers.pi).status,
+					},
+				},
+			},
+		},
 	);
 }
 
-/** The file as the object holds it: its changes in effect and how it stands. */
-type Loaded = { readonly changes: StoredChanges; readonly status: FileStatus };
-
-/** No changes. */
-const NONE: StoredChanges = {};
-
-/** No file. */
-const MISSING: FileStatus = { kind: "missing" };
-
-/** Before the read: no changes yet, the file being read. */
-const READING: Loaded = { changes: NONE, status: { kind: "reading" } };
-
-/** A file read: missing, or its text read (`readKeybindings`), broken where it isn't JSON of entries. */
-async function readText(path: string): Promise<{ readonly kind: "missing" } | ReturnType<typeof readKeybindings>> {
-	try {
-		return readKeybindings(await readFile(path, "utf8"));
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing" };
-		return { kind: "broken", error: error instanceof Error ? error.message : String(error) };
+/** The entries a layer applies: its value's, its last good value's while unreadable, none when absent. */
+function entriesOfLayer(layer: KeysLayer): Entries {
+	switch (layer.kind) {
+		case "read":
+			return entriesOfValue(layer.value);
+		case "absent":
+			return NO_ENTRIES;
+		case "unreadable":
+			return layer.held === undefined ? NO_ENTRIES : entriesOfValue(layer.held.value);
 	}
 }
+
+/** Each layer value's entries, read once per value: the reporter, every holder's keys and the owners' status share them. */
+const entriesByValue = new WeakMap<object, Entries>();
+
+/** `value`'s entries (`entriesOf`), once per value. */
+function entriesOfValue(value: Record<string, unknown>): Entries {
+	let entries = entriesByValue.get(value);
+	if (entries === undefined) {
+		entries = entriesOf(value);
+		entriesByValue.set(value, entries);
+	}
+	return entries;
+}
+
+/** The changes a layer applies. */
+function changesOf(layer: KeysLayer): StoredChanges {
+	return entriesOfLayer(layer).changes;
+}
+
+/**
+ * The plugin's report of a generation: per layer, each entry skipped (`not-applied`, at its command, with why), and a
+ * layer that can't be read whose last good changes apply (`held`); nothing when all is well.
+ */
+function reportOf(state: KeysState): ConfigEntryReport[] {
+	const entries: ConfigEntryReport[] = [];
+	for (const layer of ["admin", "pi"] as const) {
+		const read = state.layers[layer];
+		for (const [command, reason] of Object.entries(entriesOfLayer(read).skipped)) {
+			entries.push({ at: pointerOf(command), layer, status: "not-applied", text: `skipped: ${reason}` });
+		}
+		if (read.kind === "unreadable" && read.held !== undefined) {
+			entries.push({ at: "/", layer, status: "held", text: "its last good keys apply" });
+		}
+	}
+	return entries;
+}
+
+/** How a layer stands, for its owners. */
+function statusOf(layer: KeysLayer): KeysLayerStatus {
+	switch (layer.kind) {
+		case "read":
+			return {
+				kind: "read",
+				paths: layer.sources.map(({ source }) => configSourceText(source)),
+				kept: layer.sources.some(({ kept }) => kept),
+				skipped: entriesOfValue(layer.value).skipped,
+			};
+		case "absent":
+			return { kind: "absent" };
+		case "unreadable":
+			return {
+				kind: "unreadable",
+				paths: layer.problems.map(({ source }) => configSourceText(source)),
+				problems: layer.problems.map(({ text }) => text),
+				held: layer.held !== undefined,
+			};
+	}
+}
+
+/** A command id as a JSON pointer's segment. */
+function pointerOf(command: string): string {
+	return `/${command.replaceAll("~", "~0").replaceAll("/", "~1")}`;
+}
+
+const NO_ENTRIES: Entries = { changes: {}, skipped: {} };
 
 const NOT_PERSON: Admission<never> = deny("commands: only a person has keys");

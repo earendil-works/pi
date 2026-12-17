@@ -15,7 +15,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -67,11 +67,12 @@ const plain = (name: string) =>
 		context,
 	);
 
-/** A notebook named `name` made by the owner in `workspace`. */
-const notebook = (workspace: WorkspaceId, name: string) =>
+/** A document named `name` made by the owner in `workspace`. */
+const ownersDocument = (workspace: WorkspaceId, name: string) =>
 	t.host.root(
 		async (ctx) =>
-			(await makeThing(await ctx.get(Things, {}), NotesKind, { workspace, name, input: {}, by: by() }, ctx)).thing,
+			(await makeThing(await ctx.get(Things, {}), DocumentKind, { workspace, name, input: {}, by: by() }, ctx))
+				.thing,
 		context,
 	);
 
@@ -103,7 +104,7 @@ describe("rename from a script", () => {
 	it("renames the session, a place where the agents are Editors, and a thing living in the session", async () => {
 		const place = await plain("Team");
 		await store.setRole({ workspace: place, party: agents(), role: "editor", source: by(), by: by() }, context);
-		const plan = await notebook(h.workspace, "Plan");
+		const plan = await ownersDocument(h.workspace, "Plan");
 		const answers = await script(`
 			const session = await tools.pi__things__workspace__rename({ name: "Deploy fix" });
 			const place = await tools.pi__things__workspace__rename({ workspace: "${place}", name: "Release team" });
@@ -125,7 +126,7 @@ describe("rename from a script", () => {
 		const unseen = await plain("Elsewhere");
 		const viewed = await plain("Viewed");
 		await store.setRole({ workspace: viewed, party: agents(), role: "viewer", source: by(), by: by() }, context);
-		const above = await notebook(pi, "From above");
+		const above = await ownersDocument(pi, "From above");
 		const { unseenPlace, gone, noRename, notHere } = (await script(`
 			const why = (call) => call.then(() => "renamed", (e) => e.message);
 			return {

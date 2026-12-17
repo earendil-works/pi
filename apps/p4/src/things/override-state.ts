@@ -1,5 +1,5 @@
-// An `override` kind at a place (target §8, §18): one pure function, so Settings, the coding app's sheet and "+ New"
-// never drift.
+// An `override` kind at a place (target §8, §18): pure functions, so Settings, the coding app's rail and "+ New" never
+// drift.
 // The one in effect is the last row of the kind in the place's things list (nearest last) that the reader is let in on
 // and that isn't hidden here; a row the reader only manages is no one in effect. A make here starts only from the one
 // in effect from above: a hidden one is never read for it, so a quiet place starts clean. Hide on a shown one hides the
@@ -34,6 +34,9 @@ export type OverrideState = {
 	readonly after: ThingListRow | undefined;
 };
 
+/** What applies, as `useThings` lists it: a row the reader is let in on, not hidden here. */
+const applies = (row: ThingListRow) => row.letIn && !row.hidden;
+
 /**
  * The state of override kind `kind` at the place `rows` list (nearest last), for a reader offered `makes` there and
  * with the actions `may`.
@@ -45,9 +48,7 @@ export function overrideStateOf(
 	may: { readonly move: boolean; readonly hide: boolean },
 ): OverrideState {
 	const own = rows.filter((row) => row.kind === kind);
-	// What applies, as `useThings` lists it: a row the reader is let in on, not hidden here.
-	const applies = (row: ThingListRow) => row.letIn && !row.hidden;
-	const inEffect = own.findLast(applies);
+	const inEffect = inEffectOf(own, kind);
 	const mine = own.find((row) => row.from === null);
 	const above = own.filter((row) => row.from !== null);
 	return {
@@ -61,4 +62,13 @@ export function overrideStateOf(
 		show: may.hide,
 		after: above.findLast(applies),
 	};
+}
+
+/**
+ * The row of override kind `kind` in effect at the place `rows` list (nearest last): the last one of the kind the
+ * reader is let in on and that isn't hidden here; none where no such row is listed. `overrideStateOf`'s `inEffect`, for
+ * a reader that asks nothing else (which ones a list shows).
+ */
+export function inEffectOf<R extends ThingListRow>(rows: readonly R[], kind: KindName): R | undefined {
+	return rows.findLast((row) => row.kind === kind && applies(row));
 }

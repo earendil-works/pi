@@ -1,4 +1,4 @@
-// A kind's page side (target §5): `thingPage`, `workspacePage`, `pluginTitle`, and `useThing`/`useWorkspace`.
+// A kind's page side (target §5): `thingPage`, `workspacePage`, and `useThing`/`useWorkspace`.
 // `thingPage` holds the thing and draws loading, unavailable and failed itself, so a view renders only once its hold
 // is ready; its hosts key it by its target, so another thing is another mount. All of a facet's calls go into one
 // contribution to `pi.things.pages`: the first by plugin name wins a kind, a second is reported.
@@ -6,11 +6,10 @@
 import type {
 	Contract,
 	FacetSelf,
+	KeptFrom,
 	KindName,
 	MessageData,
 	ParamsOf,
-	PluginName,
-	PluginPath,
 	TableItem,
 	ThingId,
 	ViewId,
@@ -59,14 +58,15 @@ export type ThingViewProps<K extends AnyKind = AnyKind, R extends Read<K["contra
 };
 
 /**
- * What a kind's Settings part (and its status line) gets: a view's props, and whether to show the values only
- * (`readOnly`: the screen showing it writes elsewhere, as a level's settings screen does for a thing from above, target
- * §20 rule 2).
+ * What a kind's Settings part (and its status line) gets: a view's props, whether to show the values only (`readOnly`:
+ * the screen showing it writes elsewhere, as a level's settings screen does for a thing from above, target §20 rule
+ * 2), and who keeps the thing from which config file (`kept`, target §8 "Kept things"; `null`: nobody): a kept thing's
+ * part shows the fields its file declares read only, its other controls (a sign-in) as for any thing.
  */
 export type ThingSettingsProps<
 	K extends AnyKind = AnyKind,
 	R extends Read<K["contract"]> = readonly [],
-> = ThingViewProps<K, R> & { readonly readOnly: boolean };
+> = ThingViewProps<K, R> & { readonly readOnly: boolean; readonly kept: KeptFrom | null };
 
 /**
  * One way to look at things of a kind: its id, its title under "Open with", where it sits, its component, the state
@@ -165,7 +165,7 @@ export type ThingPageParts<
 	readonly face?: ThingFace;
 	/**
 	 * `true` for configuration: it shapes how the places below work (coding tools, instructions, session defaults, a
-	 * login), against content people open and work in (a notebook; left out, as with no parts). Configuration is shared
+	 * login), against content people open and work in (a document; left out, as with no parts). Configuration is shared
 	 * through its place (no Share of its own by default, `thingFaceOf`) and a workspace kind's "+ New" may fold it
 	 * (`WorkspacePageParts`' `configuration`: a session's).
 	 */
@@ -180,7 +180,7 @@ export type ThingManage = Extract<SettingsManage, "move" | "delete">;
 
 /**
  * What a thing's Settings face shows around its kind's own parts (target §5): Share (its parties and invites) and the
- * Manage rows that make sense for the kind. Left out, each is derived: Share for a content kind (a notebook, a
+ * Manage rows that make sense for the kind. Left out, each is derived: Share for a content kind (a document, a
  * guestbook; a configuration kind, `isConfiguration`, is shared through its place), Manage Delete alone for an
  * `override` kind (one is made where it applies: moving it makes no sense), else Move and Delete.
  */
@@ -243,8 +243,11 @@ export function useThingFaces(): (kind: KindName) => ThingFaceShown {
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
 export type ThingTarget = { readonly workspace: WorkspaceId; readonly thing: ThingId };
 
-/** What an embedding hands a thing's Settings part: where the thing shows, and whether to show its values only. */
-export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
+/**
+ * What an embedding hands a thing's Settings part: where the thing shows, whether to show its values only, and who
+ * keeps it from which config file (`null`: nobody).
+ */
+export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean; readonly kept: KeptFrom | null };
 
 /** What a host hands a thing's view: where the thing shows, and the view's route (its value of its own shape). */
 export type HostedThingProps = ThingTarget & { readonly route: ErasedRoute };
@@ -279,25 +282,6 @@ export const ThingPages = thingsPlugin.registry<readonly ThingPage[], ReadonlyMa
 	"pages",
 	{ version: 1 },
 );
-
-/** A plugin's title and icon, by its name as it declares it: the add dialog's heading for its kinds. */
-export type PluginTitle = { readonly plugin: PluginName; readonly title: MessageData; readonly icon: ComponentType };
-
-/**
- * The plugins' titles (`pluginTitle`): by the name a plugin declares (`byName`: its kinds' heading, a row's source) and
- * by its folder's path (`byPath`: the Plugins page's rows, whose plugin is a folder); of two for one key, the later
- * contribution's.
- */
-export type PluginTitlesByKey = {
-	readonly byName: ReadonlyMap<PluginName, PluginTitle>;
-	readonly byPath: ReadonlyMap<PluginPath, PluginTitle>;
-};
-
-/** The plugins' titles (see `PluginTitlesByKey`). */
-export const PluginTitles = thingsPlugin.registry<PluginTitle, PluginTitlesByKey>("plugin-titles", {
-	// 2: by name and by folder (`PluginTitlesByKey`), not by name alone.
-	version: 2,
-});
 
 /**
  * Registers `Kind` on the page and, with `parts`, tells it how to name, show and make things of the kind (target §5);
@@ -351,14 +335,6 @@ export function thingPage<
 
 /** No view reading anything. */
 const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
-
-/**
- * Gives the add dialog the heading of plugin `title.plugin`'s kinds (`<plugin>Plugin.name`): its title and icon, also
- * the source line of the rows that plugin writes (once per facet).
- */
-export function pluginTitle(self: FacetSelf, title: PluginTitle): void {
-	self.contribute(PluginTitles, title);
-}
 
 /**
  * Thing `thing` of kind `Kind`, seen from `workspace` (none: nothing held, loading): the page's one reference
@@ -431,7 +407,7 @@ function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 ): ComponentType<SettingsPartTarget> {
 	// No read set: the part's `held.data` is empty, as its type (the default `readonly []`) says.
 	const read = part.read ?? (NO_READ as Read<K["contract"]> as R);
-	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
+	return function HeldSettings({ workspace, thing, readOnly, kept }: SettingsPartTarget) {
 		// A kind's Settings part is drawn only for a thing of that kind.
 		const own = thing as IdOf<K>;
 		const hold = useNamedHeld<K["contract"], R>(name, Kind.contract, paramsOf<K>(workspace, own), read);
@@ -443,6 +419,7 @@ function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 				held,
 				route: NO_ROUTE,
 				readOnly,
+				kept,
 			}),
 		);
 	};

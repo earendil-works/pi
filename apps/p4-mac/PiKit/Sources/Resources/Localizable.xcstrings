@@ -58,7 +58,7 @@
       "extractionState": "manual"
     },
     "Reload": {
-      "comment": "A button on the window's cover when Pi's page failed or is slow: signs in again and loads the page anew",
+      "comment": "A button on the window's cover when Pi's page failed or is slow (signs in again and loads the page anew), and the View menu's item (⌘R) that loads the page again",
       "extractionState": "manual"
     },
     "Show Anyway": {
@@ -258,11 +258,55 @@
       "extractionState": "manual"
     },
     "Home": {
-      "comment": "History menu: shows the Pi's home page, as the window shows it when switched to the Pi",
+      "comment": "Shows the Pi's home page, as the window shows it when switched to the Pi: the bar's button (the Pi logo) and the History menu's item",
       "extractionState": "manual"
     },
     "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open Pi again.": {
       "comment": "Says in the alert why Pi couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi), the second the folder's (as Applications)",
+      "extractionState": "manual"
+    },
+    "Radius": {
+      "comment": "The title of the menus' section of the Radius account's Pis while the account names no organization",
+      "extractionState": "manual"
+    },
+    "Sign In to %@…": {
+      "comment": "An item in a menu of Pis while a source's account is signed out: it opens the default Pi's Settings where the person signs in; %@ is the source's title, as Radius",
+      "extractionState": "manual"
+    },
+    "This app can't show this Pi.": {
+      "comment": "A line under a Pi in a menu of Pis whose page this app cannot show (a Pi of an older version, listed by the Radius account)",
+      "extractionState": "manual"
+    },
+    "%@ is offline.": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account that Radius lists offline; %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Signed out of %@.": {
+      "comment": "The window's cover while it waits for a Pi of an account the default Pi is signed out of; %@ is the account's source's title, as Radius. Sign In to Radius… follows",
+      "extractionState": "manual"
+    },
+    "%@ isn't in your Radius account.": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account that the account no longer lists, or whose account no longer has Pi; %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Waiting for %@…": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account whose status Radius does not know (not offline); %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Couldn't Sign In to Radius": {
+      "comment": "The title of the alert when Sign In to Radius… could not start a sign-in in the browser",
+      "extractionState": "manual"
+    },
+    "Pi isn't running. Start it, then try again.": {
+      "comment": "Says in the alert of Sign In to Radius… that the default Pi, which signs in to Radius, does not run or answer",
+      "extractionState": "manual"
+    },
+    "Pi is starting. Try again in a moment.": {
+      "comment": "Says in the alert of Sign In to Radius… that the default Pi, which signs in to Radius, is still starting",
+      "extractionState": "manual"
+    },
+    "This Pi can't sign in to Radius in the browser. Update it, then try again.": {
+      "comment": "Says in the alert of Sign In to Radius… that the default Pi started no sign-in in the browser (an older Pi)",
       "extractionState": "manual"
     }
   },

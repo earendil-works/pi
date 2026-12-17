@@ -12,6 +12,8 @@ import Observation
 final class StandInSource: PiSource {
 	var title = "Stand-in"
 	var listing: PiListing
+	/// Which identities it lists: any by default.
+	var listsIDs: @MainActor (Pi.ID) -> Bool = { _ in true }
 	/// Whether a refresh waits until `release`.
 	var holding = false
 	/// How many refreshes started and ended, and the most under way at once.
@@ -22,6 +24,10 @@ final class StandInSource: PiSource {
 
 	init(_ listing: PiListing = .loading) {
 		self.listing = listing
+	}
+
+	func lists(_ id: Pi.ID) -> Bool {
+		listsIDs(id)
 	}
 
 	func refresh() async {

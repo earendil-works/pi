@@ -12,7 +12,7 @@
 // nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said,
 // a file opened in the File pane). The search's pause in typing has no rule: elapsed time is only a lower bound, so no
 // case can tell a 10 ms pause from none (ERNDL-1768). Its pane cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run
-// by hand (through `heavy.sh test`), not by `npm test`:
+// by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -91,14 +91,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return [...listed, text];",
 		tests: VIEWERS,
 		fails: "a picture's text means nothing",
-	},
-	{
-		rule: "ERNDL-1659: a file only the text viewer shows has no preview in place",
-		file: `${F}/file-preview.tsx`,
-		find: "if (!listedViewers(name, registered).some((viewer) => viewer.previews)) return null;",
-		replace: "",
-		tests: PANE,
-		fails: "the text file is its link only",
 	},
 	{
 		rule: "ERNDL-1659: a browser without a PDF viewer says so",
@@ -440,6 +432,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "asked within the bounds",
 	},
 	{
+		rule: "a search for folders answers folders alone",
+		file: `${F}/search.ts`,
+		find: 'if (only === "folders" && kind !== "directory") continue;',
+		replace: "",
+		tests: SEARCH,
+		fails: "directory:deploys",
+	},
+	{
+		rule: "a daemon search for folders answers the folders above its matches too",
+		file: `${F}/file-index.ts`,
+		find: "candidates.add(match.path.slice(0, end));",
+		replace: "continue;",
+		tests: [`${F}/test/file-index.test.ts`],
+		fails: "the folder holding the files it matched",
+	},
+	{
 		rule: "ERNDL-710: the walk counts every entry it reads, skipped ones too",
 		file: `${F}/search.ts`,
 		find: "read += batch.value.entries.length;",
@@ -466,8 +474,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a file mention read on another machine says it lives elsewhere",
 		file: `${F}/file-expansion.ts`,
-		find: 'const attributes = reader.kind === "tools" ? ids : [...ids, ["note", ELSEWHERE] as const];',
-		replace: "const attributes = ids;",
+		find: 'reader.kind === "tools" ? NO_NOTE : READ_ELSEWHERE',
+		replace: "NO_NOTE",
 		tests: EXPANSION,
 		fails: "the block says it lives elsewhere",
 	},

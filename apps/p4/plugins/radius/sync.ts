@@ -31,6 +31,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import {
 	type InPi,
@@ -127,14 +128,19 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			access,
 			api: self.get(RadiusApi, {}),
 			things: self.get(Things, {}),
+			passMs: PASS_MS,
 		});
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
 		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
 		self.onLive((ctx) => sync.run(ctx));
-		/** Writes the sync's switch. */
+		const lock = accountLock(self);
+		/** Writes the sync's switch, refused at its commit while device policy's lock keeps it as it is. */
 		const writeOn = (on: boolean, ctx: Ctx<P4Principal>) =>
-			synced.change((draft) => {
+			self.tx(async (tx) => {
+				const draft = await tx.draft(synced);
+				const from = draft.on;
 				draft.on = on;
+				tx.check(() => lock.check("sync", from, on));
 			}, ctx);
 		// A sign-in, a sign-out or a sign-in to another account: the listing of the access before goes at once (its rows
 		// are another account's), and a pass now. The first value is the one the first pass reads.
@@ -197,7 +203,9 @@ export function serveSync(host: FacetHost<P4Principal>): void {
  * What a sync works with: the object's document, its listing, the Radius access, Radius's API, and the things layer
  * (the things it makes, renames and deletes wherever they live).
  */
-type SyncParts = {
+export type SyncParts = {
+	/** How long it waits between two passes, unless woken (`PASS_MS`; a test hands in a short one). */
+	readonly passMs: number;
 	readonly synced: HandleOf<typeof Synced>;
 	readonly listing: Writable<LastListing>;
 	readonly access: NativeWatchable<RadiusAccessValue | undefined>;
@@ -212,7 +220,7 @@ const FAILED = messages.message("radiusFailed");
 const DELETED: Static<typeof Place> = { kind: "deleted" };
 
 /** The sync's moves, one object per `RadiusSync` object: see the file's head. */
-class MachineSync {
+export class MachineSync {
 	readonly #parts: SyncParts;
 	/** The wait between two passes: aborted to wake the sync (a pass under way is followed by another at once). */
 	#round = new AbortController();
@@ -253,7 +261,7 @@ class MachineSync {
 	/** Waits until the next pass is due, or the sync is woken; rejects when the object ends. */
 	async #rest(ctx: Ctx<P4Principal>): Promise<void> {
 		try {
-			await sleep(PASS_MS, withAbortSignal(this.#round.signal, ctx));
+			await sleep(this.#parts.passMs, withAbortSignal(this.#round.signal, ctx));
 		} catch (error) {
 			if (ctx.abortSignal?.aborted === true) throw error;
 		}

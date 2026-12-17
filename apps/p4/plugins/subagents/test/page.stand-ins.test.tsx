@@ -170,7 +170,7 @@ describe("subagents on the page, on stand-ins", () => {
 			page.back();
 			await onMain(host);
 			await gone("[data-subagents-list]");
-			assert.equal(document.querySelector(`${host.root} [data-subagents-main]`), null, "no Main over main");
+			assert.ok(document.querySelector(`${host.root} [data-subagents-main]`) === null, "no Main over main");
 			// "Main" goes back as ‹ does: back to the entry it came from; so does Main in the list.
 			await openFull(page, host, "reviewer");
 			await onSubagent(host, reviewer);
@@ -225,7 +225,7 @@ describe("subagents on the page, on stand-ins", () => {
 				else await onMain(host);
 				// Archived: it opens all the same, its composer saying a send restores it.
 				agent.archive(reviewer);
-				await gone(`${host.root} [data-subagents-bar]`);
+				await present(`${host.root} [data-subagents-summary] [data-subagents-count="archived"]`);
 				await page.user.click(await present(sender));
 				await opened_();
 				const composer = tab ? `[data-subagents-pane="${reviewer}"]` : host.root;

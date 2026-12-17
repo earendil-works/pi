@@ -12,7 +12,8 @@
 // on a desktop and on a phone taking the keyboard down and leaving the search unfocused; the reader's own queued
 // messages taken back (Cancel drops one, Edit puts one back in the composer, the rest of the queue runs, its
 // follow-ups joined in one turn; queued after the keyboard went down, as Send's menu takes the focus); no composer for a reader without Send (Kim, a guest: Read
-// only); Leo, given Send alone, writes and reads. What the composer decides without a browser's keys, input method,
+// only); Leo, given Send alone, writes and reads; `/compact` sent by a holder of Configure compacts the context, the
+// transcript's marker saying so while it runs and once done. What the composer decides without a browser's keys, input method,
 // focus or real run (the sends and the menu, the refusals' order, Stop and Escape's rule, mentions, Quote, the draft,
 // the queued messages' Cancel and Edit, who writes) is on page stand-ins (`composer.stand-ins.test.tsx`, ERNDL-1768),
 // each case here then one run.
@@ -483,7 +484,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			// Mario (p4.mariozechner.at): a queued follow-up could not be taken back.
 			// One run, the phone's (its menu, Edit's focus, the queue running on): the desktop's on page stand-ins.
 			it(
-				"the reader's own queued messages: Cancel drops one, Edit puts one back in the composer; the rest runs",
+				"the reader's own queued messages: Cancel and Edit each put one back in the composer; the rest runs",
 				{ skip: look.viewport.phone !== true },
 				async () => {
 					const running = await runningSession(w.world, "Queue");
@@ -534,8 +535,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						"another person's queued message has no menu",
 					);
 					await takeBack(w.world, look.viewport.phone === true, "drop me", "cancel");
-					await b.wait(`document.body.textContent.includes("drop me") === false`);
-					assert.equal((await field(w.world)).trim(), "", "Cancel puts nothing in the composer");
+					await b.wait(`${queuedRow("drop me")} === undefined`);
+					await b.wait(`document.querySelector("[data-message]").innerText.includes("drop me")`);
 					await takeBack(w.world, look.viewport.phone === true, "edit me", "edit");
 					await b.wait(`${queuedRow("edit me")} === undefined`);
 					await b.wait(`document.querySelector("[data-message]").innerText.includes("edit me")`);
@@ -563,6 +564,49 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						rows,
 						["run until released", "(answer)", "keep me", "Leo's", "(answer)"],
 						"the taken back ones never ran; the two left joined one turn",
+					);
+				},
+			);
+
+			it(
+				"/compact compacts the context for a holder of Configure: Compacting context…, then Context compacted; nothing sent",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					const running = await runningSession(w.world, "Compact");
+					const host = w.world.page.server.host;
+					const agent = await agentThingOf(host, running, context);
+					await w.world.role(w.world.party, "editor", { workspace: running, thing: agent });
+					// Everything but the newest token summarized: a short conversation has something to compact.
+					const compaction = { keepRecentTokens: 1 };
+					await asAgents(
+						host,
+						running,
+						(own, ctx) => own.setCompaction!({ conversation: ROOT_CONVERSATION, compaction }, ctx),
+						context,
+					);
+					const b = w.world.page.browser;
+					const letAnswer = () =>
+						host.root(
+							async (ctx) => (await ctx.get(TranscriptProbe, { session: running })).letAnswer(ctx),
+							context,
+						);
+					await w.world.page.open(`/probe?session=${running}`);
+					await b.type("[data-message]", "hello");
+					await b.click("[data-composer-send]");
+					await letAnswer();
+					await b.wait(`document.querySelectorAll('[data-transcript-answer="final"]').length === 1`);
+					await b.type("[data-message]", "/compact keep the greeting");
+					await b.click("[data-composer-send]");
+					await w.world.shows("[data-transcript-marker=compacted][data-active]");
+					// The summary is a request of the probe's model: it answers once let.
+					await letAnswer();
+					await b.wait(
+						`document.querySelector("[data-transcript-marker=compacted]:not([data-active])")?.textContent.includes("Context compacted") === true`,
+					);
+					assert.equal(
+						await b.evaluate<number>(`document.querySelectorAll("[data-transcript-user]").length`),
+						1,
+						"the command reached no agent",
 					);
 				},
 			);

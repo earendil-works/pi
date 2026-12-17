@@ -80,8 +80,8 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 
 | directory | macOS | Linux, Android | Windows |
 |---|---|---|---|
-| data | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
-| state | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
+| data | `~/Library/Application Support/Pi/env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\env` |
+| state | `~/Library/Logs/Pi/env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\logs\env` |
 
 `--state DIR` puts both in `DIR`, and the service then runs the agent with `--state DIR`. Both directories have mode
 0700. Every file is written atomically (a temporary file renamed over it).

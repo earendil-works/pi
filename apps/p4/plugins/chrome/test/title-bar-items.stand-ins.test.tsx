@@ -4,7 +4,8 @@
 // row, the chrome's end items (the account) at the end, nothing naming the page; items show in tree order, one mounted
 // later before those declared after it; an item's changing content stays in its item; a screen's items go with it,
 // the chrome's end items stay, in the same bar; an item in a hosted view is in no bar, the same view as the page's top
-// view fills it. No layout here: nothing folds. Moves in one document go by the page's own history
+// view fills it; a title only where a screen gives one, after the items, the latest mounted alone, the one before once
+// it goes. No layout here: nothing folds. Moves in one document go by the page's own history
 // (`history.pushState` with an entry key, as the browser cases push).
 
 import assert from "node:assert/strict";
@@ -60,9 +61,10 @@ describe("the title bar's items on stand-ins", () => {
 		assert.equal(slotOf("[data-account]"), "end", "the account at the end");
 		assert.deepEqual(
 			[...document.querySelectorAll<HTMLElement>("[data-title-bar-slot]")].map((slot) => slot.dataset.titleBarSlot),
-			["items", "end"],
-			"the bar's places: the items, the end",
+			["items", "title", "end"],
+			"the bar's places: the items, the title, the end",
 		);
+		assert.equal(document.querySelector('[data-title-bar-slot="title"]')?.childElementCount, 0, "no title given");
 		assert.equal(document.querySelectorAll("[data-title-bar] :is(h1, [data-switcher])").length, 0, "no name");
 	});
 
@@ -101,6 +103,26 @@ describe("the title bar's items on stand-ins", () => {
 		assert.ok(!has("[data-title-bar-item]"), "no item container left");
 		await drawn("[data-title-bar] [data-account]", "the chrome's end items");
 		assert.equal(slotOf("[data-account]"), "end", "the chrome's end items at the end");
+		assert.ok(bar !== null && document.querySelector("[data-title-bar]") === bar, "the same bar");
+	});
+
+	it("shows a screen's title after the items, a heading with its subtitle: the latest mounted alone, the one before once it goes", async () => {
+		page = await chromeStandIns({ address: `/-/second?app=${TestFilledApp}` }, context);
+		await drawn("[data-title-bar] [data-filled-second]");
+		assert.ok(!has("[data-filled-title]"), "the latest title alone");
+		assert.equal(slotOf("[data-filled-second]"), "title", "in the bar's title place");
+		assert.deepEqual(
+			[...document.querySelectorAll<HTMLElement>("[data-title-bar-slot]")].map((slot) => slot.dataset.titleBarSlot),
+			["items", "title", "end"],
+			"the bar's places: the items, the title, the end",
+		);
+		const bar = document.querySelector("[data-title-bar]");
+		push(`/-/titled?app=${TestFilledApp}`);
+		await drawn("[data-title-bar] h1 [data-filled-title]", "the title before, back, a heading");
+		assert.ok(has("[data-title-bar] [data-filled-subtitle]"), "its subtitle");
+		assert.ok(!has("[data-filled-second]"), "the second title gone");
+		push(`/?app=${TestFilledApp}`);
+		await waitFor(() => assert.ok(!has("[data-title-bar-title]"), "no title once none is mounted"));
 		assert.ok(bar !== null && document.querySelector("[data-title-bar]") === bar, "the same bar");
 	});
 

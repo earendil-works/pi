@@ -7,7 +7,7 @@ import { workerSleepPlugin } from "./plugin.ts";
 
 /**
  * The server's mailbox (the server only): `raise(key)` answers the request for a gated call's key, made at its first
- * raise and the same at every later one; `close(key)` withdraws it; `requests()` lists them as JSON
+ * raise and the same at every later one; `close(key)` withdraws it; `requests(session)` lists that session's as JSON
  * (`[key, { request, closed, raises }][]`). It lives on the server, so it outlives every worker.
  */
 export const Mailbox = workerSleepPlugin.remote("mailbox", {
@@ -15,7 +15,7 @@ export const Mailbox = workerSleepPlugin.remote("mailbox", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	methods: { raise: method(str(), str()), close: method(str()), requests: method(obj({}), str()) },
+	methods: { raise: method(str(), str()), close: method(str()), requests: method(SessionId, str()) },
 });
 
 /**

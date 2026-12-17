@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { type SearchHit, SessionSearch } from "@earendil-works/p4/v1/search";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	type Browser,
@@ -24,6 +25,7 @@ import { eventually } from "../../../test/until.ts";
 
 const ANSWER = "test/plugins/transcript-answer";
 const INPUT = "[data-coding-search]";
+const TOGGLE = "[data-coding-search-toggle]";
 const HIT = "[data-coding-search-hit]";
 const HERE = "location.pathname + location.search";
 const NEEDLE = "quartzcompass";
@@ -64,6 +66,11 @@ async function indexed(w: CodingWorld, query: string, count: number): Promise<Se
 
 function hitLink(hit: SearchHit): string {
 	return `${HIT}[href*="/${hit.session}/-/~c/${hit.conversation}/~entry/${hit.entry}?"]`;
+}
+
+async function openSearch(browser: Browser) {
+	await browser.click(TOGGLE);
+	await browser.wait(`document.activeElement?.matches("${INPUT}")`);
 }
 
 async function pick(browser: Browser, hit: SearchHit, expected: string) {
@@ -113,6 +120,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.body.textContent.includes("Prior screen line 36.") && ${END_DISTANCE} < 4`);
 			await wheel(browser, -560);
 			await browser.wait(`${END_DISTANCE} > 500`);
+			await openSearch(browser);
 			await browser.type(INPUT, NEEDLE);
 			await browser.wait(`document.querySelectorAll('${HIT}').length === 2`);
 			assert.equal(runner.state()[w.deployFix], undefined, "search leaves a cold worker stopped");
@@ -154,6 +162,9 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				ROOT_CONVERSATION,
 			);
 			await pick(browser, oldest, NEEDLE);
+			// With the rail collapsed the title distinguishes the main conversation from a subagent.
+			const collapse = "[data-coding-rail-collapse]";
+			await browser.click(collapse);
 			await browser.wait('document.querySelector("[data-coding-title-mark]") !== null');
 			const hitTop = await browser.evaluate<number>(`${SCROLLER}.scrollTop`);
 			await wheel(browser, 340);
@@ -169,11 +180,13 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				context,
 			);
 			await browser.wait(`document.querySelector('[data-transcript="${ROOT_CONVERSATION}"]') !== null &&
-				document.querySelector('[data-coding-title-mark]') === null`);
+				document.querySelector('[data-subagent-title="${ROOT_CONVERSATION}"]') !== null`);
 			await frames(browser);
 			assert.equal(await browser.evaluate(HERE), beforeMain);
 			assert.ok(await browser.evaluate(restoredTo(reading)), "the former main keeps the same visible row");
-			await browser.click('[aria-label="Clear search"]');
+			await browser.click(collapse);
+			await browser.click("[data-coding-search-close]");
+			await openSearch(browser);
 			await browser.type(INPUT, "separatebranch");
 			await pick(browser, branchHit, "separatebranch");
 			assert.deepEqual(browser.errors, []);
@@ -200,6 +213,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				await store.setOpensWith({ workspace: w.deployFix, opensWith: { kind: "app", app: CodingApp } }, ctx);
 			});
 			await w.page.open(w.at([w.pi, w.loose]));
+			await openSearch(browser);
 			await browser.type(INPUT, NEEDLE);
 			await browser.wait(`document.querySelectorAll('${HIT}').length === 1`);
 			await pick(browser, hit, NEEDLE);
@@ -222,7 +236,15 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser, server } = w.page;
 			const title = "W".repeat(125);
-			await w.store((store, ctx) => store.renameWorkspace({ workspace: w.deployFix, name: title }, ctx));
+			const keyword = `${"W".repeat(48)}opalreview`;
+			await w.store(async (store, ctx) => {
+				await store.renameWorkspace({ workspace: w.deployFix, name: title }, ctx);
+				for (let i = 1; i <= 10; i++)
+					await store.makeWorkspace(
+						{ kind: SessionWorkspace.name, workspace: w.pi, name: `Session ${i}`, input: {}, by: BY },
+						ctx,
+					);
+			});
 			const branch = await server.host.root(async (ctx) => {
 				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 				const conversation = await writer.branch({}, ctx);
@@ -232,12 +254,15 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 					(agent, actx) => agent.addAgent!({ conversation, name: "Reviewer" }, actx),
 					ctx,
 				);
-				await writer.answer({ text: "opalreview from the Reviewer", conversation, at: 1_000_000 }, ctx);
+				await writer.answer(
+					{ text: `${"W".repeat(500)} ${keyword} from the Reviewer`, conversation, at: 1_000_000 },
+					ctx,
+				);
 				for (let i = 1; i <= 105; i++)
 					await writer.answer({ text: `Ordinary review line ${i}.`, conversation, at: 1_000_000 + i }, ctx);
 				return conversation;
 			}, context);
-			const [hit] = await indexed(w, "opalreview", 1);
+			const [hit] = await indexed(w, keyword, 1);
 			assert.ok(hit && hit.conversation === branch);
 			assert.equal(hit.place.title, title);
 			const start = w.at([w.pi, w.loose]);
@@ -250,30 +275,80 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(start);
 			const before = (await browser.history()).index;
 			await openDrawer();
-			await browser.type(INPUT, "opalreview");
+			const outsideSearch = `${drawer} [data-coding-rail-head]`;
+			await openSearch(browser);
+			await browser.click(outsideSearch);
+			await browser.wait(
+				`document.querySelector("${INPUT}") === null && document.querySelector("${drawer}") !== null`,
+			);
+			const scroll = `document.querySelector("${drawer} [data-coding-rail-scroll]")`;
+			await browser.wait(`${scroll}.scrollHeight - ${scroll}.clientHeight > 16`);
+			// Activate a partially visible control, without the browser test helper scrolling it into view first.
+			await browser.evaluate(`void (${scroll}.scrollTop = 16), document.querySelector("${TOGGLE}").click()`);
+			await browser.wait(`document.activeElement?.matches("${INPUT}")`);
+			assert.equal(
+				await browser.evaluate(`${scroll}.scrollTop`),
+				16,
+				"opening blank search keeps the list in place",
+			);
+			// Type in the field that already has focus, so the helper doesn't scroll it into view with a second click.
+			await browser.call("Input.insertText", { text: keyword });
+			await browser.wait(`document.querySelector("${HIT}") !== null`);
+			await browser.escape();
+			await browser.wait(
+				`document.querySelector("${INPUT}") === null && document.activeElement?.matches("${TOGGLE}")`,
+			);
+			assert.equal(
+				await browser.evaluate(`${scroll}.scrollTop`),
+				16,
+				"Escape restores the session list's scroll position",
+			);
+			assert.ok(
+				await browser.evaluate(`document.querySelector("${drawer}") !== null`),
+				"Escape closes search inside the drawer",
+			);
+			await openSearch(browser);
+			await browser.type(INPUT, keyword);
 
 			const link = hitLink(hit);
 			await browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
+			await browser.click(outsideSearch);
+			assert.equal(await browser.evaluate(`document.querySelector("${INPUT}")?.value`), keyword);
 			const geometry = await browser.evaluate<{
 				hitRight: number;
 				timeRight: number;
 				ellipsized: boolean;
 				excerptVisible: boolean;
+				matchVisible: boolean;
+				inlineCount: boolean;
 			}>(`(() => {
 				const hit = document.querySelector(${JSON.stringify(link)});
 				const title = hit.querySelector("[data-coding-search-title]");
 				const time = hit.querySelector("[data-coding-search-time]");
 				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
+				const match = excerpt.querySelector("strong");
+				const count = document.querySelector("${drawer} [data-coding-rail] [role='status']");
+				const label = count.previousElementSibling;
+				const labelBox = label.getBoundingClientRect();
+				const countBox = count.getBoundingClientRect();
 				const { left, top, height } = excerpt.getBoundingClientRect();
+				const matchRects = match ? [...match.getClientRects()] : [];
 				return { hitRight: hit.getBoundingClientRect().right, timeRight: time.getBoundingClientRect().right,
 					ellipsized: title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis',
-					excerptVisible: excerpt.contains(document.elementFromPoint(left + 1, top + height / 2)) };
+					excerptVisible: excerpt.contains(document.elementFromPoint(left + 1, top + height / 2)),
+					matchVisible: match?.textContent === ${JSON.stringify(keyword)} && matchRects.length > 1 &&
+						matchRects.every(box => box.top >= top && box.bottom <= top + height + 1 &&
+							match.contains(document.elementFromPoint(box.left + 1, (box.top + box.bottom) / 2))),
+					inlineCount: label.textContent === "Messages" && count.textContent === "1 result" &&
+						countBox.left > labelBox.right && countBox.top < labelBox.bottom };
 			})()`);
 			assert.ok(geometry.timeRight <= geometry.hitRight, "the timestamp fits inside the result");
 			assert.ok(geometry.ellipsized, "the long title ellipsizes");
 			assert.ok(geometry.excerptVisible, "the rail link leaves room for the excerpt");
+			assert.ok(geometry.matchVisible, "the bold keyword stays inside the clipped excerpt");
+			assert.ok(geometry.inlineCount, "the result count fits beside Messages in the phone drawer");
 
-			await pick(browser, hit, "opalreview from the Reviewer");
+			await pick(browser, hit, `${keyword} from the Reviewer`);
 			await browser.wait(drawerClosed);
 			const destination = await browser.evaluate(HERE);
 			assert.equal((await browser.history()).index, before + 1);
@@ -285,7 +360,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 
 			await backToTheEnd(browser);
 			await openDrawer();
-			await pick(browser, hit, "opalreview from the Reviewer");
+			await pick(browser, hit, `${keyword} from the Reviewer`);
 			await browser.wait(drawerClosed);
 			assert.equal(await browser.evaluate(HERE), destination);
 			assert.equal((await browser.history()).index, before + 1, "re-picking uses the existing history entry");
@@ -301,6 +376,10 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "guest", [ANSWER]);
 		try {
 			const { browser, server } = w.page;
+			await w.store(async (store, ctx) => {
+				await store.renameWorkspace({ workspace: w.deployFix, name: "Tourmaline planning" }, ctx);
+				await store.renameWorkspace({ workspace: w.loose, name: "Tourmaline private" }, ctx);
+			});
 			await server.host.root(async (ctx) => {
 				for (const session of [w.deployFix, w.loose]) {
 					const writer = await ctx.get(TranscriptAnswer, { session });
@@ -310,8 +389,34 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const hits = await indexed(w, "tourmaline", 2);
 			const readable = hits.find((hit) => hit.session === w.deployFix);
 			assert.ok(readable);
+			const setLastActive = (minutes: number) =>
+				w.store((store, ctx) =>
+					store.setFacts(
+						{
+							row: w.deployFix,
+							kind: SessionWorkspace.name,
+							touchedAt: ids.epochMs(Date.now() - minutes * 60_000),
+						},
+						ctx,
+					),
+				);
+			await setLastActive(130);
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await openSearch(browser);
 			await browser.type(INPUT, "tourmaline");
+			await browser.wait(
+				`document.querySelector('[data-coding-session-match]')?.textContent.includes("Tourmaline planning")`,
+			);
+			assert.deepEqual(
+				await browser.evaluate(
+					'[...document.querySelectorAll("[data-coding-session-match]")].map((link) => link.textContent.includes("Tourmaline planning"))',
+				),
+				[true],
+			);
+			const sessionTime = 'document.querySelector("[data-coding-session-match-time]")?.textContent';
+			await browser.wait(`${sessionTime} === "2h"`);
+			await setLastActive(70);
+			await browser.wait(`${sessionTime} === "1h"`);
 			await pick(browser, readable, "tourmaline permissions fixture");
 			assert.equal(await browser.evaluate(`document.querySelectorAll('${HIT}').length`), 1);
 			assert.equal(await browser.evaluate('document.querySelector("[data-composer]") === null'), true);
@@ -358,6 +463,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			const [hit] = await indexed(w, "gapchartreuse", 1);
 			assert.ok(hit);
 			await w.page.open(w.at([w.pi, w.loose]));
+			await openSearch(browser);
 			await browser.type(INPUT, "gapchartreuse");
 			await pick(browser, hit, "gapchartreuse");
 			const seek = (predicate: string) =>
@@ -404,6 +510,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			assert.ok(hit);
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait('document.querySelector("[data-transcript-user] [data-truncated]:not([data-expanded])")');
+			await openSearch(browser);
 			await browser.type(INPUT, "clampedchartreuse");
 			await browser.click(hitLink(hit));
 			const expanded = `[data-reveal-entry="${hit.entry}"] [data-truncated][data-expanded]`;

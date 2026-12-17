@@ -23,24 +23,24 @@ const frame = (rows: number, changed: Frame["changed"]): Frame => ({
 /** What `Screen.draw` reads of a terminal besides the frame: its scrollbar, at the bottom. */
 const vt = { scrollbar: () => ({ total: 2, offset: 0, length: 2 }) } as unknown as VtTerminal;
 
-let content: HTMLElement;
-let screen: Screen;
-
-beforeEach(() => {
-	content = document.createElement("div");
-	document.body.append(content);
-	screen = new Screen(content);
-});
-
-afterEach(() => content.remove());
-
-/** The boxes each row shows now. */
-const boxes = () => [...screen.rows.children].map((row) => [...row.children]);
-
-/** Draws `drawn` onto the screen. */
-const draw = (drawn: Frame) => screen.draw(drawn, vt, () => {});
-
 describe("drawing rows", () => {
+	let content: HTMLElement;
+	let screen: Screen;
+
+	beforeEach(() => {
+		content = document.createElement("div");
+		document.body.append(content);
+		screen = new Screen(content);
+	});
+
+	afterEach(() => content.remove());
+
+	/** The boxes each row shows now. */
+	const boxes = () => [...screen.rows.children].map((row) => [...row.children]);
+
+	/** Draws `drawn` onto the screen. */
+	const draw = (drawn: Frame) => screen.draw(drawn, vt, () => {});
+
 	it("draws a changed row again only when its cells differ from what it shows", () => {
 		draw(
 			frame(2, [

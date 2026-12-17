@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the ports plugin's rules: people's forwards are an
 // owner's; a machine's forwards show only to a reader with Read who sees the machine, and stop with their role; a kind
 // carrying no forwards refuses an open; a session's Settings lists only its agents' forwards.
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/ports/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

@@ -1,16 +1,17 @@
 // The person page (target §10, §21): the things plugin's view of persons, `pi.things.person`.
 // Its head's line is their row as Share shows it from the workspace: `Locate`'s `people` row, the hold the page host
 // reads too. A person `Locate` denies never reaches this view: its host shows "Not available". On their own page their
-// sign-ins open the chrome's modal route of the person's own at its sign-ins, over this page.
+// account's rows (`AccountRows`: Profile, Preferences) and their sign-ins open the chrome's modal route of the
+// person's own at that section, over this page.
 
 import { Heading } from "@earendil-works/elanor-react";
 import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	KeyIcon,
 	PersonDetails,
 	PersonIcon,
 	type PersonViewProps,
 	RowHeading,
-	RowList,
 	useLocate,
 	useMe,
 	useMessages,
@@ -20,6 +21,7 @@ import {
 import { MeModalRoute, meRoute } from "@earendil-works/p4/v1/web/chrome";
 import { PersonName, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
+import { AccountRows } from "./account-rows.tsx";
 import { FromLine, useFromWords } from "./from-label.tsx";
 import { page } from "./page-messages.ts";
 import { PersonHeld } from "./person-details.tsx";
@@ -88,13 +90,14 @@ export function PersonScreen({ workspace, person, located }: PersonViewProps) {
 				{own ? (
 					<>
 						<RowHeading>{t("account")}</RowHeading>
-						<RowList>
+						<AccountRows>
 							<ValueRow
-								data={{ "data-things-person-account": "" }}
-								label={t("yourSignIns")}
+								data={{ "data-things-account-row": "sign-ins" }}
 								href={href(MeModalRoute, meRoute.format(SIGN_INS))}
+								Icon={KeyIcon}
+								label={t("signIns")}
 							/>
-						</RowList>
+						</AccountRows>
 					</>
 				) : null}
 			</div>

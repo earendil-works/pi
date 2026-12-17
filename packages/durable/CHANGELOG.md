@@ -2,18 +2,24 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `Conversation.abort()` and `ConversationHandle.abort()` resolve with `ConversationAbortResult`, `{ withdrawn }` (they resolved with nothing): the queued inputs the abort withdrew (`WithdrawnInput`, each its `pi.inbox` item with its conversation), decided in the commit that marks the run, so a host hands them back to their senders without missing one that arrived while it prepared the abort (inputs kept with `onAbort: "keep"` are not among them). A type that declares a conversation's `abort` structurally as `Promise<void>` no longer matches. Only the abort copies the withdrawn items out of its commit; a failed run's withdrawal and an abort cascade copy nothing.
+
 ### Added
 
-- `Conversation.abort()` and `ConversationHandle.abort()` resolve with `{ withdrawn }`: the queued inputs the abort withdrew (`WithdrawnInput`, each its `pi.inbox` item with its conversation), decided in the commit that marks the run, so a host hands them back to their senders without missing one that arrived while it prepared the abort (inputs kept with `onAbort: "keep"` are not among them).
 - `ToolRegistration.subject(args)`: a tool says what a call of it acts on, for a caller that lists its nested calls: a small object from the call's recorded final arguments, kept whole where the arguments are cut for display. A nested call that reached intent carries it as `NestedToolExecutionResult.subject`, whatever its ending; code mode keeps it in each row of `details.calls` (`CodemodeNestedCall.subject`). `write` and `edit` declare `{ path }`, so a script's writes keep their files after the run. `subject()` is pure and called once per settling attempt; only the committed result keeps a value. At most 1,024 characters of compact JSON: a longer subject, one that is not strict JSON, or a throw is dropped whole with a `subject_dropped` warning in the nested result and a report through `onReport`. Results stored before have none
 - Code mode parks while its script waits on nothing but parked nested calls (a call a gate holds for a person's answer, a call that sleeps on a signal; by the call's `pi.live` slot, `sleeping` or `waiting`): the VM stops, no outcome is written, and the call waits on those calls' tasks (policy `any`), so `wake()` is inactive and the process may exit. A wake replays the script from its journal and reattaches its calls by key; calls that ended while no VM ran are delivered first, in the order they ended (`endedAt`, then call ID). A script with `timeout_ms` parks beside a `pi.codemode.deadline` task, installed by `createCodemodeExtension()`, which ends it at its original deadline and is disarmed when the call decides its outcome; with only the code mode tool installed, a timed script does not park ([#12026](https://github.com/earendil-works/pi/issues/12026))
 - `recordUsage(tx, conversationId, bucket, key, usage)` is exported: a host adds spend that is no entry of its own (a prompt cache refresh) to a conversation's `pi.usage` as Durable records a response's
 - `onRunEnd(end, api, context)`, an observe-only generation hook: called once for every run's end, however it ended (`RunEnd`: `answered` with `answer` or `terminate`, and `cut` when the tasks it waited for after answering were stopped; or `unanswered` with `pi.live.runFailure`'s reason and detail), with the run's `first` and `last` entries and the generation that ended it. The process that published the ending commit calls it one microtask after that publication, before the commit's waits resolve and before any later run asks a hook; never awaited, a throw reported, nothing stored, so a crash right after the end loses the call (spec §8.8). A run held for its `afterRun` tasks keeps how it answered in `pi.live.run.afterRun.summary`
+- `HookApi.agent(context)`: a hook reads the conversation's agent as the asking task's phase resolved it (its offered `tools`, its `callable` tools, its extensions)
 
 ### Changed
 
 - The `powershell` tool runs commands with `POWERSHELL_TELEMETRY_OPTOUT=1` unless `prepare` set it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
+- The `codemode` extension says how to reach a tool only scripts may call when the model calls it directly: such a call failed with the bare "Tool X is not available", and models make it, since the `codemode` section names those tools. Its `tool_unavailable` diagnostic now reads "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" while the model is offered code mode and not the tool
+- `DEFAULT_HARNESS_IDENTITY` sets `client: "pi-durable"`, so a Harness's model requests end their `User-Agent` in `pi-durable`. It overrides a `client` set on the `Models` identity; pass `HarnessOptions.identity.client` to set your own
 
 ### Fixed
 

@@ -103,7 +103,7 @@ describe("Pi opening with the coding app", () => {
 
 	it("keeps another view or app a Pi in use opens with, the record written all the same", async () => {
 		for (const mine of [
-			{ kind: "view", view: ids.view("pi.notes.notes") },
+			{ kind: "view", view: ids.view("pi.markdown-documents.document") },
 			{ kind: "app", app: ids.view("acme.board.app") },
 		] as const) {
 			const server = await serverWith(KINDS_ONLY);

@@ -39,6 +39,7 @@ const MODELS: StandIn = (() => {
 					listed: listed.list(self, "listed").value,
 					definition: async () => null,
 					list: async () => [],
+					typed: async () => [],
 				}),
 				{ admit: () => constant(allow({})) },
 			);
@@ -70,6 +71,7 @@ function Part() {
 		<DefaultsSettings
 			held={hold.held}
 			readOnly={false}
+			kept={null}
 			route={{ value: undefined, inner: [], go: () => {}, replace: () => {} }}
 			thing={thing}
 			workspace={pi}

@@ -41,8 +41,6 @@ function exactDollars(amount: number): string {
 /** The transcript plugin's texts, by key. */
 export const messages = transcriptPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Transcript",
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
@@ -71,6 +69,9 @@ export const messages = transcriptPlugin.messages({
 		handoff: "Context handed off",
 		reset: "New context",
 		compacting: "Compacting context…",
+		/** A running compaction's marker's one control, and its accessible name. */
+		cancelCompaction: "Cancel",
+		cancelCompactionLabel: "Cancel compaction",
 		stopped: "Stopped",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
@@ -156,6 +157,16 @@ export const messages = transcriptPlugin.messages({
 		// The command menu's commands (`menu-commands.tsx`).
 		stopRun: "Stop run",
 		detailCommand: "Detail level…",
+		// Compact context… (`menu-commands.tsx`): its page's heading, asking for the query (as Rename session's does),
+		// and its one item, the query its instructions (pi's word: `/compact [instructions]`).
+		compactCommand: "Compact context…",
+		compactTitle: "Custom instructions for the summary (optional)",
+		compactNow: "Compact now",
+		compactWith: (instructions: string) => `Compact with: ${instructions}`,
+		// The composer's own commands in its `/` list (`compact-completion.tsx`): their group, `/compact`'s hint.
+		commandsTitle: "Commands",
+		// pi's own words for `/compact` in its `/` list.
+		compactHint: "[instructions] · Manually compact the session context",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
 		suggestions: "Suggestions",
@@ -202,6 +213,11 @@ export const messages = transcriptPlugin.messages({
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Retry",
+		/**
+		 * A failed upload's Retry once where it went is gone (its part left, another plugin gives a part of that name, or
+		 * another part attaches now).
+		 */
+		retryGone: "where it was uploading is no longer available here; attach it again",
 		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1

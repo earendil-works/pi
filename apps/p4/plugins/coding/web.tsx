@@ -1,8 +1,8 @@
-// The coding plugin's web facet (target §5, §20): the project kind's look and the coding app, a global app.
-// Pi opens with the app from the plugin's starter pass.
+// The coding plugin's web facet (target §5, §20): the project kind's look and the coding app, a global app, with its
+// rail's own sections (Pinned, Places). Pi opens with the app from the plugin's starter pass.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	appView,
@@ -14,7 +14,6 @@ import {
 	MakeElsewhere,
 	navigate,
 	pageHold,
-	pluginTitle,
 	Recommended,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
@@ -36,19 +35,20 @@ import { paneCommands } from "./pane-commands.tsx";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
+import { railKeys } from "./rail-keys.ts";
+import { PinnedSection } from "./rail-pinned.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
 import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { PlacedSessionFrame } from "./session-frame.tsx";
-import { SessionMarkIcon, SessionTime } from "./session-rows.tsx";
+import { SessionRowMark, SessionTime } from "./session-rows.tsx";
 import { StartComposerImpl } from "./start-composer.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
 	host.serve(CodingRailRows, { compose: composeRows });
 	host.serve(CodingRailActions, { compose: composeActions });
-	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), icon: CodeIcon });
 	workspacePage(self, Project, {
 		title: messages.message("project"),
 		icon: FolderIcon,
@@ -65,10 +65,13 @@ export default defineFacet((host, self) => {
 		settingsPiece: SETTINGS,
 		// On a desktop the window's title row is the app's top too: a session's top bands of tabs rise into it, beside the
 		// chrome's items at its end (app-frame.tsx).
-		frame: "shared",
+		chrome: "shared",
 	});
-	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, section: PlacesSection }]);
-	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, icon: SessionMarkIcon, line: SessionTime }]);
+	self.contribute(CodingRailSections, [
+		{ id: codingPlugin.id("pinned-section"), order: 10, section: PinnedSection },
+		{ id: codingPlugin.id("places"), order: 50, section: PlacesSection },
+	]);
+	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, mark: SessionRowMark, line: SessionTime }]);
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),
@@ -77,11 +80,11 @@ export default defineFacet((host, self) => {
 	]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
 	// first (instructions join when the prompt plugin recommends them); a session, whose configuration kinds are folded,
-	// notes.
+	// documents.
 	self.contribute(Recommended, [
 		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
-		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
-		{ place: SessionWorkspace, kinds: [NotesKind] },
+		{ place: Project, kinds: [SessionWorkspace, DocumentKind] },
+		{ place: SessionWorkspace, kinds: [DocumentKind] },
 	]);
 	// A new session, wherever the page offers one, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
@@ -92,6 +95,7 @@ export default defineFacet((host, self) => {
 	]);
 	codingCommands(self);
 	paneCommands(self);
+	railKeys(self);
 	pageHold(self, NewSessionHold);
 	self.contribute(Translations, messages.translations);
 });

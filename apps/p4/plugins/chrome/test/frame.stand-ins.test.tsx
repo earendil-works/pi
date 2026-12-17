@@ -3,7 +3,7 @@
 // never for an app (an app whose view failed: `view-boundary.stand-ins.test.tsx`); an unknown path drawn by the chrome
 // itself (the old `/me` among them); the install's default app held once from the page's start, whatever the address;
 // with no app registered, home says there is nothing yet, the address as it is; the main area is the main command
-// scope, on its own element, whatever it shows; an app keeping the reader in (`frame: "app"`, the chrome not said
+// scope, on its own element, whatever it shows; an app keeping the reader in (`chrome: "app"`, the chrome not said
 // shown) switches the page-level commands off, one showing the chrome doesn't; a page hold's title-bar item shows in
 // the bar on every page, after the screen's items (the browser's fold: `frame.test.ts`).
 

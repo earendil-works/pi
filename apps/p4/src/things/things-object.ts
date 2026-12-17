@@ -1,33 +1,40 @@
 // The things layer's promised server objects (target §2, §4, §10, §21): `Things`, `People`, `HasWorkspaceOfKind`.
 // All trusted, server code only: the store they forward to checks no caller.
 
-import type {
-	Context,
-	Contract,
-	FacetHost,
-	KindName,
-	P4Principal,
-	Reference,
-	Static,
-	ThingId,
-	Watchable,
-	WorkspaceId,
+import {
+	type Context,
+	type Contract,
+	type Ctx,
+	type FacetHost,
+	type JsonValue,
+	type KindName,
+	type P4Principal,
+	type Reference,
+	type Static,
+	type ThingId,
+	until,
+	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	AccessHandles,
 	attachToWorld,
 	HasWorkspaceOfKind,
+	OneThing,
 	People,
 	type RowFactsArgs,
 	Things,
 	ThingsStore,
 	WorkspaceKindOf,
 } from "./contract.server.ts";
-import type { Source } from "./contract.ts";
+import type { KeptClaim, Source } from "./contract.ts";
+import type { Converted } from "./hooks.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { messages } from "./messages.ts";
 import { attachPulsed } from "./pulse-reads.ts";
-import type { NamedThing } from "./thing-by-key.ts";
+import { type NamedThing, namedThing, type ThingByKey } from "./thing-by-key.ts";
+import { isNotHere } from "./tree.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
@@ -35,16 +42,31 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
 		return {
+			raise: (args, ctx) => store.raise(args, ctx),
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
-			remove: async ({ thing }, ctx) => {
+			remove: async ({ thing, kept }, ctx) => {
+				// A keeper's removal: one write in Pi, where a kept thing lives; its check refuses a thing no longer the
+				// keeper's from its file, one gone meanwhile included (`keptChanged`).
+				if (kept !== undefined) {
+					await store.remove({ workspace: await store.pi({}, ctx), thing, kept }, ctx);
+					return null;
+				}
+				let [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
 				for (;;) {
-					const [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
 					if (place === undefined) return null;
-					await store.remove({ workspace: place.workspace, thing }, ctx);
-					// Moved between the read and the write, the remove found it elsewhere and left it: look again.
-					const [after] = (await store.places.one.page({ thing }, 1, ctx)).items;
-					if (after?.workspace === place.workspace) return null;
+					try {
+						await store.remove({ workspace: place.workspace, thing }, ctx);
+						return null;
+					} catch (error) {
+						// `notHere`: gone meanwhile (done), or moved (removed where it lives now). A removal that succeeded
+						// never looks again, so it never takes a thing made under the id after it; one refused where it
+						// still is (an archived place's: the place stands, its rows aren't live) is refused for good.
+						if (!isNotHere(error)) throw error;
+						const [now] = (await store.places.one.page({ thing }, 1, ctx)).items;
+						if (now !== undefined && now.workspace === place.workspace) throw error;
+						place = now;
+					}
 				}
 			},
 			rename: (args, ctx) => store.rename(args, ctx),
@@ -57,11 +79,17 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			endRestore: (args, ctx) => store.endRestore(args, ctx),
 			markRestoreStuck: (args, ctx) => store.markRestoreStuck(args, ctx),
 			stuckRestore: store.stuckRestore,
+			restoring: store.restoring,
+			kept: store.kept,
+			keptOf: (args, ctx) => store.keptOf(args, ctx),
 			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
 			setFacts: (args, ctx) => store.setFacts(args, ctx),
 			factsOf: (args, ctx) => store.factsOf(args, ctx),
 			pi: (args, ctx) => store.pi(args, ctx),
 			kindOf: async ({ thing }, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items[0]?.kind ?? null,
+			markRuns: (args, ctx) => store.markRuns(args, ctx),
+			settleRuns: (args, ctx) => store.settleRuns(args, ctx),
+			judgedRow: (args, ctx) => store.judgedRow(args, ctx),
 		};
 	});
 	host.serve(WorkspaceKindOf, ({ workspace }, self) => {
@@ -100,6 +128,8 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			},
 			owner: (args, ctx) => store.machineOwner(args, ctx),
 			createPerson: (args, ctx) => store.createPerson(args, ctx),
+			syncPluginPeople: (args, ctx) => store.syncPluginPeople(args, ctx),
+			syncPluginGroups: (args, ctx) => store.syncPluginGroups(args, ctx),
 			setProviderGroups: (args, ctx) => store.setProviderGroups(args, ctx),
 			redeemInvite: (args, ctx) => store.redeemInvite(args, ctx),
 			spendInvite: (args, ctx) => store.spendInvite(args, ctx),
@@ -121,12 +151,19 @@ type MakeArgs<I> = {
  * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire. With `key`, a thing
  * the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make again; a live one of
  * that id is answered and nothing made. With `fixed: true`, a new thing fixed from its first commit, only in Pi and
- * without a key.
+ * without a key. With `kept` (with a key, in Pi), a thing kept from a config file (see `Things.make`): its kind's
+ * `making` gets it. With `prepared`, for a kind whose things run something, its input as already prepared elsewhere (a
+ * keeper's placed entry): checked against the kind's `prepared` schema, used instead of its `prepare`.
  */
 export async function makeThing<C extends Contract, I, F>(
 	things: Reference<typeof Things>,
 	Kind: ThingKind<C, I, F>,
-	args: MakeArgs<NoInfer<I>> & { readonly key?: string; readonly fixed?: true },
+	args: MakeArgs<NoInfer<I>> & {
+		readonly key?: string;
+		readonly fixed?: true;
+		readonly kept?: KeptClaim;
+		readonly prepared?: JsonValue;
+	},
 	ctx: Context,
 ): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
 	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);
@@ -153,6 +190,27 @@ export function thingIdFor<C extends Contract, I, F>(
  */
 export function keyedThingId(pi: WorkspaceId, named: Extract<NamedThing, { kind: "keyed" }>): ThingId {
 	return derivedId(pi, named.thingKind, named.key);
+}
+
+/**
+ * The thing a config file names by key (`ThingByKey`), as a seeded kind's `convert` takes it (target §4, "a seeded
+ * kind's values and locks"): a keyed thing's id derived from Pi's, a seeded one's read once (not made yet: waiting on
+ * its kind), one whose key doesn't read left out. Read once: nothing is followed. Server code, under the caller's
+ * scoped root (a seeded thing's hold goes with it).
+ */
+export async function thingNamed(byKey: ThingByKey, ctx: Ctx<P4Principal>): Promise<Converted<ThingId>> {
+	const named = namedThing(byKey);
+	switch (named.kind) {
+		case "invalid":
+			return { kind: "leftOut", why: messages.message("policyNotAThing") };
+		case "keyed":
+			return { kind: "converted", value: keyedThingId(await (await ctx.get(Things, {})).pi({}, ctx), named) };
+		case "seeded": {
+			const one = await ctx.get(OneThing, { kind: named.thingKind });
+			const thing = await until(one.thing, () => true, ctx);
+			return thing === "" ? { kind: "waiting", on: named.thingKind } : { kind: "converted", value: thing };
+		}
+	}
 }
 
 /**

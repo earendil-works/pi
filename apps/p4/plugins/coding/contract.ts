@@ -26,7 +26,7 @@ export type ProjectInput = Static<typeof ProjectInput>;
  * A project: its start folder (a full path as typed, placed on its machine as a session's location is), the machine it
  * is on (this device's when left out) and the model its sessions start with (the nearest defaults' when left out),
  * which its `making` turns into its fixed Defaults, and whether it is Private (people from above never see it: one
- * commit); sessions and notes are made there as their kinds' `make` says (an Editor's, by default).
+ * commit); sessions and documents are made there as their kinds' `make` says (an Editor's, by default).
  */
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,

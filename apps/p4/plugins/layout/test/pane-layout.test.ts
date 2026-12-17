@@ -4,7 +4,7 @@
 // and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither; a drag from outside a
 // layout is taken where the host accepts outside drops; an overflowing tab bar's "+n" menu lists the hidden tabs and
 // shows one picked, the pick one push in its click. The band: only the band of the group holding the focused pane reads
-// its tab in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses
+// its tab in use at full strength (and frames it), and a press on the tab in use of another group focuses
 // it (a push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in
 // the focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of

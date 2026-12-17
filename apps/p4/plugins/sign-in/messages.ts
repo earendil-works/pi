@@ -1,4 +1,5 @@
-// The sign-in plugin's texts people see: the providers' titles, a sign-in link's page and End sign-ins' refusals.
+// The sign-in plugin's texts people see: the providers' titles, a sign-in link's page, a relay's sign-in page and End
+// sign-ins' refusals.
 
 import { signInPlugin } from "./plugin.ts";
 
@@ -22,5 +23,7 @@ export const messages = signInPlugin.messages({
 		refusedGroupGone: "The group this link adds you to is gone. Ask whoever sent it for a new link.",
 		linkFailed: "Something went wrong. Reload the page to try again.",
 		ownerNotSignedOut: "Owners can't be signed out here.",
+		noAccess: (owner: string) => `You don't have access to this Pi. Ask ${owner} to share it with you.`,
+		relayedSignInFailed: "Couldn't sign you in to this Pi. Reload to try again.",
 	},
 });

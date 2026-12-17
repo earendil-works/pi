@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
 // code mode's (ERNDL-1252), a kind's hooks' (ERNDL-1360) and who sent an input (ERNDL-1485).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -15,9 +15,34 @@ const CODEMODE = [`${H}/test/codemode.test.ts`];
 const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 const CONTRACT = [`${H}/test/contract.test.ts`];
 const SENDERS = [`${H}/test/senders.test.ts`];
+const HISTORY = ["plugins/search/test/history-tools.test.ts"];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "handoff: only the model can call it",
+		file: `${H}/handoff.ts`,
+		find: 'callers: ["model"],',
+		replace: "",
+		tests: HISTORY,
+		fails: "handoff is never callable by tools",
+	},
+	{
+		rule: "handoff: the run continues with only the handoff text in context",
+		file: `${H}/handoff.ts`,
+		find: "control: { handoff: text },",
+		replace: "",
+		tests: HISTORY,
+		fails: "only the handoff text starts the next request",
+	},
+	{
+		rule: "handoff: malformed arguments are not coerced into a note",
+		file: `${H}/handoff.ts`,
+		find: "if (checkValue(HandoffArgs, args) !== undefined)",
+		replace: "if (false)",
+		tests: HISTORY,
+		fails: "malformed handoff arguments are rejected without coercion",
+	},
 	{
 		rule: "subagents: every subagent keeps the subagent tool, whatever its allowlist",
 		file: `${H}/tool-allowlist.ts`,
@@ -51,9 +76,17 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no code mode section either",
 	},
 	{
+		rule: "hot swap: the base selection is kept only while its registry state lives",
+		file: `${H}/settings.ts`,
+		find: "new WeakMap<RegistrySnapshot, readonly Extension[]>()",
+		replace: "new Map<RegistrySnapshot, readonly Extension[]>()",
+		tests: SETTINGS,
+		fails: "keeps none the registry replaced since the last selection and follow",
+	},
+	{
 		rule: "subagents: a change of the installed tools reaches an allowlist at the next follow",
 		file: `${H}/settings.ts`,
-		find: "(from.installed === done.installed || !this.allowlists())",
+		find: "(from.installed === done.installed.deref() || !this.allowlists())",
 		replace: "true",
 		tests: SETTINGS,
 		fails: "a tool installed later in its namespace",
@@ -69,8 +102,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "who is main: the session's location is the main conversation's",
 		file: `${H}/settings.ts`,
-		find: "wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;",
-		replace: "wanted[conversationKey(ROOT_CONVERSATION_ID)] = mainOwn === undefined ? known.location : mainOwn;",
+		find: "if (main !== null) located[settings.main] = main;",
+		replace: "if (main !== null) located[conversationKey(ROOT_CONVERSATION_ID)] = main;",
 		tests: SETTINGS,
 		fails: "the session's location goes to the main conversation the settings name",
 	},
@@ -451,8 +484,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: the same sections in a new list are the same prompt",
 		file: `${H}/agent-parts.ts`,
-		find: "sameList(a.result.prompt, b.result.prompt)",
-		replace: "a.result.prompt === b.result.prompt",
+		find: "sameList(a.prompt, b.prompt)",
+		replace: "a.prompt === b.prompt",
 		tests: PARTS,
 	},
 	{
@@ -1003,9 +1036,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: installed first, before the always-installed extensions",
 		file: `${H}/runtime.ts`,
-		find: "const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };",
-		replace:
-			"const own = { before: [SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images), codemode] };",
+		find: "before: [codemode, SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images)]",
+		replace: "before: [SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images), codemode]",
 		tests: RUNTIME,
 	},
 	{
@@ -1163,8 +1195,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: the senders section is installed right after code mode's",
 		file: `${H}/runtime.ts`,
-		find: "before: [codemode, SENDERS]",
-		replace: "before: [codemode]",
+		find: "before: [codemode, SENDERS, HANDOFF]",
+		replace: "before: [codemode, HANDOFF]",
 		tests: [...SENDERS, ...RUNTIME],
 		fails: "code mode's section, then the senders section, then a part's",
 	},
@@ -1366,22 +1398,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PARTS,
 		fails: "started once the pair is live again",
-	},
-	{
-		rule: "ERNDL-1417: a run keeps the location it started with",
-		file: `${H}/settings.ts`,
-		find: "if (run !== undefined && pinned?.run === run) return pinned.location;",
-		replace: "",
-		tests: RUNTIME,
-		fails: "the run under way keeps its folder after the move",
-	},
-	{
-		rule: "ERNDL-1417: a run's pin goes when the run ends",
-		file: `${H}/settings.ts`,
-		find: "this.#pinned.delete(conversation);\n\t\tthis.#published();",
-		replace: "this.#published();",
-		tests: RUNTIME,
-		fails: "unpinned",
 	},
 ];
 

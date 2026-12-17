@@ -5,9 +5,12 @@ import { controlPlugin } from "./plugin.ts";
 /** The control plugin's texts, by key. */
 export const messages = controlPlugin.messages({
 	en: {
-		noWork: "Applying and restarting need Work on This device for this session's agents.",
+		noWork:
+			"Applying, restarting, switching plugins and changing plugin sources need Work on This device for this session's agents.",
 		notStartable: (problems: string) =>
 			`Not restarted: the server would not start on the checkout as it is, so it keeps running.\n${problems}`,
+		policyRefuses: (problems: string) =>
+			`Not restarted: the device policy has a problem the start would refuse, so it keeps running.\n${problems}`,
 		cardApplying: "Applying plugin changes",
 		cardApplied: "Applied plugin changes",
 		cardApplyFailed: "Apply failed",
@@ -17,5 +20,58 @@ export const messages = controlPlugin.messages({
 		cardRestarted: "Restarted the server",
 		cardRestartFailed: "Restart failed",
 		cardRestarts: (count: number) => (count === 1 ? "Restarted the server" : `Restarted the server ${count} times`),
+		cardConfigReading: "Reading the configuration",
+		cardConfigRead: "Read the configuration",
+		cardConfigFailed: "Reading the configuration failed",
+		cardConfigReads: (count: number) =>
+			count === 1 ? "Read the configuration" : `Read the configuration ${count} times`,
+		cardListing: "Listing the plugins",
+		cardListed: "Listed the plugins",
+		cardListFailed: "Listing the plugins failed",
+		cardLists: (count: number) => (count === 1 ? "Listed the plugins" : `Listed the plugins ${count} times`),
+		cardTurningOn: (plugin: string, count: number) =>
+			count === 1 ? `Turning on ${plugin}` : `Turning on ${count} plugins`,
+		cardTurningOff: (plugin: string, count: number) =>
+			count === 1 ? `Turning off ${plugin}` : `Turning off ${count} plugins`,
+		cardTurnedOn: (plugin: string, count: number) =>
+			count === 1 ? `Turned on ${plugin}` : `Turned on ${count} plugins`,
+		cardTurnedOff: (plugin: string, count: number) =>
+			count === 1 ? `Turned off ${plugin}` : `Turned off ${count} plugins`,
+		cardSwitching: "Switching plugins",
+		cardSwitched: "Switched plugins",
+		cardSwitchFailed: "Switch failed",
+		cardSwitches: (count: number) => (count === 1 ? "Switched plugins" : `Switched plugins ${count} times`),
+		cardSourcesReading: "Reading the plugin sources",
+		cardSourcesRead: "Read the plugin sources",
+		cardSourcesFailed: "Reading the plugin sources failed",
+		cardSourcesReads: (count: number) =>
+			count === 1 ? "Read the plugin sources" : `Read the plugin sources ${count} times`,
+		cardChecking: "Checking for plugin updates",
+		cardChecked: "Checked for plugin updates",
+		cardCheckFailed: "Checking for plugin updates failed",
+		cardChecks: (count: number) =>
+			count === 1 ? "Checked for plugin updates" : `Checked for plugin updates ${count} times`,
+		cardInstalling: "Installing a plugin",
+		cardInstalled: "Installed a plugin",
+		cardInstallFailed: "Install failed",
+		cardInstalls: (count: number) => (count === 1 ? "Installed a plugin" : `Installed plugins ${count} times`),
+		cardRemoving: "Removing a plugin source",
+		cardRemoved: "Removed a plugin source",
+		cardRemoveFailed: "Removal failed",
+		cardRemovals: (count: number) =>
+			count === 1 ? "Removed a plugin source" : `Removed plugin sources ${count} times`,
+		cardUpdating: "Updating plugins",
+		cardUpdated: "Updated plugins",
+		cardUpdateFailed: "Update failed",
+		cardUpdates: (count: number) => (count === 1 ? "Updated plugins" : `Updated plugins ${count} times`),
+		cardRetrying: "Retrying a plugin source",
+		cardRetried: "Retried a plugin source",
+		cardRetryFailed: "Retry failed",
+		cardRetries: (count: number) =>
+			count === 1 ? "Retried a plugin source" : `Retried plugin sources ${count} times`,
+		cardMaking: "Making a new plugin",
+		cardMade: "Made a new plugin",
+		cardMakeFailed: "Making the plugin failed",
+		cardMakes: (count: number) => (count === 1 ? "Made a new plugin" : `Made ${count} new plugins`),
 	},
 });

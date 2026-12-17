@@ -43,9 +43,15 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "./contract.ts";
-import { withPlacedLocation } from "./placed-fields.ts";
+import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { sessionToolsOf } from "./session-tools.ts";
+
+/** What a defaults' `location` holds, as the tools' descriptions say it. */
+const LOCATION_NOTE =
+	'`location` is where new sessions work: `{ kind: "folder", location: { machine, folder } }`, or ' +
+	'`{ kind: "scratch", machine }` (a new empty folder made for each session on that machine); `null` is a scratch ' +
+	"folder on This device.";
 
 /** Where a Defaults' id comes from, as the tools' descriptions say it. */
 const DEFAULTS_FROM = `\`defaults\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -76,11 +82,11 @@ function makeDefaults(here: SessionObjects["here"], harness: { readonly value: O
 		description:
 			`Makes session defaults in a place (${WORKSPACE_FROM}): they shape the sessions made below it, so never in a ` +
 			"session; one place holds one: if one lives there, edit it. Starts from those in effect there; the fields " +
-			`you give replace theirs. Answers \`{ defaults }\`. ${MAKER_NOTE}`,
+			`you give replace theirs. ${LOCATION_NOTE} Answers \`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
 		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
-			const placed = await withPlacedLocation(given, (location) => placedByAgents(harness.value, location, context));
+			const placed = await withPlacedChoice(given, (location) => placedByAgents(harness.value, location, context));
 			const defaults = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
 				const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;
@@ -139,7 +145,7 @@ function editDefaults() {
 		name: "edit",
 		description:
 			`Changes session defaults you may edit (${DEFAULTS_FROM}): the fields you give replace theirs, the others ` +
-			"stay. Answers the values as set.",
+			`stay. ${LOCATION_NOTE} Answers the values as set.`,
 		parameters: obj({ defaults: SessionDefaultsId, ...DefaultsFields }),
 		structuredOutputSchema: SessionDefaults,
 		execute: async ({ defaults, ...given }, _api, context) =>

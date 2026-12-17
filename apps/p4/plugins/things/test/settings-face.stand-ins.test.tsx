@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInAnswers, StandInPlace, StandInThing } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -21,7 +21,7 @@ import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 /** A kind of no plugin's: a thing of it is its row and its Settings face alone. */
 const PLAIN = ids.kind("p4-test.plain");
 const plan = ids.thing("plan");
-const piNotes = ids.thing("pi-notes");
+const piPlan = ids.thing("pi-plan");
 const kit = ids.thing("kit", KitKind);
 const lab = ids.workspace("lab");
 
@@ -71,10 +71,10 @@ describe("a managed thing's Settings face on stand-ins (phone)", () => {
 			"settings-thing",
 			{ t: plan },
 			{
-				tree: tree(["move", "hide"], [{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: [] }]),
-				kinds: [NotesKind],
-				// The notebook's page facet (its face shows Share), with the registries it contributes to.
-				builtIns: ["notes", "mentions", "transcript", "preferences"],
+				tree: tree(["move", "hide"], [{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: [] }]),
+				kinds: [DocumentKind],
+				// The document's page facet (its face shows Share), with the registries it contributes to.
+				builtIns: ["markdown-documents", "mentions", "transcript", "preferences"],
 				answers: DONE,
 				viewport: PHONE,
 			},
@@ -125,26 +125,26 @@ describe("a managed thing's Settings face on stand-ins (phone)", () => {
 		assert.equal(marksNoAccess(), false, "no 'no access'");
 	});
 
-	// An Editor of Team: Hide there; Pi's notes not let in on. Hiding it here, as the things layer answers: its row
+	// An Editor of Team: Hide there; Pi's plan not let in on. Hiding it here, as the things layer answers: its row
 	// hidden or shown (its hiding is the store's, kept in the browser's run).
 	it("offers a Hide holder exactly the Hide switch on a thing from above", async () => {
-		const notes = (hidden: boolean) =>
-			({ thing: piNotes, kind: NotesKind.name, name: "Pi notes", ticks: [], hidden }) satisfies StandInThing;
+		const piPlanRow = (hidden: boolean) =>
+			({ thing: piPlan, kind: DocumentKind.name, name: "Pi plan", ticks: [], hidden }) satisfies StandInThing;
 		page = await thingsProbe(
 			"settings-thing",
-			{ t: piNotes },
+			{ t: piPlan },
 			{
-				tree: tree(["move", "hide"], [], [notes(false)]),
-				kinds: [NotesKind],
+				tree: tree(["move", "hide"], [], [piPlanRow(false)]),
+				kinds: [DocumentKind],
 				answers: ({ method, args }) => {
 					if (method !== "hideThing") return null;
-					page!.behavior.setThings(PI, [notes(!(args as { readonly shown: boolean }).shown)]);
+					page!.behavior.setThings(PI, [piPlanRow(!(args as { readonly shown: boolean }).shown)]);
 					return null;
 				},
 				viewport: PHONE,
 			},
 		);
-		const hide = `[data-things-hide="${piNotes}"]`;
+		const hide = `[data-things-hide="${piPlan}"]`;
 		await present(hide);
 		await present('[data-things-from-line="hide"]');
 		for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-share]"])
@@ -159,8 +159,8 @@ describe("a managed thing's Settings face on stand-ins (phone)", () => {
 		assert.deepEqual(
 			page.log.calls.map(({ method, params, args }) => ({ method, params, args })),
 			[
-				{ method: "hideThing", params: { workspace: TEAM }, args: { thing: piNotes, shown: false } },
-				{ method: "hideThing", params: { workspace: TEAM }, args: { thing: piNotes, shown: true } },
+				{ method: "hideThing", params: { workspace: TEAM }, args: { thing: piPlan, shown: false } },
+				{ method: "hideThing", params: { workspace: TEAM }, args: { thing: piPlan, shown: true } },
 			],
 			"hidden at Team, then shown",
 		);

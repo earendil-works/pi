@@ -47,6 +47,7 @@ import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
+import { plainText } from "./quote-text.ts";
 import { Reveals } from "./reveals.ts";
 import { type CallRef, goingIndex, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
@@ -448,7 +449,7 @@ const ThoughtStep = memo(function ThoughtStep(props: {
 	readonly streaming: boolean;
 }) {
 	const { id, text, streaming } = props;
-	const first = firstLine(text);
+	const first = firstWords(text);
 	return (
 		<Timeline.Item value={id} data-step={id} data-transcript-step="thought" status={streaming ? "running" : "done"}>
 			<Timeline.Trigger icon={<ThoughtIcon />}>
@@ -467,7 +468,7 @@ const ThoughtStep = memo(function ThoughtStep(props: {
 /** A note's step (detail 1: a text calls follow): "Note", its first line, opening to the whole of it. */
 const NoteStep = memo(function NoteStep(props: { readonly id: string; readonly text: string }) {
 	const { id, text } = props;
-	const first = firstLine(text);
+	const first = firstWords(text);
 	return (
 		<Timeline.Item value={id} data-step={id} data-transcript-step="note" status="done">
 			<Timeline.Trigger icon={<NoteIcon />}>
@@ -494,10 +495,14 @@ const StreamingThoughtStep = memo(function StreamingThoughtStep({
 	return <ThoughtStep id={streamingId(step)} text={text} streaming={step.streaming} />;
 });
 
-/** A text's first non-empty line, trimmed, without Markdown's emphasis and code markers. */
+/** A text's first non-empty line, trimmed and verbatim (code: `pi__things` keeps its underscores). */
 function firstLine(text: string): string {
-	const line = text.split("\n").find((each) => each.trim() !== "") ?? "";
-	return line.replace(/[*_`#>]+/g, "").trim();
+	return (text.split("\n").find((each) => each.trim() !== "") ?? "").trim();
+}
+
+/** Markdown's first non-empty line as plain words (`plainText`: markers out, code spans and `snake_case` kept). */
+function firstWords(markdown: string): string {
+	return plainText(firstLine(markdown));
 }
 
 /** A thought's text: its answer's thinking. */

@@ -18,8 +18,9 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
 import { CacheWarming } from "../cache-warming.ts";
-import type { ModelProviderV4, ProviderId } from "../contract.ts";
+import type { ModelProviderV5, ProviderId } from "../contract.ts";
 import { heldProvider } from "../held-provider.ts";
+import { modelsSource } from "./provider-source.ts";
 
 /** What a case opens: the harness, its warming and the requests the model got, each as `answer`, `summarize` or `warm`. */
 type World = {
@@ -95,12 +96,12 @@ async function open(
 			promptCache: { value: { retention: "short", warm: true } },
 			authorize: async () => ({ auth: { apiKey: "faux" } }),
 		},
-	} as unknown as InterfaceHeld<typeof ModelProviderV4>;
+	} as unknown as InterfaceHeld<typeof ModelProviderV5>;
 	const provider = heldProvider(held, {
-		models: () => [model],
+		...modelsSource(() => [model]),
 		code: async () => faux.provider,
 		sent: (stream, request) => warming.sent(stream, request),
-		dispatchable: (signal, model) => warming.dispatchable(signal, model),
+		dispatchable: (signal, model, bound) => warming.dispatchable(signal, model, bound),
 	});
 	const models = createModels();
 	models.setProvider(provider);

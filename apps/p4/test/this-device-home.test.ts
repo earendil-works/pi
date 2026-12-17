@@ -1,6 +1,6 @@
 // This device's folders in its own spelling, end to end on p4's real server and a real worker, on whatever system runs
 // it (`/home/…` here, `C:\Users\…` on Windows, where it is the check that p4 works there): a session that names no
-// folder works in This device's home as the machine spells it; one made at a folder typed another way (`C:/…/sub/` on
+// folder works in a new scratch folder on This device as the machine spells it; one made at a folder typed another way (`C:/…/sub/` on
 // Windows) works at the folder as the machine spells it, the same `===` folder a move there names; a session made in a
 // folder below it has its agent's
 // tools work there (a relative `read` finds the file); Files at the home lists, reads and completes what is there, every
@@ -11,6 +11,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	appendedPath,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
@@ -29,6 +30,7 @@ import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files, FolderListing } from "@earendil-works/p4/v1/files";
 import type { LocationInput, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, scratchRootOf } from "@earendil-works/p4/v1/server/environments";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	callAnswer,
@@ -66,10 +68,14 @@ beforeEach(async () => {
 
 afterEach(() => t?.close(context));
 
-/** Makes a session in Pi as the owner, with `input` (a model, a location), as the start screen's make does. */
-function made(input: { model?: ModelChoice; location?: LocationInput }): Promise<SessionId> {
+/** Makes a session in Pi as the owner, with `input` (a model, a folder), as the start screen's make does. */
+function made({ model, location }: { model?: ModelChoice; location?: LocationInput }): Promise<SessionId> {
 	return t.host.root(async (ctx) => {
 		const by = { kind: "person", person: owner.person } as const;
+		const input = {
+			...(model === undefined ? {} : { model }),
+			...(location === undefined ? {} : { location: { kind: "folder", location } as const }),
+		};
 		const session = await makeWorkspace(
 			await ctx.get(Things, {}),
 			SessionWorkspace,
@@ -93,14 +99,17 @@ async function agentOf(session: SessionId, ctx: Ctx<P4Principal>) {
 }
 
 describe("a session on This device", () => {
-	it("that names no folder works in This device's home, spelled as the machine spells it", async () => {
+	it("that names no folder works in a new scratch folder on This device, spelled as the machine spells it", async () => {
 		assert.equal(pathParts(t.home)?.rules.system, SYSTEM, `the home ${t.home} in this system's spelling`);
 		const session = await made({});
 		const location = await asOwner(async (ctx) => {
 			const agent = await agentOf(session, ctx);
 			return until(agent.location, (at) => at !== undefined, within("the session's location", ctx));
 		});
-		assert.deepEqual(location, { machine: device, folder: t.home });
+		const keep = (await t.host.registry(MachineConnections, context)).value;
+		const host = await keep.reach(device, ThisDevice.name, context);
+		assert.ok(host !== undefined, "This device reached");
+		assert.deepEqual(location, { machine: device, folder: appendedPath(scratchRootOf(host), session) });
 	});
 
 	it("at a folder typed another way works where the machine spells it, the same folder a move there names", async () => {

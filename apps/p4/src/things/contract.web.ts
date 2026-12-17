@@ -1,18 +1,17 @@
-// The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), modal routes (`modalRouteView`, `modal-routes.ts`; what the page
-// draws over its main area, `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use
-// (`useThing`, `useWorkspace`; `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's
-// start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
-// `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
-// `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`,
-// `MoveDialog`, `ErrorLine`, `NotAvailable`, `PickerShell`, `TitleRow`;
-// the settings rows', `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
-// (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
-// (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
-// `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
-// (`hosted-view-scope.ts`). Tokens, data and hooks only, in the base's page code (`/v1/web`); the components behind the
-// tokens are the things plugin's (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open
-// page.
+// The things layer's contract for web facets (target §5): `thingPage` and `workspacePage` (`thing-page.ts`), apps
+// (`appView`, `apps.ts`), modal routes (`modalRouteView`, `modal-routes.ts`; what the page draws over its main area,
+// `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`;
+// `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it
+// overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page
+// components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
+// `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`, `MoveDialog`, `ErrorLine`,
+// `NotAvailable`, `PickerShell`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New" recommends
+// (`Recommended`, `recommended.ts`), the options of moving a workspace (`move-options.ts`), the list hooks
+// (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws
+// (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`, `Destination`, `view-host.ts`,
+// `destination.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and
+// hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
+// (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
 
 import type {
 	Context,
@@ -89,7 +88,7 @@ export {
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useKindIcon, useNames } from "./names.ts";
 export { type OverriddenStart, useOverriddenStart } from "./overridden-start.ts";
-export { type OverrideState, overrideStateOf } from "./override-state.ts";
+export { inEffectOf, type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export {
 	type PageContent,
@@ -101,6 +100,7 @@ export {
 } from "./page-view.ts";
 export { useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
+export { usePublicHref } from "./public-href.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {
 	ActionRow,
@@ -124,9 +124,6 @@ export {
 	type InterfaceHeading,
 	InterfaceHeadings,
 	interfaceHeading,
-	type PluginTitle,
-	PluginTitles,
-	pluginTitle,
 	type SettingsManage,
 	type ThingFace,
 	type ThingManage,
@@ -281,7 +278,8 @@ export type ConfirmPopoverProps = {
  * opens) and the act in the danger colour, a refusal above them. While the act is out only its outcome closes it (Back
  * still does, the act's context then aborted, as a `ConfirmSheet`'s); refused, it stays open saying why; done, it
  * closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on
- * (to the next row): then the focus is the owner's.
+ * (to the next row): then the focus is the owner's. The return skips the trigger's own Base UI focus handlers,
+ * so its tooltip stays closed. Tab and hover still open it.
  */
 export const ConfirmPopover = thingsWeb.component<ConfirmPopoverProps>("confirm-popover");
 
@@ -394,13 +392,15 @@ export const Invite = thingsWeb.component<{
 
 /**
  * The people with a role at `workspace`, or on `thing` there (target §18): each party's role, where it is set and why;
- * for a Share holder the role menus, Add people, Invite link, the open links and (a workspace's) Private. With `here`
+ * for a Share holder the role menus, Add access, Invite link, the open links and (a workspace's) Private. With `here`
  * (who has the place open now: a session's people), those first and marked "here now", the reader's row "(you)".
+ * Set `inSheet` when Share is already inside a sheet so Add access can use the same surface.
  */
 export const Share = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly thing?: ThingId;
 	readonly here?: ReadonlySet<PersonId>;
+	readonly inSheet?: boolean;
 }>("share");
 
 /** Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */

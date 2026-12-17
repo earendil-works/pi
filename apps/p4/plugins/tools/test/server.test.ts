@@ -3,14 +3,17 @@
 // once both hold), written and read in the kind's order, each once (the row in SQLite too; an older row naming a tool
 // the kind no longer knows read without it; a Viewer may only read them); a name the kind doesn't know refused (so two
 // lists naming the same tools are one spelling); the row gone with its thing once its delete ran, and removing again is
-// safe.
+// safe. Pi's switches from the files (`policy.value`): read as stored, a file's list converted to the kind's order
+// (each once), one that failed the compile's check left out with its reason, a write answered per field.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/p4/v1";
 import { ids, refused } from "@earendil-works/p4/v1/testing";
+import { valueHooksOf } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 import { seeded, stored, switchOff, type ToolsWorld, toolsWorld } from "./tools-world.ts";
 
@@ -71,16 +74,24 @@ describe("the coding tools on the server", () => {
 	});
 
 	// Astra, recheck: the read deduplicated, the row kept every name it was given.
-	it("writes the row itself in the kind's order, each once", async () => {
+	it("writes the row itself in the kind's order, each once, a switch flipped and a whole list set alike", async () => {
 		const tools = await seeded(n);
 		await switchOff(n, tools, ["bash", "write", "bash"]);
+		const s1 = await n.workspace(ids.session("s1"));
+		const own = await n.thingIn(s1, "Own", { disabled: ["bash", "edit", "bash"] });
 		const db = new DatabaseSync(n.world.path, { readOnly: true });
 		try {
-			const row = db
-				.prepare('select disabled from "pi.tools.coding-store:pi.tools.coding" where codingTools = ?')
-				.get(tools);
+			const query = db.prepare('select disabled from "pi.tools.coding-store:pi.tools.coding" where codingTools = ?');
 			// A JSON column, stored as its text.
-			assert.deepEqual(JSON.parse(String(row?.disabled)), ["write", "bash"], "the row as written");
+			const row = (thing: string) => JSON.parse(String(query.get(thing)?.disabled));
+			assert.deepEqual(
+				[row(tools), row(own)],
+				[
+					["write", "bash"],
+					["edit", "bash"],
+				],
+				"the row as written",
+			);
 		} finally {
 			db.close();
 		}
@@ -130,5 +141,25 @@ describe("the coding tools on the server", () => {
 		const store = await n.host.get(CodingToolsStore, {}, context);
 		await store.remove({ codingTools: own }, context);
 		assert.equal(await stored(n, own), undefined);
+	});
+});
+
+describe("Pi's coding tools from the files", () => {
+	it("read as stored, convert a file's list to the kind's order, and write per field", async () => {
+		const tools = await seeded(n);
+		const hooks = await valueHooksOf(n.host, CodingToolsKind.name);
+		assert.deepEqual(await hooks.read(tools), { disabled: [] });
+		const why = { namespace: "pi.things", key: "policyFieldInvalid", params: [] };
+		assert.deepEqual(
+			await hooks.convert(tools, { disabled: { kind: "given", value: ["bash", "write", "bash"], recorded: false } }),
+			{ disabled: { kind: "converted", value: ["write", "bash"] } },
+			"the kind's order, each once",
+		);
+		assert.deepEqual(await hooks.convert(tools, { disabled: { kind: "invalid", why } }), {
+			disabled: { kind: "leftOut", why },
+		});
+		assert.deepEqual(await hooks.convert(tools, {}), {});
+		assert.deepEqual(await hooks.apply(tools, { disabled: ["write", "bash"] }), { disabled: { kind: "written" } });
+		assert.deepEqual(await hooks.read(tools), { disabled: ["write", "bash"] });
 	});
 });

@@ -37,6 +37,8 @@ describe("a dependent's waiting cause (dependency model §3)", () => {
 			message: "waiting for app.chat(S1): app.catalog is not served here",
 		});
 		expect(cause.error.cause).toBe(root);
+		// A state, not a throw: no frames (a parked object keeps it).
+		expect(cause.error.stack).toBe("ChordError: waiting for app.chat(S1): app.catalog is not served here");
 		// A chain names its nearest blocker and its root only (fix round 1, Opus F1).
 		const chain = waitingFor("app.panel", cause.error);
 		expect(chain.error.message).toBe("waiting for app.panel: app.catalog is not served here");

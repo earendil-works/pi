@@ -1,10 +1,15 @@
 // The AGENTS.md files store (`pi.prompt.agents-files-store`): each thing's switches, one document keyed by its id.
 // All on until first written. Never listed, sorted or searched, so a document, not a table. It checks no caller: the
-// things layer admits them.
+// things layer admits them; each write passes the lock check in its commit (the files may lock Pi's switches).
 
 import { type FacetHost, keyed, method, obj, type P4Principal } from "@earendil-works/p4/v1";
-import { AgentsFilesId, AgentsFilesSwitches, SomeSwitches } from "./contract.ts";
+import { checkLocks, policySnapshot } from "@earendil-works/p4/v1/server";
+import { AgentsFilesId, AgentsFilesKind, AgentsFilesSwitches, SomeSwitches } from "./contract.ts";
 import { promptPlugin } from "./plugin.ts";
+import { setSwitches } from "./switches-policy.ts";
+
+/** The switches of an AGENTS.md files thing never written: all on. */
+export const ALL_ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
 
 /** Every AGENTS.md files thing's switches, by the thing's id; absent until first written (`at`: all on). */
 const Switches = promptPlugin.document("agents-files", {
@@ -12,7 +17,7 @@ const Switches = promptPlugin.document("agents-files", {
 	version: 1,
 	keyed: true,
 	persist: true,
-	initial: () => ({ serverGlobal: true, machineGlobal: true, workingFolder: true }),
+	initial: () => ALL_ON,
 	// Three booleans: each write stores the whole value as a new base, so only the latest is kept and a load replays
 	// nothing.
 	checkpointWhen: () => true,
@@ -39,20 +44,15 @@ export const AgentsFilesStore = promptPlugin.local("agents-files-store", {
 export function serveAgentsFilesStore(host: FacetHost<P4Principal>): void {
 	host.serve(AgentsFilesStore, (_params, self) => {
 		const switches = self.document(Switches);
+		const policy = policySnapshot(self);
 		return {
 			switches,
-			set: async ({ thing, switches: given }, ctx) => {
-				await switches.change(
-					thing,
-					(draft) => {
-						if (given.serverGlobal !== undefined) draft.serverGlobal = given.serverGlobal;
-						if (given.machineGlobal !== undefined) draft.machineGlobal = given.machineGlobal;
-						if (given.workingFolder !== undefined) draft.workingFolder = given.workingFolder;
-					},
-					ctx,
-				);
-				return null;
-			},
+			set: ({ thing, switches: given }, ctx) =>
+				self.tx(async (tx) => {
+					const changes = setSwitches(await tx.draft(switches, thing), given);
+					tx.check(() => checkLocks(policy, AgentsFilesKind.name, thing, changes));
+					return null;
+				}, ctx),
 			clear: async ({ thing }, ctx) => {
 				await switches.retire(thing, ctx);
 				return null;

@@ -15,11 +15,13 @@ import {
 	type IdOf,
 	type LinkRow,
 	type PersonId,
+	type PluginName,
 	type SessionId,
 	type ThingId,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	type Command,
 	type Hold,
@@ -29,10 +31,12 @@ import {
 	useAction,
 	useArchived,
 	useCodeColors,
+	useCollabText,
 	useCommandKeys,
 	useCommandTakes,
 	useComponent,
 	useErrorText,
+	useFilePolicy,
 	useHeld,
 	useHeldEach,
 	useHost,
@@ -56,6 +60,7 @@ import {
 	usePeople,
 	usePerson,
 	usePopup,
+	usePublicHref,
 	useRegistry,
 	useRolePlaces,
 	useScreenId,
@@ -67,7 +72,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
+import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useFileLink } from "@earendil-works/p4/v1/web/files";
 import {
@@ -97,6 +102,8 @@ import {
 	usePersonRoles,
 	usePicker,
 	usePlaceAt,
+	usePluginInfo,
+	usePluginWords,
 	usePrivatePreview,
 	useRoute,
 	useThingFaces,
@@ -119,6 +126,9 @@ import { BellKind, Flag, messages, Places } from "./contract.ts";
 import { hooksProbePlugin } from "./plugin.ts";
 
 /** What the identity probes count, for a test to read. */
+/** The plugins `usePluginInfo`'s fixture shows: a list's names, one array for the page's life. */
+const SHOWN_PLUGINS: readonly PluginName[] = ["pi.things" as PluginName, "pi.chrome" as PluginName];
+
 const counts = {
 	identity: {
 		/** Whether commits are counted (`arm` starts a round afresh). */
@@ -231,6 +241,9 @@ const GROUPS: readonly ListGroup<ListSource, string>[] = [
 ];
 const LIMITS = { group: 5, step: 10 };
 
+/** A shared text's members, for `useCollabText` (no snapshot given: its answer is `none`, the one constant). */
+const TEXT = plugin("p4-test-hooks-probe").text("text");
+
 /** The probe's page slot, for `usePageSlot`. */
 const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 
@@ -243,8 +256,11 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAllPeople: () => useAllPeople(),
 	useArchived: ({ w }) => useArchived(w),
 	useCodeColors: () => useCodeColors(CODE, "txt", SHOWN),
+	useCollabText: () => useCollabText(TEXT, undefined, undefined),
 	useCommandKeys: () => useCommandKeys(Ring),
+	useCommandMenuInput: () => useCommandMenuInput(),
 	useCommandMenuQuery: () => useCommandMenuQuery(),
+	useOpenCommandMenu: () => useOpenCommandMenu(),
 	useCommandTakes: () => useCommandTakes(),
 	useComponent: () => useComponent(PageView),
 	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
@@ -254,6 +270,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useErrorText: () => useErrorText(),
 	// Outside `FileLinks`: no link, the same answer.
 	useFileLink: () => useFileLink("a.txt"),
+	useFilePolicy: () => useFilePolicy(RadiusAccount.name),
 	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }, INFO),
 	useHeldEach: ({ held }) => useHeldEach(Workspace, held, INFO),
 	useHost: () => useHost(),
@@ -300,6 +317,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	},
 	usePageView: () => usePageView(),
 	usePeople: ({ w }) => usePeople(w),
+	usePluginInfo: () => usePluginInfo(SHOWN_PLUGINS),
+	usePluginWords: () => usePluginWords(),
 	usePerson: () => {
 		const me = useMe();
 		return usePerson(me?.kind === "person" ? me.person : undefined, NO_READ);
@@ -314,6 +333,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePopup: () => usePopup(),
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
+	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),

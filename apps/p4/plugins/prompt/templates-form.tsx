@@ -20,7 +20,7 @@ import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
-import { isCommandName } from "./template-file.ts";
+import { unpickable } from "./template-file.ts";
 import { type Template, TemplatesList } from "./templates-list.ts";
 
 /** The templates' texts and data attributes in the shared switch parts. */
@@ -92,10 +92,14 @@ const Templates = memo(function Templates({
 	if (status === "reading") return <Line line="reading" />;
 	if (status === "failed") return <Line line="failed" />;
 	const { offered: kept, taken } = offered(listed.rows, switches);
-	// A name `/` can't type (a space in it, or none) is no pick: left out, saying why.
-	const templates = kept.filter(({ name }) => isCommandName(name));
+	// A name no person can pick (`/` can't type it, or the composer's own command takes it): left out, saying why.
+	const templates = kept.filter(({ name }) => unpickable(name) === undefined);
 	const skipped = [
-		...kept.filter(({ name }) => !isCommandName(name)).map(({ path }) => ({ path, why: t("templateNameUnusable") })),
+		...kept.flatMap(({ name, path }) => {
+			const why = unpickable(name);
+			if (why === undefined) return [];
+			return [{ path, why: why === "untypable" ? t("templateNameUnusable") : t("templateNameCommand", name) }];
+		}),
 		...taken.map(({ path, by }) => ({ path, why: t("nameTaken", by) })),
 	];
 	return (

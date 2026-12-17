@@ -1,7 +1,8 @@
 // A group's page (`group-view.tsx`, the view `pi.things.group`) on page stand-ins (`things-stand-ins.tsx`: the things
-// probe's `group`, Kids with a row in Team's Share), counted from the frames the page sends: its `Group` hold names the group's members, so its first
-// answer carries them and the page sends no follow of its own for them. In a browser (`group-view.test.ts`): the page
-// for each page person on the real store (ERNDL-1768).
+// probe's `group`, Kids with a row in Team's Share), counted from the frames the page sends: its `Group` hold names the
+// group's members, so its first answer carries them and the page sends no follow of its own for them; a member a
+// plugin's roster added says so by the plugin's manifest title (`PluginInfo`). In a browser (`group-view.test.ts`): the
+// page for each page person on the real store (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -9,6 +10,7 @@ import { BACKGROUND_CONTEXT as context, partyKey, type ShareRow } from "@earendi
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInGroup, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 const kids = ids.group("kids");
@@ -63,6 +65,33 @@ afterEach(async () => {
 });
 
 describe("a group's hold on stand-ins", () => {
+	it("directs changes to a synced group's provider below its Pi role", async () => {
+		page = await thingsProbe(
+			"group",
+			{ g: kids },
+			{
+				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				tree: TREE,
+				groups: [
+					{
+						...KIDS,
+						info: {
+							...KIDS.info,
+							managedBy: { kind: "provider", name: "synced-groups/pi.radius/radius/example" },
+						},
+						ticks: [],
+					},
+				],
+			},
+		);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-group-used-in]")));
+		assert.match(
+			document.body.textContent ?? "",
+			/Managed by (?:Radius|pi\.radius)\. Change this group and its members there\./,
+		);
+		assert.ok(document.querySelector("[data-things-group-delete]") === null);
+	});
+
 	// ERNDL-1476: the page's hold names the group's members, so its first answer carries them.
 	it("names its members: no follow of its own", async () => {
 		page = await thingsProbe(
@@ -83,5 +112,35 @@ describe("a group's hold on stand-ins", () => {
 		assert.equal(groups.length, 1, "one hold of the group");
 		const follows = page.frames.sent().filter((frame) => frame.kind === "follow" && frame.id === groups[0]!.id);
 		assert.deepEqual(follows, [], "no follow of the group's members after their first answer");
+	});
+
+	it("names a member's roster by its plugin's manifest title", async () => {
+		const synced: StandInGroup = {
+			...KIDS,
+			members: [
+				{
+					person: leo,
+					name: "Leo",
+					source: { kind: "provider", name: "synced-groups/acme.directory/kids" },
+					removable: false,
+				},
+			],
+		};
+		page = await thingsProbe(
+			"group",
+			{ g: kids },
+			{
+				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				tree: TREE,
+				groups: [synced],
+				serve: [pluginInfoStandIn([infoOf("acme.directory", "Directory")])],
+			},
+		);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector(`[data-things-member="${leo}"]`)?.textContent?.includes("From Directory"),
+				"the roster's plugin by its title",
+			),
+		);
 	});
 });

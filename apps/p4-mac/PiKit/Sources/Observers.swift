@@ -32,6 +32,12 @@ enum WindowNotification: CaseIterable {
 	case willBeginSheet
 	/// A sheet on the window ended.
 	case didEndSheet
+	/// The window became the key window.
+	case didBecomeKey
+	/// The window went to the Dock.
+	case didMiniaturize
+	/// The window came back from the Dock.
+	case didDeminiaturize
 }
 
 /// A notification of any menu, or of the app.
@@ -42,6 +48,8 @@ enum AppNotification: CaseIterable {
 	case menuDidEndTracking
 	/// The app became the active app.
 	case didBecomeActive
+	/// The app stopped being the active app.
+	case didResignActive
 }
 
 /// The notifications and key-value changes one owner follows, removed together.
@@ -130,6 +138,9 @@ final class Observers<Owner: AnyObject> {
 					case .didExitFullScreen: NSWindow.didExitFullScreenNotification
 					case .willBeginSheet: NSWindow.willBeginSheetNotification
 					case .didEndSheet: NSWindow.didEndSheetNotification
+					case .didBecomeKey: NSWindow.didBecomeKeyNotification
+					case .didMiniaturize: NSWindow.didMiniaturizeNotification
+					case .didDeminiaturize: NSWindow.didDeminiaturizeNotification
 					}
 				observe(name, object: window, action)
 			case .app(let notification):
@@ -138,6 +149,7 @@ final class Observers<Owner: AnyObject> {
 					case .menuDidBeginTracking: NSMenu.didBeginTrackingNotification
 					case .menuDidEndTracking: NSMenu.didEndTrackingNotification
 					case .didBecomeActive: NSApplication.didBecomeActiveNotification
+					case .didResignActive: NSApplication.didResignActiveNotification
 					}
 				observe(name, object: nil, action)
 			}
@@ -153,9 +165,13 @@ final class Observers<Owner: AnyObject> {
 		case .window(.didExitFullScreen, let window): observeMessage(.didExitFullScreen, of: window, action)
 		case .window(.willBeginSheet, let window): observeMessage(.willBeginSheet, of: window, action)
 		case .window(.didEndSheet, let window): observeMessage(.didEndSheet, of: window, action)
+		case .window(.didBecomeKey, let window): observeMessage(.didBecomeKey, of: window, action)
+		case .window(.didMiniaturize, let window): observeMessage(.didMiniaturize, of: window, action)
+		case .window(.didDeminiaturize, let window): observeMessage(.didDeminiaturize, of: window, action)
 		case .app(.menuDidBeginTracking): observeMessage(.didBeginTracking, of: NSMenu.self, action)
 		case .app(.menuDidEndTracking): observeMessage(.didEndTracking, of: NSMenu.self, action)
 		case .app(.didBecomeActive): observeMessage(.didBecomeActive, of: NSApplication.self, action)
+		case .app(.didResignActive): observeMessage(.didResignActive, of: NSApplication.self, action)
 		}
 	}
 

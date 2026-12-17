@@ -8,7 +8,7 @@
 //      other 99; main lists the 100 flags), the same at every round (nothing may be rebuilt).
 //   5. 100 ticks, everything and one alternating (all rebuilt).
 // Each case reports its time per object (median of the rounds after the warm-up).
-// Run by hand from packages/chord (not in CI), through heavy.sh bench:
+// Run by hand from packages/chord (not in CI), on an otherwise idle machine:
 //   node --conditions=source --experimental-strip-types test/bench/admission-names.ts [N=100] [rounds=60]
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";

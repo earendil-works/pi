@@ -14,11 +14,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
-import { pathTo } from "../../../test/page-tools.ts";
+import { pathTo, pickHome } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { fills, setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 
@@ -33,9 +33,9 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate("location.search"), "?app=pi.coding.app");
 			await browser.screenshot(join(SHOTS, "coding-session-phone.png"));
 			await w.page.open(w.at([w.pi, w.p3]));
-			// The project's start: a new session there starts in the project's folder.
+			// The project's start: a new session there starts in the project's folder (unnamed, "Change folder" beside it).
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "~/p3 on This device"`,
+				`document.querySelector("[data-coding-project] [data-coding-start-change-folder]") !== null`,
 			);
 			await browser.screenshot(join(SHOTS, "coding-project-phone.png"));
 			await w.page.open(w.at([w.pi]));
@@ -116,7 +116,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);
 			await browser.settled("[data-coding-drawer]");
-			await browser.click(`[data-coding-drawer] [data-coding-row='${w.deployFix}'] ~ [data-coding-more]`);
+			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
 			const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${w.deployFix}"]`;
 			await browser.wait(
@@ -138,12 +138,12 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const notebook = await w.page.server.host.root(
+				const plan = await w.page.server.host.root(
 					async (ctx) =>
 						(
 							await makeThing(
 								await ctx.get(Things, {}),
-								NotesKind,
+								DocumentKind,
 								{ workspace: w.p3, name: "Plan", input: {}, by: BY },
 								ctx,
 							)
@@ -151,33 +151,33 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					context,
 				);
 				const place = pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app");
-				const thing = pathTo([w.pi, w.p3], `/t/${notebook}/-/~settings?app=pi.coding.app`);
+				const thing = pathTo([w.pi, w.p3], `/t/${plan}/-/~settings?app=pi.coding.app`);
 				const here = (path: string) =>
 					browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
 				const absent = (selector: string) =>
 					browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)}) === null`);
 				await w.page.open(place);
 				// The place's face: its Move, Archive and Delete are its rail row's.
-				await browser.wait(`document.querySelector('[data-things-row="${notebook}"]') !== null`);
+				await browser.wait(`document.querySelector('[data-things-row="${plan}"]') !== null`);
 				for (const row of ["[data-things-move-open]", "[data-things-archive]", "[data-things-delete-place]"])
 					assert.equal(await absent(row), true, row);
 				// The row: the thing's Settings face, one step.
 				const before = (await browser.history()).index;
-				await browser.click(`[data-things-row="${notebook}"]`);
+				await browser.click(`[data-things-row="${plan}"]`);
 				await here(thing);
 				assert.equal((await browser.history()).index, before + 1, "one step");
 				await browser.back();
 				await here(place);
 				// Its ⋯: the row sheet, with no Settings row (the row goes there) and Open for its view.
-				await browser.click(`[data-things-row-more="${notebook}"]`);
+				await browser.click(`[data-things-row-more="${plan}"]`);
 				await browser.wait(
-					`document.querySelector('[data-things-thing-sheet="${notebook}"] [data-things-row-view]') !== null`,
+					`document.querySelector('[data-things-thing-sheet="${plan}"] [data-things-row-view]') !== null`,
 				);
 				assert.equal(await absent("[data-things-row-open]"), true, "no Settings row on the sheet");
 				await browser.back();
 				await browser.wait(`document.querySelector("[data-things-thing-sheet]") === null`);
 				// The thing's face: Rename starts the edit of its own head's name; Move and Delete there too.
-				await browser.click(`[data-things-row="${notebook}"]`);
+				await browser.click(`[data-things-row="${plan}"]`);
 				await here(thing);
 				await browser.wait(`document.querySelector("[data-things-manage] [data-things-move-open]") !== null`);
 				await browser.click("[data-things-manage] [data-things-rename-start]");
@@ -192,9 +192,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-things-manage] [data-things-delete]");
 				await browser.click("[data-things-confirm-delete] [data-things-confirm-go]");
 				await here(place);
-				const left = await w.store(async (store, ctx) =>
-					(await store.placeOf(notebook, ctx)) === undefined ? 0 : 1,
-				);
+				const left = await w.store(async (store, ctx) => ((await store.placeOf(plan, ctx)) === undefined ? 0 : 1));
 				assert.equal(left, 0, "deleted");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
@@ -256,13 +254,12 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-new-entry='pi.coding.project']");
 			const folder = "[data-coding-folder] [data-sessions-location]";
 			await browser.wait(`document.querySelector(${JSON.stringify(folder)}) !== null`);
-			await browser.click(folder);
-			await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
-			await browser.click("[data-sessions-location-home]");
+			await pickHome(browser, folder);
 			await browser.wait(`document.querySelector("[data-things-make-go]:not([disabled])") !== null`);
 			await browser.click("[data-things-make-go]");
+			// The project made, its own folder Home: none named, "Change folder" beside it.
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "~ on This device"`,
+				`document.querySelector("[data-coding-project] [data-coding-start-change-folder]") !== null`,
 			);
 			assert.ok((await browser.evaluate<string>("location.search")) === "?app=pi.coding.app");
 			await browser.back();

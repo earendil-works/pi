@@ -26,9 +26,28 @@ const LIVE = { archivedAt: NOT_ARCHIVED } as const;
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
 
+/** What a thing runs and its mark (`tables.ts` version 3): every judgement of a row reads them. */
+const RUNS = ["runsState", "runs", "runsMark"] as const;
+
+// A thing's row with what it runs (`runs-facts.ts`: every judgement of a row reads them); a kind's things (index
+// `by_kind`: a change of its policy judges them again).
 const THINGS = {
 	where: LIVE,
-	columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "fixed", ...FACTS],
+	columns: [
+		"thing",
+		"kind",
+		"name",
+		"view",
+		"madeByKey",
+		"madeAt",
+		"fixed",
+		"keptBy",
+		"keptLayer",
+		"keptFile",
+		...FACTS,
+		...RUNS,
+	],
+	indexes: { byKind: byEq("kind") },
 } as const;
 
 const WORKSPACES = {

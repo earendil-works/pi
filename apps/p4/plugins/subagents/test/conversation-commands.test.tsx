@@ -146,7 +146,7 @@ describe("the subagents' conversation commands", () => {
 		);
 		await offeredIn(page, A, "Switch conversation…");
 		await pick(page, "Switch conversation…");
-		await waitFor(() => assert.deepEqual(choices(), ["✓ Main conversation", "reviewerworking", "writer"]));
+		await waitFor(() => assert.deepEqual(choices(), ["✓ Main conversation", "reviewerWorking", "writer"]));
 		await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "wri");
 		await waitFor(() => assert.deepEqual(rows(), ["writer"]));
 		await pick(page, "writer");

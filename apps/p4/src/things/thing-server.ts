@@ -17,6 +17,7 @@ import {
 	memberNames,
 	type NativeWatchable,
 	type P4Principal,
+	type Schema,
 	type Self,
 	type ThingId,
 	type WorkspaceId,
@@ -30,7 +31,10 @@ import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf, type VersionMappings } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { kindFactsOf } from "./kind-facts.ts";
+import { PolicyPush } from "./policy-push.ts";
 import { type RestoreGate, ThingRestores } from "./restores.ts";
+import { deletedWithTexts, serveThingText, type TextOf } from "./thing-text.ts";
 import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -48,7 +52,13 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
  * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), its hooks, and
  * its own mappings for its older versions (of a kind implementing interface `F`: only what its interface leaves).
  */
-export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHooks<I, KindId<C, F>> & {
+export type ThingImplementation<
+	C extends Contract,
+	I,
+	F = undefined,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+> = ServerHooks<I, KindId<C, F>, P, V> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
 	/**
@@ -57,6 +67,11 @@ export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHo
 	 */
 	// `NoInfer`: the kind is inferred from `Kind`, so a value of another kind is the error, not the kind.
 	readonly values?: readonly ValueOf<{ readonly contract: NoInfer<C>; readonly "~interface"?: NoInfer<F> }>[];
+	/**
+	 * Its shared texts (`<plugin>Plugin.textServer` of this kind, target §4 "A text per thing"): each owner and store
+	 * served here, and a thing's text retired with it, after the kind's own `deleted` and its values.
+	 */
+	readonly texts?: readonly TextOf<{ readonly contract: NoInfer<C> }>[];
 	/**
 	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
 	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
@@ -87,10 +102,16 @@ type NamesOf<H> = H extends {
 	: never;
 
 /** Serves kind `Kind` on `host`: registers its data and hooks, and serves its object with the one admission. */
-export function thingServer<C extends Contract, I, F = undefined>(
+export function thingServer<
+	C extends Contract,
+	I,
+	F = undefined,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+>(
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, I, F>,
-	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F>,
+	{ implement, accepts, values = [], texts = [], ...hooks }: ThingImplementation<C, I, F, P, V>,
 ): void {
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
@@ -99,12 +120,19 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	const registered: RegisteredKind = {
 		...Kind.info,
 		served: servedOf(served.bindable),
+		policy: kindFactsOf(Kind.info, hooks.policy),
 	};
 	const owners = values.map((value) => value["~owner"]);
 	for (const owner of owners) {
 		// Declaration policy: a value is served only with its own kind, whose `deleted` retires it.
 		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: thing value ${owner.name} is of kind ${owner.kind}`);
 		serveThingValue(host, owner);
+	}
+	const textOwners = texts.map((text) => text["~owner"]);
+	for (const owner of textOwners) {
+		// Declaration policy: a text is served only with its own kind, whose `deleted` retires it.
+		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: text ${owner.name} is of kind ${owner.kind}`);
+		serveThingText(host, owner);
 	}
 	// The process's running calls (`calls.ts`), as this kind's contributor object declares them: once per kind and load,
 	// not once per thing object (a registry read in each object's factory would cost about 780 bytes per held object).
@@ -128,14 +156,20 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		restores = self.registry(ThingRestores);
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		const { making, deleted, ...rest } = hooks as ServerHooks<unknown>;
+		const { making, deleted, ...rest } = hooks as ServerHooks<unknown, ThingId, unknown>;
 		self.contribute(KindHooks, {
 			kind: Kind.name,
 			...(rest as RegisteredHooks),
 			makingThing: making,
-			deleted: owners.length === 0 ? deleted : deletedWithValues(deleted, owners),
+			deleted: deletedWithTexts(owners.length === 0 ? deleted : deletedWithValues(deleted, owners), textOwners),
 		});
 	});
+	// A seeded kind taking values from the files: its pusher, held while the kind's plugin is loaded (`policy-push.ts`),
+	// by an object of its own: the pusher waits for the things store, which the kind's registration mustn't.
+	if (hooks.policy?.value !== undefined)
+		contribute(host, `${Kind.name}.push`, (self) => {
+			self.get(PolicyPush, { kind: Kind.name });
+		});
 	// Every method of the object runs counted (target §22): its methods' names, read once per kind; an older holder's
 	// replacement of a removed method too, as the call it stands for.
 	const { methods } = memberNames(Kind.contract);

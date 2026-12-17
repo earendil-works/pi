@@ -6,6 +6,7 @@
 import type { TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { type Context, withAbortSignal, withoutAbortSignal, withTelemetry } from "../context/index.ts";
 import { ChordError, isChordError, PluginError, type Principal } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import type { Draft } from "../delta/index.ts";
 import type { CommitPersistence, JsonObject, Tx } from "../documents/index.ts";
 import type { Documents, SealToken, Transaction } from "../documents/internal.ts";
@@ -342,7 +343,8 @@ export class Job implements JobHandle<JsonValue, unknown, JsonValue | undefined>
 	#failed(run: JobRun, invocation: Invocation, error: unknown): Settled {
 		if (invocation.abort.signal.aborted) return { kind: "failed", error: { kind: "aborted", reason: "abort" } };
 		this.#records.report({ kind: "job_failed", id: run.id, error });
-		const thrown = isChordError(error) || error instanceof PluginError ? error : internal(error);
+		// Kept as the run's outcome (and handed to its `finish`): an inert copy; the report got the error itself.
+		const thrown = keptError(isChordError(error) || error instanceof PluginError ? error : internal(error));
 		return { kind: "failed", error: { kind: "threw", error: thrown } };
 	}
 

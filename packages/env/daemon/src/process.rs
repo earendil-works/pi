@@ -128,14 +128,17 @@ pub fn run(
         return Err(abandon(child, error));
     }
     let (input, inputs) = mpsc::channel::<Input>();
-    let mut stdin = child.stdin.take().unwrap();
+    let mut stdin = match sys::PipeWriter::new(child.stdin.take().unwrap()) {
+        Ok(stdin) => stdin,
+        Err(error) => return Err(abandon(child, error)),
+    };
     let started = {
         let stop = stop.clone();
         thread::Builder::new().spawn(move || {
             for input in inputs {
                 match input {
                     Input::Data(bytes) => {
-                        if !sys::write_pipe(&mut stdin, &bytes, &stop) {
+                        if !stdin.write_all(&bytes, &stop) {
                             return;
                         }
                     }

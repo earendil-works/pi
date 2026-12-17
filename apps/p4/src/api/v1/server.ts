@@ -18,17 +18,31 @@ import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
 import type { P4Principal } from "../../app.ts";
+import type { AppliedFolder, AppliedIdentity } from "../../applied-plugins.ts";
+import type { ServerConfig } from "../../config/config-file.ts";
 import type { FailedStart } from "../../files.ts";
+import type { NameScope, PluginRows } from "../../plugin-rows.ts";
+import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
-import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
+import type { FolderPath, PluginName, SessionId, SignInId } from "./shared/ids.ts";
+import type { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
+import type { PluginOrigin } from "./shared/plugin-manifest.ts";
 import type {
 	ApplyRecord,
 	BaseComparison,
+	ChangeAnswer,
 	HostFailures,
 	PluginMarks,
 	PluginRow,
+	PluginRowKey,
+	PluginSourceKey,
+	PluginSwitch,
+	PluginsPolicy,
 	ProblemRow,
+	RecheckAnswer,
+	SourceOutcomeEntry,
+	SwitchRequest,
 } from "./shared/plugin-state.ts";
 // `/v1` evaluates first: the things layer's files this module exports import it and call its `plugin()` at their top
 // level, so a module whose first import is this one finds `/v1` loaded.
@@ -37,13 +51,9 @@ import "./index.ts";
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
 // gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
 export { uuidv7 } from "@earendil-works/chord";
-// Chord Delta's ops, for a store that takes changes as ops from a page or a model (the HTML widgets' state): checked at
-// the boundary (`assertDeltaOp`) and applied to a value (`applyDeltaImmutable`).
-export {
-	applyImmutable as applyDeltaImmutable,
-	assertValidOp as assertDeltaOp,
-	type Op as DeltaOp,
-} from "@earendil-works/chord/delta";
+// Chord Delta's ops, for a store that takes changes as ops from a page or a model (the HTML widgets' state), checked at
+// the boundary (`assertDeltaOp`); the store applies them through its document's draft.
+export { assertValidOp as assertDeltaOp, type Op as DeltaOp } from "@earendil-works/chord/delta";
 export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
 export { isJsonValue } from "@earendil-works/chord/json";
@@ -77,24 +87,25 @@ export {
 } from "@earendil-works/chord/workers/child";
 // Durable's and pi-ai's roots whole, tied to the versions p4 pins.
 export * from "@earendil-works/pi-ai";
-// pi-ai's names of the server's variables holding a provider's API key (`findEnvKeys`), for the login import's
-// server facet.
-export { findEnvKeys } from "@earendil-works/pi-ai/compat";
 // When pi-ai's built-in model data was generated, read from its manifest alone (no provider loaded): a remote catalog
 // is used only when it is newer.
 export { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/model-data-generated-at";
 // OpenRouter's per-key model list over a catalog, without loading the provider or its model data: a login's own catalog
 // (the providers plugin's account catalogs).
 export { personalizeOpenRouterCatalog } from "@earendil-works/pi-ai/providers/openrouter-user-models";
+// The page a browser lands on after an OAuth redirect, as pi-ai's own sign-ins show it: Auth's callback and every other
+// return a plugin serves look the same.
+export { OAUTH_PAGE_STYLE, type OAuthPageOptions, oauthPageHtml } from "@earendil-works/pi-ai/utils/oauth-page";
 export * from "@earendil-works/pi-durable";
 // Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
 // target and its data directory).
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
-// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there
-// with plain pipes (`openProcess`), their kept terminals (`keptTerminals`, below) and the HTTP requests sent from them
-// (`connectionFetch`, a machine host's `fetch`: `pi-env http` on its connection); the daemons it starts are found by
+// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there with
+// plain pipes (`openProcess`), their kept terminals (`keptTerminals`, below) and the HTTP requests sent from them
+// (`connectionFetch`, a machine host's `fetch`: `pi-env http` on its connection), and where a machine's uploads go
+// (`envPathsOn` for This device, `remoteUploadsDir` from a daemon's `hello`); the daemons it starts are found by
 // `piEnvDaemons` (exported below).
 export {
 	type AttachTerminalOptions,
@@ -104,6 +115,7 @@ export {
 	type ConnectionFetch,
 	closeTerminal,
 	connectionFetch,
+	envPathsOn,
 	forgetHostKey,
 	type KeptTerminal,
 	LocalExecutionEnv,
@@ -113,6 +125,7 @@ export {
 	RemoteExecutionEnv,
 	type RemotePlatform,
 	type RemoteTerminal,
+	remoteUploadsDir,
 	type SshConnectOptions,
 	type SshTarget,
 	scanHostKey,
@@ -125,7 +138,8 @@ export {
 } from "@earendil-works/pi-env";
 // pi-mcp's client, for the MCP servers Pi's server connects to (the mcp plugin): over HTTP or as a program on This
 // device, with the errors a failed connect tells apart and the revision whose tool changes need a subscription; and a
-// server's namespace as pi names it, which a server's key (its sign-in's) starts with.
+// server's namespace as pi names it, which a server's key (its sign-in's) starts with; the check of one entry of pi's
+// `mcpServers` shape (this Pi's `mcp.json`).
 export {
 	McpAuthRequiredError,
 	McpClient,
@@ -140,6 +154,7 @@ export {
 	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,
+	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";
 // pi-mcp's OAuth, for the MCP servers that sign in (the mcp plugin): the sign-in's two halves with the loopback address
 // the browser returns to, a server's challenge, the errors a sign-in tells apart, and the auth provider a connection
@@ -164,39 +179,81 @@ export {
 // response's status): a Radius machine's channel.
 export { WebSocket } from "ws";
 export { callerKey } from "../../app.ts";
+// A plugin's own config file (target §28): declared in its facet, followed in its objects, reported per entry.
+export {
+	type ConfigCandidates,
+	type ConfigCheck,
+	type ConfigEntryReport,
+	type ConfigFile,
+	type ConfigFileDef,
+	type ConfigFileOptions,
+	ConfigFiles,
+	type ConfigFileToken,
+	type ConfigGeneration,
+	type ConfigReport,
+	type ConfigState,
+	configFile,
+	defineConfigFile,
+	type LayerRead,
+	type ServerConfig,
+	type SourceRead,
+} from "../../config/config-file.ts";
+export { type ConfigDisplay, type ShownValue, shownValue } from "../../config/display.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
 export { completeStaged, type FailedStart, stagedDir, unmarkStaged } from "../../files.ts";
 // The one minting point of a placed folder (`FolderPath`): a typed path as its machine spells it, through its env.
 export { placedFolder } from "../../placed-folder.ts";
+// The plugins' rows as server code looks them up (`ServerRuntime.plugins.rows()`), and which folder each kind runs.
+export type { AppliedFolder, AppliedIdentity, NameScope, PluginRows };
 // The one reader of a plugin's own files (its README, CHANGELOG and `docs/` topics), at a location `rows()` gives.
 export {
 	type FileStat,
 	listPluginTopics,
 	type PluginFile,
 	type PluginLocation,
+	pluginTopicNames,
 	readPluginFile,
 	statPluginFile,
 	type TopicEntry,
 } from "../../plugin-files.ts";
+// The base's plugin sources as the control plugin uses them (`ServerRuntime.plugins.sources`, target §21 "Plugin
+// sources").
+export type { SourceCase } from "../../plugin-sources/effective.ts";
+export type { ListedSource, ListedState, SourcesListing } from "../../plugin-sources/listing.ts";
+export type { PluginSources, RequestRead, Submitted } from "../../plugin-sources/plugin-sources.ts";
+export type { SourceChange } from "../../plugin-sources/publication.ts";
+export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
+export type { Block } from "../../things/block.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
 	Gives,
 	givesTo,
 	HasWorkspaceOfKind,
+	Judged,
+	KeptDeclarations,
+	KeptRow,
+	LockedKeeps,
 	OneThing,
 	OwnerAccess,
 	People,
 	PersonsRemoved,
 	type PersonsRemovedStep,
+	type PluginGroupSource,
+	PluginGroupSources,
+	PluginRosterScope,
+	type PublicAddress,
+	PublicAddresses,
 	Redeemed,
 	RefusalReason,
 	RestoreId,
+	RolePersons,
 	Spent,
+	ThingBlocks,
 	type ThingCleanup,
 	ThingCleanups,
 	ThingInterfaces,
@@ -210,18 +267,63 @@ export {
 // claim, a kept removal's check), for the keepers' and policy's server code.
 export { KeptClaim, KeptFrom, KeptRemoval, NEW_AGENTS } from "../../things/contract.ts";
 export type {
+	Applied,
+	Converted,
+	Current,
+	FieldInput,
+	FieldValues,
+	PolicyHooks,
+	RunsHooks,
 	ServerHooks,
+	ThingMaking,
 	WorkspaceHooks,
 	WorkspaceMade,
 	WorkspaceMaking,
 	WorkspaceMakingAnswer,
 	WorkspaceThing,
 } from "../../things/hooks.ts";
+export {
+	type KeepSpec,
+	type KeptEntry,
+	type KeptState,
+	keepThingsFrom,
+	keptEntry,
+	type LayerEntry,
+	type LayerValue,
+} from "../../things/keep-from-file.ts";
+export { staleConfig } from "../../things/kept.ts";
 export { KeptDeclaration } from "../../things/kept-declaration.ts";
 export { serveMarks } from "../../things/my-marks.ts";
 export { admitOwner } from "../../things/owner-access.ts";
+// Device policy (target §4, "Policy"): what a restrictable kind's owner writes and judges with.
+export {
+	bindsServer,
+	blockMessage,
+	checkLocks,
+	type LockedKeep,
+	type PolicyNow,
+	type PolicySlice,
+	policyNow,
+	policyRefusal,
+	policySlice,
+	runBlock,
+	sameSlice,
+	storeWork,
+	type Writer,
+	writeBlock,
+} from "../../things/policy.ts";
+export { sameRuns, type ThingRuns } from "../../things/policy-compile.ts";
+export { effectsOpen, policySnapshot } from "../../things/policy-serve.ts";
+export { raiseAsServer, serveRequestTypes } from "../../things/request-server.ts";
 export type { Requirement } from "../../things/requires.ts";
 export { serveSelections } from "../../things/selection-list.ts";
+export {
+	documentSource,
+	type SourceArgs,
+	type SourceEdits,
+	type TextSource,
+	type TextStoreHandle,
+} from "../../things/text-source.ts";
 export { type InterfaceHolder, thingAs } from "../../things/thing-as.ts";
 export { thingInterface } from "../../things/thing-interface.ts";
 export {
@@ -236,7 +338,14 @@ export {
 	thingServer,
 	workspaceServer,
 } from "../../things/thing-server.ts";
-export { keyedThingId, makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/things-object.ts";
+export {
+	keyedThingId,
+	makeThing,
+	makeWorkspace,
+	setRowFacts,
+	thingIdFor,
+	thingNamed,
+} from "../../things/things-object.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./shared/check-value.ts";
 export * from "./shared/control.ts";
@@ -246,11 +355,10 @@ export { SessionAccess } from "./shared/session-access.ts";
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
 	/**
-	 * The Pi's config directory: what a person writes, `pi.json`, the plugin root `plugins/` and a plugin's own file there
-	 * (the commands plugin's `keybindings.json`). Plugins read it, never write it. A stopgap until the configuration
-	 * work's `configFile` reads such files for plugins.
+	 * The config files (target §28): `pi.json`'s state, a declared file's state and follow by its definition, the fence
+	 * and reports by its name, reconciliation, `check` and the reports `p4 config` shows.
 	 */
-	readonly configDir: string;
+	readonly config: ServerConfig;
 	/** The Pi's data directory (a real path, private): its stores, sign-ins and sockets. */
 	readonly dataDir: string;
 	/** The Pi's state directory (a real path, private): the background server's log. */
@@ -265,7 +373,7 @@ export type ServerRuntime = {
 	readonly modelCatalogOrigin: string | null;
 	/**
 	 * This device's home folder (the server option `home`, `os.homedir()` unless given), a real path: the folder `~`
-	 * names on This device, where a new session works unless it names another.
+	 * names on This device.
 	 */
 	readonly home: FolderPath;
 	/**
@@ -288,19 +396,49 @@ export type ServerRuntime = {
 	readonly workerIdleMs: number;
 	/** The worker plugins' current scripts: what a worker starts with, and what a reload ships. */
 	workerScripts(context: Context): Promise<readonly PluginScript[]>;
+	/**
+	 * The plugins excluded on purpose (off, denied), from the discovery Chord installed, sorted: what other plugins
+	 * contribute to their registries or wait for of their types is expected, and each host's reporter drops it
+	 * (a worker gets them from its runner with its start and whenever they change).
+	 */
+	excluded(): readonly PluginName[];
 	/** Where the server listens, once it does. */
 	listening(): ListenAddress | undefined;
 	/**
 	 * The base's one apply path (the control plugin's `apply` command and `ControlPlugins`' `apply()`): builds the
 	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
-	 * records the outcome and answers it (`ApplyResult`). It first waits for the bases' records (a release records
-	 * none), bounded by `context` and the server's close. Applies run one at a time: a call waits for the previous one;
-	 * one whose context aborts before its rollout's first step builds or rolls out nothing, and one aborted later stops
-	 * waiting while its rollout runs to its end and is recorded.
+	 * records the outcome and answers it (`ApplyResult`). It takes its turn among the changes of what runs
+	 * (`plugins.change`), one at a time: a call waits for the one before it. It first waits for the bases' records (a
+	 * release records none), bounded by `context` and the server's close; one whose context aborts before its rollout's
+	 * first step builds or rolls out nothing, and one aborted later stops waiting while its rollout runs to its end and
+	 * is recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
-	/** The base's live view of plugins, for the control plugin's `ControlPlugins` (target §21). */
-	readonly plugins: PluginsView;
+	/** The base's live view of plugins, for the control plugin's `ControlPlugins` (target §21), and its changes. */
+	readonly plugins: PluginsView & {
+		/**
+		 * Runs `change` at its turn: one change of what runs at a time (Apply among them), each to settlement: its write,
+		 * then a rollout of what committed changes owe, paid only by a rollout that delivered it. `context` bounds the
+		 * wait for the turn (aborted before it: the change is dropped, nothing written) and then only the wait for the
+		 * answer: from its turn on the change runs in the server's own context to its end.
+		 */
+		change: {
+			(change: PublishChange, context: Context): Promise<SettledAnswer>;
+			(change: PluginChange, context: Context): Promise<ChangeAnswer>;
+		};
+		/**
+		 * Check again on plugin folder `key` (`ControlPlugins.recheck`): at its turn among the changes, a targeted apply
+		 * of the folder and the folders claiming its name, with no other pending edit; refused with why, nothing built,
+		 * where its name moved to another folder (also while it was checked), two folders claim it, only a copy the Pi's
+		 * own shadows holds it, or it is no longer listed.
+		 */
+		recheck(key: PluginRowKey, context: Context): Promise<RecheckAnswer>;
+		/**
+		 * The plugin sources (target §21, "Plugin sources"): the effective list followed, a request read from text, the
+		 * inert preview, and every change of a source after the start through `submit`, at its turn of `change`.
+		 */
+		readonly sources: PluginSources;
+	};
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
 	 * that order for each worker (what `ControlPlugins`' `failures` shows of each running worker). Reports of two
@@ -349,6 +487,13 @@ export type ServerRuntime = {
 	/** The background server's log file: its output and its supervisor's lines (`p4 paths`' `log`). */
 	readonly log: string;
 	/**
+	 * Writes a plugin repository on the server's machine against this p4 (`p4 plugin new`'s scaffold, the control
+	 * plugin's `plugin-new` and the agents' `new`): its folder new, outside every plugin root of every Pi of this machine
+	 * (`~/…` read in `home`), its name no plugin's of this Pi. Refused (`invalid`) as the scaffold refuses, all or
+	 * nothing; answers the folder's real path and the files written.
+	 */
+	newPlugin(request: NewPluginArgs, context: Context): Promise<MadePlugin>;
+	/**
 	 * Closes every open link of sign-in `signIn` (the base records each signed-in person's link under its
 	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.
 	 */
@@ -362,12 +507,32 @@ export type ServerRuntime = {
 export type PluginsView = {
 	/** The plugins' marks (Chord's `Plugins.state`), followed through a watch: following them reads nothing. */
 	readonly marks: FollowAttach<PluginMarks>;
-	/** The last discovery's plugins and problems, as rows: a new value only when a row changed. */
+	/**
+	 * The last judged discovery's plugin folders (chosen, refused and shadowed, with their manifests and verdicts) and
+	 * Chord's problems, as rows: a new value only when a row changed.
+	 */
 	readonly discovery: FollowAttach<DiscoveryRows>;
+	/** The last judged discovery's rows and lookups, with the applied identity (synchronous: never a followed value). */
+	rows(): PluginRows;
+	/** Which folder each host kind runs under each Chord name, as each kind's baseline and deliveries left it. */
+	readonly applied: FollowAttach<AppliedIdentity>;
 	/** Each host that runs, with its plugins failing there now. */
 	readonly failures: FollowAttach<HostFailures[]>;
 	/** The last settled apply (`null` until the first), the record `apply` answers. */
 	readonly lastApply: FollowAttach<ApplyRecord | null>;
+	/** What committed changes still owe (`OwedState`), apart from the plugins' pending edits: a new value per change. */
+	readonly owed: FollowAttach<OwedState>;
+	/**
+	 * Each listed plugin's switch as the committed switches and the Pi's `pi.json` set it now, whatever is owed or
+	 * delivered (`SwitchProjection`): what the Plugins page, `p4 plugin list` and the agents' list show, published at
+	 * each commit (also one that rolls nothing out) and each installed discovery.
+	 */
+	readonly projection: FollowAttach<SwitchProjection>;
+	/**
+	 * The device policy over plugins: whether the owner's plugin roots load (fixed at the start), and what the device
+	 * policy's files now would change at the next start (a new value only when that changes).
+	 */
+	readonly policy: FollowAttach<PluginsPolicy>;
 	/**
 	 * Starts recording the bases now, if nothing started it (no wait): the marks' `base` names a base edit from then on,
 	 * before any apply; a release records nothing.
@@ -385,6 +550,48 @@ export type ApplyResult = RolloutResult & {
 	readonly comparison: BaseComparison;
 	readonly record: ApplyRecord;
 };
+
+/**
+ * A change of what runs, through `ServerRuntime.plugins.change`: plugins switched on or off, or a plugin source's
+ * publication (an install, update, removal or retry). A switch is checked whole at its turn and refused with why
+ * (nothing written), or written. A publication's `publish` writes it at its turn, in the server's context: its checks,
+ * one transaction over the sources' tables, the links flipped. It answers the repositories it published (only those are
+ * owed) and each source's outcome. Every change refused: it throws before any commit (nothing written, nothing owed);
+ * nothing to change: it answers `published: []`.
+ */
+export type PluginChange =
+	/** Plugins switched on or off (`SwitchRequest`): checked whole at its turn, refused with why, or written. */
+	| { readonly kind: "switch"; readonly request: SwitchRequest }
+	| {
+			readonly kind: "source";
+			readonly sources: readonly { readonly source: PluginSourceKey; readonly repository: string }[];
+			publish(context: Context): Promise<SourcePublished>;
+	  };
+
+/** A plugin source's publication through the queue (see `PluginChange`). */
+export type PublishChange = Extract<PluginChange, { readonly kind: "source" }>;
+
+/** The answer of a change that is never refused: a source change's (it throws instead, nothing written). */
+export type SettledAnswer = Exclude<ChangeAnswer, { readonly kind: "refused" }>;
+
+/** What a source change's `publish` did: the repositories it published, and each source's outcome. */
+export type SourcePublished = {
+	readonly published: readonly string[];
+	// A plain array: answered as it is in the change's answer, never copied.
+	readonly outcomes: SourceOutcomeEntry[];
+};
+
+/**
+ * What committed changes still owe, as JSON: plugins by name (each owed on or off), repositories (a published one,
+ * by its Chord-name prefix, with its source) until a rollout delivers every plugin under it.
+ */
+export type OwedState = {
+	readonly plugins: { readonly [plugin: string]: "on" | "off" };
+	readonly repositories: { readonly repository: string; readonly source: PluginSourceKey }[];
+};
+
+/** Each listed plugin's switch now, by its name (see `PluginsView.projection`), as JSON. */
+export type SwitchProjection = { readonly plugin: PluginName; readonly switch: PluginSwitch }[];
 
 /** The last discovery as `ControlPlugins` shows it: each plugin and each problem, as rows. */
 export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
@@ -413,7 +620,11 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 5 });
+// Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
+// judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
+// config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
+// `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 15 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that
@@ -554,6 +765,31 @@ export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, 
  * JSON as it crosses the data directory's socket.
  */
 export type ApplyAnswer = ApplyRecord & { lines: string[] };
+
+/**
+ * The control plugin's answer to the command `plugin-switch` (`p4 plugin on|off`): what it prints, a line each, and
+ * whether the switch was delivered (`ok`; refused or owed: exit 1). JSON as it crosses the socket.
+ */
+export type SwitchAnswer = { readonly ok: boolean; readonly lines: string[] };
+
+/**
+ * One plugin as `p4 plugin list` lists it (and the agents' `list` tool): its name, title and description, where it
+ * comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins it
+ * requires and those of them that are off.
+ */
+export type PluginListRow = {
+	readonly name: PluginName;
+	readonly title: string;
+	readonly description: string;
+	readonly origin: PluginOrigin;
+	readonly switch: PluginSwitch | null;
+	readonly state: string;
+	readonly requires: PluginName[];
+	readonly needs: PluginName[];
+};
+
+/** The control plugin's answer to the command `plugin-list`: the rows (`--json`) and the lines it prints. */
+export type PluginListAnswer = { readonly plugins: PluginListRow[]; readonly lines: string[] };
 
 /** A fresh random token of `bytes` bytes, base64url. */
 export function newToken(bytes = 32): string {

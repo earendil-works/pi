@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -98,6 +99,16 @@ async function identityOn(
 			...more,
 			tree: TREE,
 			serve: [BELL],
+			// A real row rather than the loading or null answer, so a copy made on every render would fail.
+			filePolicy: [
+				{
+					kind: RadiusAccount.name,
+					seed: ids.thing("account", RadiusAccount),
+					lock: null,
+					defaults: [{ field: "models", by: "pi" }],
+				},
+			],
+			publicOrigin: "https://pi.example",
 			selections: [{ selection: Places, workspace: team, rows: [ids.workspace("p1")] }],
 			preferences: [[Flag, true]],
 			address: `/w/${pi}/${team}`,
@@ -146,6 +157,7 @@ describe("the page hooks' identity on page stand-ins", () => {
 		await identityOn(team, {
 			useWorkspace: "ready",
 			useThing: "ready",
+			useFilePolicy: RadiusAccount.name,
 			useThings: "ready",
 			useManagedThings: "ready",
 			useSelection: "ready",

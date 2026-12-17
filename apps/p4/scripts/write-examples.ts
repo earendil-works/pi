@@ -19,5 +19,5 @@ const out = values.out === undefined ? join(ROOT, "examples", "hello") : resolve
 await rm(out, { recursive: true, force: true });
 await mkdir(dirname(out), { recursive: true });
 const p4 = { kind: "published", root: ROOT, version: version() } as const;
-const made = await scaffoldPlugin({ ...HELLO, folder: out }, homedir(), p4, context);
+const made = await scaffoldPlugin({ ...HELLO, folder: out }, homedir(), p4, [], context);
 console.log(`wrote ${made.folder}: ${made.files.length} files`);

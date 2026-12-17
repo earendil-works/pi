@@ -1,7 +1,7 @@
-// The `Workspace` contract (`workspace.ts`, target §8, §11): its ticks and what each gives (Move the removals, moves
-// and archives; Rename the names and what it opens with; Hide the switches; Share the people calls), its internal ticks
-// (`present`, `make`) granted by the admission; and a workspace kind's declaration: a leaf or not, its own agents
-// (`agent`), its make, its default for things from above.
+// The `Workspace` contract (`workspace.ts`, target §8, §11): its ticks and what each gives (Request the raise call;
+// Move the removals, moves and archives; Rename the names and what it opens with; Hide the switches; Share the people
+// calls), its internal ticks (`present`, `make`) granted by the admission; and a workspace kind's declaration: a leaf
+// or not, its own agents (`agent`), its make, its default for things from above.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,6 +16,7 @@ describe("the Workspace contract", () => {
 		const gives = Object.fromEntries(ticksOf(Workspace).map(({ name, gives }) => [name, [...gives].sort()]));
 		assert.deepEqual(gives, {
 			present: ["activity", "makes"],
+			request: ["raise"],
 			make: ["makeThing", "makeWorkspace"],
 			move: ["archiveWorkspace", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
 			rename: ["renameThing", "setName", "setOpensWith", "setView"],
