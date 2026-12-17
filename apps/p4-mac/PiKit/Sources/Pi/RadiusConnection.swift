@@ -94,7 +94,8 @@ struct RadiusConnection: PiConnection, Sendable {
 		PageRoute.address(of: Self.signInPath, on: origin)
 	}
 
-	/// p4's `radius` sign-in provider's route (the plugin's `remote-sign-in.ts`).
+	/// p4's `radius` sign-in provider's route (the plugin's `remote-sign-in.ts`), under the old prefix, which Pi Roam
+	/// serves too: `/_pi-roam/sign-in/radius/` in step 2 of the rename.
 	static let signInPath = "/_p4/sign-in/radius/"
 
 	/// Renews the view cookie for the page's life: every `ViewCookie.renewEvery`, `ViewCookie.retryAfter` after a

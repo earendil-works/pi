@@ -66,9 +66,11 @@ struct CommandChannel: Hashable {
 			throw CommandChannelError.unexpected("an owner-link answer without a link")
 		}
 		// The owner link's page on the Pi's own origin, with its token: the app redeems it there, from the Pi's
-		// document, and nowhere else.
+		// document, and nowhere else. Under either of p4's own prefixes: Pi Roam names it under `/_p4/` until step 2 of
+		// the rename, then `/_pi-roam/`.
 		guard link.scheme == "http", link.host() == "127.0.0.1", link.port == origin.port,
-			link.path() == "/_p4/sign-in/owner/", link.fragment()?.isEmpty == false
+			PageRoute.ownPrefixes.contains(where: { link.path() == "\($0)sign-in/owner/" }),
+			link.fragment()?.isEmpty == false
 		else { throw CommandChannelError.unexpected("an owner link that is not the Pi's") }
 		return link
 	}

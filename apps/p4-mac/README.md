@@ -265,6 +265,11 @@ start one with `pi-roam`).
   Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
   answer gets Start Pi. A named Pi's cover, before any start of it, says what the directory says of it (stopped, with
   Start Pi). A start that ended ends the windows' wait for the Pi at once (that wait's second counts no more).
+- **Pi Roam's own addresses.** The window signs in under Pi Roam's old prefix (`/_p4/signed-in`, a Radius Pi's
+  `/_p4/sign-in/radius/`; an owner link's token goes to the link's own address), which Pi Roam serves beside
+  `/_pi-roam/` until step 3 of the rename and an older Pi serves alone. It takes an owner link under either prefix
+  (`CommandChannel.swift`) and keeps no route under either as the window's (`PageRoute.swift`). In step 2 it asks under
+  `/_pi-roam/` (`apps/p4/docs/install.md`, "Open").
 
 `AppTests/LaunchTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,

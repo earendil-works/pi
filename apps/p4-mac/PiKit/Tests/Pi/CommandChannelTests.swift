@@ -1,7 +1,7 @@
 // The command channel's client (CommandChannel.swift) against a socket the test holds (HeldSocket), answering as p4's
-// server does (`apps/p4/src/local-socket.ts`): the origin, the owner link, and any server command by its name with its
-// arguments, its value decoded as the caller reads it, a command the Pi does not have told apart, anything else
-// unexpected.
+// server does (`apps/p4/src/local-socket.ts`): the origin, the owner link (under `/_pi-roam/` or the old `/_p4/`), and
+// any server command by its name with its arguments, its value decoded as the caller reads it, a command the Pi does
+// not have told apart, anything else unexpected.
 
 import Foundation
 import Testing
@@ -32,6 +32,15 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		#expect(held.requests == [#"{"kind":"status"}"#, #"{"kind":"command","name":"owner-link"}"#])
 	}
 
+	/// Pi Roam names its owner link under `/_p4/` until step 2 of the rename, then `/_pi-roam/`: either is the Pi's.
+	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
+	func `an owner link under either of p4's own prefixes is the Pi's`(_ path: String) async throws {
+		let link = "http://127.0.0.1:8789\(path)#token"
+		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"\#(link)"}"#)
+		defer { held.close() }
+		#expect(try await CommandChannel(dataDirectory: held.directory).ownerLink(for: pi) == URL(string: link))
+	}
+
 	@Test func aSignInGivenUpAsksForNoLink() async throws {
 		let held = try HeldSocket(
 			status: running, command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
@@ -57,7 +66,8 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 	@Test(arguments: [
 		"http://127.0.0.1:9999/_p4/sign-in/owner/#t", "http://example.com:8789/_p4/sign-in/owner/#t",
 		"https://127.0.0.1:8789/_p4/sign-in/owner/#t", "http://127.0.0.1:8789/elsewhere#t",
-		"http://127.0.0.1:8789/_p4/sign-in/owner/",
+		"http://127.0.0.1:8789/_p4/sign-in/owner/", "http://127.0.0.1:8789/_pi-roam/sign-in/invite/#t",
+		"http://127.0.0.1:8789/_pi-roam/sign-in/owner/",
 	])
 	func `An owner link that is not the Pi's is refused`(_ link: String) async throws {
 		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"\#(link)"}"#)

@@ -201,7 +201,8 @@ on_the_copy() {
 		[ "$runs" = "$(realpath "$node")" ] || fail "the $role ($pid) runs $runs"
 	done
 }
-# The status of `/_p4/signed-in` on the port $port with the sign-in token $1.
+# The status of `/_p4/signed-in` (the app still asks under the old prefix, which Pi Roam serves too until step 3 of the
+# rename) on the port $port with the sign-in token $1.
 signed_in() {
 	local_curl -o /dev/null -w '%{http_code}' -H "authorization: Bearer $1" "http://127.0.0.1:$port/_p4/signed-in"
 }
@@ -223,8 +224,8 @@ for start in cold warm; do
 		fail "pi-roam start printed no owner link on 127.0.0.1:$port"
 	# It signs in as the app's web view does, in effect: the token is posted to the link's address and the answer holds
 	# the sign-in token (the app posts it from a script in `/_p4/signed-in`; here the link's page is fetched first to
-	# check that it answers). The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with
-	# a token nobody issued), the page answers, and a sign-out ends it.
+	# check that it answers). The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with a token nobody
+	# issued), the page answers, and a sign-out ends it.
 	local_curl -f -o /dev/null "$page"
 	signin="$(local_curl -f -H 'content-type: application/json' -d "{\"token\":\"$token\"}" "$page" |
 		sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
@@ -233,7 +234,7 @@ for start in cold warm; do
 	[ "$(signed_in "x$signin")" = 401 ] || fail "a token nobody issued is signed in"
 	local_curl -f -o /dev/null "http://127.0.0.1:$port/"
 	[ "$(local_curl -o /dev/null -w '%{http_code}' -X POST -H "authorization: Bearer $signin" \
-		"http://127.0.0.1:$port/_p4/sign-out")" = 204 ] || fail "the sign-out failed"
+		"http://127.0.0.1:$port/_pi-roam/sign-out")" = 204 ] || fail "the sign-out failed"
 	[ "$(signed_in "$signin")" = 401 ] || fail "the sign-in outlived its sign-out"
 	[ "$(pi_roam stop --dir "$data")" = stopped ] || fail "pi-roam stop did not stop it"
 	echo "smoke: p4 started ($start) in $took ms on port $port, on the copy's Node; signed in with its owner link; stopped"
