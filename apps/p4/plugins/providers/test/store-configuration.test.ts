@@ -11,6 +11,8 @@
 // as plain key auth; a provider needing more than a key refused. A key value's row survives a restart with no secret.
 // A kept provider's row has no key; its entry applied drops a credential signed in for another route, fenced by the
 // file's generation.
+// A reload of the plugin while a key's command runs ends that request and stops the command; the variables are followed
+// again after it.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -875,5 +877,45 @@ describe("a request whose configuration moves while it resolves", () => {
 			context,
 			{ principal: { kind: "worker", session } },
 		);
+	});
+});
+
+describe("a reload of the plugin while a key's command runs", () => {
+	it("ends that request and stops its command; afterwards its variables are followed again", async () => {
+		const provider = await login();
+		const ready = join(folder, "ready");
+		const started = join(folder, "started");
+		await setKeyValue(
+			provider,
+			`!echo $$ > '${started}'; while ! test -f '${ready}'; do sleep 0.02; done; echo late`,
+		);
+		const pending = keyOf(provider).then(
+			() => "answered",
+			() => "ended",
+		);
+		await eventually(
+			() => readFile(started, "utf8").catch(() => ""),
+			(text) => text.trim() !== "",
+		);
+		const pid = Number(await readFile(started, "utf8"));
+		await s.w.reload("pi.providers", context);
+		assert.equal(await pending, "ended");
+		await eventually(
+			async () => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			},
+			(running) => !running,
+		);
+		store = await s.host.get(ModelProviderStore, {}, context);
+		await setKeyValue(provider, "$RELOADED_KEY");
+		await followed("RELOADED_KEY");
+		await shell.set("RELOADED_KEY", "sk-reloaded");
+		assert.equal(await keyOf(provider), "sk-reloaded");
+		await writeFile(ready, "");
 	});
 });
