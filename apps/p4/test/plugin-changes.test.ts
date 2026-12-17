@@ -1225,22 +1225,34 @@ export default defineFacet((host) => {
 	});
 
 	for (const from of ["off", "on"] as const)
-		it(`a switch reversing an Apply that reached the workers in part (${from} by default) delivers to the next worker set`, async (t) => {
-			const { server, runtime, change } = await switchFixture(t, "worker.ts", GOOD, from);
-			assert.equal(await inNextWorker(runtime), from === "on");
-			await putPlugin(server.userRoot, "one", X, "worker.ts", GOOD, from === "on" ? "off" : "on");
-			failWorkersOnce(t, (await runtime.runner(context))!);
-			const applied = await runtime.apply(context);
-			assert.equal(applied.record.steps.find(({ name }) => name === "workers")?.hosts[0]?.kind, "failed");
-			assert.equal(await inNextWorker(runtime), from === "off", "the Apply shipped the new set to Chord");
-			const answer = await change(from === "on");
-			assert.equal(answer.kind, "delivered", JSON.stringify(answer));
-			assert.equal(
-				await inNextWorker(runtime),
-				from === "on",
-				"the installed discovery's choice owed as switched, not the record of the hosts alone",
-			);
-		});
+		for (const between of ["nothing", "its default put back and another plugin checked again"] as const)
+			it(`a switch reversing an Apply that reached the workers in part (${from} by default; between them ${between}) delivers to the next worker set`, async (t) => {
+				const { server, runtime, change } = await switchFixture(t, "worker.ts", GOOD, from);
+				assert.equal(await inNextWorker(runtime), from === "on");
+				await putPlugin(server.userRoot, "y", "acme.y", "server.ts", GOOD);
+				await putPlugin(server.userRoot, "one", X, "worker.ts", GOOD, from === "on" ? "off" : "on");
+				failWorkersOnce(t, (await runtime.runner(context))!);
+				const applied = await runtime.apply(context);
+				assert.equal(applied.record.steps.find(({ name }) => name === "workers")?.hosts[0]?.kind, "failed");
+				assert.equal(await inNextWorker(runtime), from === "off", "the Apply shipped the new set to Chord");
+				if (between !== "nothing") {
+					// The installed discovery chooses X as at the start again; Y's rollout ships nothing of X.
+					await putPlugin(server.userRoot, "one", X, "worker.ts", GOOD, from);
+					const y = runtime.plugins.rows().byName(ids.plugin("acme.y"))!;
+					assert.equal(
+						(await runtime.plugins.recheck({ plugin: y.plugin, root: y.root }, context)).kind,
+						"applied",
+					);
+					assert.equal(await inNextWorker(runtime), from === "off", "Y's rollout left X as the Apply shipped it");
+				}
+				const answer = await change(from === "on");
+				assert.equal(answer.kind, "delivered", JSON.stringify(answer));
+				assert.equal(
+					await inNextWorker(runtime),
+					from === "on",
+					"the installed discovery's choice owed as switched, not the record of the hosts alone",
+				);
+			});
 
 	it("a plugin whose server facet failed to build at the start, switched off, fails nowhere any more", async (t) => {
 		const { runtime, change } = await switchFixture(t, "server.ts", BROKEN);
