@@ -1,6 +1,6 @@
 // The Changes pane (`changes-pane.tsx`, `ChangesPane`) on page stand-ins: a repository with no revisions (a clean
 // working copy at its base) says nothing changed and asks for no files, rather than showing Loading for ever; one with
-// a commit asks for that range's files.
+// a commit asks for that range's files. The layout picker always keeps one view selected.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -176,6 +176,19 @@ describe("the range shown", () => {
 			page.log.calls.filter((call) => call.method === "files"),
 			[],
 		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("switches between the named diff layouts and cannot turn the selected one off", async () => {
+		page = await opened(stackOf([COMMIT]));
+		page.render(<ChangesPane {...PROPS} />);
+		const unified = await page.screen.findByRole("button", { name: "Unified", pressed: true });
+		const split = page.screen.getByRole("button", { name: "Split", pressed: false });
+		for (const selected of [split, split, unified]) {
+			await page.user.click(selected);
+			assert.equal(split.getAttribute("aria-pressed"), String(selected === split));
+			assert.equal(unified.getAttribute("aria-pressed"), String(selected === unified));
+		}
 		assert.deepEqual(page.errors, []);
 	});
 

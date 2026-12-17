@@ -106,6 +106,8 @@ export {
 	UnarchiveIcon,
 	UndoIcon,
 	UploadFileIcon,
+	ViewAgendaIcon,
+	ViewColumn2Icon,
 	VisibilityIcon,
 	VisibilityOffIcon,
 	WarningIcon,

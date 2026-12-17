@@ -119,6 +119,8 @@
         "unarchive",
         "undo",
         "upload_file",
+        "view_agenda",
+        "view_column_2",
         "visibility",
         "visibility_off",
         "warning"

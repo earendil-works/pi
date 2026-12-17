@@ -64,12 +64,23 @@
 	margin-inline-start: auto;
 }
 
-.segmented {
-	display: inline-flex;
-	margin: 0;
-	padding: 0;
-	border: none;
-	gap: var(--semantic-dimension-space-gap-xx-small);
+/* Adjacent segments need separate finger targets; growing them avoids overlapping hit areas. */
+@media (width < 48rem) {
+	.layoutItem {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* Forced colors remove Elanor's selected fill. Underline the pressed item independently of the focus ring. */
+@media (forced-colors: active) {
+	.layoutItem[aria-pressed="true"]::before {
+		position: absolute;
+		inset-inline: var(--semantic-dimension-space-padding-small);
+		inset-block-end: 0;
+		border-block-end: var(--semantic-dimension-border-width-medium) solid ButtonText;
+		content: "";
+	}
 }
 
 .sendLine {

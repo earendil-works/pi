@@ -50,8 +50,9 @@ await tools.review__comment({ path: "src/move.ts", line: 40, endLine: 52, body: 
 - **Changes** (the session's tab): the branch and its base (`live → origin/main`), the revisions (uncommitted changes
   first, then commits newest first) and what is shown: All changes, one revision (a click) or a span (Shift-click
   another). Refresh reads it again.
-- **The diff**: every changed file, syntax colored (the File pane's colors), changed words marked, Unified or Split,
-  each file with Whole file, Collapse and Viewed.
+- **The diff**: beside Refresh, choose the stacked rows for Unified (old and new lines in one column) or the columns
+  for Split (old and new side by side). Each changed file is syntax colored, with changed words marked and controls
+  for Whole file, Collapse and Viewed.
 - **Comments**: Comment on a line or a span of lines, then Save: it is a draft until Send ("Send 2 comments") delivers
   your drafts to the session's main agent as one message. Reply, Edit, Remove (your own), Resolve and Reopen on a
   thread. A thread whose lines changed or left the range shows as Outdated, or under "Comments on files not in this

@@ -382,6 +382,8 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"unarchive",
 	"undo",
 	"upload_file",
+	"view_agenda",
+	"view_column_2",
 	"visibility",
 	"visibility_off",
 	"warning",

@@ -4,7 +4,7 @@
 // shows one alone, Shift-click a span); then the range's files, a summary and a list to jump through, and each file's
 // diff with its comments. The pane reads the repository as it opens, on Refresh and at each end of the agent's turn.
 
-import { Button, IconButton, Text } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl, Text, Tooltip } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -17,6 +17,8 @@ import {
 	useMe,
 	useMessages,
 	useWarmCodeColors,
+	ViewAgendaIcon,
+	ViewColumn2Icon,
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo, useConversationLocation } from "@earendil-works/p4/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
@@ -270,25 +272,41 @@ function Head({
 				<Text className={styles.branch} data-vcs-branch="">
 					{stack.base === null ? branch : t("branchOnBase", branch, stack.base.name)}
 				</Text>
-				<span className={styles.headTools}>
-					<fieldset aria-label={t("layout")} className={styles.segmented}>
+				<div className={styles.headTools}>
+					<SegmentedControl.Root<Layout>
+						aria-label={t("layout")}
+						density="compact"
+						value={[layout]}
+						onValueChange={([next]) => {
+							if (next !== undefined) onLayout(next);
+						}}
+					>
 						{(["unified", "split"] as const).map((each) => (
-							<Button
-								aria-pressed={layout === each}
-								data-vcs-layout={each}
-								density="compact"
-								hierarchy={layout === each ? "secondary" : "tertiary"}
-								key={each}
-								onClick={() => onLayout(each)}
-							>
-								{t(each)}
-							</Button>
+							<Tooltip.Root key={each}>
+								<Tooltip.Trigger
+									render={
+										<SegmentedControl.Item
+											aria-label={t(each)}
+											className={styles.layoutItem}
+											data-vcs-layout={each}
+											value={each}
+										/>
+									}
+								>
+									{each === "unified" ? <ViewAgendaIcon /> : <ViewColumn2Icon />}
+								</Tooltip.Trigger>
+								<Tooltip.Portal>
+									<Tooltip.Positioner>
+										<Tooltip.Popup>{t(each)}</Tooltip.Popup>
+									</Tooltip.Positioner>
+								</Tooltip.Portal>
+							</Tooltip.Root>
 						))}
-					</fieldset>
+					</SegmentedControl.Root>
 					<IconButton aria-label={t("refresh")} data-vcs-refresh="" hierarchy="tertiary" onClick={onRefresh}>
 						<RefreshIcon />
 					</IconButton>
-				</span>
+				</div>
 			</div>
 			{stack.base === null ? <Text className={styles.note}>{t("noBase")}</Text> : null}
 			{drafts > 0 ? (

@@ -204,6 +204,7 @@ describe("the icon set", () => {
 			icon
 				.slice(0, -"Icon".length)
 				.replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+				.replace(/([a-z])(\d+)$/, "$1_$2")
 				.toLowerCase(),
 		);
 		assert.ok(names.length > 50, "the export block was found");

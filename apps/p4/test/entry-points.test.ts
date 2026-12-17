@@ -705,6 +705,8 @@ describe("the entry points", () => {
 			"UnarchiveIcon",
 			"UndoIcon",
 			"UploadFileIcon",
+			"ViewAgendaIcon",
+			"ViewColumn2Icon",
 			"VisibilityIcon",
 			"VisibilityOffIcon",
 			"WarningIcon",
