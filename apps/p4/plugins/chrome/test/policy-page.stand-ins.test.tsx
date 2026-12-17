@@ -4,6 +4,7 @@
 // doesn't have unnamed, a shown value under its row) and its restrictions; the status line counting what isn't
 // applied (a field both reports name once), or what is still being applied. Someone the reports refuse (no owner, or
 // the flag lost) sees nothing. This Pi's Policy row links to it.
+// With only one report ready, neither part shows and leaving gives no unused-read warning.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -85,10 +86,11 @@ function reports(owner: boolean, values: PolicyValues, report: PolicyReport): St
 	};
 }
 
-/** How the owners' values hold stands (what a refused case waits on before it looks). */
+/** How the owners' holds stand (what a refused case waits on before it looks). */
 function HoldState() {
-	const hold = useHeld(PolicyValuesView, {}, NO_READ);
-	return <span data-policy-hold={hold.kind} />;
+	const values = useHeld(PolicyValuesView, {}, NO_READ);
+	const report = useHeld(PolicyReportView, {}, NO_READ);
+	return <span data-policy-hold={values.kind} data-report-hold={report.kind} />;
 }
 
 /** A hold reading no member (`HoldState` reads only how it stands). */
@@ -118,6 +120,7 @@ async function opened(
 	viewport: Viewport,
 	values: PolicyValues = VALUES,
 	report: PolicyReport = REPORT,
+	failing?: { readonly name: string },
 ): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
@@ -145,6 +148,7 @@ async function opened(
 		},
 		context,
 	);
+	if (failing !== undefined) page.behavior.failHolds(failing, "report unavailable");
 	page.render(
 		<>
 			<Page />
@@ -164,6 +168,19 @@ const shown = (selector: string) =>
 	});
 
 describe("the owner's Policy page, on stand-ins", () => {
+	for (const [ready, selector, failing] of [
+		["values", '[data-policy-hold="ready"]', PolicyReportView],
+		["restrictions", '[data-report-hold="ready"]', PolicyValuesView],
+	] as const) {
+		it(`leaves without an unused read when only ${ready} are ready`, async () => {
+			await opened(true, PHONE, VALUES, REPORT, failing);
+			await shown("[data-chrome-plugins-app]");
+			await shown(selector);
+			assert.ok(document.querySelector("[data-chrome-policy]") === null, "no page");
+			assert.ok(document.querySelector("[data-chrome-policy-row]") === null, "no row");
+		});
+	}
+
 	for (const viewport of [DESKTOP, PHONE]) {
 		const at = viewport === DESKTOP ? "desktop" : "phone";
 		it(`shows each layer's file, entries and restrictions, counting what isn't applied (${at})`, async () => {

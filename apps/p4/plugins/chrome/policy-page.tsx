@@ -32,13 +32,21 @@ import { pluginsPath } from "./plugins-route.ts";
 
 /** The page (see the file's head), once both reports are held; nothing for anyone but an owner. */
 export function PolicyPage() {
-	const values = useHeld(PolicyValuesView, {}, VALUES);
-	const report = useHeld(PolicyReportView, {}, REPORT);
-	if (values.kind !== "ready" || report.kind !== "ready") return null;
-	const shown = values.held.data.values;
-	const restrictions = report.held.data.report;
-	if (shown === null || restrictions === null) return null;
-	return <Policy report={restrictions} values={shown} />;
+	const values = usePolicyValues();
+	const report = usePolicyReport();
+	if (values === null || report === null) return null;
+	return <Policy report={report} values={values} />;
+}
+
+// Read each answer as it arrives: the owner can leave Settings before the other one arrives.
+function usePolicyValues(): PolicyValues | null {
+	const hold = useHeld(PolicyValuesView, {}, VALUES);
+	return hold.kind === "ready" ? hold.held.data.values : null;
+}
+
+function usePolicyReport(): PolicyReport | null {
+	const hold = useHeld(PolicyReportView, {}, REPORT);
+	return hold.kind === "ready" ? hold.held.data.report : null;
 }
 
 /** What the page reads of each report. */
@@ -254,13 +262,10 @@ export const POLICY_PAGE = pluginsPath({ kind: "policy" });
 export function PolicySettingRow() {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
-	const values = useHeld(PolicyValuesView, {}, VALUES);
-	const report = useHeld(PolicyReportView, {}, REPORT);
-	if (values.kind !== "ready" || report.kind !== "ready") return null;
-	const shown = values.held.data.values;
-	const restrictions = report.held.data.report;
-	if (shown === null || restrictions === null) return null;
-	const { notApplied } = standingOf(shown, restrictions);
+	const values = usePolicyValues();
+	const report = usePolicyReport();
+	if (values === null || report === null) return null;
+	const { notApplied } = standingOf(values, report);
 	return (
 		<ValueRow
 			data={{ "data-chrome-policy-row": "" }}
