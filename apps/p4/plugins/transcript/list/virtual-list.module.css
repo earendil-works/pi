@@ -105,18 +105,6 @@
 	transform: none;
 }
 
-/*
- * The end's held room below the rows: set at once while the turn goes on (in the frame a row shrinks, so nothing below
- * moves), closing as a disclosure does once it is over (at once with reduced motion: the token's duration is 0 then).
- */
-.room {
-	overflow-anchor: none;
-}
-
-.room[data-closing] {
-	transition: height var(--semantic-transition-movement-disclosure);
-}
-
 /* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
 .row[data-reveal-entry]:not(:has([data-reveal-border])) {
 	border-radius: var(--semantic-dimension-radius-small);

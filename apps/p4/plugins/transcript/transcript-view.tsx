@@ -341,8 +341,6 @@ function Conversation(
 	const [waiting] = useState(() => new WaitingLines());
 	// Before the rows render: an answer added at the end since the last render is written in.
 	reveals.arrived(committed);
-	// While a text on screen is still written in, the turn is not over for the reader: the list holds its end.
-	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
 	const keys = useMemo(() => {
 		const held = new Set(committed.map((row) => row.key));
 		for (const row of committed) {
@@ -497,7 +495,6 @@ function Conversation(
 									anchorAliasOf={scrollAnchorAlias}
 									restoreAnchor={restoreAnchor}
 									reveal={reveal}
-									holding={busy || writing}
 									deferEarlier={deferEarlier}
 									onEarlier={onEarlier}
 									toEndLabel={t("toEnd")}

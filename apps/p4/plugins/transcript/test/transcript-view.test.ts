@@ -104,28 +104,8 @@ async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld>
 	};
 }
 
-/** The end's held room below the rows. */
-const ROOM = `document.querySelector("[data-transcript-room]")`;
-
 /** Evaluates `expression` in the page. */
 const read = <T>(w: SessionWorld, expression: string) => w.page.browser.evaluate<T>(expression);
-
-/** Narrows the probe's page, and with it the list, to half its width (the rows wrap anew), or widens it back. */
-async function narrowed(w: SessionWorld, narrow: boolean): Promise<void> {
-	const page = `document.querySelector("[data-probe-page]")`;
-	await read(w, `(${page}.style.width = ${narrow ? `(${page}.offsetWidth / 2) + "px"` : `""`}, true)`);
-	await frames(w.page.browser, 4);
-}
-
-/** Leaves the end, draws the rows at the list's top (measured at the width then), and comes back to the end. */
-async function upAndBack(w: SessionWorld): Promise<void> {
-	await leaveTheEnd(w.page.browser);
-	await read(w, `(document.querySelector("[data-transcript-scroller]").scrollTop = 0, true)`);
-	await rest(w.page.browser);
-	await frames(w.page.browser, 4);
-	await backToTheEnd(w.page.browser);
-	await frames(w.page.browser, 4);
-}
 
 /** The scroller's state once it rests (a wheel turn scrolls smoothly over several frames). */
 async function rested(w: SessionWorld): Promise<Scrolled> {
@@ -826,7 +806,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(run, (probe) => probe.busy({ on: false }, context));
 			});
 
-			it("follows the end; scrolled away it stays; the to-end button glides it back; the end holds its room", async () => {
+			it("follows the end; scrolled away it stays; the to-end button glides it back; a shorter row brings the end down", async () => {
 				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
 				await w.show(deploy);
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
@@ -870,8 +850,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					-1,
 					"out of the tab order once hidden",
 				);
-				// While the agent writes, a row replaced by a shorter one leaves its room, up to a quarter of the viewport
-				// (the rows come down by the rest: no screen of blank below them for the rest of the turn).
+				// While the agent writes, a row replaced by a shorter one brings the end down: no blank below the rows.
 				await w.writer(deploy, (probe) =>
 					probe.stream({ text: `${LONG}\n\nHeld long.`, deltas: 4, commit: false }, context),
 				);
@@ -881,12 +860,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(`!document.body.textContent.includes("Held long.")`);
 				await frames(w.page.browser);
 				const short = await scrolled(w.page.browser);
-				const room = await read<number>(w, `${ROOM}.offsetHeight`);
-				assert.ok(
-					room > 0 && Math.abs(room - short.client / 4) <= 1,
-					`the room held a quarter of the viewport: ${room} of ${short.client}`,
-				);
-				// While the held room fills, no painted frame moves the rows down (the end stays where it was).
+				assert.equal(short.atEnd, true, "at the end, no blank below the rows");
+				// While the answer grows again, no painted frame moves the rows down (the end follows it).
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [], window.paintedTops = [])");
 				const filling = `Short now.\n\n${LONG.replaceAll("Paragraph", "Filling paragraph").split("\n\n").slice(0, 10).join("\n\n")}`;
 				await w.writer(deploy, (probe) =>
@@ -896,103 +871,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser, 4);
 				const tops = await read<number[]>(w, "window.paintedTops");
 				const down = tops.flatMap((top, i) => (i > 0 && top < tops[i - 1]! - 1 ? [tops[i - 1]! - top] : []));
-				assert.deepEqual(down, [], "the held room fills: frames moving the rows down (px)");
+				assert.deepEqual(down, [], "the answer grows: frames moving the rows down (px)");
 				await w.writer(deploy, (probe) => probe.busy({ on: false }, context));
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
-			// Seen live: a side view opened and closed beside the chat mid-turn left a screen of empty room below the rows
-			// until the turn was over. Narrower, the rows wrap taller; wider again, shorter: no row replaced by a shorter one.
-			it("a width change while the turn goes on holds no room: narrowed, then widened again", async () => {
-				const session = await w.session("Narrowed");
-				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.show(session);
-				const browser = w.page.browser;
-				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 4, commit: false }, context));
-				await browser.wait(`document.body.textContent.includes("Paragraph 23")`);
-				await frames(browser, 4);
-				assert.equal(await read(w, `${ROOM}.offsetHeight`), 0, "no room while the answer only grew");
-				const wide = (await scrolled(browser)).height;
-				await narrowed(w, true);
-				assert.ok((await scrolled(browser)).height > wide, "the rows wrapped taller");
-				await narrowed(w, false);
-				assert.equal(await read(w, `${ROOM}.dataset.closing === undefined`), true, "the turn still goes on");
-				assert.equal(await read(w, `${ROOM}.offsetHeight`), 0, "no room once wide again");
-				assert.equal((await scrolled(browser)).atEnd, true, "still at the end");
-				await w.writer(session, (probe) => probe.busy({ on: false }, context));
-			});
-
-			// Rows scrolled out of the band keep the heights they were measured at; measured again at another width, they
-			// wrap shorter: that is no row replaced by a shorter one either.
-			it("rows measured at another width hold no room once measured again", async () => {
-				const session = await w.session("Measured narrow");
-				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.show(session);
-				const browser = w.page.browser;
-				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 4, commit: false }, context));
-				await browser.wait(`document.body.textContent.includes("Paragraph 23")`);
-				await frames(browser, 4);
-				await narrowed(w, true);
-				await upAndBack(w);
-				await narrowed(w, false);
-				await upAndBack(w);
-				assert.equal(await read(w, `${ROOM}.dataset.closing === undefined`), true, "the turn still goes on");
-				assert.equal(await read(w, `${ROOM}.offsetHeight`), 0, "no room after the rows above were measured again");
-				await w.writer(session, (probe) => probe.busy({ on: false }, context));
-			});
-
-			// The room a shorter thought left stays through a width change, in whatever order the rows are measured anew:
-			// those drawn at once, those scrolled into view later.
-			it("a width change while the turn goes on keeps the room the turn held", async () => {
-				const session = await w.session("Room kept");
-				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.show(session);
-				const browser = w.page.browser;
-				// Every row measured first: a row measured for the first time fills the room, whatever the width.
-				await upAndBack(w);
-				await w.writer(session, async (probe) => {
-					await probe.say({ from: w.reader, text: "think long" }, context);
-					await probe.call({ tool: "bash", what: "pwd", result: "/home" }, context);
-				});
-				const thought = `document.querySelector("[data-transcript-thought]")`;
-				const at = ids.epochMs(Date.now() + 2_000_000);
-				const long = Array.from({ length: 5 }, (_, i) => `Line ${i} of a long thought about the theme.`).join("\n");
-				await w.writer(session, (probe) =>
-					probe.stream({ text: "", thinking: long, deltas: 1, commit: false, startedAt: at }, context),
-				);
-				await browser.wait(`${thought}?.textContent.includes("Line 4") === true`);
-				await browser.wait(
-					`![...(CSS.highlights.get("elanor-reveal-hidden") ?? [])].some((range) => !range.collapsed)`,
-				);
-				await frames(browser, 4);
-				await w.writer(session, (probe) =>
-					probe.stream(
-						{ text: "", thinking: "Short now.", deltas: 1, commit: false, startedAt: ids.epochMs(at + 1) },
-						context,
-					),
-				);
-				await browser.wait(`${thought}?.textContent === "Short now."`);
-				await frames(browser, 4);
-				const room = await read<number>(w, `${ROOM}.offsetHeight`);
-				assert.ok(room > 0, "room below the turn");
-				/** The room now, as far from what the turn held as a rounding goes. */
-				const kept = async (step: string) => {
-					const now = await read<number>(w, `${ROOM}.offsetHeight`);
-					assert.ok(Math.abs(now - room) <= 1, `${step}: ${now} kept ${room}`);
-				};
-				await narrowed(w, true);
-				await kept("narrowed");
-				await upAndBack(w);
-				await kept("the rows above measured narrow");
-				await narrowed(w, false);
-				await kept("widened");
-				await upAndBack(w);
-				await kept("the rows above measured wide again");
-				assert.equal((await scrolled(browser)).atEnd, true, "at the end");
-				await w.writer(session, (probe) => probe.busy({ on: false }, context));
-			});
-
-			it("keeps the end's room when a streamed answer commits at the same measured height", async () => {
+			it("stays at the end when a streamed answer commits at the same measured height", async () => {
 				const session = await w.session("Streamed note");
 				await w.show(session);
 				const browser = w.page.browser;
@@ -1001,7 +885,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					probe.stream({ text: LONG, deltas: 1, commit: false, startedAt }, context),
 				);
 				const row = `document.querySelector('[data-row-key="a:700"]')`;
-				const room = `document.querySelector('[data-transcript-room]')`;
 				await browser.wait(`${row}?.textContent.includes("Paragraph 23")`);
 				await browser.wait(
 					`![...(CSS.highlights.get("elanor-reveal-hidden") ?? [])].some(range => !range.collapsed)`,
@@ -1015,7 +898,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				})()`);
 				assert.ok(measured > 100, "the streamed text has a measured height");
 				await frames(browser);
-				const roomBefore = await browser.evaluate<number>(`${room}.offsetHeight`);
 				await w.writer(session, (probe) =>
 					probe.slot(
 						{ tool: "lookup", what: "pwd", status: "running", output: "", text: LONG, startedAt },
@@ -1025,12 +907,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`${row}?.dataset.scrollAnchor.startsWith("entry:")`);
 				await frames(browser, 4);
 				assert.equal(await browser.evaluate<number>(`${row}.getBoundingClientRect().height`), measured);
-				const after = await scrolled(browser);
-				assert.ok(
-					(await browser.evaluate<number>(`${room}.offsetHeight`)) <= roomBefore,
-					"the answer holds its room once",
-				);
-				assert.equal(after.atEnd, true, "still at the end");
+				assert.equal((await scrolled(browser)).atEnd, true, "still at the end");
 			});
 
 			// Seen under load: the list pinned the end, the reader's wheel event came, then the pin's scroll and its end,
@@ -1150,13 +1027,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const state = await scrolled(w.page.browser);
 				const spacers = await read<{ top: number; bottom: number }>(
 					w,
-					// The bottom spacer and the end's held room below it.
-					`(() => { const at = (end) => document.querySelector('[data-transcript-spacer="' + end + '"]').offsetHeight; return { top: at("top"), bottom: at("bottom") + document.querySelector("[data-transcript-room]").offsetHeight }; })()`,
+					// The spacers above and below the rows drawn.
+					`(() => { const at = (end) => document.querySelector('[data-transcript-spacer="' + end + '"]').offsetHeight; return { top: at("top"), bottom: at("bottom") }; })()`,
 				);
 				const rows = state.rows.reduce((sum, row) => sum + row.height, 0);
 				assert.ok(
 					spacers.bottom <= 1,
-					`no room held below the rows: scrollHeight ${state.height}, rows ${rows}, spacers ${spacers.top} and ${spacers.bottom}`,
+					`no blank below the rows: scrollHeight ${state.height}, rows ${rows}, spacers ${spacers.top} and ${spacers.bottom}`,
 				);
 				assert.equal(state.atEnd, true, "following the end");
 				assert.equal(await read(w, `!(${TO_END_SHOWN})`), true, "no to-end button");

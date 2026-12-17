@@ -367,14 +367,12 @@ rendered and never renders, so a token still renders only the component showing 
 by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
 handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
-its last letter. Until the agent is done and the last letter on screen shows (`Reveals.anyWriting`), the turn goes on:
-the list's `holding` keeps its end's measured room (`[data-transcript-room]`, below the rows), so a shorter thought
-after a longer one, or the thought going as the answer comes, moves nothing below; the room is at most a quarter of the
-viewport (a call's output folding once it ended brings the rows down by the rest, never a screen of blank); a width change (a pane resized, a
-side view opened or closed beside the list) wraps the rows anew, which holds no room: each kept height carries the
-width it was measured at, and a row measured anew at another width moves the held room with its height, so the room as
-drawn stays (`list/virtual-list.tsx`, `list/heights.ts`); once over, the room closes in `movement.disclosure`'s time,
-the end coming down with it. A turn's answer with nothing before it (`alone`, the key of the line it replaces:
+its last letter. The list holds no room at its end: a row that gets shorter brings the rows below it up. A running
+line's thought keeps its room while the run goes on (it only grows, within its own few lines:
+`rows/activity-row.tsx`, `onlyGrows`), so a shorter thought after a longer one moves nothing below; the room goes with
+the thought once the run is over. Room held at the list's end for every row that shrank (a call's output folding, a
+card settling) would stand as blank below the rows for the rest of the turn. The estimator learns from a
+row's first measurement only (`list/virtual-list.tsx`, `take`). A turn's answer with nothing before it (`alone`, the key of the line it replaces:
 `tailRows`, `inPlaceOf` in `committedRows`) stands where its "Working…" line waited, at least its 40 px with its first
 line in their middle; arriving while that line was on screen it fades in over a copy of the line fading out
 (`in-place.ts`, `WaitingLines`: the line shows itself there, the answer copies its element as it mounts).

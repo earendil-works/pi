@@ -15,9 +15,9 @@ describe("the kept heights", () => {
 
 	it("keeps the 8 conversations shown last", () => {
 		const kept = new KeptHeights();
-		show(kept, "c0").set("row", { height: 42, width: 600 });
+		show(kept, "c0").set("row", 42);
 		for (let i = 1; i < KEPT_CONVERSATIONS; i++) show(kept, `c${i}`);
-		assert.equal(show(kept, "c0").get("row")?.height, 42, "shown again: kept, now the latest");
+		assert.equal(show(kept, "c0").get("row"), 42, "shown again: kept, now the latest");
 		show(kept, "c8");
 		assert.equal(kept.has("c1"), false, "the one shown least recently went");
 		assert.equal(kept.has("c0"), true);

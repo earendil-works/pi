@@ -81,7 +81,6 @@ describe("the transcript's virtual list", () => {
 					anchorOf={(row) => row.key}
 					anchorAliasOf={() => undefined}
 					restoreAnchor={() => false}
-					holding={false}
 					deferEarlier={false}
 					onEarlier={() => {}}
 					toEndLabel="Scroll to the end"

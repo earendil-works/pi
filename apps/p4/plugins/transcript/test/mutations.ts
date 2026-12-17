@@ -79,18 +79,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row is measured in the commit that draws it, before the rows are placed again",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (take(row, box.height, box.width)) changed = true;",
+		find: "if (take(row, box.height)) changed = true;",
 		replace: "",
 		tests: PAGE,
 		fails: "the top reached",
-	},
-	{
-		rule: "a row measured anew at another width moves the end's held room with its height",
-		file: `${T}/list/virtual-list.tsx`,
-		find: "if (holding && was !== undefined && was !== width) state.current.held += height - current.height(index);",
-		replace: "",
-		tests: PAGE,
-		fails: "no room once wide again",
 	},
 	{
 		rule: "only the reader's own input stops following the end",
@@ -168,14 +160,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "} else if (false) pin();",
 		tests: PAGE,
 		fails: "frames short of the end",
-	},
-	{
-		rule: "the end holds only measured room while the agent writes (never a new row's estimate)",
-		file: `${T}/list/virtual-list.tsx`,
-		find: "const held = holding ? state.held : 0;",
-		replace: "const held = holding ? Math.max(state.held, layout.total) : 0;",
-		tests: PAGE,
-		fails: "no room held below the rows",
 	},
 	{
 		rule: "a pick shows only over the choices it was made over",
