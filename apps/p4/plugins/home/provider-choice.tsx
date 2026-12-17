@@ -1,8 +1,10 @@
 // The provider choice (`ProviderChoice`), the act while an app asks for a model provider: Radius's card (two rows tall,
 // its rainbow ring, what else it gives), OpenRouter's (one row, its purple), the common providers as rows, then all
-// model providers. Each card is the sign-in's press (Auth's `SignInPress`): at rest the whole card is one button; while
-// signing in the same skeleton holds "Waiting for you to sign in…" and a ghost Cancel, focus on it (Cancel puts the
-// button back and focuses it; the ring shows there only when the press was the keyboard's); signed in, how many models came. A signed-in built-in provider is made in Pi here; Radius
+// model providers. Each card is the sign-in's press (Auth's `SignInPress`): at rest the whole card is one button; for a
+// provider with several ways to sign in, pressed it holds a ghost Cancel while Auth shows the ways under it (Cancel or
+// Escape folds them); while signing in the same skeleton holds "Waiting for you to sign in…" and a ghost Cancel, focus
+// on it (Cancel puts the button back and focuses it; the ring shows there only when the press was the keyboard's);
+// signed in, how many models came. A signed-in built-in provider is made in Pi here; Radius
 // makes its own models provider once the Pi is signed in (no Radius card without the Radius plugin's thing). `onSignedIn`
 // hands the flight its source, the card's mark.
 
@@ -27,6 +29,7 @@ import {
 import { SignInPress, type SignInPressProps, type SignInPressState } from "@earendil-works/p4/v1/web/auth";
 import {
 	type ComponentType,
+	type KeyboardEvent,
 	type MouseEvent,
 	type ReactNode,
 	type Ref,
@@ -258,7 +261,8 @@ type FeaturedCardProps = {
 /**
  * A featured provider's card, one skeleton in every state so nothing moves between them: mark | text | end. At rest
  * one button (its name the action), its end a chevron; waiting, a group whose second line (or, with one line, whose
- * name's place) is the status and whose end is Cancel; signed in, the status says how many models came.
+ * name's place) is the status and whose end is Cancel; choosing a way (Auth's rows under it), a group as at rest whose
+ * end is Cancel; signed in, the status says how many models came.
  */
 function FeaturedCard({ provider, name, action, description, mark, markRef, line, models, press }: FeaturedCardProps) {
 	const { t } = useMessages(messages);
@@ -272,6 +276,27 @@ function FeaturedCard({ provider, name, action, description, mark, markRef, line
 		</span>
 	);
 	const title = <span className={styles.title}>{name}</span>;
+	if (press.kind === "choosing")
+		return (
+			// biome-ignore lint/a11y/useSemanticElements: as the waiting card's group below.
+			<div
+				aria-label={name}
+				className={styles.card}
+				data-provider={provider}
+				data-state={press.kind}
+				onKeyDown={(event) => foldOnEscape(event, press.cancel)}
+				role="group"
+			>
+				{markBox}
+				<span className={styles.text}>
+					{title}
+					{line}
+				</span>
+				<span className={styles.end}>
+					<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
+				</span>
+			</div>
+		);
 	if (press.kind === "waiting" || press.kind === "done") {
 		const status =
 			press.kind === "waiting" ? (
@@ -295,19 +320,7 @@ function FeaturedCard({ provider, name, action, description, mark, markRef, line
 					{line === undefined ? <span className={styles.only}>{status}</span> : status}
 				</span>
 				<span className={styles.end}>
-					{press.kind === "waiting" ? (
-						<button
-							className={styles.cancel}
-							onClick={(event) => {
-								via.current = viaOf(event);
-								press.cancel();
-							}}
-							ref={cancel}
-							type="button"
-						>
-							{t("cancel")}
-						</button>
-					) : null}
+					{press.kind === "waiting" ? <CancelButton onCancel={press.cancel} ref={cancel} via={via} /> : null}
 				</span>
 			</div>
 		);
@@ -342,6 +355,39 @@ function FeaturedCard({ provider, name, action, description, mark, markRef, line
 	);
 }
 
+/** A card's or row's ghost Cancel, recording how it was pressed (`via`). */
+function CancelButton({
+	onCancel,
+	ref,
+	via,
+}: {
+	readonly onCancel: () => void;
+	readonly ref: Ref<HTMLButtonElement>;
+	readonly via: RefObject<Via>;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<button
+			className={styles.cancel}
+			onClick={(event) => {
+				via.current = viaOf(event);
+				onCancel();
+			}}
+			ref={ref}
+			type="button"
+		>
+			{t("cancel")}
+		</button>
+	);
+}
+
+/** Escape in a card or row choosing a way folds the ways (`cancel`), not the act around it. */
+function foldOnEscape(event: KeyboardEvent, cancel: () => void): void {
+	if (event.key !== "Escape") return;
+	event.preventDefault();
+	cancel();
+}
+
 /** How the person last pressed in a card or row: with the keyboard (or a screen reader) or a pointer. */
 type Via = "keyboard" | "pointer";
 
@@ -351,7 +397,8 @@ function viaOf(event: MouseEvent): Via {
 }
 
 /**
- * Focus follows the sign-in: to Cancel as it starts waiting, back to the press when it is at rest again (cancelled).
+ * Focus follows the sign-in: to Cancel as it starts waiting unless a step under the card took it (a key's field), back
+ * to the press when it is at rest again (cancelled, the ways folded); while choosing a way, Auth's first way has it.
  * Only on a change of state: a card drawn at rest takes no focus. The element pressed is gone, so the browser can't
  * tell on its own whether a ring belongs on the new one: it shows only after a keyboard press (`via`, the last press
  * in the card), as `:focus-visible` would; after a pointer's, focus moves without one.
@@ -368,8 +415,9 @@ function useFocusFollows(
 		was.current = kind;
 		if (before === kind) return;
 		const focusVisible = via.current === "keyboard";
-		if (kind === "waiting") cancel.current?.focus({ focusVisible });
-		else if (kind === "rest" && before === "waiting") button.current?.focus({ focusVisible });
+		if (kind === "waiting" && document.activeElement === document.body) cancel.current?.focus({ focusVisible });
+		else if (kind === "rest" && (before === "waiting" || before === "choosing"))
+			button.current?.focus({ focusVisible });
 	}, [kind, button, cancel, via]);
 }
 
@@ -423,6 +471,19 @@ function CommonRowFace({
 			</span>
 		</span>
 	);
+	if (press.kind === "choosing")
+		return (
+			<li
+				aria-label={name}
+				className={styles.row}
+				data-state={press.kind}
+				onKeyDown={(event) => foldOnEscape(event, press.cancel)}
+			>
+				{letter}
+				<span className={styles.name}>{name}</span>
+				<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
+			</li>
+		);
 	if (press.kind === "waiting" || press.kind === "done")
 		return (
 			<li aria-label={name} className={styles.row} data-state={press.kind}>
@@ -431,17 +492,7 @@ function CommonRowFace({
 				{press.kind === "waiting" ? (
 					<>
 						<output className={styles.how}>{t("waitingSignIn")}</output>
-						<button
-							className={styles.cancel}
-							onClick={(event) => {
-								via.current = viaOf(event);
-								press.cancel();
-							}}
-							ref={cancel}
-							type="button"
-						>
-							{t("cancel")}
-						</button>
+						<CancelButton onCancel={press.cancel} ref={cancel} via={via} />
 					</>
 				) : (
 					<>
