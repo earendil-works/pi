@@ -8,7 +8,14 @@
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
-import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
+import {
+	DockToRightIcon,
+	MenuIcon,
+	useMessages,
+	useNarrowViewport,
+	usePageSlot,
+	useSheet,
+} from "@earendil-works/p4/v1/web";
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
@@ -201,7 +208,9 @@ function DesktopSidebar({
 								aria-pressed={undefined}
 								className={styles.collapse}
 								data-coding-rail-collapse=""
-							/>
+							>
+								<DockToRightIcon aria-hidden="true" />
+							</Sidebar.Trigger>
 						),
 					})}
 				</Sidebar.Footer>

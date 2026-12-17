@@ -12,12 +12,6 @@
 	 * one icon and its gap per level, so a child's lead or name starts under its parent's name. Resolved on each row
 	 * (`:is(.line, .quiet)` below): `--rail-depth` is its block's (rail-sections.tsx `Nested`). */
 	--rail-step: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-large));
-	/* A row's own padding inside its fill. "+ New", the search icon and the results use the same content column. */
-	--rail-row-start: calc(
-		var(--semantic-dimension-space-control-padding-inline-small) +
-		var(--semantic-dimension-space-padding-small)
-	);
-	--rail-row-end: var(--semantic-dimension-space-control-padding-inline-small);
 	/* Space separating a labelled group (Pinned, Global) from the tree's rows. */
 	--rail-group-gap: calc(var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-space-gap-x-small));
 	display: flex;
@@ -188,7 +182,7 @@
  * a time, where an inherited thing comes from, a count, or a session's status mark in their place; on a desktop ⋯ in
  * the same cell). A row
  * with no lead (a session's) starts with its name, where a lead would stand. A lead and a gap as Elanor's side
- * navigation link has them; its padding `.rail`'s `--rail-row-start` and `--rail-row-end`, so a name starts under
+ * navigation link has them; its padding `--rail-row-start` and `--rail-row-end`, so a name starts under
  * "+ New"'s glyph. 32 px tall on a desktop, 40 px on a phone. */
 .line {
 	position: relative;
@@ -557,7 +551,7 @@
 	gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
 	padding-block: var(--semantic-dimension-space-control-padding-block-small);
-	padding-inline: var(--rail-row-start) var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-ghost-neutral);
