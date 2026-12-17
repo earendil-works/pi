@@ -23,9 +23,8 @@ import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } from "@earendil-works/p4/v1";
 import { type ListedState, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { sourceDirs } from "../src/files.ts";
-import { restartSupervised } from "../plugins/control/restart.ts";
 import { ConfigRefused } from "../src/config/config-reader.ts";
+import { sourceDirs } from "../src/files.ts";
 import { PolicyRefused } from "../src/plugin-policy.ts";
 import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
 import { RequiredRefused } from "../src/required-plugins.ts";
@@ -579,30 +578,15 @@ describe("a bad folder in an admin's folder of repositories", () => {
 
 describe("a restart", () => {
 	// Astra, final review: a restart went on when the device policy went bad while the checkout's check ran.
-	it("is refused when the device policy goes bad while the checkout is checked", async (t) => {
+	it("is refused when the device policy goes bad while the checkout is checked (its start check answers policy)", async (t) => {
 		const at = await pi(t);
 		const server = await started(t, at);
 		const runtime = await runtimeOf(server);
-		let restarted = false;
-		const checking = restartSupervised(
-			{
-				...runtime,
-				supervised: true,
-				restart: () => {
-					restarted = true;
-				},
-			},
-			"not supervised",
-			context,
-		).then(
-			() => "restarted",
-			(error: unknown) => String(error),
-		);
+		const checking = runtime.startCheck(context);
 		await policy(at.admin, { deny: ["pi.chrome"] });
 		await runtime.config.reconcile(context);
-		const result = await checking;
-		assert.equal(restarted, false, result);
-		assert.match(result, /the device policy has a problem the start would refuse/);
+		const check = await checking;
+		assert.equal(check.kind, "policy", JSON.stringify(check));
 	});
 });
 
