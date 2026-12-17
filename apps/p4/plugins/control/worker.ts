@@ -46,6 +46,7 @@ import {
 	NewPluginAnswer,
 } from "./agent-contract.ts";
 import {
+	AS_RECORDED,
 	applyAnswer,
 	recordFailed,
 	restartedText,
@@ -279,6 +280,8 @@ const TOOL_HINTS: SwitchHints = {
 	also: (named, more) => `send plugins: ${JSON.stringify([...named, ...more])}`,
 	alone: 'send others: "leave"',
 	restartBy: RESTART_TOOL,
+	// A worker has no rows: the record's Chord names, as stored.
+	named: AS_RECORDED,
 };
 
 /**

@@ -1692,12 +1692,15 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
 
 - **`pi__control__plugins__apply({})`**: the base's one apply path (as `p4 apply`; section 21), answering `{ kind:
   "applied", plugins, record }`: the plugins it added, changed or removed on some host (sorted; none when nothing
-  changed) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
+  changed; each `name (path)`, its manifest's name beside the Chord name the record keeps, from the rows after the apply
+  or, for one it removed, before it) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
   `file:line:column: text` lines, the step that stopped it, `restartNeeded` with the changed base files, whether every
   base was compared; the page's step publishes the new web scripts and runs none, so it lists the web facets that failed
   to load in the owner's pages, reported by them and not published anew since; while a file of the page's base changed
   it publishes nothing and fails "base code changed: restart first", then those files). Its text is "Applied: 1 plugin
-  (markdown-documents)", then the record's lines as `p4 apply` prints them (one formatter, `applyAnswer(record, restartBy)`), a
+  (pi.markdown-documents (markdown-documents))", then the record's lines as `p4 apply` prints them (one formatter,
+  `applyAnswer(record, restartBy, named)`: on the server each failed plugin `name (path)`, `namedBy`; a worker's tools
+  print the record's Chord names, as stored), a
   restart needed naming `pi__control__plugins__restart`; a plugin failing, a host failing or the apply stopped makes it
   an error result, its value still the record (a script's call resolves with it). The apply reloads every running
   worker, the calling one too: its call goes on (the call runs in the harness's objects, which a worker plugin's reload

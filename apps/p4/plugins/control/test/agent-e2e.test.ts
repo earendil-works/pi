@@ -160,7 +160,7 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 		async (t) => {
 			const code = `
 			const { plugins } = await tools.pi__control__plugins__apply({});
-			if (!plugins.includes("edited")) throw new Error("not applied: " + plugins.join(", "));
+			if (!plugins.includes("edited (edited)")) throw new Error("not applied: " + plugins.join(", "));
 		`;
 			// A worker facet: the apply reloads the session's worker too, the one whose script asked for it.
 			const edits = { "edited/plugin.json": manifestOf("edited"), "edited/worker.ts": WORKER_OK };

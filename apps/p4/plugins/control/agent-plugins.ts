@@ -19,6 +19,7 @@ import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { makeAndInstall } from "./new-plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
+import { namedBy } from "./plugin-names.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
 import { RESTART_TOOL } from "./tool-names.ts";
@@ -55,8 +56,10 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				log: constant(runtime.value.log),
 				apply: async (_args, ctx) => {
 					await mayControl(ctx);
+					const before = runtime.value.plugins.rows();
 					const applied = await runtime.value.apply(ctx);
-					return { plugins: pluginsOf(applied), record: applied.record };
+					const named = namedBy(runtime.value.plugins.rows(), before);
+					return { plugins: pluginsOf(applied).map(named), record: applied.record };
 				},
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);

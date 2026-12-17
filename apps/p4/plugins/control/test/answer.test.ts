@@ -1,9 +1,9 @@
-// The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `p4 apply` prints from
-// it: one per host, each failure's lines indented under its host, the step that stopped the apply, the base files that
-// need a restart and a base not compared; and the restart tool's text, with the starts that died before the new server
-// served; a plugin source answer's lines and whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome,
-// an owed rollout, a failing host or a stopped step fail, and an install's requirement switch refused or owed; listed
-// already doesn't).
+// The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `p4 apply` prints
+// from it: one per host (each failed plugin as the server names it, `name (path)`), each failure's lines indented under
+// its host, the step that stopped the apply, the base files that need a restart and a base not compared; and the
+// restart tool's text, with the starts that died before the new server served; a plugin source answer's lines and
+// whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome, an owed rollout, a failing host or a
+// stopped step fail, and an install's requirement switch refused or owed; listed already doesn't).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -63,6 +63,28 @@ describe("the apply's answer", () => {
 				"    unavailable: runner: exited (code 1)",
 			],
 		});
+	});
+
+	it("names each failed plugin as the server names it: its manifest's name beside its Chord name", () => {
+		const record = recordWith({
+			steps: [
+				{
+					name: "server",
+					hosts: [
+						{
+							kind: "reloaded",
+							host: "server",
+							failed: [{ plugin: ids.pluginPath("probe"), lines: ["broken"] }],
+						},
+					],
+				},
+			],
+		});
+		const named = (plugin: string) => `acme.${plugin} (${plugin})`;
+		assert.deepEqual(applyAnswer(record, "p4 restart", named).lines, [
+			"server  server  failed: acme.probe (probe)",
+			"    broken",
+		]);
 	});
 
 	it("names the step that stopped the apply, with its error's lines", () => {

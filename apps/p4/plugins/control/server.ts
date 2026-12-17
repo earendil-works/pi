@@ -10,6 +10,7 @@ import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./ans
 import { serveNewPluginCommand } from "./new-plugin.ts";
 import { controlPlugin } from "./plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
+import { namedBy } from "./plugin-names.ts";
 import { servePluginsObject } from "./plugins-object.ts";
 import { serveSourceCommands } from "./source-commands.ts";
 import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
@@ -19,7 +20,7 @@ import { serveSourcesStore } from "./sources-store.ts";
  * What `p4 plugin on|off` says to change in the command a refusal answered: the names to add, or `--only`; never a
  * whole command, which would lose the caller's `--pi` or `--dir`. And what restarts.
  */
-const COMMAND_HINTS: SwitchHints = {
+const COMMAND_HINTS: Omit<SwitchHints, "named"> = {
 	also: (_named, more) => `add ${more.join(" ")} to the command`,
 	alone: "add --only to the command",
 	restartBy: "p4 restart",
@@ -43,7 +44,11 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(ServerCommands, {
 			name: "apply",
-			run: async (ctx) => applyAnswer((await runtime.value.apply(ctx)).record, "p4 restart"),
+			run: async (ctx) => {
+				const before = runtime.value.plugins.rows();
+				const { record } = await runtime.value.apply(ctx);
+				return applyAnswer(record, "p4 restart", namedBy(runtime.value.plugins.rows(), before));
+			},
 		});
 	});
 	// The config report and its check (`p4 config`, `p4 config check`): never an error's text on the socket.
@@ -72,8 +77,10 @@ export default defineFacet((host) => {
 				if (problem !== undefined) return { ok: false, lines: [`p4: not a switch: ${problem}`] };
 				// Checked above.
 				const request = args as SwitchRequest;
+				const before = runtime.value.plugins.rows();
 				const answer = await runtime.value.plugins.change({ kind: "switch", request }, ctx);
-				return switchAnswer(request, await switchedAnswer(runtime.value, answer, ctx), COMMAND_HINTS);
+				const named = namedBy(runtime.value.plugins.rows(), before);
+				return switchAnswer(request, await switchedAnswer(runtime.value, answer, ctx), { ...COMMAND_HINTS, named });
 			},
 		});
 	});

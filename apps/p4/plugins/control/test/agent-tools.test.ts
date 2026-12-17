@@ -156,7 +156,7 @@ describe("the agents' apply, restart and config", () => {
 			plugins: string[];
 			record: { seq: number; restartNeeded: string[] };
 		};
-		assert.ok(applied.kind === "applied" && applied.plugins.includes("edited"), JSON.stringify(applied));
+		assert.ok(applied.kind === "applied" && applied.plugins.includes("edited (edited)"), JSON.stringify(applied));
 		assert.deepEqual(applied.record.restartNeeded, []);
 		assert.equal(await applyStatus(), "ok", "an apply that failed nowhere is no error");
 		await edit(SERVER_BROKEN);
