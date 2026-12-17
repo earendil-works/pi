@@ -56,7 +56,6 @@ import {
 import {
 	answered,
 	defineTool,
-	type HarnessTool,
 	type KnownSettings,
 	type OpenHarness,
 	type SessionObjects,
@@ -190,11 +189,7 @@ const Output = union([
 ]);
 
 /** The `subagent` tool for the session's `objects`, over `sources`, its carriers `Carrier`'s. */
-export function subagentTool(
-	objects: SessionObjects,
-	sources: SubagentSources,
-	Carrier: ReturnType<typeof carrier>,
-): HarnessTool {
+export function subagentTool(objects: SessionObjects, sources: SubagentSources, Carrier: ReturnType<typeof carrier>) {
 	return defineTool({
 		name: SUBAGENT_TOOL,
 		description: DESCRIPTION,

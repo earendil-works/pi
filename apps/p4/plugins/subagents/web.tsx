@@ -1,5 +1,5 @@
-// The subagents plugin's web facet: the subagent tools' look, its texts and the page's subagents (target §9): the
-// summary and its list, a subagent's tab in a session's area, the conversation commands.
+// The subagents plugin's web facet: the subagent tools' look, Settings part and make step, its texts and the page's
+// subagents (target §9): the summary and its list, a subagent's tab in a session's area, the conversation commands.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
@@ -12,6 +12,7 @@ import { messages } from "./messages.ts";
 import { SUBAGENT_TOOL } from "./names.ts";
 import { SubagentPaneView, SubagentTabName, subagentRoute } from "./subagent-pane.tsx";
 import { SubagentsBarView } from "./subagents-bar.tsx";
+import { SubagentToolsMake, SubagentToolsSettings } from "./switch.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, SubagentToolsKind, {
@@ -19,6 +20,8 @@ export default defineFacet((_host, self) => {
 		icon: SmartToyIcon,
 		views: [],
 		configuration: true,
+		make: { component: SubagentToolsMake },
+		settings: { component: SubagentToolsSettings },
 		hiddenLine: messages.message("hiddenLine"),
 	});
 	self.contribute(Components, [

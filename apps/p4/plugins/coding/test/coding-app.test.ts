@@ -5,10 +5,11 @@
 // drawn in the app; a project made with the rail's + New (its folder picked in the folder picker) opened in the app. A
 // place's Settings face in the app: no Move, Archive or Delete (its rail row has them), a thing's row opening the
 // thing's Settings face in one step, its ⋯ the row sheet without a Settings row; the thing's face with Rename (the
-// face's own head's name edited in place), Move and Delete; a thing nobody is let in on (Global's Subagents) opening its face
-// from its row too, with no ⋯. The app fills the page's main area below the bar, in a browser and in an app's titlebar
-// area (ERNDL-1186). The address's choices, the main area by focus, the start screen's bar, a Settings face's head on
-// a desktop, + New here and the first-login ask are page stand-ins' (`coding-app.test.tsx`, ERNDL-1768).
+// face's own head's name edited in place), Move and Delete; a thing nobody is let in on (Global's Helpers, a test
+// kind) opening its face from its row too, with no ⋯. The app fills the page's main area below the bar, in a browser
+// and in an app's titlebar area (ERNDL-1186). The address's choices, the main area by focus, the start screen's bar, a
+// Settings face's head on a desktop, + New here and the first-login ask are page stand-ins' (`coding-app.test.tsx`,
+// ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -204,13 +205,14 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`Global's Subagents row (nobody let in) opens its Settings face in one step, with its 🔒 line; no ⋯ (${form})`, async () => {
-			const w = await codingWorld(viewport);
+		it(`Global's Helpers row (nobody let in) opens its Settings face in one step, with its 🔒 line; no ⋯ (${form})`, async () => {
+			// The fixed probe's helpers: seeded in Pi, fixed, only an agents' tick, so no person is let in.
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/fixed-probe"]);
 			try {
 				const { browser } = w.page;
 				const tools = await w.store(
 					async (store, ctx) =>
-						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.subagents.tools")!.thing,
+						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "p4-test-fixed-probe.helpers")!.thing,
 				);
 				await w.page.open(pathTo([w.pi], "/-/~settings?app=pi.coding.app"));
 				await browser.wait(`document.querySelector('[data-things-row="${tools}"]') !== null`);
@@ -230,7 +232,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				assert.equal((await browser.history()).index, before + 1, "one step");
 				assert.equal(
 					await browser.evaluate<boolean>(
-						`document.querySelector("[data-coding-hosted-settings] [data-things-head]").textContent.includes("Subagents")`,
+						`document.querySelector("[data-coding-hosted-settings] [data-things-head]").textContent.includes("Helpers")`,
 					),
 					true,
 				);

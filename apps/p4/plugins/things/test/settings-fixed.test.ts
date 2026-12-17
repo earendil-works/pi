@@ -3,8 +3,8 @@
 // `settings-fixed.stand-ins.test.tsx`, ERNDL-1768): its face with Rename and no Move or Delete though linked
 // only there, the line saying why right under its head (no Manage heading) worded by its workspace kind (or the things
 // layer's), shown only once that kind is known; its row's sheet on the workspace's face saying the same, with no Move
-// or Delete. One nobody is let in on (Global's Subagents, an agents' tick alone): its row opens its face too, with its
-// head and the 🔒 line alone, and has no ⋯ (its sheet would hold no action). Skipped without `P4_BROWSER_TESTS=1` and
+// or Delete. One nobody is let in on (the fixed probe's Helpers seeded in Pi, an agents' tick alone): its row opens its
+// face too, with its head and the 🔒 line alone, and has no ⋯ (its sheet would hold no action). Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -86,13 +86,18 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`one nobody is let in on (Global's Subagents): its row opens its face, the head and the 🔒 line alone; no ⋯ (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", plugins: THINGS_PROBE, viewport, colorScheme });
+		it(`one nobody is let in on (Global's Helpers): its row opens its face, the head and the 🔒 line alone; no ⋯ (${look})`, async () => {
+			const w = await pageWorld({
+				as: "owner",
+				plugins: [...THINGS_PROBE, "test/plugins/fixed-probe"],
+				viewport,
+				colorScheme,
+			});
 			try {
-				// The subagent tools: seeded in Pi, fixed, only an agents' tick, so no person is let in.
+				// The helpers: seeded in Pi, fixed, only an agents' tick, so no person is let in.
 				const tools = await w.store(
 					async (store, ctx) =>
-						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.subagents.tools")!.thing,
+						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "p4-test-fixed-probe.helpers")!.thing,
 				);
 				const row = `${FACE} [data-things-row="${tools}"]`;
 				await w.probe("settings", { w: w.pi });
@@ -104,7 +109,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 				// Its face: the head (its name, where it lives) and the 🔒 line; no part, Share or Manage.
 				await w.probe("settings-thing", { w: w.pi, t: tools });
 				await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-fixed-line]");
-				assert.equal(await w.page.browser.text("[data-things-head] [data-things-name]"), "Subagents");
+				assert.equal(await w.page.browser.text("[data-things-head] [data-things-name]"), "Helpers");
 				for (const absent of ["[data-things-share]", "[data-things-manage]", "[data-things-rename-open]"])
 					assert.ok(await w.gone(absent), absent);
 				await w.page.browser.screenshot(join(SHOTS, `settings-not-let-in-${look.replace(", ", "-")}.png`));

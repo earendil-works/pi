@@ -6,9 +6,10 @@ the `subagent` tool, and people the subagents' bar, list and tabs to watch and w
 
 ## What it adds
 
-- **Subagents** (thing kind `pi.subagents.tools`, a configuration): its Use tick ("Start and message subagents",
-  agents only, Viewer) gives the agents the `subagent` tool. Pi has one, seeded at Global, so every session has the
-  tool unless a place disables it or overrides it with its own.
+- **Subagents** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
+  Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the `subagent` tool while the
+  switch is on. Pi has one, seeded at Global, so every session has the tool unless it is switched off, a place
+  disables it, or a place overrides it with its own (Override here, switched its own way).
 - **The subagents themselves** live on the session's agent thing (`pi.sessions.agent`, the sessions plugin's): each a
   row with its name (unique among the session's subagents not archived), model, location, tools allowlist, whether it
   was forked, and whether it is archived.
@@ -19,8 +20,8 @@ the `subagent` tool, and people the subagents' bar, list and tabs to watch and w
 ## For agents
 
 `subagent` is a direct tool (not behind code mode), in every conversation of the session while the agents have Use on
-the Subagents thing. One tool, six actions; spawn, configure and stop are the main agent's, a subagent may send,
-answer and list:
+the Subagents thing in effect and it is switched on. One tool, six actions; spawn, configure and stop are the main
+agent's, a subagent may send, answer and list:
 
 - `spawn { name, task, context?, model?, location?, tools?, wait? | once?, schema? }`: starts a subagent working on
   `task` at once. `context: "fresh"` (default) starts with the task alone, `"fork"` from your conversation as it was
@@ -51,6 +52,12 @@ const all = await Promise.all(["src", "test"].map((dir) => tools.subagent({
 return all.map((a) => a.result?.items ?? a.error);
 ```
 
+The Subagents things themselves: `pi__subagents__tools__read({ subagentTools })` answers `{ enabled }`;
+`__switch({ subagentTools, on })` and `__make({ workspace?, enabled? })` (a make left out `enabled` takes the switch in
+effect there) need Admin for agents, so a session's own agents can't switch their subagents back on. They can still
+delete an override living in their own session (they are its Editors): to keep a session's subagents off, switch off
+or disable the Subagents thing at a place above it, or lock Pi's in `pi.json`.
+
 ## For people
 
 - **The bar**, right above the session's composer while it has subagents not archived: "Subagents · 3 running" (or
@@ -62,7 +69,17 @@ return all.map((a) => a.result?.items ?? a.error);
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
   says "Sending restores this subagent". Opened also by a report's sender line, a call's chip in the `subagent` card,
   and the command menu's Open subagent….
-- A place's Settings has the Subagents thing: Disable here, and agents there and below start no subagents.
+- A place's Settings has the Subagents thing: its switch (Edit: people at Editor), Override here to switch it another
+  way below, or Disable here, and agents there and below start no subagents.
+
+## Configuration
+
+Pi's Subagents thing takes its switch from `pi.json`; with `"lock": true` it is fixed everywhere (nobody switches it,
+no place hides or overrides it):
+
+```jsonc
+{ "kinds": { "pi.subagents.tools": { "value": { "enabled": false }, "lock": true } } }
+```
 
 ## Rules
 
@@ -77,8 +94,8 @@ return all.map((a) => a.result?.items ?? a.error);
   subagent."
 - A subagent's message to an archived sibling is refused; only the main agent's send (and a person's) restores one.
 - No cap: subagents run on the session's one worker and share its budget.
-- Losing Use only stops offering the tool: messages already sent still arrive, and pending deliveries resume after a
-  restart.
+- Switching it off or losing Use only stops offering the tool: subagents already running go on, messages already sent
+  still arrive, and pending deliveries resume after a restart. A call the model made before the switch is refused.
 
 ## More
 

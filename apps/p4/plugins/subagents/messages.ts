@@ -1,4 +1,5 @@
-// The subagents plugin's texts people see: its title, the subagent tools' title and tick label, and the page's words.
+// The subagents plugin's texts people see: its title, the subagent tools' title, tick labels and switch, and the page's
+// words.
 
 import { subagentsPlugin } from "./plugin.ts";
 
@@ -8,7 +9,12 @@ export const messages = subagentsPlugin.messages({
 		kindTitle: "Subagents",
 		// What hiding the subagent tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",
+		tickRead: "See whether subagents are on",
 		tickUse: "Start and message subagents",
+		tickEdit: "Switch subagents on and off",
+		// The switch on the Settings part and the make form.
+		switchLabel: "Subagents",
+		switchLine: "Agents here and below may start and message subagents.",
 		// The summary above the main conversation's composer and its tray.
 		listTitle: "Subagents",
 		runningCount: (count: number) => `${count} running`,

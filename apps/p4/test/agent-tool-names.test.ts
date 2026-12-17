@@ -46,6 +46,7 @@ const BUILT_IN = [
 	"plugins/terminals",
 	"plugins/ports",
 	"plugins/search",
+	"plugins/subagents",
 ].map(folder);
 
 /**
@@ -113,6 +114,9 @@ const INVENTORY = [
 	"pi__sessions__session__edit",
 	"pi__sessions__session__make",
 	"pi__sessions__session__read",
+	"pi__subagents__tools__make",
+	"pi__subagents__tools__read",
+	"pi__subagents__tools__switch",
 	"pi__test_places__place__make",
 	"pi__things__workspace__archive",
 	"pi__things__workspace__ask",

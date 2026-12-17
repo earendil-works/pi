@@ -10,7 +10,11 @@ export const catalog = {
 		kindTitle: "Subagenten",
 		hiddenLine:
 			"Hier deaktiviert: Agenten hier und darunter starten keine Subagenten (schon gesendete Nachrichten kommen an).",
+		tickRead: "Sehen, ob Subagenten an sind",
 		tickUse: "Subagenten starten und ihnen schreiben",
+		tickEdit: "Subagenten ein- und ausschalten",
+		switchLabel: "Subagenten",
+		switchLine: "Agenten hier und darunter dürfen Subagenten starten und ihnen schreiben.",
 		listTitle: "Subagenten",
 		runningCount: (count: number) => `${count} laufend`,
 		failedCount: (count: number) => `${count} fehlgeschlagen`,
