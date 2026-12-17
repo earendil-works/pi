@@ -1,5 +1,5 @@
-// Failures as `ControlPlugins`, `p4 apply` and the server's log show them: Chord's messages as Chord formats them, one
-// line each. No coordinates are parsed out and none are invented. A thrown value comes from plugin code (a trust
+// Failures as `ControlPlugins`, `pi-roam apply` and the server's log show them: Chord's messages as Chord formats them,
+// one line each. No coordinates are parsed out and none are invented. A thrown value comes from plugin code (a trust
 // boundary): one that can't be shown is named by its type, so printing a failure never fails what reports it.
 
 import { type FailedPlugin, isChordError, type PluginFailure, type PluginPath } from "@earendil-works/p4/v1";

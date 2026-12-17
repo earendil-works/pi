@@ -46,7 +46,7 @@ describe("entriesOf", () => {
 		assert.doesNotMatch(read.skipped["a.b.c"] ?? "", /SECRET-MARKER/);
 	});
 
-	// Astra, code review: the key parser's reason quoted the rejected key into `p4 config`'s report.
+	// Astra, code review: the key parser's reason quoted the rejected key into `pi-roam config`'s report.
 	it("says why in fixed words, the bad key's list and place, never its text", () => {
 		const read = entriesOf({
 			"acme.add": { add: ["mod+k", "mod+NOT_A_KEY"] },

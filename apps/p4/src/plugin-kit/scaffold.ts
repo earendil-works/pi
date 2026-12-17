@@ -1,7 +1,8 @@
-// `p4 plugin new`'s writing (writing-plugins.md, step 1): a plugin repository in a new folder, all of it or nothing.
-// The files are staged in a folder of the parent's own, the target is claimed by `mkdir` and the staging folder renamed
-// onto it, so a target is never replaced, two scaffolds of one target never both succeed, and a failure leaves only
-// what this call made, removed. A target inside a plugin root is refused: it would be a plugin of that root.
+// `pi-roam plugin new`'s writing (writing-plugins.md, step 1): a plugin repository in a new folder, all of it or
+// nothing. The files are staged in a folder of the parent's own, the target is claimed by `mkdir` and the staging
+// folder renamed onto it, so a target is never replaced, two scaffolds of one target never both succeed, and a failure
+// leaves only what this call made, removed. A target inside a plugin root is refused: it would be a plugin of that
+// root.
 
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -84,8 +85,8 @@ export async function scaffoldPlugin(
  * Where `request` would make its repository, the parent placed on this machine (`~/` read in `home`): refused
  * (`invalid("args", …)`) for `newPluginProblems`, a parent that isn't a folder, a target inside one of the plugin roots
  * `avoid` (real paths: `pluginRootsToAvoid`) or holding one not made yet, a target a plugin source's text can't name
- * exactly (it is installed as one), and any existing target (a file, a folder, a link, empty or not). What `p4 plugin
- * new` checks before it asks a Pi or writes, and the scaffold before it stages.
+ * exactly (it is installed as one), and any existing target (a file, a folder, a link, empty or not). What `pi-roam
+ * plugin new` checks before it asks a Pi or writes, and the scaffold before it stages.
  */
 export async function newTarget(
 	request: NewPluginArgs,

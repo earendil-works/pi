@@ -1,4 +1,4 @@
-// An apply after an edit of p4's own code: each case launches the copy (`copied.ts`) as a fresh `p4 server` for
+// An apply after an edit of p4's own code: each case launches the copy (`copied.ts`) as a fresh `pi-roam server` for
 // its first apply. It edits the copy as an owner editing p4 does and asks the server to apply over its data directory's
 // socket. Only the held worker case needs the probe (`probe.start`). A base file's edit answers "restart
 // needed" with the file (the workers' base, the page's, the server's own code with its start script; a file `/v1`
@@ -6,7 +6,7 @@
 // server file is "base not compared" with its error until it is fixed; a plugin's edit applies live with no restart; a
 // restart takes the edit, after which it is no longer named. A page-base edit before the first apply is no change while
 // no page request built the page's base (that apply builds it from the edit), and a change once a page was served. The
-// answer's lines are what `p4 apply` prints.
+// answer's lines are what `pi-roam apply` prints.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -65,7 +65,7 @@ async function launched(t: { after(fn: () => Promise<void>): void }, probe?: "pr
 	return server;
 }
 
-/** The server's answer to the command `apply`, as `p4 apply` gets it. */
+/** The server's answer to the command `apply`, as `pi-roam apply` gets it. */
 async function apply(server: Launched): Promise<ApplyAnswer> {
 	const reply = await askServer(server.dataDir, { kind: "command", name: "apply" }, ASK_MS);
 	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
@@ -73,7 +73,7 @@ async function apply(server: Launched): Promise<ApplyAnswer> {
 	return reply.answer.value as ApplyAnswer;
 }
 
-/** The pids of the server's session workers (`p4 status`). */
+/** The pids of the server's session workers (`pi-roam status`). */
 async function workers(server: Launched): Promise<readonly number[]> {
 	const reply = await askServer(server.dataDir, { kind: "status" }, ASK_MS);
 	assert.ok(reply.kind === "answered", JSON.stringify(reply));
@@ -123,7 +123,7 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.deepEqual(answer.comparison, { kind: "compared" });
 		assert.ok(
 			answer.lines.includes(
-				`restart needed: ${file("src/worker.ts")} (p4 restart applies it once the checkout is installed and built)`,
+				`restart needed: ${file("src/worker.ts")} (pi-roam restart applies it once the checkout is installed and built)`,
 			),
 			answer.lines.join("\n"),
 		);

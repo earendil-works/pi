@@ -1283,7 +1283,7 @@ export default defineFacet((host) => {
 /** `acme.x`'s server facet serving the command `x-ping`. */
 const PINGING = pinging("acme.x", "x-ping");
 
-/** `acme.x` as `p4 plugin list` lists it on `server`. */
+/** `acme.x` as `pi-roam plugin list` lists it on `server`. */
 async function listed(server: TestServer): Promise<PluginListAnswer["plugins"][number] | undefined> {
 	const command = (await server.host.registry(ServerCommands, context)).value.get("plugin-list");
 	assert.ok(command !== undefined, "the plugin-list command");

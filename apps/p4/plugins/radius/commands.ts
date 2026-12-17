@@ -1,8 +1,8 @@
-// The Radius plugin's server commands (`ServerCommands`), for `p4` and the desktop apps. They are the owner's, over the
-// data directory's socket. The sign-in's: `radius-status`, `radius-login` (by device code; with `{ "way": "browser" }`
-// by the system browser, which Radius returns to the Pi's own callback) and `radius-logout`. The
-// owner's Pis through this Pi's sign-in, so a desktop app lists and opens them without a sign-in of its own and the
-// bearer never leaves the Pi: `radius-pis` and `radius-open`.
+// The Radius plugin's server commands (`ServerCommands`), for `pi-roam` and the desktop apps. They are the owner's,
+// over the data directory's socket. The sign-in's: `radius-status`, `radius-login` (by device code; with `{ "way":
+// "browser" }` by the system browser, which Radius returns to the Pi's own callback) and `radius-logout`. The owner's
+// Pis through this Pi's sign-in, so a desktop app lists and opens them without a sign-in of its own and the bearer
+// never leaves the Pi: `radius-pis` and `radius-open`.
 //
 // `radius-status` also names what a desktop app needs beside the sign-in: the Radius server id this Pi registered as
 // (an app lists this Mac's Pis once, also when Radius lists them too) and the address of the Radius thing's Settings

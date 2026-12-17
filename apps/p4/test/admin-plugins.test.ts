@@ -150,7 +150,7 @@ describe("deny", () => {
 	});
 });
 
-describe("p4 config check", () => {
+describe("pi-roam config check", () => {
 	// Astra, final review: a pending edit of deny hid a denied name in force that matches no plugin; the check passed.
 	it("still reports a denied name that matches no plugin when another name is added", async (t) => {
 		const at = await pi(t);

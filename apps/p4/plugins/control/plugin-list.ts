@@ -1,8 +1,8 @@
-// The plugins as `p4 plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed plugin
-// by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and which
-// of those are off; and the lines the command prints, with each plugin's source (a plugin source's label) and version.
-// Read once per call from the base's views. And a switch's answer
-// with each switched plugin's state after it (`switchedAnswer`), by the same rule.
+// The plugins as `pi-roam plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed
+// plugin by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and
+// which of those are off; and the lines the command prints, with each plugin's source (a plugin source's label) and
+// version. Read once per call from the base's views. And a switch's answer with each switched plugin's state after it
+// (`switchedAnswer`), by the same rule.
 
 import {
 	type ChangeAnswer,

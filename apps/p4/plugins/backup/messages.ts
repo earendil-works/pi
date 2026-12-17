@@ -113,7 +113,7 @@ export const messages = backupPlugin.messages({
 		restoreElsewhere: "Changes made elsewhere during the restore are not kept.",
 		restoreCancel: "Cancel",
 		notSupervised:
-			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
+			"Nothing would start this Pi again after the restore: it runs in the foreground (pi-roam server). Start it with pi-roam start, then restore.",
 	},
 });
 

@@ -1,5 +1,5 @@
-// `p4 plugin check`'s rules (`src/plugin-kit/check.ts`, `exports.ts`): the scaffold's output has no finding; each rule
-// gives its level and text on a repository breaking it, and none on the shapes it must not mistake for a violation
+// `pi-roam plugin check`'s rules (`src/plugin-kit/check.ts`, `exports.ts`): the scaffold's output has no finding; each
+// rule gives its level and text on a repository breaking it, and none on the shapes it must not mistake for a violation
 // (patterns with exclusions, conditional exports, a commented-out maker, a suite's versions, a `src/` that is a link).
 
 import assert from "node:assert/strict";
@@ -67,7 +67,7 @@ function shown({ level, path, text }: CheckFinding): string {
 	return `${level} ${path}: ${text}`;
 }
 
-describe("p4 plugin check", () => {
+describe("pi-roam plugin check", () => {
 	it("finds nothing in the scaffold's output, nor in the plain repository", async (t) => {
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));

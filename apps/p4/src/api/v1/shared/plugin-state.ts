@@ -73,8 +73,8 @@ export const ApplyScope = union([
 export type ApplyScope = Static<typeof ApplyScope>;
 
 /**
- * One settled apply, as the base's one apply path records it (the Apply button, `p4 apply`, an agent's shell alike):
- * its number (rising across restarts), when it settled, each step's hosts (the server, each worker, the page's
+ * One settled apply, as the base's one apply path records it (the Apply button, `pi-roam apply`, an agent's shell
+ * alike): its number (rising across restarts), when it settled, each step's hosts (the server, each worker, the page's
  * publish), the step that stopped it, the base files that need a restart, whether every base was compared, and what it
  * rolled out when it was targeted (`scope`; absent: Apply, every pending edit; a record from before scopes reads so).
  */

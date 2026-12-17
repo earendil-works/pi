@@ -1,6 +1,6 @@
 // The packages the hosts give a plugin (p4's entry points, React, Elanor, ...), by package name, and the one rule about
 // them in a plugin's `package.json`: none may be a dependency (the host's copy is the one its code must use). The
-// sources' install refuses a package breaking it; `p4 plugin check` reports it.
+// sources' install refuses a package breaking it; `pi-roam plugin check` reports it.
 
 import { KINDS } from "./app.ts";
 

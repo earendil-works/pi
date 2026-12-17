@@ -1,8 +1,8 @@
-// `p4 plugin install|remove|update|retry|check-updates|sources` on the server: the control plugin's `ServerCommands`
-// over `pi.control.sources`, the owner's alone over the data directory's socket. Each command's arguments are checked
-// at that trust boundary; a change answers with its lines and whether it failed (`sourceAnswer`, naming `p4 restart`).
-// A source a change names is its key, its label as `p4 plugin sources` prints it, or what was written to add it (a
-// folder relative to the command's working folder): each read to its key here.
+// `pi-roam plugin install|remove|update|retry|check-updates|sources` on the server: the control plugin's
+// `ServerCommands` over `pi.control.sources`, the owner's alone over the data directory's socket. Each command's
+// arguments are checked at that trust boundary; a change answers with its lines and whether it failed (`sourceAnswer`,
+// naming `pi-roam restart`). A source a change names is its key, its label as `pi-roam plugin sources` prints it, or
+// what was written to add it (a folder relative to the command's working folder): each read to its key here.
 
 import {
 	arr,
@@ -45,8 +45,8 @@ const SourceArgs = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) });
 /** An update's arguments: one source, or every source with an update (none given). */
 const UpdateArgs = obj({ source: opt(SOURCE_TEXT), base: opt(SOURCE_TEXT) });
 
-/** What `p4 restart` is to a change's lines: what applies a restart it needs. */
-const RESTART_BY = "p4 restart";
+/** What `pi-roam restart` is to a change's lines: what applies a restart it needs. */
+const RESTART_BY = "pi-roam restart";
 
 /** Serves the plugin source commands on `host`, one object per command. */
 export function serveSourceCommands(host: FacetHost<P4Principal>): void {
@@ -142,7 +142,7 @@ function answered(answer: InstallAnswer | SourcesChanged): JsonValue {
 	return json({ ...answer, ...sourceAnswer(answer, RESTART_BY) });
 }
 
-/** The rows as `p4 plugin sources --json` prints them, with the lines it prints otherwise. */
+/** The rows as `pi-roam plugin sources --json` prints them, with the lines it prints otherwise. */
 function listed(rows: readonly SourceRow[]): JsonValue {
 	return json({ v: 1, sources: rows, lines: sourceRowLines(rows) });
 }

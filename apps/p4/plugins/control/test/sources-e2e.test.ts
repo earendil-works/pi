@@ -53,7 +53,7 @@ async function repository(name: string, requires: readonly string[] = [], folder
 	return dir;
 }
 
-/** Runs the control's server command `name` with `args`, as `p4` sends it. */
+/** Runs the control's server command `name` with `args`, as `pi-roam` sends it. */
 async function command<T>(name: string, args: JsonValue): Promise<T> {
 	const found = (await server!.host.registry(ServerCommands, context)).value.get(name);
 	assert.ok(found, `the command ${name}`);
@@ -101,8 +101,8 @@ describe("a preview and the plugins found", () => {
 	});
 });
 
-describe("p4 plugin remove", () => {
-	// Opus, ERNDL-1737 5a/5b review (S1): only the key was taken, which `p4 plugin sources` prints only in --json.
+describe("pi-roam plugin remove", () => {
+	// Opus, ERNDL-1737 5a/5b review (S1): only the key was taken, which `pi-roam plugin sources` prints only in --json.
 	it("takes a source by the folder that added it, relative to the command's working folder", async () => {
 		const removed = await command<{ sources: { outcome: { kind: string } }[] }>("plugin-remove", {
 			source: "./z.base",

@@ -142,7 +142,8 @@ const ON_PENDING: PluginEntryState = { kind: "on_pending" };
 
 /**
  * The requirements of `row` that don't run with it, in its manifest's order: switched off, or held by no chosen plugin
- * (`switchOfHolder` answers `undefined`: missing). The one rule for the page's count, `details` and `p4 plugin list`.
+ * (`switchOfHolder` answers `undefined`: missing). The one rule for the page's count, `details` and `pi-roam plugin
+ * list`.
  */
 export function needsOf(
 	row: PluginRow,

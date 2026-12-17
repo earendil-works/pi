@@ -51,8 +51,8 @@ describe("the device policy over plugins on a running server", () => {
 			(change) => change?.kind === "invalid",
 		);
 		assert.equal(invalid?.kind === "invalid" && invalid.problems.every((text) => text.includes(admin)), true);
-		// Astra, W1 review: a problem's place reached the page past the file's display. It is cut back as `p4 config`
-		// shows it: an unknown key's name is no part of it.
+		// Astra, W1 review: a problem's place reached the page past the file's display. It is cut back as `pi-roam
+		// config` shows it: an unknown key's name is no part of it.
 		await writeFile(join(admin, "pi.json"), '{ "not-for-display": 1 }');
 		const shown = `${join(admin, "pi.json")} /: unknown key`;
 		await eventually(
@@ -61,7 +61,7 @@ describe("the device policy over plugins on a running server", () => {
 		);
 		assert.doesNotMatch(JSON.stringify(policy.values.at(-1)), /not-for-display/);
 		const file = (await runtime.config.reports(context)).find(({ name }) => name === "pi.json");
-		assert.equal(file?.problems[0]?.at, "/", "where `p4 config` says it too");
+		assert.equal(file?.problems[0]?.at, "/", "where `pi-roam config` says it too");
 		// Opus, W1 review: a restart into a start that would refuse is refused, with the same problems.
 		const check = await runtime.startCheck(context);
 		assert.equal(check.kind === "policy" && check.problems.includes(shown), true, JSON.stringify(check));

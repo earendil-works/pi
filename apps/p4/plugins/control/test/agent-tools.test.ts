@@ -498,7 +498,7 @@ describe("an agent turning off the harness it runs on", () => {
 	});
 });
 
-/** The owner's `p4 plugin list`: the server's `plugin-list` command's answer. */
+/** The owner's `pi-roam plugin list`: the server's `plugin-list` command's answer. */
 async function ownersList(): Promise<PluginListAnswer> {
 	const list = (await t.host.registry(ServerCommands, context)).value.get("plugin-list")!;
 	// The control plugin's answer to its own command.

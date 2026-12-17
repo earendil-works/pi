@@ -68,7 +68,7 @@ const judged = async (thing: McpServerId) => (await server.host.get(Things, {}, 
 async function allow(urls: readonly string[] | undefined): Promise<void> {
 	const kinds = urls === undefined ? {} : { [McpServerKind.name]: { allow: urls.map((url) => ({ url })) } };
 	await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
-	// `p4 config check` answers once every reporter reported the newest state: the store's policy among them.
+	// `pi-roam config check` answers once every reporter reported the newest state: the store's policy among them.
 	const { config } = (await server.host.registry(ServerRuntime, context)).value;
 	const check = await config.check(within("the policy reported", context));
 	const entries = check.files.find(({ name }) => name === "pi.json")?.entries ?? [];

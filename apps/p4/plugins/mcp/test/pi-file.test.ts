@@ -7,8 +7,8 @@
 // refused; under `make: "listed"` the administrator's entries are declared and kept; a policy refusal names its source;
 // a stdio folder is placed once, the make committing what the keeper placed; a file that can't be read holds its
 // servers; a policy change cancels a placement under way; an entry device policy refused is made once
-// the policy for MCP servers relaxes, with no edit of the file; what `p4 config` shows of a refused entry quotes none of
-// its values.
+// the policy for MCP servers relaxes, with no edit of the file; what `pi-roam config` shows of a refused entry quotes
+// none of its values.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
@@ -60,7 +60,7 @@ async function write(servers: Readonly<Record<string, JsonValue>>, where: "pi" |
 /** Removes the administrator's mcp.json. */
 const dropAdmin = () => rm(join(admin, "mcp.json"), { force: true });
 
-/** `p4 config check`: waits until the keeper reported the newest state; mcp.json's report. */
+/** `pi-roam config check`: waits until the keeper reported the newest state; mcp.json's report. */
 async function checked() {
 	const { config } = (await server.host.registry(ServerRuntime, context)).value;
 	const check = await config.check(within("the keeper's report", context));
@@ -350,10 +350,14 @@ describe("this Pi's mcp.json", () => {
 		for (const name of ["relative", "headers", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
 		assert.equal(await keptOf(idOf("relative")), null);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
-		assert.doesNotMatch(JSON.stringify(await config.reports(context)), /m4rk/, "no value in what p4 config shows");
+		assert.doesNotMatch(
+			JSON.stringify(await config.reports(context)),
+			/m4rk/,
+			"no value in what pi-roam config shows",
+		);
 	});
 
-	it("shows no value through `p4 config`'s text and --json: each name present, the keeper's records value-free", async () => {
+	it("shows no value through `pi-roam config`'s text and --json: each name present, the keeper's records value-free", async () => {
 		const folder = join(server.home, "m4rk-folder");
 		await mkdir(folder, { recursive: true });
 		await write({
@@ -375,7 +379,7 @@ describe("this Pi's mcp.json", () => {
 		);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
 		const check = await config.check(within("the check", context));
-		// What `p4 config` prints: its text, and its --json (`{ v: 1, files, checked, pending }`).
+		// What `pi-roam config` prints: its text, and its --json (`{ v: 1, files, checked, pending }`).
 		const text = configReportLines(check.files).join("\n");
 		const json = JSON.stringify({ v: 1, files: check.files, checked: check.checked, pending: [] });
 		for (const shown of [text, json]) assert.doesNotMatch(shown, /m4rk/);

@@ -6,7 +6,7 @@
 // another name is a compatible endpoint with its models, its key a literal or a variable of the login shell. The
 // administrator's entry wins over the Pi's of the same name. An entry turned invalid is pending: its models gone, no
 // request; valid again, it is the same thing. A comment-only edit moves no revision. Removed, the thing goes; added
-// again, it has the same id. The keeper reports every generation, so `p4 config check` completes, an empty file
+// again, it has the same id. The keeper reports every generation, so `pi-roam config check` completes, an empty file
 // included; a report shows only that an entry is set. One server for the Pi's file (each case writes it whole), one
 // for the administrator's.
 
@@ -373,7 +373,7 @@ describe("a kept provider named and signed in", () => {
 		assert.deepEqual(t.errors, []);
 	});
 
-	it("shows only that its entry is set in the lines p4 config and the agents print", async () => {
+	it("shows only that its entry is set in the lines pi-roam config and the agents print", async () => {
 		await writeModels(
 			JSON.stringify({ providers: { anthropic: { baseUrl: "https://x.example", apiKey: "sk-LINE-SENTINEL" } } }),
 		);

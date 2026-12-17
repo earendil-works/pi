@@ -811,7 +811,7 @@ describe("the local runner's stops and exits", () => {
 		assert.ok(await collected([link]), "the link is not kept by the session's queue");
 	});
 
-	// Astra B1, review round 3: `p4 stop` kills the workers of a server that does not stop, by these pids.
+	// Astra B1, review round 3: `pi-roam stop` kills the workers of a server that does not stop, by these pids.
 	it("lists the pid of every worker process not exited: running, leaving, also while it closes; none once exited", async () => {
 		const a = await ready(t, A);
 		const b = await ready(t, B);

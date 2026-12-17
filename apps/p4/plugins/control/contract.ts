@@ -109,7 +109,7 @@ export const PluginEntry = obj({
 	switch: union([nul(), PluginSwitch]),
 });
 
-/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `p4 plugin list` say of it. */
+/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `pi-roam plugin list` say of it. */
 export const PluginEntryStateKind = oneOf(
 	"refused",
 	"refused_running",
@@ -422,7 +422,7 @@ const ControlPluginsV4 = controlPlugin.remote("plugins", {
 		supervised: bool(),
 	},
 	methods: {
-		/** Builds the changed plugins and rolls them out, as `p4 apply` does: the record's number. */
+		/** Builds the changed plugins and rolls them out, as `pi-roam apply` does: the record's number. */
 		apply: method(obj({}), obj({ seq: int() })),
 		restart: method(obj({}), obj({})),
 		/** Loads the next window of `plugins`. */

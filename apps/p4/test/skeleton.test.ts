@@ -192,7 +192,7 @@ describe("applying to a session worker", () => {
 	});
 	afterEach(() => t?.close(context));
 
-	// One apply per change, once the watcher marked it, through the command `p4 apply` sends.
+	// One apply per change, once the watcher marked it, through the command `pi-roam apply` sends.
 	it("an apply ships a changed worker plugin to a running worker", async () => {
 		const file = join(t.userRoot, "versioned", "worker.ts");
 		const client = await t.client(ANN, context);
@@ -208,7 +208,7 @@ describe("applying to a session worker", () => {
 	});
 
 	// Astra B1, review round 4, adapted to the decision (one runner, wraps): a plugin changing how workers run, added by
-	// an apply while a worker is held, hid that worker from the status `p4 stop` kills by.
+	// an apply while a worker is held, hid that worker from the status `pi-roam stop` kills by.
 	it("the status names a held worker after an apply added a wrap, and the wrap's own workers beside it", async (c) => {
 		const pid = (await probe(c, t, id)).pid.value;
 		// A process the wrap says it runs elsewhere. It waits on stdin until teardown.

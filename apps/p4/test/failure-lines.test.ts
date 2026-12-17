@@ -1,4 +1,4 @@
-// Failures as `pi.control.plugins`, `p4 apply` and the server's log show them (`src/failure-lines.ts`): an error's
+// Failures as `pi.control.plugins`, `pi-roam apply` and the server's log show them (`src/failure-lines.ts`): an error's
 // message a line each, as Chord formats it, nothing parsed out; a Chord error with its code; a thrown value that can't
 // be shown named by its type, never a throw (a page's report of its plugins formats what plugin code threw).
 

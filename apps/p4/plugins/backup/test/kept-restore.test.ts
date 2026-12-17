@@ -36,7 +36,7 @@ import { oneOf } from "./backup-world.ts";
 /** This Pi's mcp.json with one server, `linear`. */
 const MCP_JSON = JSON.stringify({ mcpServers: { linear: { url: "https://mcp.linear.example/mcp" } } });
 
-/** Waits until the keeper reported its newest state of `server`'s mcp.json (`p4 config check`). */
+/** Waits until the keeper reported its newest state of `server`'s mcp.json (`pi-roam config check`). */
 async function checked(server: TestServer): Promise<void> {
 	const { config } = (await server.host.registry(ServerRuntime, context)).value;
 	await config.check(within("the keeper's report", context));

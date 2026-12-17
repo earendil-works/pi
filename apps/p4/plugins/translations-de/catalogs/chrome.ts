@@ -63,9 +63,9 @@ export const catalog = {
 		restartPolicy: "Geräterichtlinie",
 		policyChanged: (fields: string, origins: string) => `Geräterichtlinie geändert: ${fields} (${origins})`,
 		policyInvalid: "Die Geräterichtlinie hat ein Problem. Der nächste Start wird verweigert, bis es behoben ist:",
-		policyCheck: "p4 config check sagt mehr.",
+		policyCheck: "pi-roam config check sagt mehr.",
 		ownFolderOff: (origin: string) =>
-			`Deine Plugin-Ordner (p4 paths: plugins) werden nicht geladen: durch die Geräterichtlinie festgelegt (${origin})`,
+			`Deine Plugin-Ordner (pi-roam paths: plugins) werden nicht geladen: durch die Geräterichtlinie festgelegt (${origin})`,
 		problems: "Nicht geladene Plugins",
 		lastApply: (seq: number) => `Letztes Anwenden Nr. ${seq}`,
 		stoppedAt: (step: string) => `Angehalten bei ${step}`,

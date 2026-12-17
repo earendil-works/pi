@@ -1,6 +1,6 @@
 // The config probe on the server: a plugin's own config file (target §28) as a third party writes one. It declares
 // `p4-test-config-probe.json` (a greeting, shown) in its facet, and a host-lifetime keeper follows it and reports the
-// greeting of each generation, so a test sees through `p4 config`'s reports what the keeper got, and when.
+// greeting of each generation, so a test sees through `pi-roam config`'s reports what the keeper got, and when.
 
 import { contribute, defineFacet, obj, opt, str } from "@earendil-works/p4/v1";
 import { ConfigFiles, configFile, defineConfigFile, shownValue } from "@earendil-works/p4/v1/server";

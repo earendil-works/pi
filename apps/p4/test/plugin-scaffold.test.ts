@@ -1,7 +1,7 @@
-// `p4 plugin new`'s scaffold (`src/plugin-kit/`): the files it writes (the counter recipe renamed, and nothing else
-// changed in it; the manifest and the maker naming one plugin, A's name reader judging the maker), the one input check
-// the command and the agents' tool share, a target never replaced, and its staging: two scaffolds of one target, a
-// file written into the claimed target, a failed write and a cancelled call each leave only what was there. The
+// `pi-roam plugin new`'s scaffold (`src/plugin-kit/`): the files it writes (the counter recipe renamed, and nothing
+// else changed in it; the manifest and the maker naming one plugin, A's name reader judging the maker), the one input
+// check the command and the agents' tool share, a target never replaced, and its staging: two scaffolds of one target,
+// a file written into the claimed target, a failed write and a cancelled call each leave only what was there. The
 // longest name formats and checks clean with the repository's Biome (its type check: the release test).
 
 import assert from "node:assert/strict";

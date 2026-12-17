@@ -1,9 +1,9 @@
 // The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
-// one text (what `p4 apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `p4 plugin
-// on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config` and
-// `config-check` (the report, or a failure's own words: no error's text crosses the socket); the agents' restart
+// one text (what `pi-roam apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `pi-roam
+// plugin on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config`
+// and `config-check` (the report, or a failure's own words: no error's text crosses the socket); the agents' restart
 // tool's text; and a plugin source change's lines and whether it failed (`sourceAnswer`: the tools, their cards and
-// `p4 plugin`).
+// `pi-roam plugin`).
 
 import {
 	type AppliedHost,
@@ -48,8 +48,8 @@ export type Named = (plugin: string) => string;
 export const AS_RECORDED: Named = (plugin) => plugin;
 
 /**
- * `record` with its lines, a restart needed naming `restartBy` as what applies it (`p4 restart`, a tool's name), each
- * plugin as `named` names it.
+ * `record` with its lines, a restart needed naming `restartBy` as what applies it (`pi-roam restart`, a tool's name),
+ * each plugin as `named` names it.
  */
 export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named = AS_RECORDED): ApplyAnswer {
 	const { comparison, restartNeeded, stopped } = record;
@@ -70,7 +70,7 @@ export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named
 
 /**
  * What an answer says to send instead of a refused switch (the named plugins with `more` too, the named plugins alone),
- * and what applies a restart its rollout needs (`p4 restart`, a tool's name).
+ * and what applies a restart its rollout needs (`pi-roam restart`, a tool's name).
  */
 export type SwitchHints = {
 	also(named: readonly string[], more: readonly string[]): string;
@@ -106,7 +106,7 @@ export function switchAnswer(request: SwitchRequest, answer: SwitchedAnswer, hin
 	};
 }
 
-/** A plugin's state in a few words: after a switch, and in `p4 plugin list`'s notes. */
+/** A plugin's state in a few words: after a switch, and in `pi-roam plugin list`'s notes. */
 export const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
 	refused: "refused",
 	refused_running: "refused, still running",
@@ -361,7 +361,7 @@ function rowState(row: SourceRow): string {
 	const { state } = row;
 	switch (state.kind) {
 		case "failed":
-			return `couldn't install: ${state.why} (p4 plugin retry ${row.source})`;
+			return `couldn't install: ${state.why} (pi-roam plugin retry ${row.source})`;
 		case "working":
 			return `${state.step}…`;
 		case "pending":

@@ -772,7 +772,7 @@ describe("the owner's Plugins page", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-chrome-plugins-own-folder]")?.textContent,
-				"Your plugin folders (p4 paths: plugins) aren't loaded: set by device policy (/etc/pi/pi.json)",
+				"Your plugin folders (pi-roam paths: plugins) aren't loaded: set by device policy (/etc/pi/pi.json)",
 			),
 		);
 		policy.set(NO_POLICY);

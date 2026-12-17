@@ -119,6 +119,6 @@ export const catalog = {
 			"Änderungen, die während der Wiederherstellung anderswo gemacht werden, bleiben nicht erhalten.",
 		restoreCancel: "Abbrechen",
 		notSupervised:
-			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (p4 server). Starte es mit p4 start und stelle dann wieder her.",
+			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (pi-roam server). Starte es mit pi-roam start und stelle dann wieder her.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

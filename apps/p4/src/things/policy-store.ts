@@ -2,7 +2,7 @@
 // keepers' declarations and the kinds registered now, installed together with the seeded kinds' locks
 // (`policy-locks.ts`: gated at the install that requests them, bound and settled by their pushers), with what each
 // install changed (the kinds and things to judge again, the access a lock changes, and whether the make catalog's
-// refusals changed) and the report people and `p4 config` read. One per store attempt; its owner installs a config
+// refusals changed) and the report people and `pi-roam config` read. One per store attempt; its owner installs a config
 // state only when it is newer than the installed one.
 
 import type {
@@ -129,9 +129,9 @@ export class InstalledPolicy {
 	}
 
 	/**
-	 * The report of the installed policy's device-policy entries for `pi.json`'s owners' reports (`p4 config`): each
-	 * restricting layer's `make`, `allow` and `deny` of each `kinds` key, applied to the kinds registered now, waiting
-	 * for one, or not applied (with why, value-free). Built with `report`.
+	 * The report of the installed policy's device-policy entries for `pi.json`'s owners' reports (`pi-roam config`):
+	 * each restricting layer's `make`, `allow` and `deny` of each `kinds` key, applied to the kinds registered now,
+	 * waiting for one, or not applied (with why, value-free). Built with `report`.
 	 */
 	entries(): readonly ConfigEntryReport[] {
 		return this.#entries;

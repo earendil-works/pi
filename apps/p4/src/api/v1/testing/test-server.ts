@@ -403,8 +403,9 @@ export type TestServerOptions = {
 	readonly admin?: { readonly folder: string };
 	/**
 	 * A shared plugin root of the test's own, the family folder's `plugins/` (`~/.config/pi/plugins`) every Pi of a
-	 * machine loads: given, it and the Pi's own root (`userRoot`) are one stack, the Pi's own first, as `p4 server` lays
-	 * them out (of two copies of a plugin's name, the Pi's own loads and the shared one is shadowed); none by default.
+	 * machine loads: given, it and the Pi's own root (`userRoot`) are one stack, the Pi's own first, as `pi-roam server`
+	 * lays them out (of two copies of a plugin's name, the Pi's own loads and the shared one is shadowed); none by
+	 * default.
 	 */
 	readonly sharedRoot?: string;
 };
@@ -450,8 +451,8 @@ export type TestServer = {
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<SessionId, WorkerState>>>;
 	/**
-	 * Builds the changed plugins and rolls them out through the base's one apply path, as `p4 apply` does: the rollout,
-	 * the base files that need a restart, whether every base was compared, and the apply's record.
+	 * Builds the changed plugins and rolls them out through the base's one apply path, as `pi-roam apply` does: the
+	 * rollout, the base files that need a restart, whether every base was compared, and the apply's record.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/**

@@ -1,7 +1,7 @@
-// The boot smoke: a Pi launched as `p4` launches it, on a fresh data directory. `p4` prints the owner link; the link's
-// page posts its fragment's token to the owner provider, which answers a sign-in token (no cookie set); a client links
-// with that token as its link's second subprotocol, as the page does; `Me` answers the owner's person; a document made
-// by server code in Pi (the boot plugin's command) is readable and writable by the owner.
+// The boot smoke: a Pi launched as `pi-roam` launches it, on a fresh data directory. `pi-roam` prints the owner link;
+// the link's page posts its fragment's token to the owner provider, which answers a sign-in token (no cookie set); a
+// client links with that token as its link's second subprotocol, as the page does; `Me` answers the owner's person; a
+// document made by server code in Pi (the boot plugin's command) is readable and writable by the owner.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -45,7 +45,7 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	await mkdir(configDir, { recursive: true, mode: 0o700 });
 	await cp(BOOT, join(configDir, "plugins", "boot"), { recursive: true });
 
-	// `p4` starts the Pi and prints its owner link.
+	// `pi-roam` starts the Pi and prints its owner link.
 	const started = await p4("--port", "0");
 	const printed = /port (\d+)\. Open (http:\/\/127\.0\.0\.1:\d+(\/_p4\/sign-in\/owner\/)#(\S+))$/m.exec(started);
 	assert.ok(printed !== null, started);

@@ -1,7 +1,7 @@
 // No test works in the real home: each fixture that starts a server gives This device a home of its own (`testServer`,
-// `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `p4` gets `homeEnv`'s `HOME`). The files
-// using them run in a child whose `HOME` (on Windows `USERPROFILE`) is an empty folder, with `LOCALAPPDATA` below it,
-// and whose `XDG_*` variables name folders in another empty folder; both are still empty after.
+// `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `pi-roam` gets `homeEnv`'s `HOME`). The
+// files using them run in a child whose `HOME` (on Windows `USERPROFILE`) is an empty folder, with `LOCALAPPDATA` below
+// it, and whose `XDG_*` variables name folders in another empty folder; both are still empty after.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /**
  * A file per fixture: sessions made (`testServer`, the sessions' world), a machine's folders listed (`testPlugin`, the
- * environments' world), a launched `p4` writing into its home (`launch`, `homeEnv`); `starting`'s home is
+ * environments' world), a launched `pi-roam` writing into its home (`launch`, `homeEnv`); `starting`'s home is
  * `test/server-home.test.ts`'s own case.
  */
 const FILES = [

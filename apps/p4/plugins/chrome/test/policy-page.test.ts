@@ -46,7 +46,7 @@ describe("the owner's Policy page", { skip: BROWSER_SKIP }, () => {
 				assert.match((await page.browser.evaluate<string>(text("[data-chrome-policy-status]"))) ?? "", /applied/);
 				await page.browser.evaluate("history.back()");
 				await page.browser.wait(`location.pathname === ${JSON.stringify(settings)}`);
-				// A deep link (from `p4 config`, an agent) lands on it directly.
+				// A deep link (from `pi-roam config`, an agent) lands on it directly.
 				await page.open(POLICY);
 				await page.browser.wait(`${text('[data-chrome-policy-lock="pi.mcp.files"]')}.includes("Locked")`);
 				assert.deepEqual(page.browser.errors, []);

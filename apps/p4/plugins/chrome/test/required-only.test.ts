@@ -1,9 +1,9 @@
 // A Pi with only the built-ins the base can't run without (`REQUIRED_BUILT_INS`: no app among them), in Chromium (only
-// when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), at the desktop's and the phone's widths: the owner link `p4`
-// prints signs the browser in for real; the page then has no app to show and says so, offering its owner "Open
-// Plugins"; that opens the Plugins page with the plugins' rows, and Back returns to the screen with no app. The page
-// reports only the contributions of required plugins to registries of plugins left out. One Pi for the file: the cases
-// share nothing but the server, each signing a browser of its own in with a fresh owner link.
+// when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), at the desktop's and the phone's widths: the owner link
+// `pi-roam` prints signs the browser in for real; the page then has no app to show and says so, offering its owner
+// "Open Plugins"; that opens the Plugins page with the plugins' rows, and Back returns to the screen with no app. The
+// page reports only the contributions of required plugins to registries of plugins left out. One Pi for the file: the
+// cases share nothing but the server, each signing a browser of its own in with a fresh owner link.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

@@ -1,5 +1,5 @@
-// What a repository `p4 plugin new` writes pins: the tools p4 itself is checked and tested with (the checkout root's
-// and `apps/p4`'s `package.json`), so a plugin's check and tests run as p4's do, and the Node p4 needs.
+// What a repository `pi-roam plugin new` writes pins: the tools p4 itself is checked and tested with (the checkout
+// root's and `apps/p4`'s `package.json`), so a plugin's check and tests run as p4's do, and the Node p4 needs.
 // `test/plugin-kit.test.ts` keeps them equal to those files.
 
 /** The repository's dev dependencies beside p4: its formatter and linter, compiler, Node's types, the page tests' DOM. */

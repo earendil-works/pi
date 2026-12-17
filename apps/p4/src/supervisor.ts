@@ -1,7 +1,7 @@
 // The background server's supervisor: runs the server as its child, starts it again after a crash, ends when it stops.
 // Run: supervisor.ts <dataDir> <stateDir> <node's arguments of the server's command...>.
 // Detached, it leads a process group its server joins (session workers lead their own). One per data directory: it
-// holds `supervisor.sock`, so `p4 stop` finds it also while no server runs between two starts.
+// holds `supervisor.sock`, so `pi-roam stop` finds it also while no server runs between two starts.
 //
 // A start *served* once it told the supervisor it listens (its store open, its plugins loaded, its port bound). Exit 0 is
 // a stop; `RESTART_EXIT` asks to start again at once. Anything else after serving is a crash, and the next start waits
@@ -10,13 +10,13 @@
 //   supervisor ends with its exit code instead of trying again for ever;
 // - after one served (a restart, a crash), starts the same command again after 1, 2, 4, 8 and 16 s (`TRIES`: a lock or
 //   a port the old process still releases), then gives up and ends. The start that serves gets the failed ones
-//   (`FAILED_STARTS`): `p4 status` and the agents' restart say them.
+//   (`FAILED_STARTS`): `pi-roam status` and the agents' restart say them.
 // It starts the one command line it was given: no older copy of the code exists to fall back to (a checkout's files are
 // what is on disk now), so a restart first refuses a checkout that would not start (`start-check.ts`).
 // A server tells it `{ kind: "listening", port }` once it listens (only that counts as served) or `{ kind:
 // "start-failed", failure }` before it exits; the supervisor keeps a start's failure in the state folder
-// (`start-result.ts`, `start.json`) before anything else (its socket released last), so `p4 start` reads why after it
-// gave up, and removes it once a start listens.
+// (`start-result.ts`, `start.json`) before anything else (its socket released last), so `pi-roam start` reads why after
+// it gave up, and removes it once a start listens.
 
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -75,7 +75,8 @@ export async function supervise(
 			return { kind: "stopping" };
 		},
 	).catch(async (error: unknown) => {
-		// Its stderr goes nowhere (`p4` spawns it detached): the log, which `p4` names, says why it did not start.
+		// Its stderr goes nowhere (`pi-roam` spawns it detached): the log, which `pi-roam` names, says why it did not
+		// start.
 		(await logOf(stateDir)).say(`could not take ${supervisorSocket(dataDir)}: ${String(error)}`);
 		process.exit(1);
 	});

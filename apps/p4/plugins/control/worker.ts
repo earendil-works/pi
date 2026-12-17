@@ -124,13 +124,13 @@ export default defineFacet((host) => {
 	});
 });
 
-/** `apply`: the base's one apply path, as `p4 apply` runs it; the record as the answer. */
+/** `apply`: the base's one apply path, as `pi-roam apply` runs it; the record as the answer. */
 function applyTool(session: SessionId) {
 	return defineTool({
 		name: APPLY_TOOL,
 		description:
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
-			"one too), as `p4 apply` does; the pages get the new web scripts published and load them after this call " +
+			"one too), as `pi-roam apply` does; the pages get the new web scripts published and load them after this call " +
 			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
 			"the Plugins page and in the server log). While a file of the page's base code changed the web step " +
 			"publishes nothing and fails `base code changed: restart first` with those files: restart " +
@@ -193,7 +193,7 @@ function restartTool(session: SessionId) {
 			"server stops and starts again at once, this session's worker with it; your run continues after the " +
 			"restart, and this call answers then (`{ restarted: true }`). Should a start still die before it serves, " +
 			"its supervisor starts it again a few times (about 30 s); the answer then says how many starts failed and " +
-			"where the log is. Only where a supervisor runs the server (`p4 start`): refused otherwise, with why. " +
+			"where the log is. Only where a supervisor runs the server (`pi-roam start`): refused otherwise, with why. " +
 			"Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ restarted: lit(true) }),
@@ -225,16 +225,16 @@ function restartTool(session: SessionId) {
 }
 
 /**
- * `config`: the server's config files as `p4 config` prints them: each layer's sources (the device policy's, the Pi's
- * own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and the
- * owners' reports waited for. Nothing of a credential is in it.
+ * `config`: the server's config files as `pi-roam config` prints them: each layer's sources (the device policy's, the
+ * Pi's own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and
+ * the owners' reports waited for. Nothing of a credential is in it.
  */
 function configTool(session: SessionId) {
 	return defineTool({
 		name: CONFIG_TOOL,
 		description:
 			"Reads the server's config files (pi.json, mcp.json, models.json, keybindings.json and the plugins' own), as " +
-			"`p4 config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
+			"`pi-roam config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
 			"ends, the values its file lets show (others as `(set)`), its problems (a file that doesn't parse, an owner " +
 			"or mode refused), and each owner's entries (applied, not applied, waiting, held, next start) with why. " +
 			"Answers why a setting is what it is (`bash` off: the coding tools' entry). `check: true` reads every file " +
@@ -256,12 +256,12 @@ function configTool(session: SessionId) {
 	});
 }
 
-/** `list`: every listed plugin as `p4 plugin list --json` prints it. */
+/** `list`: every listed plugin as `pi-roam plugin list --json` prints it. */
 function listTool(session: SessionId) {
 	return defineTool({
 		name: LIST_TOOL,
 		description:
-			"Lists Pi's plugins as `p4 plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
+			"Lists Pi's plugins as `pi-roam plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
 			"`origin` (earendil, installed, yours), its `switch` (`required`; `free` with `on` and whether the app or the " +
 			"manifest's default set it; `locked` with `on` and what locks it: pi.json, the device policy, or the base; " +
 			"`null` for a refused or shadowed folder), its `state` (off, off_pending: off but not removed everywhere " +
@@ -294,7 +294,7 @@ function switchTool(session: SessionId) {
 	return defineTool({
 		name: SWITCH_TOOL,
 		description:
-			"Turns plugins on or off (`on`), as the Plugins page's switch and `p4 plugin on|off` do: written, then " +
+			"Turns plugins on or off (`on`), as the Plugins page's switch and `pi-roam plugin on|off` do: written, then " +
 			"rolled out to the server, every session's worker and the pages. The switch is checked whole first: a " +
 			"plugin required, locked (pi.json, the device policy, the base) or unknown refuses it, and so does a " +
 			"plugin other plugins need (turning off) or one needing plugins that are off (turning on): name them too, " +

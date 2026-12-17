@@ -1,4 +1,4 @@
-// `p4 plugin check`: a plugin repository's files against the rules a Pi and other plugins hold it to
+// `pi-roam plugin check`: a plugin repository's files against the rules a Pi and other plugins hold it to
 // (writing-plugins.md, steps 1 and 8), offline, reading files only. The repository is discovered as a Pi's root
 // discovers it (`discoverOneRepository`), then every effective package (each `package.json` a plugin's dependencies
 // come from) and every plugin is judged. An error is a definite violation, with its fix; what the check can't decide

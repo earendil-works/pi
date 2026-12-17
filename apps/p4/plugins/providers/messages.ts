@@ -143,7 +143,7 @@ export const messages = providersPlugin.messages({
 		keptField: (file: string) => `Set in this Pi's ${file}: edit the file to change it.`,
 		keyInFile: (file: string) => `Its key is set in ${file}: no sign-in here.`,
 		keeperWaiting: "Its provider can't be loaded now: kept as it was.",
-		keptPending: "Its entry in models.json isn't in force now: see `p4 config check`.",
+		keptPending: "Its entry in models.json isn't in force now: see `pi-roam config check`.",
 		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
 		// A provider's configuration in its Settings (`config-sheets.tsx`).
 		address: "Address",

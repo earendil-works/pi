@@ -1,8 +1,8 @@
 // Whether a restart would start (`ServerRuntime.startCheck`): a checkout's server restarts on the files on disk now,
 // which a person or an agent may have changed without installing or building. On 2026-12-15 a checkout of a newer main
 // without `npm ci` and `npm run build` was restarted: the new base imported a pi-ai `dist/` file only a build makes, and
-// the server died before it served. The control plugin's restart and `p4 restart` refuse such a checkout, saying what
-// to run, and the old server keeps running. Three checks, each exact for what it guards:
+// the server died before it served. The control plugin's restart and `pi-roam restart` refuse such a checkout, saying
+// what to run, and the old server keeps running. Three checks, each exact for what it guards:
 //
 // - **Installed:** `package-lock.json`'s packages against what npm installed (`node_modules/.package-lock.json`, which
 //   every `npm ci` and `npm install` writes): each entry with the same version, source, integrity and link, none more

@@ -71,9 +71,9 @@ export const messages = chromePlugin.messages({
 		restartPolicy: "device policy",
 		policyChanged: (fields: string, origins: string) => `Device policy changed: ${fields} (${origins})`,
 		policyInvalid: "Device policy has a problem. The next start will refuse until it's fixed:",
-		policyCheck: "p4 config check says more.",
+		policyCheck: "pi-roam config check says more.",
 		ownFolderOff: (origin: string) =>
-			`Your plugin folders (p4 paths: plugins) aren't loaded: set by device policy (${origin})`,
+			`Your plugin folders (pi-roam paths: plugins) aren't loaded: set by device policy (${origin})`,
 		problems: "Plugins not loaded",
 		lastApply: (seq: number) => `Last apply #${seq}`,
 		stoppedAt: (step: string) => `Stopped at ${step}`,

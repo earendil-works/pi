@@ -1,10 +1,11 @@
 // The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of p4
 // (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the
-// chrome's Plugins app open. Under `p4 server` (no supervisor: a restart would only stop it) an edited base file is named
-// in the "Restart needed" row before any apply, and no Restart is offered. Under `p4 start` (its supervisor) the row
-// has Restart, which asks first in the one confirm; confirmed, the server answers and restarts (a new server pid), and
-// the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone (400 px) and desktop
-// (1300 px), with screenshots of the row and the confirm. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// chrome's Plugins app open. Under `pi-roam server` (no supervisor: a restart would only stop it) an edited base file
+// is named in the "Restart needed" row before any apply, and no Restart is offered. Under `pi-roam start` (its
+// supervisor) the row has Restart, which asks first in the one confirm; confirmed, the server answers and restarts (a
+// new server pid), and the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone
+// (400 px) and desktop (1300 px), with screenshots of the row and the confirm. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -97,7 +98,7 @@ async function ownersPage(
 }
 
 describe("the Plugins page's Restart", { skip: BROWSER_SKIP }, () => {
-	it("names an edited base file under `p4 server` and offers no Restart there", BUILDS, async (t) => {
+	it("names an edited base file under `pi-roam server` and offers no Restart there", BUILDS, async (t) => {
 		const dataDir = await dataDirOf();
 		const server = await launch(copy.command, dataDir, await homeEnv(t));
 		// The foreground server stops by its handle, then its data goes.

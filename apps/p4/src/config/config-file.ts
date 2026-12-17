@@ -40,14 +40,14 @@ export type ConfigFileOptions<S extends Schema, A extends Schema> = {
 	/** What may be shown, by JSON pointer pattern; required: nothing else is ever shown. */
 	readonly display: ConfigDisplay;
 	/**
-	 * The reporters (`<plugin>Plugin.id(short)`) whose report for a generation `p4 config check` waits for; a plugin's
-	 * reporters report from a running server only.
+	 * The reporters (`<plugin>Plugin.id(short)`) whose report for a generation `pi-roam config check` waits for; a
+	 * plugin's reporters report from a running server only.
 	 */
 	readonly reporters: readonly string[];
 };
 
 /**
- * A reporter of a file and who reports it: the base wherever the file is read (`p4 config check` with no server
+ * A reporter of a file and who reports it: the base wherever the file is read (`pi-roam config check` with no server
  * too), or only a running server (a plugin's object, the things store, the plugin sources), which an offline check
  * leaves unchecked.
  */

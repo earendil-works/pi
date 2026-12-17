@@ -59,9 +59,9 @@ export const AgentConfig = obj({ files: arr(ConfigFileReport), checked: bool() }
 export type AgentConfig = Static<typeof AgentConfig>;
 
 /**
- * A plugin as the agents' list shows it, as `p4 plugin list --json` prints it: its name, title and description, where it
- * comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins it
- * requires and those of them that are off.
+ * A plugin as the agents' list shows it, as `pi-roam plugin list --json` prints it: its name, title and description,
+ * where it comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins
+ * it requires and those of them that are off.
  */
 export const AgentPluginRow = obj({
 	name: PluginName,
@@ -135,8 +135,8 @@ const AgentPluginsV5 = evolve(AgentPluginsV4, (e) =>
 const AgentPluginsV6 = evolve(AgentPluginsV5, (e) => e.result("switch", SwitchedAnswer));
 
 /**
- * A new plugin's answer (the agents' `new`, `p4 plugin new` through the control plugin's `plugin-new`): the folder the
- * scaffold made, always, with its files; the install of it as a folder source as the sources answered it, or
+ * A new plugin's answer (the agents' `new`, `pi-roam plugin new` through the control plugin's `plugin-new`): the folder
+ * the scaffold made, always, with its files; the install of it as a folder source as the sources answered it, or
  * `not_known` (its answer was lost: the sources object released, a disconnect); the lines the command prints and the
  * tool shows after the made folder, and whether it failed (`sourceAnswer`'s verdict; `not_known` always).
  */

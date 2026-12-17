@@ -10,7 +10,7 @@
 // one attempt, never an admin's, a failed or a pending one; the update checks ask only sources that follow something,
 // are admitted and run a copy, their results shown while they judged what is listed now; the schedule checks once at a
 // start; the app's switch persists across a close and an open of the store, and is refused while pi.json sets it; the
-// chip counts the updates; the `p4 plugin` commands check their arguments and answer a change's lines.
+// chip counts the updates; the `pi-roam plugin` commands check their arguments and answer a change's lines.
 // Each case its own world: every case drives the base's list.
 
 import assert from "node:assert/strict";
@@ -661,7 +661,7 @@ describe("the update checks", () => {
 	});
 });
 
-describe("the source commands (p4 plugin)", () => {
+describe("the source commands (pi-roam plugin)", () => {
 	/** Command `name` of the control plugin, run with `args` as the socket gives them. */
 	async function run(name: string, args?: JsonValue): Promise<unknown> {
 		const commands = await w.host.registry(ServerCommands, context);

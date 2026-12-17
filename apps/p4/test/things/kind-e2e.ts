@@ -1,6 +1,6 @@
 // A kind's end-to-end tests' server: p4's real server (`testServer`) on the checkout's built-in plugins but a copy of
-// those a test edits, so it can edit a kind's facet and apply it as `p4 apply` does (the others load from the checkout,
-// whose builds the run's facet cache serves); people given Editor in Pi, things of a kind made there, roles
+// those a test edits, so it can edit a kind's facet and apply it as `pi-roam apply` does (the others load from the
+// checkout, whose builds the run's facet cache serves); people given Editor in Pi, things of a kind made there, roles
 // on them set, clients signed in as those people (over `/chord`, as a page), and `reload`, a real edit of a kind's
 // facet (its server facet by default) and its rollout.
 

@@ -5,8 +5,9 @@
 // locking a plugin off: its row locked, the owner's switch refused `locked`, an edit of the file applied live with its
 // `pi.plugin-state` report, a file that became unreadable keeping its last switches; a page step that fails while a
 // plugin is switched off: off but not removed everywhere, Apply counting it; Backup always on: refused `locked` by the
-// base from the owner's switch and `p4 plugin off`; and, in a browser, Preferences off: neither the server nor the page
-// reports what other plugins contribute to its registries. Each case a server of its own: each switches or restarts.
+// base from the owner's switch and `pi-roam plugin off`; and, in a browser, Preferences off: neither the server nor the
+// page reports what other plugins contribute to its registries. Each case a server of its own: each switches or
+// restarts.
 // p4-test: heavy (launches workers and applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -220,7 +221,7 @@ describe("a page step failing while a plugin is switched off", () => {
 });
 
 describe("Backup always on", () => {
-	it("refuses turning it off, locked by the base, from the owner's switch and p4 plugin off", async (t) => {
+	it("refuses turning it off, locked by the base, from the owner's switch and pi-roam plugin off", async (t) => {
 		const { server } = await started(t, ["backup"]);
 		const plugins = await (await server.client(await owner(server, context), context)).get(
 			ControlPlugins,
@@ -235,7 +236,7 @@ describe("Backup always on", () => {
 		);
 		const said = await command<SwitchAnswer>(server, "plugin-switch", { plugins: ["pi.backup"], on: false });
 		assert.equal(said.ok, false);
-		assert.match(said.lines[0] ?? "", /pi\.backup is locked/, "p4 plugin off refused");
+		assert.match(said.lines[0] ?? "", /pi\.backup is locked/, "pi-roam plugin off refused");
 	});
 });
 

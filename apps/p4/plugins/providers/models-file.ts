@@ -16,6 +16,6 @@ export const ModelsFile = defineConfigFile({
 	schema: ModelsFileRoot,
 	// Every entry may hold keys, headers and addresses: only that an entry is set is shown.
 	display: { "/providers/*": "present" },
-	// `p4 config check` waits for the keeper's report of each generation.
+	// `pi-roam config check` waits for the keeper's report of each generation.
 	reporters: [providersPlugin.id("keeper")],
 });

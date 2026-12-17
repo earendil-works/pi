@@ -1,6 +1,6 @@
-// The backup's server commands for `p4 restore` (the owner's, over the data directory's socket), over the onboarding's
-// `backupsIn` and `restore` as the page's restore card calls them. The owner's Radius account is read through this
-// Pi's own Radius sign-in.
+// The backup's server commands for `pi-roam restore` (the owner's, over the data directory's socket), over the
+// onboarding's `backupsIn` and `restore` as the page's restore card calls them. The owner's Radius account is read
+// through this Pi's own Radius sign-in.
 
 import {
 	type Context,

@@ -246,7 +246,7 @@ describe("pi.control.plugins end to end", () => {
 			);
 			assert.deepEqual(rowState(view, "broken"), { kind: "failed", changedSince: true });
 
-			// The command `p4 apply` runs: the same path, its answer the record with its lines.
+			// The command `pi-roam apply` runs: the same path, its answer the record with its lines.
 			const command = (await t.host.registry(ServerCommands, context)).value.get("apply")!;
 			const { lines: printed, ...record } = (await command.run(context)) as ApplyAnswer;
 			assert.equal(record.seq, seq + 1);

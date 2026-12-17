@@ -5,13 +5,13 @@
 // shows its new position at once while its call is out ("Turning off…"); a switch others depend on asks once, offering
 // to switch them too (checked) or the plugin alone; a refusal's words stand in the row's line. The order never moves a
 // row under the finger: failed first, then by title, whatever its switch.
-// The Restart button shows only where a supervisor runs the server (`p4 start`): a foreground `p4 server` only stops on
-// a restart. After a restart the page comes back on the new base: Chord reloads a page whose base changed.
-// Anyone but an owner is told it is not available: the object admits only an owner, so nobody else holds it.
-// The plugin sources (target §21, "Plugin sources"): a plugin's row says when its source has an update; a source with no
-// plugin to show it (installing, failed, missing, refused, needing another p4) has a row of its own at the list's top,
-// opening its Source section; Update all (while updates exist) sits beside Apply; Add plugin, Check for updates and
-// the switch "Check automatically" (read only while the Pi's pi.json sets it) end the list; what a source change
+// The Restart button shows only where a supervisor runs the server (`pi-roam start`): a foreground `pi-roam server`
+// only stops on a restart. After a restart the page comes back on the new base: Chord reloads a page whose base
+// changed. Anyone but an owner is told it is not available: the object admits only an owner, so nobody else holds it.
+// The plugin sources (target §21, "Plugin sources"): a plugin's row says when its source has an update; a source with
+// no plugin to show it (installing, failed, missing, refused, needing another p4) has a row of its own at the list's
+// top, opening its Source section; Update all (while updates exist) sits beside Apply; Add plugin, Check for updates
+// and the switch "Check automatically" (read only while the Pi's pi.json sets it) end the list; what a source change
 // couldn't do stays above the list until dismissed (`SourceNotice`).
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";

@@ -1,9 +1,9 @@
-// What a package's `exports` (a `package.json` field: a trust boundary, anyone's file) exposes, as `p4 plugin check`
-// judges it, by Node's resolution: an exact subpath wins over a pattern, the pattern with the longest prefix before
-// its `*` (then the longest key) over the others, the capture put in at every `*` of the target, conditions taken in
-// their order (a `null` excludes only where it is reached), fallback arrays tried in order. A file counts as exposed
-// when some consumer's conditions (Node's `import` and `require`, a browser build's) reach it. What can't be resolved
-// is said, never guessed.
+// What a package's `exports` (a `package.json` field: a trust boundary, anyone's file) exposes, as `pi-roam plugin
+// check` judges it, by Node's resolution: an exact subpath wins over a pattern, the pattern with the longest prefix
+// before its `*` (then the longest key) over the others, the capture put in at every `*` of the target, conditions
+// taken in their order (a `null` excludes only where it is reached), fallback arrays tried in order. A file counts as
+// exposed when some consumer's conditions (Node's `import` and `require`, a browser build's) reach it. What can't be
+// resolved is said, never guessed.
 
 /** What a package exposes: its files by path relative to it, the exact targets naming no file, what can't be resolved. */
 export type Exposed = {
