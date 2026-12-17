@@ -1,3 +1,85 @@
 # Page frame
 
-The page's frame: the app switcher and tiles, the Plugins page, the person's settings, appearance and language.
+The chrome is the frame around every page: the title bar with its statuses and your account, the ways to switch apps,
+your own settings (profile, preferences, sign-ins, Sign out), and for owners the Plugins page and the Policy page. It
+also gives the page its theme, language and text size.
+
+## What it adds
+
+- **The title bar**: the window's one top row, the same for every app. The page's items (an app's controls) come
+  first, with ⋯ for those that don't fit, then the page's title, then the chrome's end items: the owner's Plugins chip,
+  the connection while not connected ("Connecting…", "Offline"), and the account.
+- **The corner button**: over a view that takes the whole page, a button no view covers, with Home, the apps and your
+  settings (on a phone, the apps sheet).
+- **Your settings** (the modal route `pi.chrome.me`, `?modal=pi.chrome.me/<section>`): drawn over whatever page shows,
+  only for you. Sections: Profile; Preferences and the sections plugins add under "Your preferences" (Keyboard
+  shortcuts); Sign-ins; and Sign out.
+- **The app tiles** (`AppTiles`): every listed app as a list, each opening the shown place in that app; home draws them.
+- **The Plugins app** (`pi.chrome.plugins`, `/?app=pi.chrome.plugins`, unlisted): the owner's Plugins page, a view per
+  plugin, and the Policy page.
+- **Preferences**: Theme (`pi.chrome.theme`) and Language (`pi.chrome.language`); the page's language follows the
+  latter.
+- **Commands** (in the command menu): Theme, Language, Open your settings, Home, Sign out, Switch app…, Bigger text
+  (`mod+=`), Smaller text (`mod+-`), Actual text size (`mod+0`); for an owner Plugins, Apply plugin changes and Restart
+  server.
+
+## For people
+
+- **Your account**, at the end of the title bar, opens your settings:
+  - **Profile**: your name (rename yourself in place where you may), your role and your groups.
+  - **Preferences**: Theme (System, Light, Dark) under Appearance, Language (the browser's, or an installed
+    translation) under Language and region, and other plugins' rows. An owner also sets Start app under This Pi: the
+    app everyone lands on by default.
+  - **Sign-ins**: every browser and device signed in as you, when each was last used; Sign out of any of them.
+  - **Sign out** of this browser. Not offered in the desktop apps or the Radius shell, which keep the page signed in.
+- **Switch app**: the command menu's Switch app…, home's tiles or the corner button's menu move the place shown into
+  another app.
+- **Text size**: Bigger text, Smaller text and Actual text size scale the page as a zoom does, kept per device.
+- **Plugins** (owners): open them from the Plugins chip, This Pi → Plugins in Pi's Settings, the command menu or the
+  corner button.
+  - The chip says, first that applies: plugins failed, Device policy has a problem, Restart needed, plugins changed,
+    plugin updates.
+  - The list groups plugins by origin (Earendil, Installed, Yours), failed first. A switch turns a plugin on or off,
+    offering to switch the plugins it needs or that need it too. Apply delivers pending changes; Restart (only where a
+    supervisor runs the server, `p4 start`) restarts it after base files or device policy changed.
+  - A plugin's view (its ⋯): state, version, origin, why it is refused, its warnings, what it needs, failures per host,
+    its folder, Check again, its README, Changelog and topics, and its Source section (Update, Retry, Remove, What's
+    new).
+  - Add plugin: an npm package (`npm:…`), a git repository (`git:…` or a URL) or a folder on the server's machine;
+    Look up previews it without running anything, then Install, turning on what it requires.
+  - Check for updates, and Check automatically.
+- **Policy** (owners, This Pi → Policy): what the config files' `kinds` entries do, read only: per layer (device
+  policy, then this Pi's `pi.json`) the file, its problems, each entry's values and locks and how they apply, and its
+  restrictions.
+
+## Rules
+
+- Your settings are yours alone; the Plugins and Policy pages are owners' only: anyone else holds nothing there.
+- A plugin's switch can be locked: required by another plugin, by the device policy, or always on.
+- Removing a plugin source stops its plugins and keeps their data; a source listed in `pi.json` or by device policy is
+  removed by editing that file.
+- An installed plugin's server code runs on the server's machine with access to all of this Pi's data (Add plugin
+  says so before Install).
+- The theme this browser saw last is kept on the device, so a page draws it before its connection answers; the saved
+  preference replaces it. The text size is kept per device too.
+- If the chrome fails to load, the page shows a notice instead: `p4 status` and the server's log say what failed; fix
+  it, `p4 apply`, reload.
+- Planned for the title bar:
+  [ERNDL-1749 p4 title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749).
+
+## Configuration
+
+In this Pi's `pi.json`, under `plugins`:
+
+- `sources`: plugin sources to install (a relative folder is read from the file's folder); shown as "Listed in
+  pi.json" on the Plugins page.
+- `on`, `off`: plugins switched on or off by the file ("Set in pi.json").
+- `updateChecks`: whether sources are checked for updates; when set, the page's Check automatically follows it.
+
+The device policy may require, deny or restrict plugins and sources; the Plugins page names it where it does.
+
+## More
+
+`pi:target-api` ("The chrome", "Plugins", "Plugin sources", "Modal routes", "16. Preferences"), `pi:apps` ("Switching
+apps", "The chrome around an app"), `pi:page` ("Modal routes"); related plugins: `pi.control` (plugins, apply,
+restart, and its agent tools), `pi.preferences`, `pi.home`, `pi.commands`, `pi.sign-in`.

@@ -1,3 +1,88 @@
 # Coding
 
-The coding app and its workspace kinds: projects and their sessions.
+The Coding app and projects: the app Pi opens with, where people find, start and work in sessions, and the project,
+a place whose sessions start in one folder on one machine. This doc says what a project is, how agents make one, and
+what the app shows: the rail, the start screen, a session's area, Settings and the Inbox.
+
+## What it adds
+- **Project** (workspace kind `pi.coding.project`): a place holding sessions, documents and places below it. Made by an
+  Editor of the place it's made in, with a start folder (a full path), a machine (This device when left out), the
+  model its sessions start with (the nearest session defaults' when left out) and Private. It comes with one fixed
+  thing, its **Session defaults** (`pi.sessions.defaults`), holding that folder, machine and model, so a session made in
+  the project starts there.
+- **Coding app** (`pi.coding.app`): a global app drawing the rail beside the main area. At the plugin's first start
+  in a Pi, Pi's Opens with is set to it if it is still empty, so Global and every place below open in it unless a
+  place opens with another app; an owner's later choice is never undone.
+- **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
+- **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
+  sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
+- **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, Rename project…, Archive project,
+  Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu (Shift+F10 or the
+  ContextMenu key on a focused rail row).
+- **Extension points** for other plugins' pages (`/v1/web/coding`): rail sections, row looks and menu items
+  (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
+  `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
+
+## For agents
+`pi__coding__project`:
+- `make({ workspace, name, folder, machine?, model?, private? })`: a project right below `workspace` (from
+  `pi__things__workspace__workspaces`). `machine` is a row's `thing` from
+  `pi__things__workspace__things({ kind: "pi__environments__machine" })`, This device when left out; `model` what its
+  sessions start with; `private: true` hides it from people above. Answers `{ workspace }`; you are Admin of what you
+  make.
+
+The agents need Editor at `workspace` (a session's agents are at most Participant on what comes from above, so a
+person gives it), Work on the machine, and a model their new sessions there are offered.
+
+```ts
+const { workspace } = await tools.pi__coding__project__make({
+  workspace: parent, name: "webshop", folder: "/home/anna/code/webshop",
+});
+return workspace;
+```
+
+## For people
+- **The rail** (a sidebar on a desktop, a drawer behind ☰ or a swipe on a phone): "+ New" starts a session at the
+  rail's root, its ⋯ offers New Project and the other kinds recommended there, and New Thing…; the search (magnifier)
+  finds sessions by title and messages by text. Below: **Pinned** (the sessions you pinned, newest activity first),
+  then the tree from the root, each place's sessions newest first, then its places by name. The root's **Archive**
+  lists archived places and sessions with Restore and Delete.
+- **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
+  Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
+  Delete…. Each only where your role allows it.
+- **The rail's foot**: Collapse (desktop), Things (show each level's things in the tree), Inbox (the requests waiting
+  for you, with a badge counting them) and Settings (Global settings; pressed again, it closes them). The sidebar's
+  width and collapse are kept per person on the device.
+- **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
+  a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
+  the first message and Send: the session is made and the message is its first input. Attached files upload into the
+  new session once it is made. Without a model yet, Send keeps the message and asks you to sign in to a provider.
+- **A project**: made from New Project (its folder, model and Private); opening it shows the start composer there.
+  Rename, Archive and Delete are its row's ⋯ or Cmd+K's project commands; Archive and Delete of the session shown open
+  the next session at that level.
+- **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
+  you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
+  opens a view; the layers button brings back a thing not shown.
+- **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
+  Open settings.
+- **The Inbox**: requests waiting for you, newest first, runs from one place labelled together; a request opens its
+  detail, where you answer it, and Open conversation goes to the card in the conversation that asked.
+
+## Rules
+- A project's start folder and machine are checked when it is made: the maker must pass the machine rule there (a
+  person Use, the agents Work), and the model must be one a new session's agents there are offered. A missing folder,
+  or a machine that can't be reached, refuses the make.
+- The project's Session defaults are fixed: they come with the project and stay (no Move or Delete). Changing them
+  never moves sessions already made.
+- A Private project is Private from its make on: no role from above ever sees it.
+- Pins are each person's own; a pinned session leaves the tree while Pinned shows it.
+- Archive takes a place or session out of the rail at once; it comes back by Restore in the rail's Archive (a project
+  also by Cmd+K's Restore project…). Delete… takes a place with everything in it, places, sessions and things, also
+  ones you can't see, and can't be undone.
+- The rail orders projects by name; there is no manual order.
+
+## More
+`pi:apps` (the coding app, "Settings screens", "Searching sessions and messages from the rail", "Opening the
+conversation from the Inbox", "The rail's extension points"), `pi:target-api` ("20. Writing an app: the coding app",
+"8. Workspaces and their workspace kinds"), `pi:sessions`. Related plugins: `pi.sessions` (sessions, session
+defaults), `pi.layout` (the pane grid), `pi.transcript`, `pi.files`, `pi.terminals`, `pi.search`.

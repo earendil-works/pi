@@ -1,3 +1,82 @@
 # Workspaces
 
-The things layer's pages: Settings, Share, the add, invite, manage and move dialogs, people and groups.
+The pages people use to run their workspaces and things: each place's and thing's Settings, Share (who has which
+role, invite links, Private), the add sheet ("+ New"), Move, the person and group pages, and the owners' overviews of
+everyone in the Pi. The workspaces, things, roles and their rules are the base's things layer; this plugin draws them
+and the forms people answer an agent's requests with.
+
+## What it adds
+
+- **Settings faces** (`Settings`): one screen per place or thing, every control applying at once. A place's: You (at
+  Global: your Profile and Preferences), its Things (here and inherited, grouped by kind), + New here, Inherit things,
+  Disabled here, This Pi (at Global, for owners), Share, and Manage (Opens with, Move…, Archive, Delete… where the app
+  offers them). A thing's: its name, its kind's own settings, Share and Manage.
+- **Share** (`Share`, also in a sheet: `ManageDialog`): People with access, each with their role and where it is set,
+  Add access, invite links, the open links, Private.
+- **The invite sheet** (`Invite`): makes an invite link to a place or one thing there.
+- **The add sheet** (`AddThing`, "+ New"): the kinds you may make here, Recommended here first, then More (places and
+  things), with configuration kinds in a fold; a make form with its Private choice.
+- **The move sheet** (`MoveDialog`): moves a workspace or a thing to another place.
+- **The person page** (view `pi.things.person`) and **the group page** (view `pi.things.group`).
+- **This Pi's overviews** (owners, on Global's Settings): All people, All groups, All invite links.
+- **Commands on a shown target** (`TargetCommands`): Copy link, Share…, Copy invite link….
+- **Request forms**: the cards and sheets people answer an agent's requests with, in the transcript and the Inbox:
+  Question, Give role and Make.
+- The page's shared parts other plugins draw with: rows, sheets, pickers, confirm popovers, "Not available", the
+  title row, what an app shows for a place it can't show.
+
+## For agents
+
+This plugin gives agents no tools: what they do with workspaces goes through the `pi__things__workspace` tools that
+the harness plugin installs (listing things and workspaces, open, rename, move and preview a move, remove, archive and
+restore, ask a person and list or withdraw requests). The same roles decide for them as for people on these pages.
+A request an agent raises with `pi__things__workspace__ask` shows here as a Question card a person answers.
+
+## For people
+
+- **Settings**: in the coding app the rail's gear (Global's Settings) or a row's ⋯ Settings, or the command menu's
+  Open settings for what is shown. A section without the tick it needs is read only, never hidden. A thing's row
+  opens its Settings; its ⋯ offers Open, Rename, Move…, Delete, and for a thing from above Override here or Disable
+  here.
+- **Share**: from Settings, a row's ⋯ Share…, or the command menu's Share…. Press a party to change their Role (the
+  four rungs or Use inherited; a plugin's roles as checks under it), read why they have it (the row that decides it
+  and who set it), or remove them (Remove from here; Not here for a role from above). Add access gives a person, a
+  group or a session's agents a role. Private stops roles from above at this place.
+- **Invite links**: Invite (or Copy invite link… in the command menu, one use, valid 7 days) makes a link with a note,
+  a role, its uses (one, a number, or unlimited), how long it is valid (an hour to 90 days, 7 days by default), and
+  optionally a group it joins; What they will see sums up what the newcomer gets. The link shows once: copy it then.
+  Open links are listed in Share; Revoke ends one, optionally removing the people who came through it.
+- **+ New**: pick a kind, name it, choose Private if you want only you and the people you add to see it, Make.
+- **Move…**: pick the destination level by level; for a workspace the sheet says what the move would take from it
+  (things that stop coming there, people no longer there, group uses removed) before you Move.
+- **People and groups**: a person's page shows them as the place sees them (owner, through which group, where their
+  role comes from); they themself and owners also see their details and groups, and your own page leads to your
+  settings and sign-ins. A group's page lists its members (Add member where you manage it), where it is used, and the
+  invite links joining it. Make group makes a group managed by this place, with a role here.
+- **This Pi** (owners): All people (each person's roles by place, groups, sign-ins; Make owner or Remove as owner, End
+  sign-ins, Remove from this Pi), All groups, All invite links.
+
+## Rules
+
+- Roles: a row at a place holds there and below; a row on a thing for that thing only. Your own row decides over group
+  rows farther up; a nearer group row can raise you, never lower you.
+- What a rung gives, in short: Viewer sees a place, its things and people, and reads things; Participant changes
+  content and, for people, may request; Editor makes, moves, removes, renames and hides (for agents, hiding needs
+  Admin); Admin shares (roles, Private, invites, groups).
+- Private stops rows from above; an Admin row from above still passes. Private at a make is chosen then, in one
+  commit.
+- Global (the root) can't be moved, archived or renamed, and has no Private.
+- Disable here (Hide) stops a thing from above applying here and below; Override here makes a nearer thing of the kind
+  that takes effect here instead.
+- A fixed thing is part of its workspace and can't be removed or moved. A thing kept from a config file shows where
+  it is set and is changed by editing that file. A thing device policy holds back shows why to whoever manages it.
+- An invite link's secret is kept only hashed, so the link is shown once. On a Pi with no address others reach, a
+  link works only on this device; the sheet says so and offers a public address where a plugin gives one.
+- The owners' overviews and a person's management are owners' only; the machine's owner always stays an owner.
+
+## More
+
+`pi:things`, `pi:target-api` ("10. People: persons, groups, invites", "11. Roles: who may", "A place's Settings",
+"13. Requests and the Inbox"), `pi:apps` ("Settings screens"), `pi:names` (the words); related plugins: `pi.harness`
+(the agents' workspace tools), `pi.chrome` (your settings), `pi.coding`, `pi.sign-in`, `pi.radius` (a public address
+and rosters).

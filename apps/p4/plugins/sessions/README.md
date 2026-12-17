@@ -1,3 +1,117 @@
 # Sessions
 
-The session workspace kind and its agent.
+Sessions are places with an agent of their own: each holds the conversations of its main agent and subagents, the
+model they use and the folder on a machine they work in. This plugin makes sessions, keeps each one's model and
+location, and gives places Session defaults, what new sessions made below them start with.
+
+## What it adds
+
+- **Session** (workspace kind `pi.sessions.session`): a leaf place (no workspaces below it) with agents of its own and
+  its own worker. Made by an Editor of the place it's made in (Make); its maker is Admin of it, its own agents Editor.
+  Shared, or Private (`shared: false`: rows from above stop at it, an Admin's still pass). A field its make leaves
+  out comes from the nearest Session defaults.
+- **Agent** (thing kind `pi.sessions.agent`): one per session, made with it and fixed there (it can't be removed or
+  moved). It holds the session's default model and location, the main conversation, each conversation's own choices
+  and the subagents. Its ticks:
+  - Read (Viewer): see the transcripts.
+  - Send (Participant, people only): every message, a steer, a queued follow-up; take back one's own queued message.
+  - Stop (Participant, people only): stop a run, cancel a running compaction.
+  - Configure (Editor): choose models, locations and compaction, set the main conversation, compact by hand.
+  - Archive subagents (Participant): archive or restore a subagent.
+  - Start subagents (Editor, agents only): register a subagent and choose its tools.
+- **Session defaults** (thing kind `pi.sessions.defaults`, a configuration): model, location, shared, and the view a new
+  session opens with. Pi has one, "Session defaults", at Global; a place below gets its own with Override here. Never
+  in a session: it shapes only sessions made below its place. Made and edited by an Editor (people) or an Admin
+  (agents); read by Viewers.
+- **Session mentions** (mention type `pi.sessions.session`): a message names another session with `@`; its agents read
+  its name and path where they have a role there.
+- **Read marks** (mark `pi.sessions.read-at`): per person and session, the newest answer they have seen; a session with
+  a newer answer is unread for them.
+- **Who is here**: every page showing a session counts as being there; the coding app shows the people present.
+- **Page parts** other plugins place: the folder picker (`LocationPicker`), where a session runs (`SessionLocation`), a
+  session row's status mark (`SessionMark`), the first-login ask (`FirstLogin`), and the move dialog's line "Work in
+  the new place's folder".
+
+## For agents
+
+`pi__sessions__session`, sessions:
+- `make({ workspace, name, model?, location?, shared? })`: a session in a place (Make there, Editor). `shared: false`
+  makes it Private; left out, `shared`, `model` and `location` follow the nearest Session defaults. `location` is
+  `{ kind: "folder", location: { machine, folder } }` or `{ kind: "scratch", machine }` (a new empty folder made for
+  it); `null` is a scratch folder on This device. Its agents wait for a person's message. You are Admin of it.
+- `read({ session? })`: your session's `name`, `model`, `location`, `shared` and `opensWith`; `model` and `location`
+  are your conversation's own, else the main conversation's, else the session's. `session` (a session's workspace id)
+  reads another's (Read there, Viewer).
+- `edit({ session?, name?, model?, thinking?, location?, shared?, opensWith? })`: changes only the fields given. As the
+  main agent, `model` and `location` change the session's default and your conversation; a subagent changes only its
+  own model and location. `location` is `{ folder, machine? }` (a full path; a machine by id or a name only one machine
+  here has; needs Work there). `thinking` alone changes the level of the model you run on now. `name` and `opensWith`
+  need Rename, `shared` Share (Admin). Model and location apply from your next tool call and next request. With
+  `session` the main agent changes another session as a person would (Configure on its agent thing, Editor).
+
+`pi__sessions__defaults`, Session defaults:
+- `make({ workspace, name?, model?, location?, shared?, opensWith? })`: Session defaults at a place (Admin there),
+  starting from those in effect there; never in a session; one per place.
+- `read({ defaults })`: their values (Viewer).
+- `edit({ defaults, ... })`: changes the fields given, keeps the others (Admin).
+
+Finding sessions, renaming, moving, archiving and removing them are the things tools (`pi__things__workspace`, the
+harness plugin's).
+
+```ts
+const { session } = await tools.pi__sessions__session__make({
+	workspace: project,
+	name: "Fix login",
+	location: { kind: "folder", location: { machine: thisDevice, folder: "/home/ann/code/webshop" } },
+});
+await tools.pi__sessions__session__edit({ thinking: "high" });
+```
+
+## For people
+
+- A new session starts on the coding app's start screen: its words, a model and where it works (the folder picker's
+  "~/code/webshop at build-box", a scratch folder, a recent folder or Browse…). Made that way, its first message names
+  it.
+- The session's header shows where it runs; with Configure a press is the folder picker, and a pick applies from the
+  agents' next request or tool call.
+- A place's Settings has its Session defaults: model and thinking level, Folder, and "Shared with people here". Each
+  row writes only its own field. Override here makes a place's own; Disable here makes new sessions there start from
+  the built-in defaults.
+- The command menu: Rename session, Archive session, Restore session…, Switch session… (the sessions beside this one),
+  Move to project…, Change location…, Set current model as default, Set default model…, Change default location…. Each
+  shows only where you may do it; none has a default key.
+- Without a model provider, the first-login ask offers Sign in (to whoever may make a provider), or says an owner signs
+  in.
+
+## Rules
+
+- Defaults apply only when a session is made; changing them never moves existing sessions. An explicit `null` in a
+  make stays `null`: `location: null` is a scratch folder on This device, never "inherit".
+- A session's own agents are Editor of it, so an agent may switch its own model. Editing or overriding Session defaults
+  is an agent's only at Admin (a setup agent's), since defaults change what agents do.
+- A role at a place gives its ticks on every session's agent below: Editor on a project gives Send, Stop and Configure
+  on each session there. Archiving a session needs Move on its parent.
+- A model is chosen only from those the session's providers offer it; a move needs the machine rule (a person's Use, an
+  agent's Work) and a folder the machine can place.
+- Where a session starts: an asked location (refused if the maker may not use its machine); else a usable preset;
+  else a scratch folder on This device; else nowhere. A scratch folder is `<scratch root>/<session id>` on the
+  machine; nothing removes it, and a forked or duplicated session works in the same one.
+- A name someone chose is never replaced by the first message's.
+- An archived session's work freezes: nobody reaches it until it is restored, then it resumes where it was. Removing
+  one removes its worker, its data and its transcripts for good.
+- Only its sender takes a queued message back; Stop returns every person's queued typed messages to their composers.
+- Agents sending to other sessions is planned:
+  [ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726).
+
+## Configuration
+
+`pi.json`'s `kinds["pi.sessions.defaults"].value` sets the fields of Pi's Session defaults, pushed when the file's
+value changes; a person's later change stands until then (no lock). A model's provider and a location's machine are
+named by id or by key (`{ "thing": "pi.providers.anthropic:anthropic" }`, `{ "thing": "pi.environments.this-device" }`).
+
+## More
+
+`pi:sessions` (by section: "The session workspace", "The agent thing", "Models and locations", "Read marks"),
+`pi:target-api` ("9. Sessions and the agent thing", "Session defaults"), `pi:things`. Related plugins:
+`pi.transcript` (the conversation and composer), `pi.subagents`, `pi.harness` (the agents' runtime and things tools),
+`pi.environments` (machines), `pi.providers` (models), `pi.coding` (the start screen and session frame).

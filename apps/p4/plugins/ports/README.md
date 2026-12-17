@@ -1,3 +1,64 @@
 # Port forwards
 
-Port forwards: a program on a port of a machine reached at an address of its own, private or public.
+Port forwards give a program listening on a port of a machine (a dev server on 5173) an address of its own: private
+to the owner signed in, or public for anyone with the link. Agents forward ports of the machine they work on with
+their tools; an owner sees, opens, makes public and closes forwards in Settings.
+
+## What it adds
+- **Port forwards** (kind `pi.ports.forwards`, configuration): one seeded at Global, named "Port forwards", holding no
+  data of its own; the forwards are their machine's carrier's. It decides who sees the forwards of the machines at a
+  place, who opens and closes them, and whether the agents get the tools. An `override` kind: the nearest one in
+  effect at a place applies. People at Editor make one nearer (Override here), agents only at Admin.
+- **Forward carriers** (server registry `pi.ports.carriers`): what forwards a machine kind's ports. The Radius plugin
+  carries This device's and the Radius machine's; a machine kind without a carrier (an SSH host) can't forward.
+
+## For agents
+`pi__ports__forwards`, installed while the nearest port forwards thing the session holds grants the agents Use. Each
+tool acts on the machine the calling conversation works on (a conversation working on no machine is refused) and
+needs the agents' Work on it.
+- `list()`: the machine's forwards and whether it can forward now: `{ status, forwards }`, `status.kind` being
+  `ready`, `unavailable` (with `problem`, the reason: signed out, remote access off, the machine offline) or `none` (its
+  kind carries no forwards).
+- `open({ port, name?, public? })`: forwards `port` and answers the forward. One forward per port: a port already
+  forwarded gets the name and `public` given. `name` is at most 40 characters; `public` is false by default.
+- `close({ port })`: closes the port's forward, its addresses stop working; answers `{ closed }`, `null` when the
+  port had none.
+
+A forward is `{ forward, port, name, public, opened, url, publicUrl }`: `url` opens it for the owner signed in (`null`
+while not known yet), `publicUrl` for anyone (only while public); `opened` says whether a person or a session's agents
+opened it (`null`: not this Pi). Open and close are safe to run again after a restart: a rerun answers the first run's.
+
+```ts
+const forward = await tools.pi__ports__forwards__open({ port: 5173, name: "Shop preview" });
+return forward.url ?? "address not known yet";
+```
+
+The transcript shows each call as a card; an open's and a list's show the forwards' addresses (Open, Copy link), and
+an open's forward closed since shows as Closed.
+
+## For people
+- **Settings → Things → Port forwards** (at Global, or wherever a nearer one lives): every machine the reader sees
+  there that can forward, each with its forwards (name, port, who opened it, Public), and why a machine can't forward
+  now. A forward's row opens its sheet: its address and public address (Open, Copy link), the "Anyone with the link"
+  switch and Close the forward. "Forward a port" under a machine asks for a port, an optional name and the switch.
+- **A session's Settings** lists only the forwards that session's agents opened.
+- Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others with
+  Read see the list.
+
+## Rules
+- Ticks: Read ("See port forwards", Viewer) lets a person see the forwards; Use ("Forward ports", Viewer, agents only)
+  gives the tools; Manage ("Open and close port forwards", people) is an Admin's, and the methods also require an
+  owner. Every call also passes the machine rule: a person needs Use on the machine, the agents Work.
+- To keep agents from forwarding, take the agents' Use away on the port forwards thing, or Disable here: "nobody here
+  and below sees port forwards, and agents here can't forward ports".
+- One forward per port per machine; reopening a port keeps how it was first opened.
+- This device forwards only while the Pi is signed in to Radius and remote access is on (Settings → Radius); otherwise
+  its forwards are still listed, closed or made private, but none opens. This Pi's own port is never forwarded, and
+  This device holds at most 50 forwards.
+- A forward's id is its carrier's (lowercase letters and digits, at most 24: Radius puts it in a DNS label). A public
+  address needs no sign-in; the private one only lets the owner in.
+
+## More
+`pi:plugins` (the `override` kind: Override here and Disable here), `pi:harness` ("Tools on a kind (acting)"). The
+carriers' registry is `ForwardCarriers` (`@earendil-works/p4/v1/server/ports`). Related plugins: `pi.radius` (the
+carriers, remote access), `pi.environments` (machines and the machine rule).
