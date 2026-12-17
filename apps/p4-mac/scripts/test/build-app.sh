@@ -28,7 +28,7 @@ test_it_prints_the_apps_path_last() {
 		>"$scratch/bin/xcodebuild"
 	chmod +x "$scratch/tree/scripts/build-version.sh" "$scratch/bin/xcodebuild"
 	local said
-	said="$(PATH="$scratch/bin:$PATH" PI_FEED_URL= PI_SPARKLE_PUBLIC_KEY= "$scratch/tree/scripts/build-app.sh")"
+	said="$(PATH="$scratch/bin:$PATH" PI_FEED_URL='' PI_SPARKLE_PUBLIC_KEY='' "$scratch/tree/scripts/build-app.sh")"
 	[ "$(tail -n 1 <<<"$said")" = "build/Pi Roam.app" ] || fail "the last line is not the app's path: $said"
 	[ -d "$scratch/tree/build/Pi Roam.app/Contents/Resources/runtime" ] || fail "no app at the path it printed"
 }
