@@ -10,3 +10,12 @@ Show me around) and **craft** (guided, six screens ending in Craft an app, from 
 session, made in Global when the tour reaches it, and its progress is kept per owner on the server, so the tour picks
 up where it was left on any device. **Start over** archives the track's session (Restore in Coding brings it back) and
 forgets its progress; everything added to Global stays.
+
+## How it plugs into Home
+
+It builds on Home and Home names none of it: it draws Home's look through Home's component tokens
+(`@earendil-works/p4/v1/web/home`), and adds to Home through `HomeParts`: Show me around under the returning Home's
+welcome (a `welcome` part) and the craft track as Craft an app's first tap on a new Pi (a `craft` part, `craft-way.tsx`,
+while the owner's onboarding lists no craft track). Its own page contract (`@earendil-works/p4/v1/web/onboarding`) is
+the `ShowAround` chip; its contract (`@earendil-works/p4/v1/onboarding`) the app, the tracks and steps, the owner's
+progress (`Onboarding`) and its messages.

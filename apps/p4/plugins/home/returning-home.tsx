@@ -5,8 +5,8 @@
 // opening its act. On the right the act: Models by default (each provider with its models' count and Disconnect,
 // Session defaults' model, Sign in), Radius's rows under it while the Pi is signed in to Radius; a thing's act (its
 // settings, or the way to set it up) and Session defaults' rows each lead back to Models. One column on a phone. Show
-// me around is the onboarding plugin's chip (`ShowAround`; nothing without the plugin, nothing but for Pi's owner);
-// Craft an app goes where `onboarding-ways.ts` says.
+// The welcome's chips are other plugins' (`HomeParts`' `welcome` parts: the onboarding's Show me around); Craft an app
+// goes where `useCraftWay` says.
 
 import { Button, Heading } from "@earendil-works/elanor-react";
 import { type IdOf, type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -37,7 +37,6 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
-import { ShowAround } from "@earendil-works/p4/v1/web/onboarding";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useRef, useState } from "react";
 import { Act } from "./act.tsx";
@@ -47,9 +46,9 @@ import { DefaultsRows, useChosenModel } from "./defaults-act.tsx";
 import { firstOffered } from "./first-offered.ts";
 import { boxOf, growFrom, scrollerOf } from "./flight.ts";
 import type { GlobalThing } from "./global-things.ts";
+import { useCraftWay, useWelcomeParts } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { M, reducedMotion, rise, sink } from "./motion.ts";
-import { useCraftPath } from "./onboarding-ways.ts";
 import { Mark, markTypeOf } from "./provider-mark.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
 import styles from "./returning-home.module.css";
@@ -83,8 +82,8 @@ export function ReturningHome({ pi, things, providers, radius }: ReturningHomePr
 	const Initial = useComponent(PersonInitial);
 	const home = useRef<HTMLDivElement>(null);
 	const [act, setAct] = useState<ActShown>(MODELS_ACT);
-	const craftPath = useCraftPath();
-	const Tour = useComponent(ShowAround);
+	const craft = useCraftWay();
+	const welcome = useWelcomeParts();
 	const open = (tile: Element, path: string) => {
 		const view = scrollerOf(tile);
 		void growFrom(tile, boxOf(view), home.current ?? tile).then((grown) => {
@@ -104,12 +103,15 @@ export function ReturningHome({ pi, things, providers, radius }: ReturningHomePr
 					<Heading level={1} size={3}>
 						{t("welcome", me.name)}
 					</Heading>
-					{Tour === undefined ? null : <Tour track={null} />}
+					{welcome.map(({ part, component: Part }) => (
+						<Part key={part} />
+					))}
 				</div>
 			) : null}
 			<div className={styles.grown}>
 				<div className={styles.left}>
-					<AppGrid craftPath={craftPath} onOpen={open} />
+					{craft.way}
+					<AppGrid craftPath={craft.path} onOpen={open} />
 					<SquareGroup count={t("thingsCount", strip.length)} label={t("thingsInGlobal")}>
 						{strip.map((thing) =>
 							providers.includes(thing) ? (

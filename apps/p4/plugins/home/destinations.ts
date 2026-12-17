@@ -1,6 +1,5 @@
 // Where Craft an app goes (its tile, "Craft an app instead"): it has no start of its own yet, so until it has, it opens
-// the coding app's start screen. Kept apart from Home's ways into the onboarding (`onboarding-ways.ts`) because
-// Home's page contract hands it to other plugins.
+// the coding app's start screen. A file of its own because Home's page contract hands it to other plugins.
 
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { homePath } from "@earendil-works/p4/v1/web";

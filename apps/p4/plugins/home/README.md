@@ -14,21 +14,25 @@ app, Global's things and the Pi's models. It is the Pi's default app until an ow
   and opens the model provider choice beside them (Radius and OpenRouter first, then the common providers and All
   model providers); a signed-in provider's mark flies into the slot, Global's things come in, and Session defaults
   takes the model new sessions start with. Restore a Pi from its backup while the Pi is new.
-- **The returning Home**: the welcome with Show me around (the onboarding's chip), every listed app (Show all past
+- **The returning Home**: the welcome with other plugins' chips (the onboarding's Show me around), every listed app (Show all past
   six), Global's things as a strip (each opening its own act), and Models: the providers with Disconnect, Session
   defaults, Sign in, and Radius's rows (open this Pi from anywhere, backups, machines).
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo and the provider choice as component tokens; Global's
   things (`useGlobalThings`), the motion values, the mark's flight and Craft an app's path as code. The onboarding
   draws Home's look through it.
+- **Its parts for other plugins** (`HomeParts`, `homePart` in the same contract): a chip under the returning Home's
+  welcome (`welcome`), and where Craft an app's next tap goes (`craft`: drawing nothing, it tells Home a path; a first
+  run's tap it sends elsewhere goes there without asking for a provider). Home names no plugin that contributes one;
+  the onboarding adds Show me around and its craft track through them.
 
 ## For people
 
 Home is what `/` shows while it is the Pi's default app, and an app among the others (Switch app, the app tiles).
 
 - **On a new Pi:** the intro plays once (a click or a key skips it; with reduced motion it shows its last frame). Then
-  the lockup and the two tiles. Coding asks for a model provider in place; the first press on Craft an app opens the
-  onboarding's guided track instead (later presses ask for a provider, then open Craft an app). Not every provider
+  the lockup and the two tiles. Coding asks for a model provider in place; with the onboarding plugin, the first press
+  on Craft an app opens its guided track instead (later presses ask for a provider, then open Craft an app). Not every provider
   needs a card: All model providers lists every kind. Once a provider is there, pick the model new sessions start with
   and Continue to the app you started from.
 - **Coming back:** "Welcome, <name>", Show me around (the owner's), the apps, Things in Global (a press opens a thing's
@@ -40,8 +44,9 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   settings' Preferences) is never replaced. If the default app's plugin is removed, home draws the first listed app.
 - The first run shows for the owner while no model provider reaches a new session in Pi; anyone else sees the
   returning Home. The intro plays only for the owner, once per device (`pi.home.intro-seen`).
-- Restore is offered only to the owner while the Pi is new (the backup plugin's `RestoreBackup` draws Home's entry only then); Show me around and
-  the onboarding's first-tap rule only while the onboarding plugin is there, for the owner.
+- Restore is offered only to the owner while the Pi is new (the backup plugin's `RestoreBackup` draws Home's entry
+  only then). The welcome's chips and Craft an app's way come from other plugins' `HomeParts` (the onboarding's for
+  the owner only); without any, the welcome has none and Craft an app always opens itself.
 
 ## More
 

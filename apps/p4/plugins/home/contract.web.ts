@@ -1,13 +1,16 @@
 // The home plugin's page contract (`@earendil-works/p4/v1/web/home`): Home's look for other plugins' pages (the tour),
 // so they draw Global's things, the act, the lockup (still or building) and the provider choice as Home does instead of
-// copying them.
+// copying them; and what other plugins add to Home (`HomeParts`), so Home names none of them.
 // Components are tokens, drawn by Home's web facet (one identity on the page, a live apply changes them everywhere);
 // the hook, the motion values, the flight and the paths are code, copied into the importer as any contract's code is.
 
+import { collect, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
+import type { ComponentType } from "react";
 import type { ActProps } from "./act.tsx";
 import type { MiniProps } from "./act-mini.tsx";
 import type { BuildingLogoProps } from "./building-logo.tsx";
 import type { HeroProps } from "./hero.tsx";
+import { homePlugin } from "./plugin.ts";
 import type { ProviderChoiceProps } from "./provider-choice.tsx";
 import type { SquareGroupProps } from "./square-group.tsx";
 import type { ProviderSquareProps, SlotSquareProps, ThingSquareProps } from "./thing-square.tsx";
@@ -76,3 +79,26 @@ export const Hero = homeWeb.component<HeroProps>("hero");
 
 /** The model provider choice: Radius, OpenRouter, the common providers and All model providers, signing in in place. */
 export const ProviderChoice = homeWeb.component<ProviderChoiceProps>("provider-choice");
+
+/** What a `craft` part takes: where Craft an app's next tap goes now, told at each change (`null`: Craft an app itself). */
+export type CraftWayProps = { readonly onPath: (path: string | null) => void };
+
+/**
+ * One plugin's part of Home, by the place it takes: a chip under the returning Home's welcome (`welcome`: every one, in
+ * plugin order), or where Craft an app's next tap goes (`craft`: drawing nothing, it tells Home through `onPath`; the
+ * first in plugin order counts). A first run's Craft an app tap a `craft` part sends elsewhere goes there at once,
+ * without asking for a model provider: that way in brings its own.
+ */
+export type HomePart =
+	| { readonly slot: "welcome"; readonly part: string; readonly component: ComponentType }
+	| { readonly slot: "craft"; readonly part: string; readonly way: ComponentType<CraftWayProps> };
+
+/** Every plugin's parts of Home, by part name in plugin order (the first wins a name; a second is reported). */
+export const HomeParts = homePlugin.registry<readonly HomePart[], ReadonlyMap<string, TableItem<HomePart>>>("parts", {
+	version: 1,
+});
+
+/** Contributes `part` to Home. */
+export function homePart(self: FacetSelf, part: HomePart): void {
+	collect(self, HomeParts, [part]);
+}

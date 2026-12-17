@@ -7,8 +7,9 @@
 // its icon lights; the act becomes Global's Session defaults, with Continue into the app. Pressing a lit app (or
 // Continue) opens it, growing out of its tile. While the Pi is new, "Restore it from a backup" opens the backup's
 // restore in the act instead. Each moment is a script over the view (`useScript`), so it can be ended (the choice
-// closed: the asking app pressed again, Escape, or the phone sheet's ×). Craft an app opens where `onboarding-ways.ts`
-// says: its first tap on a new Pi opens the onboarding's craft track instead of asking for a provider.
+// closed: the asking app pressed again, Escape, or the phone sheet's ×). Craft an app opens where `useCraftWay` says:
+// a tap another plugin's way sends elsewhere (the onboarding's craft track on a new Pi) goes there without asking for a
+// provider.
 
 import { Button } from "@earendil-works/elanor-react";
 import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -40,9 +41,9 @@ import { boxOf, flyMark, growFrom, landingBox, scrollerOf } from "./flight.ts";
 import { disclosureLength, Floor, type FloorCenter, type FloorStage } from "./floor.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { Hero } from "./hero.tsx";
+import { useCraftWay } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { M, reducedMotion, rise, sink } from "./motion.ts";
-import { useCraftPath } from "./onboarding-ways.ts";
 import { ProviderChoice, type SignedIn } from "./provider-choice.tsx";
 import { markTypeOf } from "./provider-mark.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
@@ -115,7 +116,8 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 	const script = useScript(setView);
 	const parts = useParts();
 	const live = useLive({ narrow, providers });
-	const craftPath = useCraftPath();
+	const craft = useCraftWay();
+	const craftPath = craft.path;
 	const Restore = useComponent(RestoreBackup);
 	// The models are read once a provider is in Pi (how many it brought, Session defaults' rows), never before.
 	const offered = useSessionModels(providers.length > 0 ? pi : undefined, "new");
@@ -249,8 +251,8 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 				await connect(step, app);
 				await leave(app, path);
 			}),
-		/** The first Craft an app tap on a new Pi: into the onboarding's craft track, before any provider is in. */
-		craftTrack: () =>
+		/** A Craft an app tap another plugin's way sends elsewhere: there, before any provider is in. */
+		craftWay: () =>
 			script.run(async () => {
 				if (live.narrow.current) void slideDown(parts.sheet());
 				await leave("craft", craftPath);
@@ -295,9 +297,9 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 	useLandOnProvider(view.phase, providers, moments.land);
 
 	const press = (app: FirstApp) => {
-		// The first Craft an app tap on a new Pi opens the onboarding's craft track (it has its own provider step).
+		// A Craft an app tap another plugin's way sends elsewhere goes there (that way brings its own provider step).
 		const asking = view.phase === "first" || view.phase === "choose";
-		if (app === "craft" && craftPath !== CRAFT_PATH && asking) moments.craftTrack();
+		if (app === "craft" && craftPath !== CRAFT_PATH && asking) moments.craftWay();
 		else if (view.phase === "first") moments.ask(app);
 		else if (view.phase === "choose") {
 			// The asking app pressed again closes the choice it opened (its × says so); the other one asks instead.
@@ -338,6 +340,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 			data-phase={view.phase}
 			ref={parts.home}
 		>
+			{craft.way}
 			<Hero heroRef={parts.hero} />
 			<div className={styles.stage} data-stage="" ref={parts.stage}>
 				<figure aria-label={t("mapLabel")} className={styles.map} data-map="" ref={parts.map}>
@@ -404,7 +407,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 	);
 }
 
-/** A tile's data: its app, and Craft an app's where its next tap goes (`track`: the onboarding's craft track). */
+/** A tile's data: its app, and Craft an app's where its next tap goes (`track`: another plugin's way, `useCraftWay`). */
 function tileData(app: FirstApp, craftTrack: boolean): Readonly<Record<`data-${string}`, string>> {
 	return app === "craft"
 		? { "data-app-tile": app, "data-opens": craftTrack ? "track" : "craft" }

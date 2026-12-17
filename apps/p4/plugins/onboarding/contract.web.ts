@@ -1,6 +1,6 @@
 // The onboarding plugin's page contract (`@earendil-works/p4/v1/web/onboarding`): Show me around, the one look every
 // entry to the tour has (Home's returning welcome, the chips under a new session's composer), as a component token, so
-// Home draws it through `useComponent` and nothing shows without this plugin.
+// another plugin's page places it through `useComponent` and nothing shows without this plugin.
 
 import type { Track } from "./contract.ts";
 import { onboardingWeb } from "./web-plugin.ts";

@@ -1,6 +1,5 @@
 // The onboarding plugin's contract (`@earendil-works/p4/v1/onboarding`): its app's name, the tracks and steps, and the
-// owner's onboarding (`Onboarding`), for Home (its Show me around, and whether its first Craft an app tap opens the
-// craft track) and the German catalog. Data only: every facet imports it.
+// owner's onboarding (`Onboarding`), and its messages for the German catalog. Data only: every facet imports it.
 
 import { arr, bool, method, nullable, obj, oneOf, Server, type Static, WorkspaceId } from "@earendil-works/p4/v1";
 import { onboardingPlugin } from "./plugin.ts";
