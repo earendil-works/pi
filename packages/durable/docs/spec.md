@@ -4191,7 +4191,11 @@ may change. A tool says what such a list should keep by declaring
 `prepareArguments`, validation, and `beforeTool`, as the intent stores them,
 whatever `execute` or `cancel` later does to the object it gets; a park of such
 a tool stores that copy, so the woken run gets it too), such as the path a file
-tool acts on; `write` and `edit` declare `{ path }`. It must be pure
+tool acts on; `write` and `edit` declare `{ path }`. For a call that completed
+without error it also gets the call's outcome, `subject(args, outcome)` with
+`outcome` its result's `structuredOutput` and `details` (`ToolOutcome`), so a
+subject can name what the call made, which no argument names (a terminal it
+opened); any other ending gets none and keeps the recorded intent alone. It must be pure
 and fast. It is called outside the result commit when a nested call that reached
 intent settles, whatever its ending (done, an error result, a throw, an invalid
 park, interrupted, cut off `restartLimit` times, aborted while running or

@@ -3,7 +3,7 @@
 // arguments, so its calls show their line alone.
 
 import { Button, CodeSnippet, Text } from "@earendil-works/elanor-react";
-import type { FacetSelf } from "@earendil-works/p4/v1";
+import type { FacetSelf, JsonObject, JsonValue } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type CardCall,
@@ -14,7 +14,8 @@ import {
 	toolCard,
 	useSessionSide,
 } from "@earendil-works/p4/v1/web/transcript";
-import { CALL_LINES, callLine, type LineOf, type UsedTerminal, usedTerminal } from "./call-line.ts";
+import { CALL_LINES, callLine, type LineOf, usedTerminal } from "./call-line.ts";
+import type { TerminalSubject } from "./contract.ts";
 import { TerminalsPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
@@ -26,19 +27,32 @@ export function terminalToolCards(self: FacetSelf): void {
 	for (const tool of [LIST_TOOL, CLOSE_TOOL] as const) toolCard(self, tool, plainCard(CALL_LINES[tool]));
 }
 
-/** The card of a tool whose call used a terminal still there: its line, its output, the link to the terminal. */
+/**
+ * The card of a tool whose call used a terminal still there: its line, its output, the link to the terminal, from the
+ * call's details or, a settled script's call, its subject. A row of its own also inside a script (`standalone`): a
+ * terminal the agent opened is something people should see without opening anything.
+ */
 function linkedCard(line: LineOf): ToolCard {
 	return {
 		...plainCard(line),
-		hasResult: (call) => usedTerminal(call.details) !== undefined,
-		result: ({ call }) => <OpenLink used={usedTerminal(call.details)} />,
+		hasResult: (call) => used(call) !== undefined,
+		result: ({ call }) => <OpenLink used={used(call)} />,
 		callDetail: ({ call }) => (
 			<>
 				<NestedOutput call={call} />
-				<OpenLink used={usedTerminal(call.details)} />
+				<OpenLink used={used(call)} />
 			</>
 		),
+		standalone: true,
 	};
+}
+
+/** The terminal `call` used: its details', else its subject's (a settled script's call keeps no details). */
+function used(call: {
+	readonly details?: JsonValue;
+	readonly subject?: JsonObject | null;
+}): TerminalSubject | undefined {
+	return usedTerminal(call.details) ?? usedTerminal(call.subject ?? undefined);
 }
 
 /** The card of a tool whose call leaves no terminal to open (list, close): its line and its output. */
@@ -58,7 +72,7 @@ function plainCard(line: LineOf): ToolCard {
 }
 
 /** "Open terminal N": opens the terminal in the session's side pane; nothing where there is none, or no terminal. */
-function OpenLink({ used }: { readonly used: UsedTerminal | undefined }) {
+function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	if (side === undefined || used === undefined) return null;

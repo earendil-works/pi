@@ -10,6 +10,7 @@ import {
 	described,
 	int,
 	invalid,
+	type JsonObject,
 	obj,
 	opt,
 	type Reference,
@@ -18,9 +19,16 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
-import { type ConversationId, chord, type TaskId, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
+import {
+	type ConversationId,
+	chord,
+	type TaskId,
+	type ToolExecutionApi,
+	type ToolOutcome,
+} from "@earendil-works/p4/v1/worker";
 import type { CodeModeTool } from "@earendil-works/p4/v1/worker/harness";
 import { defineTool } from "@earendil-works/p4/v1/worker/harness";
+import { usedTerminal } from "./call-line.ts";
 import type { TerminalId } from "./contract.ts";
 import { TerminalName, TerminalTools, type ToolRead, WindowName } from "./own.ts";
 import { CaptureAnswer, CloseAnswer, ListAnswer, ReadAnswer } from "./tool-answers.ts";
@@ -43,6 +51,14 @@ export function terminalTools(session: SessionId, locationOf: LocationOf): reado
 	];
 }
 
+/**
+ * A call's subject, for a script's list of its calls: the terminal it used, from its outcome (none for a call that
+ * failed or was stopped), so the card links to it after the script settled.
+ */
+function terminalSubject(_args: object, outcome: ToolOutcome | undefined): JsonObject {
+	return usedTerminal(outcome?.details) ?? {};
+}
+
 /** What open, send and read answer, said once for their descriptions. */
 const READ_ANSWER =
 	"Answers { window, terminal, output, running, foreground?, exitCode?, screen, skipped, waited? }: output is the " +
@@ -55,6 +71,7 @@ const WINDOW = described(WindowName, "The window's number (1, 2, ...) or the nam
 function openTool(session: SessionId, locationOf: LocationOf) {
 	return defineTool({
 		name: OPEN_TOOL,
+		subject: terminalSubject,
 		description:
 			"Open a new terminal window: a shell in your working directory (or `cwd`, relative to it), with `command` " +
 			`typed into it and Enter. ${READ_ANSWER} Waits for quiet by default (timeout 10 s).`,
@@ -99,6 +116,7 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 function sendTool(session: SessionId) {
 	return defineTool({
 		name: SEND_TOOL,
+		subject: terminalSubject,
 		description:
 			"Type into a window. `keys` are tmux key names (Enter, C-c, C-d, Escape, Tab, BSpace, Up, Down, M-x, F1) " +
 			`sent as keys, any other element as text. Example: ["ls -la", "Enter"]. ${READ_ANSWER} Waits for quiet by ` +
@@ -140,6 +158,7 @@ function sendTool(session: SessionId) {
 function readTool(session: SessionId) {
 	return defineTool({
 		name: READ_TOOL,
+		subject: terminalSubject,
 		description: `A window's output since your last read of it, after an optional wait (none by default; timeout 10 s). ${READ_ANSWER}`,
 		parameters: obj({ window: WINDOW, ...WAIT_FIELDS }),
 		structuredOutputSchema: ReadAnswer,
@@ -169,6 +188,7 @@ function readTool(session: SessionId) {
 function captureTool(session: SessionId) {
 	return defineTool({
 		name: CAPTURE_TOOL,
+		subject: terminalSubject,
 		description:
 			"The window's screen as plain text, with up to `scrollback` lines before it. Answers { window, terminal, " +
 			"output, running, foreground?, exitCode? }.",

@@ -65,6 +65,7 @@ import type {
 	ToolExecutionResult,
 	ToolHookCall,
 	ToolHooks,
+	ToolOutcome,
 	ToolPark,
 	ToolRegistration,
 } from "./types.ts";
@@ -1317,7 +1318,7 @@ async function settle(
 	await Promise.all(nestedIds.map((id) => runtime.abortOwned(id, context)));
 	// Tool code: outside the commit, once per settling attempt (an abort winning before the commit, or a crash, settles
 	// again and calls it again; only the committed result counts).
-	const listed = intended === undefined ? NOT_LISTED : listedSubject(intended);
+	const listed = intended === undefined ? NOT_LISTED : listedSubject(intended, outcomeOf(ending, result));
 	// A tool's bug, as a broken `structuredOutput` is: reported as its extension's, so its author hears of it.
 	if (intended !== undefined && listed.dropped !== undefined)
 		await reportToolError(runtime, intended.tool, new Error(listed.dropped.message), context);
@@ -1387,14 +1388,15 @@ const NOT_LISTED: Listed = {};
 const MAX_NESTED_SUBJECT_CHARS = 1024;
 
 /**
- * `intended.tool`'s `subject()` of the call's final arguments, as strict JSON; a throw, a value that is not strict JSON,
- * or one longer than `MAX_NESTED_SUBJECT_CHARS` is dropped whole (a cut would not be JSON), with a warning.
+ * `intended.tool`'s `subject()` of the call's final arguments and its `outcome` (a call that completed without error), as
+ * strict JSON; a throw, a value that is not strict JSON, or one longer than `MAX_NESTED_SUBJECT_CHARS` is dropped whole
+ * (a cut would not be JSON), with a warning.
  */
-function listedSubject({ tool, args }: Intended): Listed {
+function listedSubject({ tool, args }: Intended, outcome: ToolOutcome | undefined): Listed {
 	let subject: JsonObject;
 	try {
 		// `intendedOf` keeps only a tool that declares `subject`.
-		subject = copyJson(tool.subject!(args), { omitUndefinedProperties: true }) as JsonObject;
+		subject = copyJson(tool.subject!(args, outcome), { omitUndefinedProperties: true }) as JsonObject;
 	} catch (error) {
 		return { dropped: subjectDropped(`Tool ${tool.name}'s subject() failed: ${errorMessage(error)}`) };
 	}
@@ -1405,6 +1407,12 @@ function listedSubject({ tool, args }: Intended): Listed {
 			`Tool ${tool.name}'s subject has ${length} characters of JSON, more than ${MAX_NESTED_SUBJECT_CHARS}: not kept`,
 		),
 	};
+}
+
+/** What a call that completed without error came to, for its tool's `subject()`; none for any other ending. */
+function outcomeOf(ending: Ending, result: ToolExecutionResult): ToolOutcome | undefined {
+	if (ending.status !== "completed" || result.isError === true) return undefined;
+	return { structuredOutput: result.structuredOutput, details: result.details };
 }
 
 /** The warning a dropped subject leaves in the nested result. */

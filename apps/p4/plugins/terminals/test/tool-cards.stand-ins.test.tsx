@@ -13,7 +13,6 @@ import { waitFor } from "@testing-library/dom";
 import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
-import { LINE, step } from "../../../test/steps-page.ts";
 import { SEND_TOOL } from "../tool-names.ts";
 
 let page: PageStandIns | undefined;
@@ -46,7 +45,7 @@ function present(selector: string): Promise<HTMLElement> {
 for (const viewport of [PHONE, DESKTOP])
 	describe(`the terminal tools' cards on stand-ins (${viewport.phone ? "phone" : "desktop"})`, () => {
 		// Astra must 5: with the output only the tool's own text, a failure without any opened to its input alone.
-		it("a failed call without output of its own opens to its whole error", async () => {
+		it("a failed call without output of its own shows its whole error", async () => {
 			conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
 			page = await codingStandIns(
 				{
@@ -71,9 +70,8 @@ for (const viewport of [PHONE, DESKTOP])
 				context,
 			);
 			await conversations.writes.answer({ text: "Ended." }, context);
-			await page.user.click(await present(LINE));
-			await page.user.click(await present(`${step(0)} button`));
-			const failed = await present(`${step(0)} [data-terminals-failed]`);
+			// The call is a row of its own (the card is `standalone`), its detail drawn with it.
+			const failed = await present("[data-transcript-call] [data-terminals-failed]");
 			assert.equal(failed.textContent, message, "the error's every line");
 		});
 	});

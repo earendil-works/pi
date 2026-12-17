@@ -453,6 +453,15 @@ type IsAny<T> = boolean extends (T extends never ? true : false) ? true : false;
  * `parameters` (any JSON Schema object; see {@link ToolArgs}), which the Harness validates them against before
  * `execute()`; `defineTool()` infers both generics.
  */
+/**
+ * What a nested call that completed without error came to, as its tool's `subject()` reads it: its result's
+ * `structuredOutput` and `details` (the last `details()` value where the result gave none).
+ */
+export type ToolOutcome<TDetails extends JsonValue = JsonValue> = {
+	readonly structuredOutput: JsonValue | undefined;
+	readonly details: TDetails | undefined;
+};
+
 export type ToolRegistration<
 	TParameters extends object = object,
 	TDetails extends JsonValue = JsonValue,
@@ -482,14 +491,15 @@ export type ToolRegistration<
 	 * What a call of this tool acts on, for a caller that lists its nested calls (code mode's `details.calls`), kept whole
 	 * where the arguments are cut for display: a small object from the call's recorded final arguments (after
 	 * `prepareArguments`, validation and `beforeTool`, as stored, whatever `execute` later does to the object it gets),
-	 * such as the path a file tool acts on. Pure and fast: called when a nested call that reached intent settles, whatever
+	 * such as the path a file tool acts on, and, for a call that completed without error, its `outcome`: what came of it
+	 * (a terminal the call opened, a thing it made), which no argument names. Pure and fast: called when a nested call that reached intent settles, whatever
 	 * its ending, never for a model-issued call; once per settling attempt, so again when an abort wins before the result's
 	 * commit or a crash cuts the attempt off. Only the committed result keeps a value, and a stored result is never
 	 * computed again. Its compact JSON may have at most 1,024 characters (every listed call of a script keeps it, and a
 	 * script's calls are not bounded in number): a longer subject, a value that is not strict JSON, or a throw is dropped,
 	 * never cut, with a `subject_dropped` warning in the nested result and a report (`HarnessOptions.onReport`).
 	 */
-	subject?(args: ToolArgs<TParameters>): JsonObject;
+	subject?(args: ToolArgs<TParameters>, outcome?: ToolOutcome<TDetails>): JsonObject;
 	/**
 	 * Who may call the tool: the model, other tools through `executeTool()`, or both (default). A code mode tool is
 	 * `["model"]`, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can be `["tools"]`, so the
