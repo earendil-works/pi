@@ -36,7 +36,6 @@ export const catalog = {
 		openSettings: "Global → Radius öffnen",
 		cancel: "Abbrechen",
 		userIn: (user: string, organization: string) => `${user} (${organization})`,
-		gateway: "Radius",
 		details: "Details",
 		copied: "Kopiert",
 		copy: "Kopieren",

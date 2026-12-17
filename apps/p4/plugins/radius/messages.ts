@@ -34,7 +34,6 @@ export const messages = radiusPlugin.messages({
 		openSettings: "Open Global → Radius",
 		cancel: "Cancel",
 		userIn: (user: string, organization: string) => `${user} (${organization})`,
-		gateway: "Radius",
 		details: "Details",
 		copied: "Copied",
 		copy: "Copy",

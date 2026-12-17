@@ -70,7 +70,6 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 							</span>
 						}
 					/>
-					<ValueRow label={t("gateway")} value={account.gateway} />
 				</RowList>
 			)}
 			{account.status === "signedIn" || readOnly ? null : owner ? (
