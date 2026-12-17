@@ -114,6 +114,8 @@ async function locationOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Conv
 		const location = await placedLocation(pi, { machine: id, folder: choice.location.folder }, ctx);
 		return { kind: "converted", value: { kind: "folder", location } };
 	} catch {
+		// A step cancelled meanwhile (a newer one runs) is no answer about the folder.
+		ctx.abortSignal?.throwIfAborted();
 		return { kind: "leftOut", why: NOT_PLACED };
 	}
 }
