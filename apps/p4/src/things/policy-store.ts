@@ -52,6 +52,8 @@ export type PolicySources = {
 	readonly keeps: () => readonly LockedKeep[];
 	/** The kinds the store recorded (every kind a thing was ever made of): those with rows but no registration. */
 	readonly recorded: () => Iterable<KindName>;
+	/** Kind `kind`'s seeded thing as the store holds it now (`undefined`: not made yet): what a new lock binds. */
+	readonly seed: (kind: KindName) => ThingId | undefined;
 };
 
 /** The installed policy of one store attempt (see the file's head). */
@@ -89,9 +91,11 @@ export class InstalledPolicy {
 
 	/**
 	 * The fields the layers taken last set a value for, by `kinds` key (a field left out as invalid included): a pushed
-	 * value's record stays only while its field is named.
+	 * value's record stays only while its field is named. `undefined` while a layer can't be read and nothing of it is
+	 * held: what it names isn't known, so nothing counts as removed.
 	 */
-	namedFields(): ReadonlyMap<KindName, ReadonlySet<string>> {
+	namedFields(): ReadonlyMap<KindName, ReadonlySet<string>> | undefined {
+		if (this.#layers.some(({ input }) => input.unreadable !== undefined)) return undefined;
 		const named = new Map<KindName, Set<string>>();
 		for (const { input } of this.#layers) {
 			for (const [key, entry] of Object.entries(input.kinds)) {
@@ -146,7 +150,7 @@ export class InstalledPolicy {
 
 	/**
 	 * A restore ended: what the store holds may differ from what each lock verified, so every requested lock is gated
-	 * again, its seed bound again; none before the first state.
+	 * again, bound to the seeded thing the restored store holds; none before the first state.
 	 */
 	restored(): PolicyChange | undefined {
 		const now = this.#now;
@@ -154,9 +158,16 @@ export class InstalledPolicy {
 		return this.#install(now.compiled, this.#declared(), "anew");
 	}
 
+	/** Kind `kind`'s seeded thing `seed`, just made, bound into its gate (`LockRequests.seedMade`); what that changed. */
+	seedMade(kind: KindName, seed: ThingId): PolicyChange | undefined {
+		const now = this.#now;
+		return now === undefined ? undefined : this.#installLocks(now, this.#locks.seedMade(now, kind, seed));
+	}
+
 	/**
-	 * Kind `kind`'s lock request `serial` bound to seed `seed` and the converted values `values` (`LockRequests.bind`);
-	 * what that changed, or `undefined` when nothing changed (an older request among them).
+	 * Kind `kind`'s lock request `serial` bound to seed `seed` and the converted values `values` (`LockRequests.bind`,
+	 * gated again first when it was released or held closed); what that changed, or `undefined` when nothing changed (an
+	 * older request among them).
 	 */
 	bindLock(
 		kind: KindName,
@@ -168,16 +179,25 @@ export class InstalledPolicy {
 		return now === undefined ? undefined : this.#installLocks(now, this.#locks.bind(now, kind, serial, seed, values));
 	}
 
-	/** Kind `kind`'s gated lock request `serial` settled by `outcome` (`LockRequests.settle`); what that changed. */
-	settleLock(kind: KindName, serial: number, outcome: LockOutcome): PolicyChange | undefined {
+	/**
+	 * Kind `kind`'s lock request `serial` settled by `outcome` (`LockRequests.settle`): what that changed, and whether the
+	 * outcome was taken (a read made while the request wasn't being applied is not: read again under a new gate).
+	 */
+	settleLock(
+		kind: KindName,
+		serial: number,
+		outcome: LockOutcome,
+	): { readonly change: PolicyChange | undefined; readonly taken: boolean } {
 		const now = this.#now;
-		return now === undefined ? undefined : this.#installLocks(now, this.#locks.settle(now, kind, serial, outcome));
+		if (now === undefined) return { change: undefined, taken: true };
+		const { locks, taken } = this.#locks.settle(now, kind, serial, outcome);
+		return { change: this.#installLocks(now, locks), taken };
 	}
 
-	/** Kind `kind`'s released or held closed lock request `serial` gated again before a retry; what that changed. */
-	regateLock(kind: KindName, serial: number): PolicyChange | undefined {
+	/** Kind `kind`'s lock request `serial` failed for `why` at the deadline of its attempt begun `since`; what changed. */
+	expireLock(kind: KindName, serial: number, since: number, why: string): PolicyChange | undefined {
 		const now = this.#now;
-		return now === undefined ? undefined : this.#installLocks(now, this.#locks.regate(now, kind, serial));
+		return now === undefined ? undefined : this.#installLocks(now, this.#locks.expire(now, kind, serial, since, why));
 	}
 
 	/** Installs `locks` over the installed snapshot `before` (none: nothing changed); what changed. */
@@ -234,7 +254,7 @@ export class InstalledPolicy {
 		// Every registered kind read from the new compile now, before any later one exists: its policy is recorded at this
 		// install's turn, so a reader asking late keeps the identity (`compilePolicy`'s precondition).
 		for (const { value } of kinds.values()) compiled.of(value.policy);
-		const { gates, locked } = this.#locks.install(before, compiled, kinds, locks === "anew");
+		const { gates, locked } = this.#locks.install(before, compiled, kinds, locks === "anew", this.#sources.seed);
 		const now: PolicyNow = {
 			compiled,
 			gates,

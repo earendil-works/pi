@@ -102,6 +102,7 @@ beforeEach(() => {
 		declarations: () => declarations,
 		keeps: () => [],
 		recorded: () => [],
+		seed: () => undefined,
 	});
 });
 

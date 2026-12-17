@@ -5,14 +5,18 @@
 // It wakes on its inputs, never on its own output: the kind's compiled policy and the config generation, the kind's
 // registration and hooks, the seeded things it waits on, its lock request, and whether a restore runs (each compared by
 // identity; a change raises a counter). One step at a time on the newest wake (Chord's `on` folds; a step that throws
-// runs again with Chord's backoff); a different wake cancels a running step's waits, never its `apply`. A step reads
-// the records (`PolicyPushed`), converts each field to its stored form (`convert`), binds the lock to the converted
-// values, reads the store, pushes the fields due (`apply`: a field whose file value differs from its record, a locked
-// one that reads otherwise), records each field answered, then settles the lock (in force once every locked field reads
-// its value). A third routine gives a gated lock its deadline: `STEP_DEADLINE` after the request it settles the lock
-// failed with the reason the step last found (the Pi's own lock released, a stronger layer's held closed).
+// runs again with Chord's backoff); a different wake cancels a running step's waits, never its `apply`. A step begins
+// at the store (the answers kept from earlier steps written first, then the records, `PolicyPushed`), converts each
+// field to its stored form (`convert`), binds the lock to the converted values, reads the store, pushes the fields due
+// (`apply`: a field whose file value differs from its record, a locked one that reads otherwise), records each field
+// answered, then settles the lock: in force once the store judges a read to hold every bound value; failed for a
+// locked field left out (by the lock's layer or a stronger one: a weaker layer's stays frozen) or not pushed; still
+// gated while a locked field waits on a seed. A hook that throws is settled and reported like a failed field before the
+// step throws. A third routine gives a gated lock its deadline: `STEP_DEADLINE` after its attempt began it fails the
+// lock with the reason the step last found (the Pi's own lock released, a stronger layer's held closed); a lock gated
+// again begins a new attempt, and a read made before the release is read again under it.
 
-import { withAbortSignal } from "@earendil-works/chord/context";
+import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
 import {
 	type Context,
 	type Ctx,
@@ -29,15 +33,18 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import type { ConfigLayer } from "../api/v1/shared/config-layer.ts";
+import { pointerOf } from "../config/display.ts";
 import { type KindHook, KindHooks, type RegisteredKind, ThingKinds, ThingsStore } from "./contract.server.ts";
 import type { Applied, Converted, FieldInput } from "./hooks.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { type PolicyNow, policyNow } from "./policy.ts";
-import type { KindPolicy } from "./policy-compile.ts";
+import { atLeast, type KindPolicy } from "./policy-compile.ts";
+import { NOT_HELD } from "./policy-locks.ts";
 import { policySnapshot } from "./policy-serve.ts";
 import type { FieldStateSchema } from "./policy-values-report.ts";
-import { isRestoreRefusal, ThingRestores } from "./restores.ts";
+import { ThingRestores } from "./restores.ts";
 import { sameValue } from "./world-rows.ts";
 
 /** A seeded kind's pusher (see the file's head). */
@@ -172,43 +179,40 @@ type Reported = { readonly state: FieldState; readonly effective?: JsonValue };
 /** That a push didn't answer a field. */
 const NOT_ANSWERED = messages.message("policyPushUnanswered");
 
+/** That a push failed (a hook threw): it is tried again. */
+const PUSH_FAILED = messages.message("policyPushFailed");
+
 /**
- * Each field of `inputs` after a step: left out (invalid, or `convert` left it out), waiting on a seed, failed (its push
- * answered so, or not at all), else pushed (written now, or the store already holds it, or a person's later change
- * stands); with the value its store holds now (the stored form written, else as read before).
+ * Each field of step `s` after it: left out (invalid, or `convert` left it out), waiting on a seed, failed (its push
+ * answered so, or not at all, or the step failed before its push was decided), else pushed (written now, or the store
+ * already holds it, or a person's later change stands); with the value its store holds now (the stored form written,
+ * else as read before).
  */
-function statesOf(
-	inputs: ReadonlyMap<string, FieldInput>,
-	converted: ReadonlyMap<string, Converted<unknown>>,
-	before: Readonly<Record<string, unknown>>,
-	due: ReadonlyMap<string, Due>,
-	results: { readonly [field: string]: Applied | undefined },
-): Map<string, Reported> {
+function statesOf(s: Step): Map<string, Reported> {
 	const states = new Map<string, Reported>();
-	for (const [field, input] of inputs) {
+	for (const [field, input] of s.inputs) {
 		// A read answers JSON values of the kind's stored schemas.
-		const read = before[field] as JsonValue | undefined;
+		const read = s.before?.[field] as JsonValue | undefined;
 		const held = read === undefined ? {} : { effective: read };
-		const result = converted.get(field);
+		const result = s.converted?.get(field);
 		if (input.kind === "invalid") states.set(field, { state: { kind: "leftOut", why: input.why } });
 		else if (result?.kind === "leftOut") states.set(field, { state: { kind: "leftOut", why: result.why } });
 		else if (result?.kind === "waiting") states.set(field, { state: { kind: "waiting", on: result.on }, ...held });
-		else if (!due.has(field)) states.set(field, { state: PUSHED, ...held });
-		else {
-			const answer = results[field];
-			if (answer?.kind === "written" || answer?.kind === "overtaken")
-				states.set(field, {
-					state: PUSHED,
-					...(answer.kind === "written" ? { effective: due.get(field)!.stored } : held),
-				});
-			else
-				states.set(field, {
-					state: { kind: "failed", why: answer?.kind === "failed" ? answer.why : NOT_ANSWERED },
-					...held,
-				});
-		}
+		else if (s.due.has(field)) states.set(field, dueState(s, field, held));
+		else if (s.failure !== undefined && (result === undefined || s.before === undefined))
+			states.set(field, { state: { kind: "failed", why: PUSH_FAILED }, ...held });
+		else states.set(field, { state: PUSHED, ...held });
 	}
 	return states;
+}
+
+/** Due field `field` of step `s` after its push (`held`: the value read before, when read). */
+function dueState(s: Step, field: string, held: { readonly effective?: JsonValue }): Reported {
+	const answer = s.results[field];
+	if (answer?.kind === "written") return { state: PUSHED, effective: s.due.get(field)!.stored };
+	if (answer?.kind === "overtaken") return { state: PUSHED, ...held };
+	const why = answer?.kind === "failed" ? answer.why : s.failure !== undefined ? PUSH_FAILED : NOT_ANSWERED;
+	return { state: { kind: "failed", why }, ...held };
 }
 
 /** Pushed: the file's value is in effect (or a person's later change of it stands). */
@@ -217,8 +221,30 @@ const PUSHED: FieldState = { kind: "pushed" };
 /** One field the step pushes: the file's value (what its record keeps) and its stored form (what `apply` writes). */
 type Due = { readonly file: JsonValue; readonly stored: JsonValue };
 
-/** A record a restore's gate refused after its push: written before the next step decides anything. */
-type Kept = { readonly field: string; readonly value: JsonValue; readonly generation: number };
+/** The answers of one `apply`, by field (a field it didn't answer: absent). */
+type Results = { readonly [field: string]: Applied | undefined };
+
+/** No answers: nothing was pushed. */
+const NO_RESULTS: Results = {};
+
+/** What one step works with: read at its start, then filled in as it goes (see `Pusher.step`). */
+type Step = {
+	readonly generation: number;
+	readonly hook: ValueHook;
+	readonly seed: ThingId;
+	/** The kind's lock request being settled, with its lock; `undefined` while none is requested. */
+	readonly lock: { readonly serial: number; readonly by: ConfigLayer; readonly fields: readonly string[] } | undefined;
+	readonly inputs: ReadonlyMap<string, FieldInput>;
+	/** The layer that set each field of `inputs` (its value, or its invalid one). */
+	readonly layers: ReadonlyMap<string, ConfigLayer>;
+	converted: ReadonlyMap<string, Converted<unknown>> | undefined;
+	/** The store's values as read before the push (`undefined`: not read). */
+	before: Readonly<Record<string, unknown>> | undefined;
+	readonly due: Map<string, Due>;
+	results: Results;
+	/** A hook or a record that threw (not a newer wake's cancelling): settled and reported, then thrown. */
+	failure: { readonly error: unknown } | undefined;
+};
 
 /** One kind's pushes and lock (see the file's head). */
 class Pusher {
@@ -228,8 +254,6 @@ class Pusher {
 	#waits: readonly KindName[] = [];
 	/** Why the lock isn't in force yet, as the step last found it (what the deadline settles it failed with). */
 	#why = "being applied";
-	/** Records a restore's gate refused, kept for the next step. */
-	#kept: Kept[] = [];
 
 	constructor(kind: KindName, sources: PusherSources) {
 		this.#kind = kind;
@@ -257,12 +281,12 @@ class Pusher {
 
 	/**
 	 * One step (see the file's head): `ctx` for what settles, records and reports, `context` (a newer wake cancels it)
-	 * for the waits before `apply`. Throws when a field may succeed on a retry, after recording and settling.
+	 * for the waits before `apply`. The step is known to the store while it runs (its receipts are fenced by removals).
+	 * Throws when a field may succeed on a retry, or a hook threw, after recording, settling and reporting.
 	 */
 	async step(ctx: Ctx<P4Principal>, context: Context): Promise<void> {
 		const { store } = this.#s;
 		if (this.#s.restoring()) return;
-		await this.#flush(ctx);
 		const registration = this.#s.registration();
 		const hook = this.#s.hook();
 		if (registration === undefined || hook === undefined) return;
@@ -270,66 +294,100 @@ class Pusher {
 		const generation = now.compiled.generation;
 		const policy = now.compiled.of(registration.policy);
 		const request = store.lockRequests.value[this.#kind];
-		const lock = request === undefined ? undefined : policy?.lock;
-		const inputs = this.#fieldInputs(policy, await store.pushed({ kind: this.#kind }, ctx));
-		if (inputs.size === 0 && lock === undefined) return;
-		const seed = store.seeds.value[this.#kind];
-		if (seed === undefined) {
-			this.#why = `waiting for ${this.#kind}`;
-			const waiting: FieldState = { kind: "waiting", on: this.#kind };
-			await this.#report(generation, new Map([...inputs.keys()].map((field) => [field, { state: waiting }])), ctx);
-			return;
-		}
-		const converted = await this.#convert(hook, seed, inputs, context);
-		if (request !== undefined && lock !== undefined)
-			await this.#bind(request.serial, seed, lock.fields, converted, ctx);
-		const before = await this.#s.root((scoped) => hook.read(seed, scoped), context);
-		const due = new Map<string, Due>();
-		const equal: { field: string; file: JsonValue }[] = [];
-		for (const [field, input] of inputs) {
-			const result = converted.get(field);
-			if (input.kind !== "given" || result?.kind !== "converted") continue;
-			const stored = result.value as JsonValue;
-			const reads = sameValue(before[field] as JsonValue, stored);
-			if (lock?.fields.includes(field) === true) {
-				// A locked field: pushed while it reads otherwise; recorded when it reads the file's value.
-				if (!reads) due.set(field, { file: input.value, stored });
-				else if (!input.recorded) equal.push({ field, file: input.value });
-			} else if (!input.recorded) due.set(field, { file: input.value, stored });
-		}
-		for (const { field, file } of equal) await this.#record(field, file, generation, ctx);
-		let results: { readonly [field: string]: Applied | undefined } = {};
-		if (due.size > 0) {
-			await store.clearPushed({ kind: this.#kind, fields: [...due.keys()] }, ctx);
-			// The live input again before the push: a restore begun or a newer wake meanwhile pushes nothing now.
-			if (this.#s.restoring() || context.abortSignal?.aborted === true) return;
-			const values = Object.fromEntries([...due].map(([field, { stored }]) => [field, stored]));
-			// Never cancelled: once `apply` started, its answer is recorded.
-			results = await this.#s.root((scoped) => hook.apply(seed, values, scoped), ctx);
-			for (const [field, { file }] of due) {
-				const answer = results[field];
-				if (answer?.kind === "written" || answer?.kind === "overtaken")
-					await this.#record(field, file, generation, ctx);
+		const lock =
+			request === undefined || policy?.lock === undefined ? undefined : { ...policy.lock, serial: request.serial };
+		const begun = await store.pushStep({ kind: this.#kind, generation }, ctx);
+		if (begun === null) return;
+		try {
+			const { inputs, layers } = this.#fieldInputs(policy, begun.records);
+			if (inputs.size === 0 && lock === undefined) return;
+			const seed = store.seeds.value[this.#kind];
+			if (seed === undefined) {
+				this.#why = `waiting for ${this.#kind}`;
+				const waiting: Reported = { state: { kind: "waiting", on: this.#kind } };
+				await this.#report(generation, new Map([...inputs.keys()].map((field) => [field, waiting])), ctx);
+				return;
 			}
+			const s: Step = {
+				generation,
+				hook,
+				seed,
+				lock,
+				inputs,
+				layers,
+				converted: undefined,
+				before: undefined,
+				due: new Map(),
+				results: NO_RESULTS,
+				failure: undefined,
+			};
+			if (!(await this.#push(s, ctx, context))) return;
+			if (lock !== undefined) await this.#settle(s, lock, ctx, context);
+			await this.#report(generation, statesOf(s), ctx);
+			if (s.failure !== undefined) throw s.failure.error;
+			if ([...s.due.keys()].some((field) => mayRetry(s.results[field])))
+				throw new Error(`things: a push to ${this.#kind} may succeed again`);
+		} finally {
+			// Under a context nobody cancels: a step cancelled by its routine's end still ends at the store.
+			await store.endPushStep({ kind: this.#kind, step: begun.step }, withoutAbortSignal(ctx));
 		}
-		if (request !== undefined && lock !== undefined)
-			await this.#settle(hook, request.serial, seed, lock.fields, inputs, converted, due, results, ctx, context);
-		await this.#report(generation, statesOf(inputs, converted, before, due, results), ctx);
-		const retry = [...due.keys()].some((field) => {
-			const answer = results[field];
-			return answer === undefined || (answer.kind === "failed" && answer.retry);
-		});
-		if (retry) throw new Error(`things: a push to ${this.#kind} may succeed again`);
+	}
+
+	/**
+	 * Step `s`'s push: converts, binds the lock, reads, pushes the fields due and records each answered; a hook or a
+	 * record that throws ends it as `s.failure`. `false` when it stopped short with nothing to settle or report (a
+	 * restore begun or a newer wake before `apply`). A newer wake's cancelling of a wait is thrown.
+	 */
+	async #push(s: Step, ctx: Ctx<P4Principal>, context: Context): Promise<boolean> {
+		const { store } = this.#s;
+		try {
+			s.converted = await this.#convert(s.hook, s.seed, s.inputs, context);
+			if (s.lock !== undefined) await this.#bind(s, s.lock.serial, ctx);
+			s.before = await this.#s.root((scoped) => s.hook.read(s.seed, scoped), context);
+			const equal: { field: string; file: JsonValue }[] = [];
+			for (const [field, input] of s.inputs) {
+				const result = s.converted.get(field);
+				if (input.kind !== "given" || result?.kind !== "converted") continue;
+				const stored = result.value as JsonValue;
+				const reads = sameValue(s.before[field] as JsonValue, stored);
+				if (s.lock?.fields.includes(field) === true) {
+					// A locked field: pushed while it reads otherwise; recorded when it reads the file's value.
+					if (!reads) s.due.set(field, { file: input.value, stored });
+					else if (!input.recorded) equal.push({ field, file: input.value });
+				} else if (!input.recorded) s.due.set(field, { file: input.value, stored });
+			}
+			for (const { field, file } of equal) await this.#record(field, file, s.generation, ctx);
+			if (s.due.size === 0) return true;
+			await store.clearPushed({ kind: this.#kind, fields: [...s.due.keys()] }, ctx);
+			// The live input again before the push: a restore begun or a newer wake meanwhile pushes nothing now.
+			if (this.#s.restoring() || context.abortSignal?.aborted === true) return false;
+			const values = Object.fromEntries([...s.due].map(([field, { stored }]) => [field, stored]));
+			// Never cancelled: once `apply` started, its answer is recorded.
+			s.results = await this.#s.root((scoped) => s.hook.apply(s.seed, values, scoped), ctx);
+			for (const [field, { file }] of s.due) {
+				const answer = s.results[field];
+				if (answer?.kind === "written" || answer?.kind === "overtaken")
+					await this.#record(field, file, s.generation, ctx);
+			}
+		} catch (error) {
+			if (context.abortSignal?.aborted === true && s.results === NO_RESULTS) throw error;
+			s.failure = { error };
+		}
+		return true;
 	}
 
 	/**
 	 * Each field the files name for the kind as `convert` gets it: a value the compile checked (with whether it is the
-	 * one recorded as pushed), or invalid with the compile's reason.
+	 * one recorded as pushed), or invalid with the compile's reason; with the layer that set each.
 	 */
-	#fieldInputs(policy: KindPolicy | undefined, pushed: Readonly<Record<string, unknown>>): Map<string, FieldInput> {
+	#fieldInputs(
+		policy: KindPolicy | undefined,
+		pushed: Readonly<Record<string, unknown>>,
+	): { readonly inputs: Map<string, FieldInput>; readonly layers: Map<string, ConfigLayer> } {
 		const inputs = new Map<string, FieldInput>();
-		if (policy === undefined) return inputs;
-		for (const [field, { value }] of policy.values) {
+		const layers = new Map<string, ConfigLayer>();
+		if (policy === undefined) return { inputs, layers };
+		for (const [field, { value, by }] of policy.values) {
 			const record = pushed[field];
 			// A record holds what was pushed: JSON, as the files gave it.
 			inputs.set(field, {
@@ -337,16 +395,20 @@ class Pusher {
 				value,
 				recorded: record !== undefined && sameValue(record as JsonValue, value),
 			});
+			layers.set(field, by);
 		}
-		const prefix = `/kinds/${this.#kind}/value/`;
+		const prefix = `${pointerOf(["kinds", this.#kind, "value"])}/`;
 		const fields = this.#s.registration()?.policy.values ?? {};
-		for (const { at, why } of policy.problems) {
+		for (const { at, why, layer } of policy.problems) {
 			if (!at.startsWith(prefix)) continue;
-			const field = at.slice(prefix.length);
+			const field = unescapedSegment(at.slice(prefix.length));
 			// An unknown field is no field of the kind: nothing to convert.
-			if (Object.hasOwn(fields, field) && !inputs.has(field)) inputs.set(field, { kind: "invalid", why });
+			if (Object.hasOwn(fields, field) && !inputs.has(field)) {
+				inputs.set(field, { kind: "invalid", why });
+				layers.set(field, layer);
+			}
 		}
-		return inputs;
+		return { inputs, layers };
 	}
 
 	/**
@@ -376,87 +438,88 @@ class Pusher {
 		return converted;
 	}
 
-	/** Binds lock request `serial` to `seed` and the converted values of the locked fields `fields`. */
-	async #bind(
-		serial: number,
-		seed: ThingId,
-		fields: readonly string[],
-		converted: ReadonlyMap<string, Converted<unknown>>,
-		ctx: Ctx<P4Principal>,
-	): Promise<void> {
-		const { store } = this.#s;
-		const now = this.#s.policy.value;
-		const gated = now?.gates.get(this.#kind);
-		// Released or held closed before: gated again, then verified anew (a later success never activates directly).
-		if (gated?.kind !== "applying" && now?.locked.has(this.#kind) !== true)
-			await store.regateLock({ kind: this.#kind, serial }, ctx);
+	/**
+	 * Binds step `s`'s lock request `serial` to its seed and the converted values of its locked fields (the store gates a
+	 * released or held closed request again first, its attempt starting now).
+	 */
+	async #bind(s: Step, serial: number, ctx: Ctx<P4Principal>): Promise<void> {
 		const values: Record<string, unknown> = {};
-		for (const field of fields) {
-			const result = converted.get(field);
+		for (const field of s.lock?.fields ?? []) {
+			const result = s.converted?.get(field);
 			if (result?.kind === "converted") values[field] = result.value;
 		}
-		await store.bindLock({ kind: this.#kind, serial, seed, values }, ctx);
+		await this.#s.store.bindLock({ kind: this.#kind, serial, seed: s.seed, values }, ctx);
 	}
 
 	/**
-	 * Settles gated lock request `serial` after the push: in force when no locked field the files set is unmet (left
-	 * out, waiting, or its push not answered `written` or `overtaken`) and every locked field reads its bound value (a
-	 * frozen one: the value read now); else failed, with why.
+	 * Settles step `s`'s lock after the push: failed when the step failed or a locked field is unmet (see `#unmet`);
+	 * left gated while a locked field waits on a seed (its deadline settles it, or the seed's step); else by a read of
+	 * the store (the step's own when nothing was pushed), which the store judges against the bound values. A read the
+	 * store doesn't take (the deadline released the request meanwhile) is made again under a new gate.
 	 */
-	async #settle(
-		hook: ValueHook,
-		serial: number,
-		seed: ThingId,
-		fields: readonly string[],
-		inputs: ReadonlyMap<string, FieldInput>,
-		converted: ReadonlyMap<string, Converted<unknown>>,
-		due: ReadonlyMap<string, Due>,
-		results: { readonly [field: string]: Applied | undefined },
-		ctx: Ctx<P4Principal>,
-		context: Context,
-	): Promise<void> {
+	async #settle(s: Step, lock: NonNullable<Step["lock"]>, ctx: Ctx<P4Principal>, context: Context): Promise<void> {
 		const { store } = this.#s;
-		if (
-			store.lockRequests.value[this.#kind]?.serial !== serial ||
-			this.#s.policy.value?.locked.has(this.#kind) === true
-		)
+		const settle = (outcome: { kind: "failed"; why: string } | { kind: "read"; read: Record<string, unknown> }) =>
+			store.settleLock({ kind: this.#kind, serial: lock.serial, outcome }, ctx);
+		if (s.failure !== undefined) {
+			this.#why = "the push didn't finish";
+			await settle({ kind: "failed", why: this.#why });
 			return;
-		// Released or held closed meanwhile (its deadline passed during the push): gated and bound again, then verified.
-		if (this.#s.policy.value?.gates.get(this.#kind)?.kind !== "applying")
-			await this.#bind(serial, seed, fields, converted, ctx);
-		const why = this.#unmet(fields, inputs, converted, due, results);
-		const read = await this.#s.root((scoped) => hook.read(seed, scoped), context);
-		const gate = this.#s.policy.value?.gates.get(this.#kind);
-		const mismatch = fields.some((field) => {
-			const locked = gate?.fields.get(field);
-			return locked?.kind === "value" && !sameValue(read[field] as JsonValue, locked.value);
-		});
-		this.#why = why ?? (mismatch ? "the store doesn't hold the locked value" : "being applied");
-		const outcome =
-			why === undefined && !mismatch
-				? { kind: "verified" as const, read: Object.fromEntries(fields.map((field) => [field, read[field]])) }
-				: { kind: "failed" as const, why: this.#why };
-		await store.settleLock({ kind: this.#kind, serial, outcome }, ctx);
+		}
+		const unmet = this.#unmet(s, lock);
+		if (unmet !== undefined) {
+			this.#why = unmet.why;
+			if (unmet.kind === "failed") await settle({ kind: "failed", why: unmet.why });
+			return;
+		}
+		// Nothing written since the step's read, made under the bound gate: that read is the settle's.
+		let read = s.due.size === 0 ? s.before : undefined;
+		for (;;) {
+			try {
+				read ??= await this.#s.root((scoped) => s.hook.read(s.seed, scoped), context);
+			} catch (error) {
+				if (context.abortSignal?.aborted === true) throw error;
+				s.failure = { error };
+				this.#why = "the push didn't finish";
+				await settle({ kind: "failed", why: this.#why });
+				return;
+			}
+			const values = Object.fromEntries(lock.fields.map((field) => [field, read![field]]));
+			// Taken: in force, or failed as the store not holding a bound value.
+			if (await settle({ kind: "read", read: values })) {
+				this.#why = NOT_HELD;
+				return;
+			}
+			// The request was released or held closed while it was read: gated again, read again.
+			read = undefined;
+			await this.#bind(s, lock.serial, ctx);
+		}
 	}
 
-	/** Why a locked field the files set isn't met (see `#settle`), or `undefined`. */
+	/**
+	 * Why a locked field the files set isn't met, or `undefined`: waiting on a seed (the lock stays gated), else failed
+	 * for a field left out, or whose push wasn't answered `written` or `overtaken`. A field a layer weaker than the
+	 * lock's set and that was left out doesn't hold the lock: it stays frozen at the value read, reported apart.
+	 */
 	#unmet(
-		fields: readonly string[],
-		inputs: ReadonlyMap<string, FieldInput>,
-		converted: ReadonlyMap<string, Converted<unknown>>,
-		due: ReadonlyMap<string, Due>,
-		results: { readonly [field: string]: Applied | undefined },
-	): string | undefined {
-		for (const field of fields) {
-			if (!inputs.has(field)) continue;
-			const result = converted.get(field);
-			if (result?.kind === "waiting") return `waiting for ${result.on}`;
-			if (result?.kind !== "converted") return `${field} can't be applied`;
-			if (!due.has(field)) continue;
-			const answer = results[field];
-			if (answer?.kind !== "written" && answer?.kind !== "overtaken") return "the push didn't finish";
+		s: Step,
+		lock: NonNullable<Step["lock"]>,
+	): { readonly kind: "waiting" | "failed"; readonly why: string } | undefined {
+		let failed: string | undefined;
+		for (const field of lock.fields) {
+			const input = s.inputs.get(field);
+			if (input === undefined) continue;
+			const result = s.converted?.get(field);
+			if (result?.kind === "waiting") return { kind: "waiting", why: `waiting for ${result.on}` };
+			if (input.kind === "invalid" || result?.kind !== "converted") {
+				if (atLeast(s.layers.get(field) ?? "pi", lock.by)) failed ??= `${field} can't be applied`;
+				continue;
+			}
+			if (!s.due.has(field)) continue;
+			const answer = s.results[field];
+			if (answer?.kind !== "written" && answer?.kind !== "overtaken") failed ??= "the push didn't finish";
 		}
-		return undefined;
+		return failed === undefined ? undefined : { kind: "failed", why: failed };
 	}
 
 	/**
@@ -470,27 +533,22 @@ class Pusher {
 		);
 	}
 
-	/** Records `file` as pushed to `field` at `generation`; a restore's refusal keeps it for the next step. */
+	/**
+	 * Records `file` as pushed to `field` at `generation`: kept at once by the store (a write a restore's gate refuses is
+	 * written at the next step); one refused past the field's removal (an answer from before a re-add) is dropped.
+	 */
 	async #record(field: string, file: JsonValue, generation: number, ctx: Ctx<P4Principal>): Promise<void> {
 		try {
 			await this.#s.store.setPushed({ kind: this.#kind, field, value: file, generation }, ctx);
 		} catch (error) {
-			if (isRestoreRefusal(error)) this.#kept.push({ field, value: file, generation });
-			// Refused past the field's removal: a receipt from before a re-add, dropped.
-			else if (!isChordError(error, "invalid")) throw error;
+			if (!isChordError(error, "invalid")) throw error;
 		}
 	}
 
-	/** The records a restore's gate refused, written before anything else is decided. */
-	async #flush(ctx: Ctx<P4Principal>): Promise<void> {
-		const kept = this.#kept;
-		this.#kept = [];
-		for (const { field, value, generation } of kept) await this.#record(field, value, generation, ctx);
-	}
-
 	/**
-	 * The lock's deadline, for the object's life: while a request is gated `applying`, waits until `STEP_DEADLINE` after
-	 * the request or a change of the gate; at the deadline, still gated, settles it failed with the step's last reason.
+	 * The lock's deadline, for the object's life: while a request is being applied, waits until `STEP_DEADLINE` after
+	 * its attempt began (the gate's `since`) or a change of the gate; at the deadline the store fails it with the step's
+	 * last reason, only while that attempt is still being applied (a request gated again has a deadline of its own).
 	 */
 	async deadlines(ctx: Ctx<P4Principal>): Promise<void> {
 		const { store } = this.#s;
@@ -501,17 +559,27 @@ class Pusher {
 				await until(this.#s.policy, (now) => now?.gates.get(this.#kind)?.kind === "applying", ctx);
 				continue;
 			}
-			const left = Math.max(0, request.at + STEP_DEADLINE - Date.now());
-			const timeout = AbortSignal.timeout(left);
+			const timeout = AbortSignal.timeout(Math.max(0, gate.since + STEP_DEADLINE - Date.now()));
 			try {
 				await until(this.#s.policy, (now) => now?.gates.get(this.#kind) !== gate, withAbortSignal(timeout, ctx));
 				continue;
 			} catch (error) {
 				if (!timeout.aborted || ctx.abortSignal?.aborted === true) throw error;
 			}
-			if (this.#s.policy.value?.gates.get(this.#kind) !== gate) continue;
-			const outcome = { kind: "failed" as const, why: this.#why };
-			await store.settleLock({ kind: this.#kind, serial: request.serial, outcome }, ctx);
+			const expired = { kind: this.#kind, serial: request.serial, since: gate.since, why: this.#why };
+			await store.expireLock(expired, ctx);
+			// Expired, or settled or gated anew meanwhile: the gate changed (a request newer than the one read is gated).
+			await until(this.#s.policy, (now) => now?.gates.get(this.#kind) !== gate, ctx);
 		}
 	}
+}
+
+/** Whether a push's answer `answer` may succeed on a retry (none: the push didn't answer). */
+function mayRetry(answer: Applied | undefined): boolean {
+	return answer === undefined || (answer.kind === "failed" && answer.retry);
+}
+
+/** A JSON pointer segment unescaped (`~1` a slash, `~0` a tilde). */
+function unescapedSegment(segment: string): string {
+	return segment.replaceAll("~1", "/").replaceAll("~0", "~");
 }

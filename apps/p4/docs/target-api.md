@@ -1193,12 +1193,20 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   writes included; `unavailable` while the things store isn't open.
 - **Pushed when the file's field changes**, per field, through `apply` (the things layer's pusher, one per seeded kind
   with a `value` hook): a person's later change stands until that field changes in the file; a field gone from the
-  files loses its record, so set again it is pushed again; nothing is pushed while a restore runs.
+  files loses its record, so set again it is pushed again (an answer from before the removal is refused for that field
+  alone); nothing is pushed while a restore runs; while a layer can't be read (nothing of it held) no field counts as
+  gone. An answered push is kept before its record is written, so a record that fails to write is written at the next
+  step and the push is never repeated for it; only a server stopping between the owner's commit and the record pushes
+  a field again.
 - **A lock** gates the seed ("Being applied": every other caller but server code held back) from the install that
-  requests it until the store reads the locked values (each locked field frozen until the pusher binds its stored
-  form), then is in force: the withheld ticks out of every rung, other things of the kind not applied, the seed coming
-  down through every hide and quiet place, hiding it refused. A lock that can't apply within a minute of its request
-  (or whose fields fail) is released when the Pi's own file set it, held closed when device policy did.
+  requests it until the store reads the locked values (each locked field frozen, the seed the store has bound from the
+  install, one made later at once, until the pusher binds its stored form), then is in force: the withheld ticks out of
+  every rung, other things of the kind not applied, the seed coming down through every hide and quiet place, hiding it
+  refused. A locked field waiting on a seeded thing not made yet keeps the lock gated. A lock that can't apply within a
+  minute of its attempt (or whose fields fail, or whose hooks throw) is released when the Pi's own file set it, held
+  closed when device policy did; a field a weaker layer set wrongly is left out without failing a stronger layer's
+  lock (it stays frozen at the value read). A released lock is gated again at its next step, a new attempt with a
+  minute of its own, and comes in force only on a read made under that gate.
 - **What `p4 config` and agents read:** `pi.json`'s report has the things store's reporter `pi.things.policy-values`,
   every generation: an entry at each field's own pointer (`/kinds/<kind>/value/<field>`, shown at `/value`) saying it
   was pushed, is being applied, waits (for a plugin, for a seed), couldn't be applied or was left out, with the stored

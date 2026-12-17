@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type ConfigLayer, ConfigLayer as ConfigLayerSchema } from "../api/v1/shared/config-layer.ts";
 import type { ConfigEntryReport } from "../config/config-file.ts";
-import { shownValue } from "../config/display.ts";
+import { pointerOf, shownValue } from "../config/display.ts";
 import type { KindHook, RegisteredKind } from "./contract.server.ts";
 import { pluginOfName } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -102,6 +102,8 @@ export type ValuesInputs = {
 	readonly layers: readonly { readonly input: LayerInput; readonly sources: readonly string[] }[];
 	readonly now: PolicyNow;
 	readonly kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>;
+	/** The workspace kinds registered now: their entries take no values. */
+	readonly workspaceKinds: ReadonlyMap<KindName, unknown>;
 	readonly hooks: ReadonlyMap<KindName, TableItem<KindHook>>;
 	readonly requests: ReadonlyMap<KindName, LockRequest>;
 	readonly pushes: ReadonlyMap<KindName, PushReport>;
@@ -118,8 +120,11 @@ export function policyValuesOf(inputs: ValuesInputs): PolicyValues {
 			const fields = Object.keys(entry.value ?? {});
 			const registered = inputs.kinds.get(key as KindName)?.value;
 			if (registered === undefined) {
-				// An interface's key takes no values; another name waits for its plugin.
-				const waiting = interfaces.has(key as KindName) ? undefined : pluginOfName(key as KindName);
+				// An interface's key or a workspace kind takes no values; another name waits for its plugin.
+				const waiting =
+					interfaces.has(key as KindName) || inputs.workspaceKinds.has(key as KindName)
+						? undefined
+						: pluginOfName(key as KindName);
 				const state =
 					waiting === undefined
 						? { kind: "leftOut" as const, why: messages.message("policyValueNotSeeded") }
@@ -165,7 +170,7 @@ function fieldOf(
 		return { field, known: false, state: { kind: "leftOut", why: messages.message("policyValueNotSeeded") } };
 	const known = Object.hasOwn(facts.values, field);
 	const policy = compiled.of(facts);
-	const at = `/kinds/${registered.name}/value/${field}`;
+	const at = pointerOf(["kinds", registered.name, "value", field]);
 	const problem = policy?.problems.find((one) => one.layer === layer && one.at === at);
 	if (problem !== undefined) return { field, known, state: { kind: "leftOut", why: problem.why } };
 	const set = policy?.values.get(field);
@@ -173,7 +178,8 @@ function fieldOf(
 		return { field, known, state: { kind: "leftOut", why: messages.message("policyFieldOverridden", set.by) } };
 	const push = inputs.pushes.get(registered.name);
 	const reported = push?.generation === compiled.generation ? push.fields[field] : undefined;
-	const stored = inputs.hooks.get(registered.name)?.value.policy?.value?.fields[field];
+	const fields = inputs.hooks.get(registered.name)?.value.policy?.value?.fields;
+	const stored = fields !== undefined && Object.hasOwn(fields, field) ? fields[field] : undefined;
 	const effective =
 		reported?.effective === undefined || stored === undefined ? undefined : shownValue(reported.effective, stored);
 	const shown = effective === undefined ? {} : { effective };
@@ -193,7 +199,7 @@ function lockOf(
 	registered: RegisteredKind,
 	layer: ConfigLayer,
 ): NonNullable<PolicyValues["entries"][number]["lock"]> {
-	const at = `/kinds/${registered.name}/lock`;
+	const at = pointerOf(["kinds", registered.name, "lock"]);
 	const policy = compiled.of(registered.policy);
 	const problem = policy?.problems.find((one) => one.layer === layer && one.at === at);
 	if (problem !== undefined) return { kind: "leftOut", why: problem.why };
@@ -215,12 +221,12 @@ export function valuesEntries(values: PolicyValues): ConfigEntryReport[] {
 	for (const { layer, key, waiting, fields, lock } of values.entries) {
 		// A kind no plugin registers: one entry at its key, its fields and lock waiting with it.
 		if (waiting !== undefined) {
-			entries.push({ at: `/kinds/${escaped(key)}`, layer, status: "waiting", text: `waiting for ${waiting}` });
+			entries.push({ at: pointerOf(["kinds", key]), layer, status: "waiting", text: `waiting for ${waiting}` });
 			continue;
 		}
 		for (const row of fields) {
 			entries.push({
-				at: `/kinds/${escaped(key)}/value/${escaped(row.field)}`,
+				at: pointerOf(["kinds", key, "value", row.field]),
 				layer,
 				rule: "strongest",
 				// A key the kind doesn't have is never echoed in the text (the pointer is the file's own).
@@ -229,14 +235,9 @@ export function valuesEntries(values: PolicyValues): ConfigEntryReport[] {
 			});
 		}
 		if (lock !== null)
-			entries.push({ at: `/kinds/${escaped(key)}/lock`, layer, rule: "strongest", ...lockOutcome(lock) });
+			entries.push({ at: pointerOf(["kinds", key, "lock"]), layer, rule: "strongest", ...lockOutcome(lock) });
 	}
 	return entries;
-}
-
-/** A key as a JSON pointer segment. */
-function escaped(key: string): string {
-	return key.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
 /** A field's status and text, the field named `name` (value-free). */

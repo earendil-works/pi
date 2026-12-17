@@ -148,6 +148,7 @@ export const catalog = {
 					? "Stattdessen durch die Richtlinie deiner Organisation gesetzt."
 					: "Stattdessen in pi.json gesetzt.",
 		policyPushUnanswered: "Die Übernahme wurde nicht abgeschlossen.",
+		policyPushFailed: "Die Übernahme ist fehlgeschlagen. Sie wird erneut versucht.",
 		policyNeedsRuns: (field: string): string =>
 			`Bei dieser Art lässt sich nur das Anlegen verbieten: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
 		policyKept: (by: string) =>

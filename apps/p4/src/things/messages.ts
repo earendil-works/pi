@@ -155,6 +155,7 @@ export const messages = thingsPlugin.messages({
 					? "Set by your organization's policy instead."
 					: "Set in pi.json instead.",
 		policyPushUnanswered: "The push didn't finish.",
+		policyPushFailed: "The push failed. It is tried again.",
 		policyNeedsRuns: (field: string): string =>
 			`This kind can only be kept from being made: nothing to ${field === "deny" ? "deny" : "allow"}, so it isn't available.`,
 		policyKept: (by: string): string =>
