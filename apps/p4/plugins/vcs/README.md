@@ -1,20 +1,72 @@
 # Version control
 
 A session's changes as a review, like a pull request: the revisions from the base branch to the working copy, the
-diff of any one of them or of all together, and comments on lines that people send to the session's agent and that the
-agent leaves for people. The repository's own commands come from a backend plugin (`pi.git`), contributed to
-`VcsBackends`.
+diff of one of them or of a span, and comments on lines that people send to the session's agent and that the agent
+leaves for people. The repository's own commands come from a backend plugin (`pi.git`).
 
-## What it shows
+## What it adds
 
-The Changes pane of a session works where the session's conversation works. It shows the branch and its base, the
-revisions (uncommitted changes first, then commits newest first), and a range picked from them: all changes, one
-revision, or a span (shift-click). Below, every changed file with its diff: syntax colored with the page's Shiki (the
-same colors as the File pane), changed words marked, unified or split.
+- **The Changes pane** (a side entry of a session's view, beside Chat): the repository the session's conversation
+  works in, read anew on its machine at each look.
+- **`Vcs { session }`** (the review, on the server): the session's stack of revisions, a range's changed files and
+  their patches, and the session's comments. Reached by a person or an agent present in the session; each read that
+  reaches a machine checks the machine rule there (Use for a person, Work for an agent).
+- **Review comments**: the session's own, each anchored to lines of one side of a file (`old` or `new`) with the
+  lines' text, so it is found again in another range or after an edit.
+- **Sent comments in the transcript**: a person's sent drafts, shown as their message.
+- **`VcsBackends`** (a registry, `@earendil-works/p4/v1/server/vcs`): where a backend plugin contributes the commands
+  of one system; of several that read a folder, the highest `priority` wins.
 
-## Comments
+## For agents
 
-A comment is the session's, anchored to lines of one side of a file (`old` or `new`) with the lines' text, so it is
-found again in another range or after an edit, and shown as outdated when its lines are gone. A person's comments are
-drafts until Send delivers them to the session's main agent as one message. The agent reads, adds, replies to and
-resolves comments with the tools of the `review` namespace.
+`review` (behind code mode):
+
+- `review__comments({ all? })`: the session's comments, oldest first, as
+  `{ comment, thread?, path, side, line, endLine, quote, body, author, state }`. Open threads only; `all: true` adds
+  resolved ones. People's drafts never show until they send them. A reply names its thread's first comment in
+  `thread`.
+- `review__comment({ path, line, endLine?, body })`: a new comment on lines `line` to `endLine` (1-based, both
+  included) of `path` (relative to the repository's root) as the file is on disk now. It lands in the repository your
+  conversation works in; working in no folder, it is refused. Comments on the old side are made from the pane only.
+- `review__reply({ comment, body })`: a reply in the thread of `comment` (any comment of it).
+- `review__resolve({ comment, resolved? })`: resolves the thread; `resolved: false` opens it again.
+
+Bodies are Markdown, at most 8,000 characters. A person's sent comments reach the main agent as one message, a
+`<review-comments root="…">` block with each comment's path, side, lines, quoted text and id: answer in their threads
+with `review__reply`, and resolve what is done.
+
+```ts
+const { comments } = await tools.review__comments({});
+for (const c of comments.filter((c) => c.author !== "agent" && c.thread === undefined)) {
+	await tools.review__reply({ comment: c.comment, body: "Fixed: the width now resets the room." });
+	await tools.review__resolve({ comment: c.comment });
+}
+await tools.review__comment({ path: "src/move.ts", line: 40, endLine: 52, body: "Two moves can race here: …" });
+```
+
+## For people
+
+- **Changes** (the session's tab): the branch and its base (`live → origin/main`), the revisions (uncommitted changes
+  first, then commits newest first) and what is shown: All changes, one revision (a click) or a span (Shift-click
+  another). Refresh reads it again.
+- **The diff**: every changed file, syntax colored (the File pane's colors), changed words marked, Unified or Split,
+  each file with Whole file, Collapse and Viewed.
+- **Comments**: Comment on a line or a span of lines, then Save: it is a draft until Send ("Send 2 comments") delivers
+  your drafts to the session's main agent as one message. Reply, Edit, Remove (your own), Resolve and Reopen on a
+  thread. A thread whose lines changed or left the range shows as Outdated, or under "Comments on files not in this
+  range".
+
+## Rules
+
+- Present in the session: who sees and writes its review (a person or an agent with a row there).
+- Only a comment's author edits or removes it; anyone present resolves or reopens.
+- Only a person sends comments; a person's comment starts as a draft, an agent's is open at once.
+- A stack lists at most 200 revisions (older ones are left out and said so), a range at most 3,000 files, a file's
+  patch at most 1 MiB (cut at a line and said so); a comment quotes at most 50 lines.
+- Working in no folder, or in a folder no backend knows, the pane says so; with no backend turned on it asks to turn on
+  Git in Plugins.
+
+## More
+
+`pi.git` (the git backend), `pi.sessions` (where a session works), `pi.environments` (the machine rule), `pi.harness`
+(code mode).
