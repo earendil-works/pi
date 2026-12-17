@@ -403,7 +403,8 @@ function withDeadline(ms: number, context: Context): Context {
 /** A fetch's failure as p4 tells it: an npm package over the bound refused; else a failed command, its text for the log. */
 function fetchFailure(error: unknown, what: string, context: Context): Error {
 	context.abortSignal?.throwIfAborted();
-	if (error instanceof FetchRefused) return new Refusal(`unpacks to more than ${MAX_BYTES / 1024 / 1024} MiB`);
+	// The bound it was refused against, as Chord says it.
+	if (error instanceof FetchRefused) return new Refusal(`unpacks to more than ${error.max / 1024 / 1024} MiB`);
 	const message = error instanceof Error ? error.message : String(error);
 	if (error instanceof Error && error.name === "AbortError")
 		return new CommandFailed(`${what} took longer than ${FETCH_MS / 60_000} minutes`, "");
