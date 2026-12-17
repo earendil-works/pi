@@ -10,13 +10,13 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import type { ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ManagedRow } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT as context, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, navigate, type WholeHold } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { act, useMemo, useState } from "react";
+import { useState } from "react";
 import { type RailAction, RailRowView } from "../contract.web.ts";
 import { fixtureHref, RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { messages } from "../messages.ts";
@@ -41,6 +41,14 @@ afterEach(async () => {
 	page = undefined;
 });
 
+/** The fixtures name apps through the coding catalog, even when the frame itself isn't mounted. */
+function railPage(viewport: Viewport): Promise<PageStandIns> {
+	return pageStandIns(
+		{ builtIns: ["things"], components: ROW_VIEW, facets: [{ name: "coding-texts", facet: TEXTS }], viewport },
+		context,
+	);
+}
+
 /** The rail over `fixture`'s state, the coding plugin's Places section in its place, its inputs changed by `over`. */
 async function rail(
 	fixture: RailFixture,
@@ -48,10 +56,7 @@ async function rail(
 	viewport: Viewport = DESKTOP,
 ): Promise<PageStandIns> {
 	const model = modelOf(fixture, over);
-	const opened = await pageStandIns(
-		{ builtIns: ["things"], components: ROW_VIEW, facets: [{ name: "coding-texts", facet: TEXTS }], viewport },
-		context,
-	);
+	const opened = await railPage(viewport);
 	opened.render(<RailViewImpl model={model} />);
 	return opened;
 }
@@ -195,15 +200,7 @@ describe("the rail's Copy link", () => {
 			answer = () => setModel(known);
 			return <RailViewImpl model={model} />;
 		}
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				components: ROW_VIEW,
-				facets: [{ name: "coding-texts", facet: TEXTS }],
-				viewport: DESKTOP,
-			},
-			context,
-		);
+		page = await railPage(DESKTOP);
 		page.render(<Answering />);
 		const more = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>(`[data-coding-item="${RAIL.project}"] [data-coding-more]`);
@@ -295,24 +292,20 @@ describe("the rail's menu and Back", () => {
 describe("the rail's rows and the start opener", () => {
 	it("renders no row when the start opener changes (each move in the app makes a new one)", async () => {
 		const model = modelOf(railFixtures.tree());
-		let move: () => void = () => {};
-		function Moving() {
-			const [moves, setMoves] = useState(0);
-			move = () => setMoves((now) => now + 1);
-			// A new opener per move, as the app's frame makes one per route.
-			const open = useMemo(() => (_place: WorkspaceId) => void moves, [moves]);
-			return (
-				<StartOpener.Provider value={open}>
-					<RailViewImpl model={model} />
-				</StartOpener.Provider>
-			);
-		}
-		page = await pageStandIns({ builtIns: ["things"], components: ROW_VIEW, viewport: DESKTOP }, context);
-		page.render(<Moving />);
+		// A new opener per move, as the app's frame makes one per route.
+		const moved = () => (
+			<StartOpener.Provider value={() => {}}>
+				<RailViewImpl model={model} />
+			</StartOpener.Provider>
+		);
+		page = await railPage(DESKTOP);
+		page.render(moved());
 		await waitFor(() => assert.ok(document.querySelector(`[data-coding-row="${RAIL.project}"]`) !== null));
-		page.rendered("RowLine");
-		act(() => move());
+		assert.ok(page.rendered("RowLine").length > 0, "the rows drew");
+		page.rendered("RailViewImpl");
+		page.render(moved());
 		await waitFor(() => assert.ok(page!.rendered("RailViewImpl").length > 0, "the rail drew again"));
 		assert.deepEqual(page.rendered("RowLine"), [], "no row");
+		assert.deepEqual(page.errors, []);
 	});
 });
