@@ -8960,7 +8960,7 @@ server, then a day after the last run, and by hand; off by the app's switch or `
 `pi.json`). Two lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The
 live reconcile gives an owner's source that needs work one attempt per set of inputs (inputs that changed while an
 attempt ran get theirs once it settles; an unshadowed source follows without a fetch when its approved copy is on disk
-or can't be fetched, so the dropped file entry's copy stops) (the base remembers a failure only for a source that needs
+or can't be fetched or installed, so the dropped file entry's copy stops) (the base remembers a failure only for a source that needs
 work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running what its list
 asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins` (version 7)
 carries its rows, the schedule and its methods; the chip counts the updates. `p4 plugin install <source> [--yes]` shows

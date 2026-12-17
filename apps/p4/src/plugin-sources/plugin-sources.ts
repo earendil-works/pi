@@ -59,6 +59,7 @@ import {
 	type EffectiveSources,
 	effectiveSources,
 	type FileSources,
+	type SourceCase,
 	type SourcesStartInput,
 	type SourceView,
 } from "./effective.ts";
@@ -641,7 +642,12 @@ export class SourcesBase implements PluginSources {
 			if (installed.kind === "prepared") prepared.push(installed.prepared);
 			else {
 				await drop(changeStaged(change));
-				early.push(installed.entry);
+				// An unshadowed source whose approved copy couldn't be prepared still follows without it, as when its fetch
+				// fails: the dropped file entry's copy stops, the approved artifact its target, the failure its state.
+				if (change.kind === "follow" && this.#caseOf(source) === "unshadowed") {
+					const { label } = installed.entry;
+					prepared.push({ change: { ...change, staged: undefined }, source, label, link: symlinkName(source) });
+				} else early.push(installed.entry);
 			}
 		}
 		if (prepared.length === 0) return { changes: early, rollout: { kind: "none" }, restartNeeded: false };
@@ -829,6 +835,11 @@ export class SourcesBase implements PluginSources {
 		const dropped = this.#list.dropped.find((record) => record.source === source);
 		if (dropped !== undefined) return { ...droppedInputs(dropped), request: request ?? dropped.request };
 		return { request: request ?? "", layer: "app", generation: null, revision: 0 };
+	}
+
+	/** `source`'s case in the list now (none: not listed). */
+	#caseOf(source: PluginSourceKey): SourceCase | undefined {
+		return this.#list.sources.find((each) => each.source === source)?.case;
 	}
 
 	/**

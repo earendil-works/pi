@@ -1,7 +1,7 @@
 // An app source unshadowed on a real server (`src/plugin-sources/publication.ts` `followWithout`, `flipFailedRecord`;
 // `start.ts` `startupRecord`): the app approved a git source's first commit, pi.json listed the same source and ran
 // its own copy, then dropped it. A follow without a stage accepts the approval already on disk as the app's; the file's
-// copy stopped while the approval can't be fetched keeps the failure remembered; a failed unlink of the file's copy
+// copy stopped while the approval can't be fetched (or its dependencies installed) keeps the failure remembered; a failed unlink of the file's copy
 // keeps the exact approval across a restart; a failed replacement never makes the file's copy the app's fallback.
 // Link failures are made by mocking `fs/promises` for one path. Git through `file://` bare repositories; no network.
 // Each case its own server: every case changes the sources and most restart.
@@ -83,6 +83,22 @@ describe("an unshadowed app source", () => {
 		await sources.submit([follow], context);
 		const [row] = (await listing(sources)).sources;
 		assert.deepEqual([row?.case, row?.state.kind], ["exact_recovery", "failed"], "the failure kept");
+	});
+
+	// Final review (Astra 6): the approval fetched, its dependencies failing, left the file's copy running.
+	it("stops the file's copy when its approval's dependencies fail to install, the failure kept", async () => {
+		const { server, sources, app, repository, follow, link } = await unshadowed("deps", "next");
+		const back = staged(await sources.stage(repository.source, app.artifact, context));
+		// Its dependencies can't be installed: one of them is a file that isn't there.
+		const pkg = { name: "mine", version: "1.0.0", dependencies: { gone: "file:gone.tgz" } };
+		await writeFile(
+			join(server.dataDir, "plugin-copies", back.copy ?? "", "package", "package.json"),
+			JSON.stringify(pkg),
+		);
+		await sources.submit([{ ...follow, staged: back }], context);
+		const [row] = (await listing(sources)).sources;
+		assert.deepEqual([row?.case, row?.state.kind, row?.wanted], ["exact_recovery", "failed", app.artifact]);
+		assert.equal(await readlink(link).catch(() => undefined), undefined, "the file's copy stopped");
 	});
 
 	it("keeps its exact approval across a restart when unlinking the file's copy failed", async () => {
