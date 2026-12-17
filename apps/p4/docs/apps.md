@@ -263,6 +263,10 @@ no head, so no Rename row either.
 A thing's row on a place's face and New here open the thing's Settings; the row's ⋯ opens its sheet, where Open is a
 separate action for its content.
 
+On desktop, Global Settings opens a thing's Settings face to the right of the Things list. Each pane scrolls
+independently, and the list keeps its open groups. On phones and in narrow windows, the thing's Settings face
+fills the available area. Both layouts use the same address and way up.
+
 A place's **Things** list groups local and inherited things together by kind or interface, then sorts the rows
 alphabetically by displayed name. Only individual inherited things show a small, muted origin, e.g. `Session defaults
 (from webshop)`. A group shows its name and count and folds open in place, each inherited item labelled. New here

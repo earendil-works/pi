@@ -18,8 +18,10 @@ import {
 	HostedView,
 	NotAvailable,
 	Settings,
+	type SettingsTarget,
 	type Target,
 	useMe,
+	useNarrowViewport,
 	useSheet,
 	useWorkspace,
 	type ViewRoute,
@@ -188,6 +190,7 @@ function useMainArea(
 ) {
 	const last = path.at(-1);
 	const kind = route.value.kind;
+	const narrow = useNarrowViewport();
 	// A session that opens with Coding is the app root. An exact route still addresses the session in the path.
 	const session =
 		last?.kind === SessionWorkspace.name &&
@@ -206,35 +209,59 @@ function useMainArea(
 	if (root === undefined) return null;
 	if (kind === "inbox") return { closeGlobal: undefined, content: null };
 	if (
-		(route.value.kind === "settings" || pick.kind === "settings") &&
+		(kind === "settings" || pick.kind === "settings") &&
 		(focus === null || focus.kind === "workspace" || focus.kind === "thing")
 	) {
 		const target = focus ?? { kind: "workspace", workspace: root };
 		// At home the path is empty and the app's root is Pi.
-		const global = target.kind === "workspace" && (path.length === 0 || path.at(-1)?.kind === Pi.name);
+		const atGlobal = path.length === 0 || last?.kind === Pi.name;
+		const detail = atGlobal && !narrow && kind === "settings" && target.kind === "thing" ? target : undefined;
+		const overview = detail === undefined ? target : { kind: "workspace" as const, workspace: detail.workspace };
 		return {
-			closeGlobal: global ? close : undefined,
-			content: (
-				<Inset>
-					<div
-						className={styles.screen}
-						data-coding-hosted=""
-						data-coding-place-settings={target.kind === "workspace" ? target.workspace : undefined}
-						key={target.kind === "workspace" ? target.workspace : target.thing}
-					>
-						{/* The face names its target in its own head, with its way up: the title bar names no screen. */}
-						<div className={styles.hosted} data-coding-hosted-settings="">
-							<Settings manage={codingManage(target)} target={target} />
-						</div>
-					</div>
-				</Inset>
-			),
+			closeGlobal: atGlobal && overview.kind === "workspace" ? close : undefined,
+			content: <SettingsScreen detail={detail} overview={overview} />,
 		};
 	}
 	return {
 		closeGlobal: undefined,
 		content: <OrdinaryArea root={root} focus={focus} route={route} session={session} pick={pick} />,
 	};
+}
+
+/** Global's list keeps its face and scroll position when a thing's Settings opens beside it. */
+function SettingsScreen({
+	overview,
+	detail,
+}: {
+	readonly overview: SettingsTarget;
+	readonly detail: Extract<SettingsTarget, { kind: "thing" }> | undefined;
+}) {
+	return (
+		<Inset>
+			<div
+				className={styles.screen}
+				data-coding-hosted=""
+				data-coding-place-settings={overview.kind === "workspace" ? overview.workspace : undefined}
+				data-coding-settings-split={detail === undefined ? undefined : ""}
+				key={overview.kind === "workspace" ? overview.workspace : overview.thing}
+			>
+				{/* Keep each face's existing heading and navigation. */}
+				<div className={styles.hosted} data-coding-hosted-settings={detail === undefined ? "" : undefined}>
+					<Settings manage={codingManage(overview)} target={overview} />
+				</div>
+				{detail === undefined ? null : (
+					<div
+						className={styles.hosted}
+						data-coding-hosted-settings=""
+						data-coding-settings-detail={detail.thing}
+						key={detail.thing}
+					>
+						<Settings manage={codingManage(detail)} target={detail} />
+					</div>
+				)}
+			</div>
+		</Inset>
+	);
 }
 
 function OrdinaryArea({

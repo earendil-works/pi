@@ -449,6 +449,40 @@
 	overflow: auto;
 }
 
+/* Global Settings keeps both faces scrollable on a desktop. The rail can leave the app too narrow for both. */
+.inset:has(> [data-coding-settings-split]) {
+	container: coding-settings / inline-size;
+}
+
+.screen[data-coding-settings-split] {
+	display: grid;
+	flex: 1;
+	gap: var(--semantic-dimension-space-gap-large);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: minmax(0, 1fr);
+	overflow: hidden;
+}
+
+.screen > [data-coding-settings-detail] {
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+
+@container coding-settings (width < 38rem) {
+	.screen[data-coding-settings-split] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.screen[data-coding-settings-split] > :first-child {
+		display: none;
+	}
+
+	.screen > [data-coding-settings-detail] {
+		border-inline-start: 0;
+		padding-inline-start: 0;
+	}
+}
+
 /* A focus's view hosted under the app's header (coding-app.tsx `HostedFocus`): the inset's height, the view's root a
  * flex item of a column, as the main area has it (page.md), so a view that fills it (the project's) fills here too. */
 .hostedFocus {

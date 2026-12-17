@@ -202,15 +202,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a focused thing with no view shows its Settings face in the app",
 		file: `${C}/coding-app.tsx`,
-		find: "<Settings manage={codingManage(target)} target={target} />",
+		find: "<Settings manage={codingManage(overview)} target={overview} />",
 		replace: "null",
 		tests: APP_STAND_INS,
 	},
 	{
 		rule: "the coding app's Settings face draws its own head with its way up",
 		file: `${C}/coding-app.tsx`,
-		find: "<Settings manage={codingManage(target)} target={target} />",
-		replace: '<Settings manage={codingManage(target)} target={target} titled="host" />',
+		find: "<Settings manage={codingManage(overview)} target={overview} />",
+		replace: '<Settings manage={codingManage(overview)} target={overview} titled="host" />',
 		tests: APP_STAND_INS,
 		fails: "the face's own head names the session",
 	},

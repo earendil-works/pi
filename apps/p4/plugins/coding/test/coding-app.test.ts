@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
@@ -210,12 +211,15 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/fixed-probe"]);
 			try {
 				const { browser } = w.page;
-				const tools = await w.store(
-					async (store, ctx) =>
-						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "p4-test-fixed-probe.helpers")!.thing,
-				);
-				await w.page.open(pathTo([w.pi], "/-/~settings?app=pi.coding.app"));
+				const things = await w.store((store, ctx) => store.placesIn(w.pi, ctx));
+				const tools = things.find(({ kind }) => kind === "p4-test-fixed-probe.helpers")!.thing;
+				const backup = things.find(({ kind }) => kind === BackupKind.name)!.thing;
+				const globalSettings = pathTo([w.pi], "/-/~settings?app=pi.coding.app");
+				const list = `[data-things-workspace-settings="${w.pi}"]`;
+				const detail = "[data-coding-hosted-settings] [data-things-thing-settings='here']:not([data-drawing])";
+				await w.page.open(globalSettings);
 				await browser.wait(`document.querySelector('[data-things-row="${tools}"]') !== null`);
+				await browser.evaluate(`document.querySelector('${list}').setAttribute("data-test-kept", "")`);
 				assert.equal(
 					await browser.evaluate<boolean>(`document.querySelector('[data-things-row-more="${tools}"]') === null`),
 					true,
@@ -227,7 +231,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					`location.pathname + location.search === ${JSON.stringify(pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`))}`,
 				);
 				await browser.wait(
-					`document.querySelector("[data-coding-hosted-settings] [data-things-thing-settings='here']:not([data-drawing]) [data-things-fixed-line]") !== null`,
+					`document.querySelector(${JSON.stringify(`${detail} [data-things-fixed-line]`)}) !== null`,
 				);
 				assert.equal((await browser.history()).index, before + 1, "one step");
 				assert.equal(
@@ -236,6 +240,44 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					),
 					true,
 				);
+				if (viewport.phone) {
+					assert.equal(await browser.evaluate(`document.querySelector('${list}') === null`), true);
+					await browser.back();
+					await browser.wait(`location.pathname + location.search === ${JSON.stringify(globalSettings)}`);
+				} else {
+					assert.equal(
+						await browser.evaluate(`(() => {
+							const list = document.querySelector('${list}[data-test-kept]');
+							const detail = document.querySelector('[data-coding-settings-detail="${tools}"]');
+							return list?.checkVisibility() === true && list.getBoundingClientRect().right <= detail.getBoundingClientRect().left;
+						})()`),
+						true,
+						"the same workspace face is visible to the left of the thing",
+					);
+				}
+				const backupRow = `${list} [data-things-row="${backup}"]`;
+				await browser.wait(`document.querySelector('${backupRow}') !== null`);
+				await browser.click(backupRow);
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${detail} [data-backup-settings]`)})?.checkVisibility() === true`,
+				);
+				assert.equal(
+					await browser.evaluate(`document.querySelector('${list}')?.checkVisibility() === true`),
+					!viewport.phone,
+				);
+				if (!viewport.phone) {
+					await browser.size({ ...viewport, width: 800 });
+					await browser.wait(`document.querySelector('${list}')?.checkVisibility() === false`);
+					assert.equal(
+						await browser.evaluate('document.querySelector("[data-backup-settings]").checkVisibility()'),
+						true,
+					);
+					await browser.size(viewport);
+				}
+				await browser.click(`${detail} [data-things-settings-up="${w.pi}"]`);
+				await browser.wait(`location.pathname + location.search === ${JSON.stringify(globalSettings)}`);
+				await browser.wait(`document.querySelector('${list}')?.checkVisibility() === true`);
+				assert.equal(await browser.evaluate('document.querySelector("[data-backup-settings]") === null'), true);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
