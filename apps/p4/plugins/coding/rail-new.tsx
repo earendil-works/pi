@@ -140,7 +140,7 @@ function DesktopMore({
 				render={
 					<IconButton
 						aria-label={t("newMore")}
-						className={styles.toolbarIcon}
+						className={`${styles.toolbarIcon} ${styles.more}`}
 						data-coding-new-more=""
 						density="compact"
 						hierarchy="tertiary"

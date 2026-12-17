@@ -152,6 +152,13 @@
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
+/* On a desktop its ⋯ (`.more`) ends where a row's ⋯ ends: a row's end padding in. On a phone both reach the edge. */
+@media (width >= 48rem) {
+	.top {
+		padding-inline-end: var(--rail-row-end);
+	}
+}
+
 @media (hover: hover) {
 	.top:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
