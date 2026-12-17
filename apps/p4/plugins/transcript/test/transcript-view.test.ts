@@ -946,6 +946,60 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await read(w, TO_END_SHOWN), true, "the reader's late wheel turn left the end");
 			});
 
+			// Seen in the macOS app: the foot of the last answer cut off, the list following the end, no to-end button. A
+			// flick down at the end bounces (Safari's rubber band); the answer's foot arrived meanwhile and the list pinned
+			// the new end, then the bounce settled at the end it started from: a scroll neither the reader's (their move had
+			// ended) nor the list's, which the list let stand, as nothing grew after it. Here the bounce's scroll is a
+			// script's, after a growth the list pinned.
+			it("a scroll neither the reader's nor its own, off the end it follows, is pinned back", async () => {
+				const bounce = await w.session("Bounce");
+				await w.writer(bounce, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(bounce);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				await read(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						const rows = s.querySelectorAll("[data-row-key]");
+						const last = rows[rows.length - 1];
+						window.oldEnd = s.scrollHeight - s.clientHeight;
+						const foot = document.createElement("div");
+						foot.style.blockSize = "48px";
+						last.append(foot);
+					})()`,
+				);
+				await frames(w.page.browser);
+				assert.equal((await scrolled(w.page.browser)).atEnd, true, "the growth followed");
+				await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = window.oldEnd`);
+				const after = await rested(w);
+				assert.equal(await read(w, TO_END_SHOWN), false, "still following the end");
+				assert.equal(after.atEnd, true, `back at the end (${after.height - after.client - after.top} px short)`);
+			});
+
+			// Seen in the macOS app: a slow scroll up from just short of the end jittered. The wheel event left the end, the
+			// scroll it made still read as at the end (within 4 px), so the list followed the end again and pinned it, under
+			// the reader's move; every step of the move did both.
+			it("a reader's small move up near the end leaves the end", async () => {
+				const small = await w.session("Small move up");
+				await w.writer(small, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(small);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				const top = await read<number>(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						s.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
+						s.scrollTop -= 2;
+						return s.scrollTop;
+					})()`,
+				);
+				await frames(w.page.browser, 3);
+				assert.equal((await scrolled(w.page.browser)).top, top, "the list stayed where the reader moved it");
+				assert.equal(await read(w, TO_END_SHOWN), true, "away from the end");
+			});
+
 			// Page audit round 2 (transcript-a P10): with no scroll of the list's own outstanding (-1), a jump to 0 read as
 			// one of its own (|0 - -1| <= 1): the list went on following and the next layout pinned the end again.
 			it("from the end, the reader's jump to the first pixel leaves the end", async () => {

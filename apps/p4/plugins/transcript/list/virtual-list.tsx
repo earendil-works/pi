@@ -116,6 +116,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		touching: false,
 		/** The finger's height as it went down: a finger moving down scrolls the list up, away from the end. */
 		touchY: 0,
+		/** The scroll position at the last scroll event: a reader's scroll up from there never reaches the end. */
+		lastTop: 0,
 		/** The list scrolled since the finger went down: a lift without one writes its correction at once. */
 		scrolledSinceTouch: false,
 		/** Writes a correction held as a transform once the list is quiet after a gesture (`scrollend` may not come). */
@@ -635,7 +637,12 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		// (seen: a screen of blank while scrolling down to a subagent's report, until the wheel rested).
 		const end = element.scrollHeight - element.clientHeight;
 		if (s.wheeling && s.pending > 0 && (element.scrollTop <= 0 || element.scrollTop + s.pending >= end)) settle();
-		const atEnd = end - element.scrollTop <= AT_END;
+		// Within `AT_END` of the end, a move up is still the reader leaving it (their wheel event said so already): read as
+		// at the end, the list followed it again and pinned it under each step of the move, which jittered. Only exactly at
+		// the end (the content shrank under them) does a move up stay there.
+		const up = element.scrollTop < s.lastTop;
+		s.lastTop = element.scrollTop;
+		const atEnd = up ? end - element.scrollTop < 1 : end - element.scrollTop <= AT_END;
 		const putBack = puttingBack(element);
 		if ((s.user || putBack) && s.glide === undefined && !s.ours && s.following !== atEnd) {
 			s.following = atEnd;
@@ -645,6 +652,10 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				setStaying(false);
 			}
 		}
+		// Neither the reader's move nor ours took the list off the end it follows: put back now, as no layout may come to
+		// pin it (Safari's rubber band settling at the end it started from after a pin moved the end, at a turn's end).
+		else if (s.following && !atEnd && !s.user && !s.ours && s.glide === undefined && !s.touching && !s.wheeling)
+			pin();
 		cancelAnimationFrame(s.frame);
 		const reading = s.user && !s.ours && element.dataset.restoring === undefined && s.glide === undefined;
 		const visit = latest.current.reveal?.visit;
