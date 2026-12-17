@@ -9015,7 +9015,8 @@ start's record changes and sweeps every copy no link points at; old copies stay 
 `ServerRuntime.plugins.sources` (`/v1/server` `PluginSources`): `listed` (the list, `starting` until the start's commit
 and sweep are done), `request(text)`, `stage(request)` (the inert preview: fetched and checked, nothing run, no
 dependency installed), `submit(changes)` (`add`, `update`, `remove`, `follow`: dependencies installed, then at its turn
-each change checked again, also its plugins with the plugins found now by the selection's rules and the required set
+each change checked again, also its plugins (staged, or for a change linking what is on disk, such as Retry of a
+pending update, the plugins there) with the plugins found now by the selection's rules and the required set
 (a change whose plugin wouldn't be chosen is refused, the rest judged again without it; a batch that breaks the required
 set keeps, in order, each change with which it holds, refusing the others: never for a problem the plugins found now
 have without the batch; a batch such as Update all is judged whole, so a name
@@ -9037,7 +9038,8 @@ server, then a day after the last run, and by hand; off by the app's switch or `
 `pi.json`). Two lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The
 live reconcile gives an owner's source that needs work one attempt per set of inputs (inputs that changed while an
 attempt ran get theirs once it settles; an unshadowed source follows without a fetch when its approved copy is on disk
-or can't be fetched or installed, so the dropped file entry's copy stops) (the base remembers a failure only for a source that needs
+or can't be fetched, installed or accepted by the candidate check, so the dropped file entry's copy stops) (the base
+remembers a failure only for a source that needs
 work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running what its list
 asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins` (version 7)
 carries its rows, the schedule and its methods; the chip counts the updates. `p4 plugin install <source> [--yes]` shows
@@ -9085,11 +9087,11 @@ label and why). With provisional links made (these installs, and any source's st
 linked), the start discovers every root and judges it as its first discovery will (the selection's rules, the required
 set with scope `all`): a provisional link whose plugin would be refused, or every one when the required set doesn't
 hold, goes back to its earlier copy, its row failed (none: a device policy source refuses the start, an owner's links
-nothing; a pending update stays pending), judged again until it holds. When the first judgement or load fails with provisional copies linked, each is marked `loadFailed` in its
-`copy.json`: the next start doesn't try that request again (the mark is read from every copy, so a start stopped before
-its commit keeps it), serves the earlier copy, and its startup commit records the request as the record's
-`failedRequest`, never tried again at a start (only Retry or another request do; a Retry that installs it clears
-it, so a lost copy of it is recovered as any).
+nothing; a pending update stays pending), judged again until it holds. When the first judgement or load fails with
+provisional copies linked, each is marked `loadFailed` in its `copy.json`: the next start doesn't try that request again
+(the mark is read from every copy, so a start stopped before its commit keeps it), serves the earlier copy, and its
+startup commit records the request as the record's `failedRequest`, never tried again at a start (only Retry or
+another request do; a Retry that installs it clears it, so a lost copy of it is recovered as any).
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name

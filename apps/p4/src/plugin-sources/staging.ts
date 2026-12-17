@@ -163,6 +163,40 @@ export async function stage(
 	}
 }
 
+/**
+ * The plugins of `request`'s repository at `dir` (a copy on disk, or a folder) as they will be published under its link:
+ * what the candidate check judges of a change that links what is there without a staging (a pending update's copy, an
+ * approved copy back, a folder come back); why not, when the selection would refuse one of them.
+ */
+export async function linkedPlugins(
+	request: string,
+	label: string,
+	dir: string,
+	origin: PluginOrigin,
+	pi: StagingContext,
+	context: Context,
+): Promise<
+	| { readonly kind: "plugins"; readonly plugins: readonly StagedPlugin[] }
+	| { readonly kind: "refused"; readonly why: string }
+> {
+	const spec = parseSource(request, undefined);
+	if (spec.kind === "refused") return spec;
+	const source = sourceKey(spec);
+	const at: Staging = { spec, source, label, request, pi, context, copy: undefined };
+	const link = symlinkName(source);
+	try {
+		const { plugins: found, problems } = await discoverOneRepository(dir, pi.kinds, context, link);
+		const [problem] = problems;
+		if (problem !== undefined) throw new Refusal(`${relative(dir, problem.path) || "."}: ${problem.error}`);
+		const plugins: StagedPlugin[] = [];
+		for (const plugin of found) plugins.push(await readPlugin(plugin, link, origin, [], at));
+		return { kind: "plugins", plugins };
+	} catch (error) {
+		if (error instanceof Refusal) return { kind: "refused", why: `${label}: ${error.message}` };
+		throw error;
+	}
+}
+
 /** Deletes a staged copy nobody submitted. */
 export async function discardStaged(staged: Staged, copies: string): Promise<void> {
 	if (staged.copy !== undefined) await rm(join(copies, staged.copy), { recursive: true, force: true });

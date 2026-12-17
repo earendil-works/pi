@@ -92,7 +92,15 @@ import {
 } from "./publication.ts";
 import { mergeRecords, withoutRevision } from "./records.ts";
 import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
-import { discardStaged, offeredOf, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
+import {
+	discardStaged,
+	linkedPlugins,
+	offeredOf,
+	type Staged,
+	type StageResult,
+	type StagingContext,
+	stage,
+} from "./staging.ts";
 import { completeRecords, planStart, type StartPlan, startupRecord } from "./start.ts";
 import { sourceUpdate } from "./update-check.ts";
 import { p4PeerRange, peerRangeFits } from "./versions.ts";
@@ -1226,13 +1234,78 @@ export class SourcesBase implements PluginSources {
 			if (staged !== undefined) await this.discard(staged, own);
 			this.#followRefused(each, result.why);
 		}
-		// A follow without a staged copy that links one (a pending flip, an approved copy on disk) changes no plugin the
-		// check can read: today's stay in the projection.
-		const candidates = passing.flatMap(({ link, staged, action }): CandidateChange[] => {
-			if (staged !== undefined)
-				return [{ link, origin: originOf(list.byLink(link), staged), plugins: staged.plugins }];
-			return action.kind === "remove" ? [{ link, origin: "installed", plugins: [] }] : [];
-		});
+		const judge = (planned: readonly Planned[]) => this.#judged(planned, list, own);
+		const refused = await judge(passing);
+		const kept = passing.filter(({ link }) => !refused.has(link));
+		const fallbacks: Planned[] = [];
+		for (const each of prepared) {
+			const why = refused.get(each.link);
+			const planned = passing.find(({ link }) => link === each.link);
+			if (why === undefined || planned === undefined) continue;
+			if (planned.staged !== undefined) await this.discard(planned.staged, own);
+			this.#followRefused(each, why);
+			// An unshadowed source whose approved copy the check refuses still follows without it, as when it can't be
+			// fetched or installed: the dropped file entry's copy stops, the approval its target, the refusal its state.
+			const { change } = each;
+			if (change.kind === "follow" && change.staged !== undefined && this.#caseOf(each.source) === "unshadowed") {
+				const without = await plannedChange(
+					{ ...each, change: { ...change, staged: undefined } },
+					list,
+					stored,
+					boundaries.get(each.source),
+					deferring.has(each.link),
+					this.#planning,
+					own,
+				);
+				if (without.kind === "planned") {
+					fallbacks.push(without);
+					continue;
+				}
+			}
+			outcomes.push({ source: each.source, label: each.label, outcome: { kind: "refused", why } });
+		}
+		if (fallbacks.length === 0) return { stored, generation, outcomes, passing: kept };
+		// What a fallback links (an approved copy on disk) is judged too, with the rest that passed.
+		const again = await judge([...kept, ...fallbacks]);
+		for (const fallback of fallbacks) {
+			const why = again.get(fallback.link);
+			if (why !== undefined)
+				outcomes.push({ source: fallback.source, label: fallback.label, outcome: { kind: "refused", why } });
+		}
+		const settled = [...kept, ...fallbacks.filter(({ link }) => !again.has(link))];
+		return { stored, generation, outcomes, passing: settled };
+	}
+
+	/**
+	 * Why the candidate check refuses each of `planned` (by link, the reason with its label): each change's plugins as
+	 * they will be published, judged with the plugins found now by the selection's rules and the required set. A change
+	 * that links what is on disk without a staging (a pending update's copy, an approved copy back, a folder come back)
+	 * is judged by the plugins there; one whose plugins can't be read so is refused.
+	 */
+	async #judged(
+		planned: readonly Planned[],
+		list: EffectiveSources,
+		own: Context,
+	): Promise<ReadonlyMap<string, string>> {
+		const refused = new Map<string, string>();
+		const candidates: CandidateChange[] = [];
+		for (const { link, label, staged, action } of planned) {
+			const view = list.byLink(link);
+			if (staged !== undefined) {
+				candidates.push({ link, origin: originOf(view, staged), plugins: staged.plugins });
+				continue;
+			}
+			if (action.kind === "remove") {
+				candidates.push({ link, origin: "installed", plugins: [] });
+				continue;
+			}
+			// A deferred change (Windows) links nothing now; a source the list no longer has links nothing either.
+			if (action.kind !== "set" || view === undefined) continue;
+			const pi = this.#stagingContext(link, { generation: undefined, revision: 0 });
+			const found = await linkedPlugins(view.request, label, action.target, view.origin, pi, own);
+			if (found.kind === "refused") refused.set(link, found.why);
+			else candidates.push({ link, origin: view.origin, plugins: found.plugins });
+		}
 		const binding = this.#bound();
 		const judged = judgeCandidates(
 			candidates,
@@ -1240,19 +1313,11 @@ export class SourcesBase implements PluginSources {
 			await realpath(this.#options.root),
 			binding.required,
 		);
-		for (const each of prepared) {
-			const why = judged.get(each.link);
-			const planned = passing.find(({ link }) => link === each.link);
-			if (why === undefined || planned === undefined) continue;
-			outcomes.push({
-				source: each.source,
-				label: each.label,
-				outcome: { kind: "refused", why: `${each.label}: ${why}` },
-			});
-			if (planned.staged !== undefined) await this.discard(planned.staged, own);
-			this.#followRefused(each, `${each.label}: ${why}`);
+		for (const { link, label } of planned) {
+			const why = judged.get(link);
+			if (why !== undefined) refused.set(link, `${label}: ${why}`);
 		}
-		return { stored, generation, outcomes, passing: passing.filter(({ link }) => !judged.has(link)) };
+		return refused;
 	}
 
 	/**
