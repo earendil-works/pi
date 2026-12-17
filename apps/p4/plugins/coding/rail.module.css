@@ -133,7 +133,7 @@
 	gap: 0;
 }
 
-/* "+ New" and its ⋯ share a fill while hovered and a ring while New has the keyboard's focus. */
+/* The toolbar shares a fill while hovered and a ring while New has the keyboard's focus. */
 .top {
 	display: flex;
 	flex: 1;

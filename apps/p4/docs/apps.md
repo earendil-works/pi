@@ -339,7 +339,7 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
 
 ### Searching sessions and messages from the rail
 
-Choose the magnifying glass after the **+ New** row's ⋯ in the Coding sidebar or phone drawer. The focused search field
+Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
 and its close button take the row's place. The rail keeps showing its list until you enter a query. Deleting the query
 restores the list, including its scroll position and folds. The × beside the field or Escape brings back **+ New**.
 

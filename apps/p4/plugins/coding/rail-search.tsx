@@ -31,9 +31,11 @@ import { useMessageSearch } from "./message-search.ts";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
+import type { RailModel } from "./rail-model.ts";
+import { RailNew } from "./rail-new.tsx";
 
 /** Search takes the toolbar's place, while the ordinary rail's folds stay mounted. */
-export function RailSearch({ newAction, children }: { readonly newAction: ReactNode; readonly children: ReactNode }) {
+export function RailSearch({ model, children }: { readonly model: RailModel; readonly children: ReactNode }) {
 	const visible = useContext(RailDisplay) !== "hidden";
 	const me = useMe();
 	const person = me?.kind === "person" ? me.person : "";
@@ -109,20 +111,22 @@ export function RailSearch({ newAction, children }: { readonly newAction: ReactN
 							</IconButton>
 						</>
 					) : (
-						<>
-							{newAction}
-							<IconButton
-								aria-label={t("searchSessions")}
-								className={`${styles.toolbarIcon} ${styles.searchToggle}`}
-								data-coding-search-toggle=""
-								density={density}
-								hierarchy="tertiary"
-								onClick={showSearch}
-								ref={trigger}
-							>
-								<SearchIcon />
-							</IconButton>
-						</>
+						<RailNew
+							model={model}
+							searchAction={
+								<IconButton
+									aria-label={t("searchSessions")}
+									className={`${styles.toolbarIcon} ${styles.searchToggle}`}
+									data-coding-search-toggle=""
+									density={density}
+									hierarchy="tertiary"
+									onClick={showSearch}
+									ref={trigger}
+								>
+									<SearchIcon />
+								</IconButton>
+							}
+						/>
 					)}
 				</Stack>
 				{open ? <SearchResults query={query} /> : null}

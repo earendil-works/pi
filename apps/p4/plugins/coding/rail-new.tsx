@@ -22,7 +22,7 @@ import {
 	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useContext, useMemo, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
@@ -42,8 +42,8 @@ type NewEntry =
 /** What the add sheet opens on: the root's whole list, or one kind's make form. */
 type Adding = { readonly start: KindName | undefined };
 
-/** "+ New" and its ⋯ at the top of the rail over `model` (see the file's head); nothing where the root offers nothing. */
-export function RailNew({ model }: { readonly model: RailModel }) {
+/** The toolbar before search opens. Where the root offers nothing to make, search appears on its own. */
+export function RailNew({ model, searchAction }: { readonly model: RailModel; readonly searchAction: ReactNode }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const answer = model.source.useFacts(model.root);
@@ -52,7 +52,7 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 	const newSession = useNewSession();
 	const entries = useEntries(root);
 	const [adding, setAdding] = useState<Adding>();
-	if (!model.offersAny(root)) return null;
+	if (!model.offersAny(root)) return searchAction;
 	const startsSession = root?.makes.includes(SessionWorkspace.name) === true;
 	// A pick: a session starts on the start screen, any other kind on the add sheet.
 	const choose = (entry: NewEntry) => {
@@ -71,6 +71,7 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 				<AddIcon />
 				<span className={styles.name}>{t("new")}</span>
 			</button>
+			{searchAction}
 			{narrow ? (
 				<PhoneMore entries={entries} onChoose={choose} />
 			) : (

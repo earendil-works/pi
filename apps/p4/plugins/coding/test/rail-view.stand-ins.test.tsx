@@ -154,8 +154,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const toolbar = `${rail} [data-coding-rail-actions]`;
 			const search = await present(`${toolbar} [data-coding-search-toggle]`);
 			assert.equal(search.textContent, "");
-			assert.ok(document.querySelector(`${toolbar} [data-coding-new]`) !== null);
-			assert.ok(document.querySelector(`${toolbar} [data-coding-new-more]`) !== null);
+			await present(`${toolbar} [data-coding-new] + [data-coding-search-toggle] + [data-coding-new-more]`);
 			assert.ok(document.querySelector(`${rail} [data-coding-search]`) === null);
 			const browse = document.querySelector(`${rail} [data-coding-browse]`)!;
 			assert.deepEqual(
