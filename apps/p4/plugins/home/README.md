@@ -41,7 +41,7 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   foot. Craft an app asks instead when pressed; with the onboarding plugin, its first press opens the guided track
   (later presses ask for a provider, then open Craft an app). Not every provider needs a card: All model providers lists
   every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its card when
-  pressed: pick one, or press the card again (or Escape) to fold them; one with a single way starts it at once. Once a
+  pressed: pick one, or press the card again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a
   provider is there, pick the model new sessions start with and Continue to the app you asked from.
 - **Coming back:** "Welcome, <name>", Show me around (the owner's), the two apps where they were, and Models. Other
   apps are a switch away (Switch app, the app tiles).
