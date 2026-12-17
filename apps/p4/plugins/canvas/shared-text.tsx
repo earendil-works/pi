@@ -24,9 +24,11 @@ export function SharedTextEditor(props: {
 	readonly onClose: () => void;
 	/** The caret moved in the editor: its place on the page, for the others to see. */
 	readonly onCaret: (at: { readonly x: number; readonly y: number }) => void;
+	/** The words as the editor shows them now, as they change: for the others to see them written. */
+	readonly onTyped: (text: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { workspace, board, item, camera, writable, onClose, onCaret } = props;
+	const { workspace, board, item, camera, writable, onClose, onCaret, onTyped } = props;
 	const params = useMemo(() => ({ workspace, board, item: item.id }), [workspace, board, item.id]);
 	const hold = useHeld(BoardTextView, params, NOTHING);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -53,6 +55,18 @@ export function SharedTextEditor(props: {
 		document.addEventListener("selectionchange", moved);
 		return () => document.removeEventListener("selectionchange", moved);
 	}, [onCaret]);
+	// The words as they change on screen (anyone's typing merged in), read from the editor's lines.
+	useEffect(() => {
+		const element = box.current;
+		if (element === null) return;
+		const changed = () => {
+			const lines = [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "");
+			if (lines.length > 0) onTyped(lines.join("\n"));
+		};
+		const watch = new MutationObserver(changed);
+		watch.observe(element, { subtree: true, childList: true, characterData: true });
+		return () => watch.disconnect();
+	}, [onTyped]);
 	if (item.body.kind !== "text") return null;
 	const size = item.body.size * camera.zoom;
 	return (
