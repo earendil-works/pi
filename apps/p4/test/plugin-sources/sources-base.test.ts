@@ -93,6 +93,7 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 				return [];
 			},
 			candidates: () => [],
+			required: () => [],
 			marks: async () => undefined,
 		},
 		context,

@@ -421,6 +421,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			return { refused, required: judged.kind === "refused" ? judged.error.problems : [] };
 		};
 		await sources.prepare(stored, options.config.boot, check, context);
+		const realSources = await realpath(sourcesRoot);
 		startStep("opening the store");
 		const store = await openPrivateStore(storeFile, context);
 		closers.push((ctx) => store.close(ctx));
@@ -760,6 +761,17 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					return [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];
 				},
 				candidates: () => plugins.snapshot.verdicts.map(({ candidate }) => candidate),
+				// The required set as the batch would leave it: the discovery's problems under a changed link no longer count.
+				required: (verdicts, links) => {
+					const { discovery } = plugins.snapshot;
+					const problems = discovery.problems.filter(
+						({ root, entry }) => root !== realSources || entry === undefined || !links.has(entry),
+					);
+					const verdict = requiredVerdict(required, { discovery: { ...discovery, problems }, verdicts }, policy, {
+						kind: "all",
+					});
+					return verdict.kind === "refused" ? verdict.error.problems : [];
+				},
 				marks: plugins.marks,
 				rows: () => plugins.rows(),
 			},

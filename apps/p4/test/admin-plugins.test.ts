@@ -261,6 +261,37 @@ describe("the admin's installed sources", () => {
 		assert.ok((await rowOf(second, "acme.checked")) !== undefined);
 	});
 
+	// Final review (Astra 2): an update to a commit breaking the required set committed, and every later start failed.
+	it("refuses an update of the device policy's source that would break the required set: the next start runs it", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("chain", sourcePlugin("acme.chain"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		const [view] = (await readyListing(first)).sources;
+		await repository.commit({
+			"plugin.json": JSON.stringify({
+				name: "acme.chain",
+				version: "2.0.0",
+				title: "Chain",
+				description: "Chain.",
+				requires: ["acme.absent"],
+			}),
+		});
+		const sources = (await runtimeOf(first)).plugins.sources;
+		const next = staged(await sources.stage(view!.request, undefined, context));
+		const result = await sources.submit([{ kind: "update", staged: next }], context);
+		assert.deepEqual(
+			result.changes.map(({ outcome }) => outcome.kind),
+			["refused"],
+		);
+		assert.match(result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "", /acme\.absent/);
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		assert.deepEqual((await readyListing(second)).sources[0]?.running, view?.running);
+	});
+
 	it("marks a provisional copy failed when its plugins fail to load; the next start serves the earlier copy", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();

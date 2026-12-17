@@ -101,7 +101,7 @@ export class RequiredRefused extends Error {
  */
 export function requiredVerdict(
 	required: RequiredPlugins,
-	snapshot: SelectionSnapshot,
+	snapshot: Pick<SelectionSnapshot, "discovery" | "verdicts">,
 	policy: Pick<PluginPolicy, "deny">,
 	scope: RequiredScope,
 ): RequiredVerdict {
@@ -238,7 +238,10 @@ function sourceText(source: Extract<PluginSource, { kind: "admin" }>): string {
  * root set says each plugin and problem came from (their listing root and link), never by a folder's name: an owner's
  * folder of the old link's name supplies nothing of the admin's.
  */
-function adminSourceProblems(snapshot: SelectionSnapshot, rootSet: RequiredPlugins["rootSet"]): string[] {
+function adminSourceProblems(
+	snapshot: Pick<SelectionSnapshot, "discovery" | "verdicts">,
+	rootSet: RequiredPlugins["rootSet"],
+): string[] {
 	const problems: string[] = [];
 	const supplied = new Set<string>();
 	for (const problem of snapshot.discovery.problems) {
@@ -269,7 +272,10 @@ function anyBaseListed(held: Holders, omitted: ReadonlySet<PluginName>): boolean
 }
 
 /** The shipped root lists none of Pi's plugins: its folder, and what discovery found wrong in it. */
-function shippedProblems(snapshot: SelectionSnapshot, rootSet: RequiredPlugins["rootSet"]): string[] {
+function shippedProblems(
+	snapshot: Pick<SelectionSnapshot, "discovery">,
+	rootSet: RequiredPlugins["rootSet"],
+): string[] {
 	const reasons = snapshot.discovery.problems
 		.filter((problem) => rootSet.problemSource(problem)?.kind === "shipped")
 		.map(({ path, error }) => `${path}: ${error}`);

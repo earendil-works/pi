@@ -18,6 +18,7 @@ import {
 	type FollowObserver,
 	type PluginMarks,
 	type PluginName,
+	type PluginOrigin,
 	type PluginSourceKey,
 	type Rollout,
 	type SourceOutcome,
@@ -39,7 +40,7 @@ import {
 	type SourceRecord,
 	type SourceRecordBootstrap,
 } from "../selection-store.ts";
-import { judgeCandidates } from "./candidates.ts";
+import { type CandidateChange, judgeCandidates, type RequiredCheck } from "./candidates.ts";
 import { CommandFailed, shown } from "./commands.ts";
 import {
 	convergeLinks,
@@ -185,6 +186,8 @@ export type SourcesBinding = {
 	readonly marks: FollowAttach<PluginMarks>;
 	/** The last judged discovery's candidates: what a publication's candidate check starts from. */
 	candidates(): readonly CandidateRead[];
+	/** The required set over a projected discovery: the candidate check's other half. */
+	readonly required: RequiredCheck;
 	/** The last judged discovery's rows: what a staged plugin's `requires` finds on, a replaced copy's versions. */
 	rows(): PluginRows;
 };
@@ -555,9 +558,10 @@ export class SourcesBase implements PluginSources {
 		const listed = this.#list.sources.some((each) => each.source === source);
 		if (result.kind === "staged" && !listed && this.#binding !== undefined) {
 			const why = judgeCandidates(
-				[{ link: result.link, origin: "installed", plugins: result.plugins }],
+				[{ link: result.link, origin: originOf(undefined, result), plugins: result.plugins }],
 				this.#binding.candidates(),
 				await realpath(this.#options.root),
+				this.#binding.required,
 			).get(result.link);
 			if (why !== undefined) {
 				await this.discard(result, context);
@@ -1140,10 +1144,19 @@ export class SourcesBase implements PluginSources {
 			if (staged !== undefined) await this.discard(staged, own);
 			this.#followRefused(each, result.why);
 		}
+		// A follow without a staged copy that links one (a pending flip, an approved copy on disk) changes no plugin the
+		// check can read: today's stay in the projection.
+		const candidates = passing.flatMap(({ link, staged, action }): CandidateChange[] => {
+			if (staged !== undefined)
+				return [{ link, origin: originOf(list.byLink(link), staged), plugins: staged.plugins }];
+			return action.kind === "remove" ? [{ link, origin: "installed", plugins: [] }] : [];
+		});
+		const binding = this.#bound();
 		const judged = judgeCandidates(
-			passing.map(({ link, staged }) => ({ link, origin: "installed", plugins: staged?.plugins ?? [] })),
-			this.#bound().candidates(),
+			candidates,
+			binding.candidates(),
 			await realpath(this.#options.root),
+			binding.required,
 		);
 		for (const each of prepared) {
 			const why = judged.get(each.link);
@@ -1333,6 +1346,12 @@ function fileSetting(
 /** Whether the source link `name` is in `root` now. */
 async function linkExists(root: string, name: string): Promise<boolean> {
 	return (await lstat(join(root, name)).catch(() => undefined)) !== undefined;
+}
+
+/** Where the plugins of `staged` come from: as its source is listed, else (an add: the app's) by what it is. */
+function originOf(view: SourceView | undefined, staged: Staged): PluginOrigin {
+	if (view !== undefined) return view.origin;
+	return staged.artifact.kind === "dir" ? "yours" : "installed";
 }
 
 /** Where a staged source's link points: its copy's repository, or a folder source's folder. */

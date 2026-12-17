@@ -8938,8 +8938,10 @@ start's record changes and sweeps every copy no link points at; old copies stay 
 `ServerRuntime.plugins.sources` (`/v1/server` `PluginSources`): `listed` (the list, `starting` until the start's commit
 and sweep are done), `request(text)`, `stage(request)` (the inert preview: fetched and checked, nothing run, no
 dependency installed), `submit(changes)` (`add`, `update`, `remove`, `follow`: dependencies installed, then at its turn
-each change checked again, also its plugins with the plugins found now by the selection's rules (a change whose plugin
-wouldn't be chosen is refused, the rest judged again without it; a batch such as Update all is judged whole, so a name
+each change checked again, also its plugins with the plugins found now by the selection's rules and the required set
+(a change whose plugin wouldn't be chosen is refused, the rest judged again without it; a batch that breaks the required
+set keeps, in order, each change with which it holds, refusing the others: never for a problem the plugins found now
+have without the batch; a batch such as Update all is judged whole, so a name
 one change gives up may be taken by another: a listed source's staging is judged only there), the passing ones committed in one transaction and their links flipped; only a changed
 link is rolled out), `discard` and `check` (an update check: reads only).
 
@@ -9007,8 +9009,6 @@ or load fails with provisional copies linked, each is marked `loadFailed` in its
 try that request again, serves the earlier copy, and its startup commit records the request as the record's
 `failedRequest`, never tried again at a start (only Retry or another request do; a Retry that installs it clears
 it, so a lost copy of it is recovered as any).
-
-(ERNDL-1737, planned) The required plugins' part of a change's candidate check.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
