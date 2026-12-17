@@ -11,7 +11,8 @@ maker `plugin("<name>")` repeats the name; the built-ins `pi.<plugin>`); a repos
 thing; the World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
 "p4" was Pi Roam's development name. It stays only where it can't change yet (the command until it is renamed, paths,
-the package name, wire and stored values) and in decision logs.
+the package name, wire and stored values), in code names (`P4Principal`) and `P4_*` variables, and in text this rename
+leaves as it is: decision logs, Linear titles, Chord's docs and CHANGELOGs.
 
 **How we work** ([process.md](process.md)): small commits on main, seen running first in a Pi served from your own
 checkout whose agent edits it ([developing.md](developing.md)). Chord and Durable change only with Mario's yes, the API
