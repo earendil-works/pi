@@ -1,0 +1,9 @@
+/*
+ * An answer's path that a press found naming nothing: its code as written, struck through and quieter, its tooltip
+ * saying so. Elanor's tokens only.
+ */
+
+.missing {
+	color: var(--semantic-color-text-secondary);
+	text-decoration-line: line-through;
+}

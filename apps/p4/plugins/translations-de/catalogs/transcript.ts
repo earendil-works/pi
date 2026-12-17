@@ -247,6 +247,7 @@ export const catalog = {
 		pictureActions: "Aktionen",
 		pictureDownload: "Herunterladen",
 		pictureOpen: "In Tab öffnen",
+		pathMissing: (path: string) => `${path} gibt es dort nicht`,
 		pictureClose: "Schließen",
 		picturePrevious: "Vorheriges Bild",
 		pictureNext: "Nächstes Bild",

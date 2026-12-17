@@ -18,8 +18,8 @@
 // full path as text, and for a host that takes files a file's own bytes (`file-drag.ts`). A press on a sent chip of a
 // picture file shows it full screen instead (`picture-look.tsx`), the File pane a press away.
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
-// its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
-// until then, and outside a session, it shows as written.
+// its machine's `Files`): a path is placed there from its form and drawn as a file mention at once, and asked of the
+// machine only when its chip is pressed (`filePathReading`); outside a session it shows as written.
 
 import type { FacetSelf, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -38,7 +38,7 @@ import { FileChip } from "./file-chip.tsx";
 import { fileDragFile } from "./file-drag.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { fileOpenAt, folderScope, isPathQuery } from "./file-open.ts";
-import { filePathRead } from "./file-path.ts";
+import { filePathReading } from "./file-path.ts";
 import { type FileScope, fileSearch } from "./file-source.ts";
 import { type FilesAccess, HOME, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
@@ -251,7 +251,7 @@ function MachineReader(
 			report(
 				files === undefined || home === undefined
 					? undefined
-					: filePathRead(files, machine, folder, home, () => run.current),
+					: filePathReading(files, machine, folder, home, () => run.current),
 			),
 		[files, home, machine, folder, report],
 	);

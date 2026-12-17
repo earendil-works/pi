@@ -94,10 +94,10 @@ export type MentionTypePage<R extends JsonValue> = {
 	 */
 	readonly scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;
 	/**
-	 * How the paths the agent writes in answers (a code span, a link's target, a `file://` address) are read as
-	 * mentions of it: rendered once per shown conversation, it reports a `read` (again whenever what it reads with
-	 * changes; `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one
-	 * reads every path.
+	 * How the paths the agent writes in answers (a code span) and a call acts on are read as mentions of it: rendered
+	 * once per shown conversation, it reports a `PathReading` (again whenever what it reads with changes; `undefined`
+	 * while it can't place paths). None: the type takes no path. The first type in plugin order with one reads every
+	 * path.
 	 */
 	readonly pathReader?: ComponentType<PathReaderProps<R>>;
 };
@@ -134,17 +134,27 @@ export type DragFile = {
 	readonly url: (ctx: Ctx<P4Principal>) => Promise<string>;
 };
 
-/** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its `read`. */
+/** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its reading. */
 export type PathReaderProps<R extends JsonValue> = {
 	readonly where: MentionWhere;
-	/** Takes the reader's `read`, or `undefined` while it can't read; keeps its identity per reader. */
-	readonly report: (read: PathRead<R> | undefined) => void;
+	/** Takes the reader's reading, or `undefined` while it can't place paths; keeps its identity per reader. */
+	readonly report: (reading: PathReading<R> | undefined) => void;
 };
 
 /**
- * What path `path` names (as an answer wrote it, without a `file://` scheme or a line after it, `:12`, `#L12`: full,
- * from the home folder `~/…`, or relative to where the conversation works): a subject, or `undefined` when it names
- * nothing the reader may open (the words stay as written); it rejects when it can't be asked now (asked again later).
+ * How a type reads the paths an answer wrote (as written, without a `file://` scheme or a line after it, `:12`, `#L12`:
+ * full, from the home folder `~/…`, or relative to where the conversation works). `place`: where a path would be, from
+ * its form alone, asking nothing (a chip draws from it; `undefined`: it can't be one of this type's). `check`: what it
+ * names now, asked when its chip is pressed.
+ */
+export type PathReading<R extends JsonValue> = {
+	readonly place: (path: string) => PathSubject<R> | undefined;
+	readonly check: PathRead<R>;
+};
+
+/**
+ * What path `path` names now: a subject (as the reader found it: a file's path as its machine spells it), or
+ * `undefined` when it names nothing the reader may open; it rejects when it can't be asked now (asked again later).
  */
 export type PathRead<R extends JsonValue> = (path: string) => Promise<PathSubject<R> | undefined>;
 

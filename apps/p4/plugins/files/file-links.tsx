@@ -1,11 +1,11 @@
 // `FileLinks`' implementation: the links to a session's files it gives what it holds (`FileLinking`, read through
 // `useFileLink`). A path is placed on the session's start machine (`fullPath`: full, or in the session's location's
-// folder), then asked of the machine once while this `FileLinks` holds it (`Files.info`, as the reader:
-// without Use there no `Files` is held and nothing links), so a path links only once the machine says it names a file
-// (a folder or nothing: no link). The machine's answer that it names nothing (`namesNothing`) is kept; any other
-// failure keeps nothing, so the next follower asks again. A link opens the file the machine named (its spelling) in
-// the File pane's pending tab of the session's area, as a chip opens it, its line asked first (`AskedLines`) so the
-// pane marks it and brings it into sight. Nothing links where the session shows without an area.
+// folder) and links from its form alone, asking nothing while it draws; a press asks the machine what it names
+// (`Files.info`, as the reader: without Use there no `Files` is held and nothing links): a file opens in the File
+// pane's pending tab of the session's area, its line asked first (`AskedLines`) so the pane marks it and brings it into
+// sight, at the spelling the machine answered. A path a press found naming no file (a folder, nothing) stops linking;
+// any other failure keeps nothing, so the next press asks again. Nothing links where the session shows without an
+// area.
 
 import type { Reference } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -67,17 +67,12 @@ type Linked = {
 	readonly runOf: () => Action["overlap"];
 };
 
-/** What is known of a path: being asked, the file it names (as the machine spells it), or nothing to link. */
-type Answer =
-	| { readonly kind: "asking" }
-	| { readonly kind: "file"; readonly path: string }
-	| { readonly kind: "none" };
-
-const ASKING: Answer = { kind: "asking" };
+/** What a press found a path names: the file (as the machine spells it), or nothing to link. */
+type Answer = { readonly kind: "file"; readonly path: string } | { readonly kind: "none" };
 
 const NONE: Answer = { kind: "none" };
 
-/** A `FileLinks`' links: the answers per path, each followed by the links naming it (see the file's head). */
+/** A `FileLinks`' links: what presses found per path, each followed by the links naming it (see the file's head). */
 class Links implements FileLinking {
 	readonly #linked: Linked;
 	readonly #answers = new Map<string, Answer>();
@@ -89,7 +84,8 @@ class Links implements FileLinking {
 
 	readonly named = (path: string): boolean | undefined => {
 		const answer = this.#answers.get(path);
-		return answer === undefined || answer.kind === "asking" ? undefined : answer.kind === "file";
+		if (answer !== undefined) return answer.kind === "file";
+		return fullPath(path, this.#linked.folder) !== undefined;
 	};
 
 	readonly follow = (path: string, changed: () => void): (() => void) => {
@@ -99,7 +95,6 @@ class Links implements FileLinking {
 			this.#followers.set(path, followers);
 		}
 		followers.add(changed);
-		this.#ask(path);
 		const kept = followers;
 		return () => {
 			kept.delete(changed);
@@ -108,25 +103,23 @@ class Links implements FileLinking {
 	};
 
 	readonly open = (path: string, line: number | undefined): void => {
-		const answer = this.#answers.get(path);
-		if (answer?.kind !== "file") return;
-		const { machine, side, askLine } = this.#linked;
-		const spot = { machine, path: answer.path };
-		if (line !== undefined) askLine(fileKey(spot), line);
-		side.open(FilePane, spot, PENDING);
+		void this.#check(path).then((answer) => {
+			if (answer?.kind !== "file") return;
+			const { machine, side, askLine } = this.#linked;
+			const spot = { machine, path: answer.path };
+			if (line !== undefined) askLine(fileKey(spot), line);
+			side.open(FilePane, spot, PENDING);
+		});
 	};
 
-	/** Asks the machine what `path` names unless it is known or asked already. */
-	#ask(path: string): void {
-		if (this.#answers.has(path)) return;
+	/** What `path` names: as a press found it before, else asked of the machine now; `undefined`: it can't be asked. */
+	async #check(path: string): Promise<Answer | undefined> {
+		const known = this.#answers.get(path);
+		if (known !== undefined) return known;
 		const { files, folder, runOf } = this.#linked;
 		const full = fullPath(path, folder);
-		if (full === undefined) {
-			this.#answers.set(path, NONE);
-			return;
-		}
-		this.#answers.set(path, ASKING);
-		void runOf()(async (ctx) => {
+		if (full === undefined) return NONE;
+		const result = await runOf()(async (ctx) => {
 			try {
 				const entry = await files.info({ path: full }, ctx);
 				return entry.kind === "directory" ? NONE : { kind: "file" as const, path: entry.path };
@@ -134,14 +127,11 @@ class Links implements FileLinking {
 				if (namesNothing(error)) return NONE;
 				throw error;
 			}
-		}).then((result) => {
-			if (result.kind === "failed") {
-				this.#answers.delete(path);
-				return;
-			}
-			this.#answers.set(path, result.value);
-			for (const changed of this.#followers.get(path) ?? []) changed();
 		});
+		if (result.kind === "failed") return undefined;
+		this.#answers.set(path, result.value);
+		for (const changed of this.#followers.get(path) ?? []) changed();
+		return result.value;
 	}
 }
 

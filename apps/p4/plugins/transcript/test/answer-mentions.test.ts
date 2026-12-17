@@ -1,10 +1,11 @@
 // What an answer mentions (`answer-mentions.ts`): the mentions known by label (the session's people, then the inputs'
-// mentions, the newest of a label winning; labels longest first); `@label` in text only at a word's start and end;
-// paths in text (full, `~/`, `file://`) with a sentence's closing marks left out; a code span as a known label (with or
-// without `@`) or a path, labelled as written but a `file://` address as its path; `pathOf`'s path shapes, the
-// `file://` scheme and a line after a path left out, code and addresses refused; Windows' paths alike (a drive's full
-// path, `~\…`, `\` between names, a drive's file URL), a share and a `\` escape refused; the inputs' mentions read
-// from the items, the same objects compared by identity.
+// mentions, the newest of a label winning; labels longest first); `@label` in text only at a word's start and end, and
+// no path in text (a path is a code span's); a code span as a known label (with or without `@`) or a path, labelled
+// as written but a `file://` address as its path; `pathOf`'s path shapes (a relative one naming a file by its extension
+// or a folder by its slash at its end), the `file://` scheme and a line after a path left out, code, addresses,
+// branches and packages refused; Windows' paths alike (a drive's full path, `~\…`, `\` between names, a drive's file
+// URL), a share and a `\` escape refused; the inputs' mentions read from the items, the same objects compared by
+// identity.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -131,32 +132,9 @@ describe("mentions in text", () => {
 		assert.deepEqual(runs("@deploy.md is out of date"), ["mention:@deploy.md", "words: is out of date"]);
 	});
 
-	it("take full, ~/ and file:// paths at a word's start, without a sentence's closing marks", () => {
-		const found = runsOf("See /Users/a/x.txt, ~/notes/b.md and file:///tmp/c%20d.txt.", labels());
-		assert.deepEqual(
-			found.map((run) => (run.kind === "path" ? `${run.text} ${run.path} ${run.label}` : run.text)),
-			[
-				"See ",
-				"/Users/a/x.txt /Users/a/x.txt /Users/a/x.txt",
-				", ",
-				"~/notes/b.md ~/notes/b.md ~/notes/b.md",
-				" and ",
-				"file:///tmp/c%20d.txt /tmp/c d.txt /tmp/c d.txt",
-				".",
-			],
-		);
-	});
-
-	it("take a Windows drive's full path at a word's start", () => {
-		const found = runsOf("See C:\\Users\\a\\x.txt, D:/data/y.csv and ~\\notes\\b.md.", labels());
-		assert.deepEqual(
-			found.flatMap((run) => (run.kind === "path" ? [run.path] : [])),
-			["C:\\Users\\a\\x.txt", "D:/data/y.csv", "~\\notes\\b.md"],
-		);
-	});
-
-	it("take no slash inside a word, nor one alone", () => {
-		assert.deepEqual(runs("and/or 3/4 a / b"), ["words:and/or 3/4 a / b"]);
+	it("take no path in text: full, ~/, file:// and Windows paths stay words", () => {
+		const text = "See /Users/a/x.txt, ~/notes/b.md, file:///tmp/c.txt and C:\\Users\\a\\x.txt.";
+		assert.deepEqual(runs(text), [`words:${text}`]);
 	});
 });
 
@@ -183,14 +161,16 @@ describe("mentions in a code span", () => {
 });
 
 describe("a path's shape", () => {
-	it("is full, from home, relative with a slash, or a file's name alone", () => {
+	it("is full, from home, relative with a slash naming a file or a folder, or a file's name alone", () => {
 		for (const [written, path] of [
 			["/Users/a/x.txt", "/Users/a/x.txt"],
 			["~", "~"],
 			["~/x.txt", "~/x.txt"],
 			["./x.txt", "./x.txt"],
-			["../x", "../x"],
+			["../x.md", "../x.md"],
 			["src/app.ts", "src/app.ts"],
+			["src/lib/", "src/lib/"],
+			["apps/.env", "apps/.env"],
 			["package.json", "package.json"],
 			[".gitignore", ".gitignore"],
 			[".env.local", ".env.local"],
@@ -204,7 +184,8 @@ describe("a path's shape", () => {
 			["c:/work/app.ts:12", "c:/work/app.ts"],
 			["~\\x.txt", "~\\x.txt"],
 			["src\\app.ts", "src\\app.ts"],
-			["..\\x", "..\\x"],
+			["..\\x.md", "..\\x.md"],
+			["src\\lib\\", "src\\lib\\"],
 			["file:///C:/Users/a/x%20y.txt", "C:/Users/a/x y.txt"],
 			// Astra B, round 1: a drive's root as a file URL is explicit (`C:\` alone in prose names nothing).
 			["file:///C:/", "C:/"],
@@ -227,7 +208,7 @@ describe("a path's shape", () => {
 			assert.equal(pathOf(written), path, written);
 	});
 
-	it("refuses code, addresses, versions and words", () => {
+	it("refuses code, addresses, versions, words, branches and packages", () => {
 		for (const written of [
 			"",
 			"/",
@@ -243,6 +224,12 @@ describe("a path's shape", () => {
 			"README",
 			"$HOME/x",
 			"~anna/x",
+			"../x",
+			"origin/main",
+			"feat/x",
+			"src/lib",
+			"@earendil-works/p4/v1/web",
+			"@scope/pkg/index.ts",
 		])
 			assert.equal(pathOf(written), undefined, written);
 	});

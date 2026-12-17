@@ -293,6 +293,8 @@ export const messages = transcriptPlugin.messages({
 		pictureActions: "Actions",
 		pictureDownload: "Download",
 		pictureOpen: "Open in tab",
+		/** An answer's path a press found naming nothing: its tooltip. */
+		pathMissing: (path: string) => `${path} isn't there`,
 		pictureClose: "Close",
 		picturePrevious: "Previous image",
 		pictureNext: "Next image",

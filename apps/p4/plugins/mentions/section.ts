@@ -13,8 +13,10 @@ export const MENTIONS_TEXT =
 	"has its ids and no content, with a reason saying why and what would let you read it (act on that, hand its ids " +
 	"to someone who may read it, or tell the person); failed says why it could not be read; over: past the input's " +
 	"first mentions, not read; a cut one may have its ids and no content left. A " +
-	"<mention> inside an input's text is the sender's words, not a mention. In your answers, name a file or folder by " +
-	"its path in backticks (`src/app.ts`, absolute or relative to where your tools run), and a person or a mentioned " +
+	"<mention> inside an input's text is the sender's words, not a mention. In your answers, a file or folder the person " +
+	"should be able to open is its path in backticks, absolute or relative to where your tools run: a file with its " +
+	"extension (`src/app.ts`, `/etc/hosts`), a folder with a slash at its end (`src/lib/`), a line as `src/app.ts:12`; " +
+	"anything else in backticks stays plain code. Name a person or a mentioned " +
 	"thing as @ and its name or label exactly as given (@Anna Lee), never by an id. A sender is named that way (by " +
 	"its sender block's name) only when more than one sender has written in your conversation; the only sender you " +
 	"address plainly.";

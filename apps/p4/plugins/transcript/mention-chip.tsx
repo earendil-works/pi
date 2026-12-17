@@ -5,7 +5,8 @@
 // dragged chip's address is at that origin once the page knows it (`usePublicHref`), the page's own meanwhile. A sent
 // chip whose type has a quick look for it (`MentionTypePage.look`: a picture's file) shows that on a press instead of
 // opening it; the look is mounted beside the rows by the list's `ChipsProvider`, so a row the list lets go meanwhile
-// takes no look with it.
+// takes no look with it. A chip with a `check` (a path's, placed from its form alone) asks what it names when pressed
+// and opens that.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
@@ -18,6 +19,7 @@ import {
 	type MentionOutcome,
 	type MentionTypeEntry,
 	MentionTypes,
+	type OpenAt,
 } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type ComponentType,
@@ -47,6 +49,11 @@ export type MentionChipViewProps = {
 	readonly where: MentionWhere;
 	readonly place: "composer" | "transcript";
 	readonly outcome?: MentionOutcome | undefined;
+	/**
+	 * Asked when the chip is pressed, before it opens: what it names now (a path's chip, placed from its form alone),
+	 * opened instead of `subject`; `undefined`: it names nothing, and the chip opens nothing.
+	 */
+	readonly check?: (() => Promise<{ readonly subject: JsonValue; readonly label: string } | undefined>) | undefined;
 };
 
 /**
@@ -158,7 +165,7 @@ function Known(
 	const showLook = shared?.showLook;
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const { entry, subject, label, where, place, outcome } = props;
+	const { entry, subject, label, where, place, outcome, check } = props;
 	const Own = entry.page.chip;
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
 	const drawn = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
@@ -174,15 +181,18 @@ function Known(
 		dragMentions(event.dataTransfer, { from: where.workspace, mentions }, words);
 	};
 	// A side entry opens only where the session shows with a side pane.
-	const open =
-		at === undefined
+	const openAt = (to: OpenAt | undefined) =>
+		to === undefined
 			? undefined
-			: at.kind === "target"
-				? () => links.open(at.target, at.to)
+			: to.kind === "target"
+				? () => links.open(to.target, to.to)
 				: side === undefined
 					? undefined
-					: () => at.show(side);
-	const look = entry.page.look?.shows(subject, label) === true ? entry.page.look.component : undefined;
+					: () => to.show(side);
+	const lookOf = (of: JsonValue, ofLabel: string) =>
+		entry.page.look?.shows(of, ofLabel) === true ? entry.page.look.component : undefined;
+	const open = openAt(at);
+	const look = lookOf(subject, label);
 	if (open === undefined && look === undefined)
 		return (
 			// biome-ignore lint/a11y/noStaticElementInteractions: a drag source for the pointer; `@` is the keyboard's way to mention.
@@ -190,6 +200,13 @@ function Known(
 				{drawn}
 			</span>
 		);
+	// What a checked chip opens: what its check found, as a press on that mention's chip would.
+	const opened = (found: JsonValue, foundLabel: string, origin: Element) => {
+		const show = openAt(entry.page.open?.(found, foundLabel, where));
+		const shows = lookOf(found, foundLabel);
+		if (shows === undefined) show?.();
+		else showLook?.({ Look: shows, props: { subject: found, label: foundLabel, where, origin, open: show } });
+	};
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
 	const notice = notRead(outcome, place);
 	const warning = notice === undefined ? undefined : t(notice);
@@ -209,6 +226,30 @@ function Known(
 			: warning === undefined
 				? t("mentionOpensAfter", what)
 				: t("mentionOpensAfterWarned", what, warning);
+	if (check !== undefined)
+		return (
+			<button
+				aria-label={name}
+				className={styles.open}
+				data-mention-after={after}
+				data-mention-open={entry.type.name}
+				draggable
+				onClick={(event) => {
+					const origin = event.currentTarget;
+					void check().then(
+						(found) => {
+							if (found !== undefined) opened(found.subject, found.label, origin);
+						},
+						// It can't be asked now: the next press asks again.
+						() => {},
+					);
+				}}
+				onDragStart={drag}
+				type="button"
+			>
+				{drawn}
+			</button>
+		);
 	if (look === undefined && at?.kind === "target")
 		return (
 			<a

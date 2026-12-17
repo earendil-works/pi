@@ -10,7 +10,6 @@ import {
 	type MarkdownContentProps,
 	type MarkdownFileReferenceProps,
 	type MarkdownHeadingProps,
-	type MarkdownImageProps,
 	type MarkdownInlineCodeProps,
 	type MarkdownLinkProps,
 	type MarkdownMentionProps,
@@ -31,9 +30,9 @@ import {
 	useCallback,
 	useSyncExternalStore,
 } from "react";
-import { type AnswerMentions, codeOf, KnownMentionsContext, PathChip, runView } from "./answer-chips.tsx";
+import { type AnswerMentions, codeOf, KnownMentionsContext, runView } from "./answer-chips.tsx";
 import styles from "./answer-markdown.module.css";
-import { labelOf, NO_LABELS, pathOf, runsOf } from "./answer-mentions.ts";
+import { NO_LABELS, runsOf } from "./answer-mentions.ts";
 import { ANSWER_TAGS } from "./rows.ts";
 
 /**
@@ -74,19 +73,10 @@ function useAsWritten(): boolean {
 
 type LinkHref = (path: string) => string;
 
-function addressOf(url: string, kind: "link" | "image", address: string | null, href: LinkHref): string | null {
-	if (address !== null) {
-		const to = linked(address, href);
-		// Only a file:// link may produce the reserved prefix.
-		return to.startsWith(FILE_LINK) ? null : to;
-	}
-	const path = kind === "link" && url.startsWith("file://") ? pathOf(url) : undefined;
-	return path === undefined ? null : `${FILE_LINK}${encodeURIComponent(path)}`;
+function addressOf(_url: string, _kind: "link" | "image", address: string | null, href: LinkHref): string | null {
+	// Only a web or mail address links; a `file:` link stays its words (an answer's paths are its code spans').
+	return address === null ? null : linked(address, href);
 }
-
-// Elanor accepts same-site paths but not file: links. Carry the encoded file path here until AnswerLink
-// consumes it as a chip or literal text; never render the reserved path as an href.
-const FILE_LINK = "/_pi-roam/answer-file/";
 
 // A framing host takes the path and query, not the fragment. Without a link base, keep the original address.
 function linked(address: string, href: LinkHref): string {
@@ -111,15 +101,10 @@ function AnswerHeading({ depth, children }: MarkdownHeadingProps) {
 	);
 }
 
+/** A web or mail address as Elanor's link; a local one (a path, a `#fragment`) as its words: no link to a file. */
 function AnswerLink(props: MarkdownLinkProps) {
-	const mentions = use(KnownMentionsContext);
-	const asWritten = useAsWritten();
-	const { target, children } = props;
-	const words = <InLinkWords value={true}>{children}</InLinkWords>;
-	if (target.kind === "web" && !target.href.startsWith(FILE_LINK)) return <ElanorLink {...props}>{words}</ElanorLink>;
-	const path = target.kind === "local" ? pathOf(target.raw) : decodeURIComponent(target.href.slice(FILE_LINK.length));
-	if (mentions === undefined || asWritten || path === undefined) return words;
-	return <PathChip label={labelOf(textOf(children), path)} path={path} where={mentions.where} written={words} />;
+	const words = <InLinkWords value={true}>{props.children}</InLinkWords>;
+	return props.target.kind === "web" ? <ElanorLink {...props}>{words}</ElanorLink> : words;
 }
 
 const ElanorLink = markdownComponents.link;
@@ -197,19 +182,6 @@ function writtenOf(element: ReactElement): string | undefined {
 	if (element.type === AnswerMention) return AnswerMention(element.props as MarkdownMentionProps);
 	if (element.type === AnswerFileReference) return AnswerFileReference(element.props as MarkdownFileReferenceProps);
 	return undefined;
-}
-
-/** A link's words as written (a code span's code, a mention's `@` and name), for its chip's label. */
-function textOf(node: ReactNode): string {
-	if (typeof node === "string" || typeof node === "number") return String(node);
-	if (Array.isArray(node)) return node.map(textOf).join("");
-	if (!isValidElement(node)) return "";
-	// SAFETY: an element of the answer's code span has its props; any other part's content is its children.
-	if (node.type === AnswerCode) return (node.props as MarkdownInlineCodeProps).code;
-	// A picture in a link is its description: Elanor hands it to `image` with `inLink`, not as text.
-	// SAFETY: an element of the answer's picture has its props.
-	if (node.type === imageLinks.image) return (node.props as MarkdownImageProps).alt;
-	return writtenOf(node) ?? textOf((node.props as { readonly children?: ReactNode }).children);
 }
 
 function drawn(pieces: readonly Piece[], mentions: AnswerMentions): ReactNode[] | undefined {

@@ -1,7 +1,7 @@
 // What an answer mentions (target §18, "Mentions on the page").
 // An answer is the agent's text with no mentions stored beside it, so the transcript reads the forms agents write by
 // themselves (and the mentions prompt section asks for), never guessing: a label after `@` only by that exact label,
-// a path only as the mention type that reads paths decides.
+// a path only in a code span, by its form alone (`pathOf`): drawing one asks no machine.
 
 import { fileUrlPath, isFullPath, type PersonId } from "@earendil-works/p4/v1";
 import { inputMentions } from "@earendil-works/p4/v1/harness";
@@ -73,33 +73,18 @@ export function knownLabels(people: readonly Person[], mentions: readonly Known[
 	return { byLabel, labels };
 }
 
-/** A run of an answer's text: words as written, a known mention named with `@`, or a path with its chip's label. */
+/** A run of an answer's text: words as written, or a known mention named with `@`. */
 export type Run =
 	| { readonly kind: "words"; readonly text: string }
-	| { readonly kind: "mention"; readonly text: string; readonly known: Known }
-	| { readonly kind: "path"; readonly text: string; readonly path: string; readonly label: string };
+	| { readonly kind: "mention"; readonly text: string; readonly known: Known };
 
-/**
- * Where a mention in text may start: an `@`, a `file://` address, or a full (`/…`, a Windows drive's `C:\…`) or `~/`
- * path at a word's start (after the text's start, a space or an opening parenthesis).
- */
-const STARTS = /@|file:\/\/|(?<=^|[\s(])(?:~?\/|~\\|[A-Za-z]:[\\/])/g;
-
-/** The end of a path in text: the first space, quote, angle bracket, backtick or parenthesis. */
-const PATH_RUN = /^[^\s<>"'`()]+/;
-
-/** What closes a sentence after a path: not part of it. */
-const TRAILING = /[.,;:!?]+$/;
-
-/** `text` (a run of an answer's words) in runs: each `@label` of `known` and each path its own, the rest words. */
+/** `text` (a run of an answer's words) in runs: each `@label` of `known` its own, the rest words. */
 export function runsOf(text: string, known: KnownLabels): readonly Run[] {
 	const runs: Run[] = [];
 	let from = 0;
-	for (const match of text.matchAll(STARTS)) {
+	for (const match of text.matchAll(/@/g)) {
 		const at = match.index;
-		// A start inside a mention already taken (a path's `/`s) is part of it.
-		if (at < from) continue;
-		const found = match[0] === "@" ? mentionAt(text, at, known) : pathAt(text, at);
+		const found = mentionAt(text, at, known);
 		if (found === undefined) continue;
 		if (at > from) runs.push({ kind: "words", text: text.slice(from, at) });
 		runs.push(found);
@@ -123,14 +108,6 @@ function mentionAt(text: string, at: number, known: KnownLabels): Run | undefine
 
 /** A character of a word: a letter, a digit or `_`, in any script. */
 const WORD = /[\p{L}\p{N}_]/u;
-
-/** The path starting at `at` in text, its sentence's closing marks left out, if it is one. */
-function pathAt(text: string, at: number): Run | undefined {
-	const run = PATH_RUN.exec(text.slice(at))?.[0].replace(TRAILING, "");
-	if (run === undefined) return undefined;
-	const path = pathOf(run);
-	return path === undefined ? undefined : { kind: "path", text: run, path, label: labelOf(run, path) };
-}
 
 /** What a code span names: a known mention by its label (with or without its `@`), or a path; else nothing. */
 export function codeMention(
@@ -172,7 +149,9 @@ const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 /**
  * `written` as a path, its `file://` scheme and a line after it left out: full (`/…`, a Windows drive's `C:\…`; a root
  * alone only as a `file:` URL), from home (`~`, `~/…`, `~\…`), relative with a separator in it (`/`, or Windows'
- * `\`), or a file's name alone; `undefined` for anything else (code, an address, a word).
+ * `\`) that names a file by its extension or a folder by a separator at its end (`apps/x.ts`, `docs/`), or a file's
+ * name alone; `undefined` for anything else (code, an address, a word, `origin/main`, a package's `@scope/name/sub`).
+ * Nothing asks whether it names anything: a chip asks only when it is pressed.
  */
 export function pathOf(written: string): string | undefined {
 	if (written.length === 0 || written.length > PATH_MAX || NOT_PATH.test(written)) return undefined;
@@ -185,9 +164,21 @@ export function pathOf(written: string): string | undefined {
 	if (bare.startsWith("~") || bare.startsWith("//") || bare.startsWith("\\\\")) return undefined;
 	// A root alone is a path only as a `file:` URL (`file:///C:/`): in prose a lone `/` or `C:\` names nothing.
 	if (isFullPath(bare)) return url || /[\\/]./.test(bare) ? bare : undefined;
-	// A `\` first is an escape in code (`\n`, `\d`), never a relative path's.
-	if (/[\\/]/.test(bare) && !bare.startsWith("\\")) return /[\p{L}\p{N}]/u.test(bare) ? bare : undefined;
+	// A `\` first is an escape in code (`\n`, `\d`), never a relative path's; an `@` first names a package.
+	if (bare.startsWith("\\") || bare.startsWith("@")) return undefined;
+	if (/[\\/]/.test(bare)) return relativePath(bare);
 	return FILE_NAME.test(bare) || DOT_FILE.test(bare) ? bare : undefined;
+}
+
+/**
+ * A relative path with a separator in it: a folder's, ending in a separator, or a file's, its last name with an
+ * extension (`apps/x.ts`) or a dotfile's (`apps/.env`); `origin/main` and `src/lib` name neither.
+ */
+function relativePath(bare: string): string | undefined {
+	if (!/[\p{L}\p{N}]/u.test(bare)) return undefined;
+	if (bare.endsWith("/") || bare.endsWith("\\")) return bare;
+	const name = bare.slice(Math.max(bare.lastIndexOf("/"), bare.lastIndexOf("\\")) + 1);
+	return FILE_NAME.test(name) || DOT_FILE.test(name) ? bare : undefined;
 }
 
 /** The longest path a mention names (`FileSubject`'s bound). */

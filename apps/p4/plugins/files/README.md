@@ -50,8 +50,10 @@ as a mention of that path.
   holding a `/`, completes a folder at a time, as a shell does); Attach, a drop or a paste uploads files from the
   browser (at most 25 MB each). A sent chip opens its file in the File pane, a folder's in the Files pane; a picture's
   shows full screen. Before a session exists, the start screen finds files where its session will work.
-- **Links in the transcript**: a path an answer or a tool card names links to the file once its machine says it is
-  one; a diff's line numbers open the file at that line.
+- **Links in the transcript**: a path an answer writes in backticks is a chip, and a path at a line in a step's output
+  a link, drawn from the path's form alone; a press asks the machine and opens the file (a folder's chip the Files
+  pane). A path found naming nothing shows struck through, its link gone. A diff's line numbers open the file at that
+  line.
 
 ## Rules
 - The machine rule: a person needs Use on the machine in the session's workspace (live: Use taken away ends the hold

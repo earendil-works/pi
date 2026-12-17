@@ -93,7 +93,8 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 					"Ask @Mia Rose about /known/notes.md, `/known/code.md` and [the plan](file:///known/plan.md) " +
 					`(${look.name}).`;
 				await answered(text);
-				await w.world.page.browser.wait(`document.querySelectorAll(${JSON.stringify(PATHS)}).length === 3`);
+				// The code span's path a chip; the path in prose and the link to a file their words.
+				await w.world.page.browser.wait(`document.querySelectorAll(${JSON.stringify(PATHS)}).length === 1`);
 				await w.world.shows(PEOPLE);
 				const b = w.world.page.browser;
 				// Browser-wide: it names the page's context, else the grant goes to Chromium's default one.

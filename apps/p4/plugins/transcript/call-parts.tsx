@@ -9,7 +9,7 @@ import { outputShown, type StepPart, type StepPlace, stepLines, timelineStatus }
 import type { StepCode, ToolCall } from "./contract.web.ts";
 import { MentionChipView } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
-import { usePathFound } from "./path-mentions.ts";
+import { checked, usePathShown } from "./path-mentions.ts";
 import { Images } from "./rows/images.tsx";
 import rowStyles from "./rows/rows.module.css";
 import * as Timeline from "./stand-ins/timeline.tsx";
@@ -64,16 +64,18 @@ export function CallParts(props: {
 
 /**
  * The file a call acted on (`path`, as the tool was given it) as its chip, opening it as an answer's path does
- * (`PathChip`), once the conversation's path reader found it names one; nothing while it is read, where it names
- * nothing the reader may open, and outside a transcript (its step's description says the path).
+ * (`PathChip`: placed from its form, asked of its machine when pressed); nothing where no reader places it, once a
+ * press found it names nothing, and outside a transcript (its step's description says the path).
  */
 function StepFile({ path }: { readonly path: string }) {
 	const mentions = use(KnownMentionsContext);
-	const found = usePathFound(path);
-	if (mentions === undefined || found === undefined) return null;
+	const chip = usePathShown(path);
+	if (mentions === undefined || chip === undefined || chip.shown.kind === "missing") return null;
+	const { found } = chip.shown;
 	return (
 		<div className={styles.file} data-step-file="">
 			<MentionChipView
+				check={chip.shown.kind === "placed" ? checked(chip.check, path) : undefined}
 				label={found.label(path)}
 				place="transcript"
 				subject={found.subject}

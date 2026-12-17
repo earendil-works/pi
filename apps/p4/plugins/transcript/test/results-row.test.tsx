@@ -206,24 +206,34 @@ describe("PathChip", () => {
 		page = undefined;
 	});
 
-	/** The paths' reader: `notes.md` names the thing `t-notes`, any other path nothing. */
-	function paths(): PathMentions {
-		const read = (path: string): Promise<PathSubject<JsonValue> | undefined> =>
-			Promise.resolve(path === "notes.md" ? { subject: "t-notes", label: (written: string) => written } : undefined);
+	/** The paths' reader: every path placed as the thing named by it; a check finds `notes.md` the thing `t-notes`. */
+	function paths(): { readonly paths: PathMentions; readonly checks: string[] } {
+		const checks: string[] = [];
+		const label = (written: string) => written;
 		const found = new PathMentions();
-		found.setReader({ type: Probed.name, read });
-		return found;
+		found.setReader({
+			type: Probed.name,
+			reading: {
+				place: (path) => ({ subject: path === "notes.md" ? "t-notes" : "t-other", label }),
+				check: (path: string): Promise<PathSubject<JsonValue> | undefined> => {
+					checks.push(path);
+					return Promise.resolve(path === "notes.md" ? { subject: "t-notes", label } : undefined);
+				},
+			},
+		});
+		return { paths: found, checks };
 	}
 
 	// The token's implementation from this source: the contexts a transcript provides are this module's (the built-in
 	// facet's bundle has its own copies); the token itself, drawn by the built-in, below and in the browser.
-	it("is the chip of what the path names, opening it at the session's side; its words until then", async () => {
+	it("is a chip at once, asking nothing; a press checks it and opens what it names, or marks it missing", async () => {
 		page = await pageStandIns({ builtIns: BUILT_INS, facets: [{ name: "p4-results-probe", facet: cards }] }, context);
 		const opens: unknown[] = [];
 		const side: SessionSide = { area: "area", open: (...args: unknown[]) => void opens.push(args) };
+		const read = paths();
 		page.render(
 			<KnownMentionsContext value={new KnownMentions(where)}>
-				<PathMentionsContext value={paths()}>
+				<PathMentionsContext value={read.paths}>
 					<ChipsProvider>
 						<SessionSideProvider value={side}>
 							<PathChipPart path="notes.md" />
@@ -233,19 +243,21 @@ describe("PathChip", () => {
 				</PathMentionsContext>
 			</KnownMentionsContext>,
 		);
-		const chip = await waitFor(() => {
-			const open = document.querySelector<HTMLElement>(`[data-mention-open="${Probed.name}"]`);
-			assert.ok(open !== null);
+		const chips = await waitFor(() => {
+			const open = [...document.querySelectorAll<HTMLElement>(`[data-mention-open="${Probed.name}"]`)];
+			assert.equal(open.length, 2);
 			return open;
 		});
-		assert.equal(chip.querySelector(`[data-mention-type="${Probed.name}"]`)?.textContent, "@notes.md");
-		assert.deepEqual(
-			[...document.querySelectorAll("[data-path-written]")].map((each) => each.textContent),
-			["other"],
-			"a path naming nothing: its words",
+		assert.deepEqual(read.checks, [], "drawing asks nothing");
+		assert.equal(chips[0]!.querySelector(`[data-mention-type="${Probed.name}"]`)?.textContent, "@notes.md");
+		await page.user.click(chips[0]!);
+		await waitFor(() => assert.deepEqual(opens, [[ids.thing("t-notes")]], "opened at the side, as an answer's chip"));
+		await page.user.click(chips[1]!);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-path-missing] [data-path-written]")?.textContent, "other"),
 		);
-		await page.user.click(chip);
-		assert.deepEqual(opens, [[ids.thing("t-notes")]], "opened at the side, as an answer's chip");
+		assert.deepEqual(read.checks, ["notes.md", "/no/such"], "one check per press");
+		assert.equal(opens.length, 1, "a path naming nothing opens nothing");
 		assert.deepEqual(page.errors, []);
 	});
 
