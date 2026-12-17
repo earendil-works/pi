@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { isChordError } from "@earendil-works/p4/v1";
+import { SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+import { Marked } from "marked";
 import {
 	HEADING_CHARS,
 	headOf,
@@ -75,6 +77,66 @@ describe("headings", () => {
 			],
 		);
 	});
+
+	it("a line four columns in is indented code: it opens no fence and hides no later heading", () => {
+		const tree = treeOf("# Guide\n\nHere is how to open a JS fence:\n\n    ```js\n\n## Examples\n");
+		assert.deepEqual(
+			tree.headings.map(({ title }) => title),
+			["Guide", "Examples"],
+		);
+	});
+
+	it("a fence line four columns in closes no fence, so a comment in the code is no heading", () => {
+		const text = "# Guide\n\n## Install\n```sh\ncat <<'EOF'\n    ```\n# example\nEOF\n```\n\n## Run\nStart.\n";
+		const tree = treeOf(text);
+		assert.deepEqual(
+			tree.headings.map(({ title }) => title),
+			["Guide", "Install", "Run"],
+		);
+		assert.equal(sectionOf(tree, "Install", true).end, text.indexOf("## Run"));
+	});
+
+	it("a fence inside a list item opens past three columns of the top level, relative to the item's content", () => {
+		const text = "# Steps\n\n- Run:\n\n    ```sh\n    # a comment\n    ```\n\n## After\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ title }) => title),
+			["Steps", "After"],
+		);
+	});
+
+	it("a backtick fence's info string holds no backtick; a tilde fence's may; a shorter run closes nothing", () => {
+		const text = "# A\n``` js`x\n## B\n~~~~ a`b\n# not\n~~~\n# still not\n~~~~\n## C\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ title }) => title),
+			["A", "B", "C"],
+		);
+	});
+
+	it("lines end at CRLF, LF or a lone CR, the offsets the text's own", () => {
+		const text = "# Guide\r\r## Install\r\nSteps.\n## Run\r";
+		const tree = treeOf(text);
+		assert.deepEqual(
+			tree.headings.map(({ title, at }) => [title, at]),
+			[
+				["Guide", 0],
+				["Install", text.indexOf("## Install")],
+				["Run", text.indexOf("## Run")],
+			],
+		);
+		assert.equal(headOf(text, "x").title, "Guide");
+	});
+
+	for (const { topic } of SHIPPED_DOCS)
+		it(`in pi:${topic}, are the top-level ATX headings Marked reads`, async () => {
+			const text = await doc(topic);
+			const ours = treeOf(text).headings.map(({ at }) => text.slice(at).split(/\r\n|\n|\r/, 1)[0]);
+			const marked = new Marked()
+				.lexer(text)
+				.flatMap((token) =>
+					token.type === "heading" && /^ {0,3}#/.test(token.raw) ? [token.raw.split(/\r\n|\n|\r/, 1)[0]] : [],
+				);
+			assert.deepEqual(ours, marked);
+		});
 
 	it("ignore developing.md's shell comments in fences", async () => {
 		const tree = treeOf(await doc("developing"));

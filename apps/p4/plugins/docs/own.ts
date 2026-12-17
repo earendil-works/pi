@@ -34,7 +34,7 @@ export const DOC_ID_MAX = MANIFEST_BOUNDS.name + 1 + 255;
 export const SECTION_ARG_MAX = 1000;
 
 /**
- * A doc as listed: its id, title (its first `# ` heading, else its id), summary (the paragraph after the title, at most
+ * A doc as listed: its id, title (the `# ` heading on its first non-blank line, else its id), summary (the paragraph after the title, at most
  * `SUMMARY_CHARS`), size in tokens (bytes / 3.5), whether it may be read whole (else by section only), and its file
  * on the server's machine (only for agents with Work on This device); or why it can't be read.
  */
@@ -79,7 +79,8 @@ export type DocsList = Static<typeof DocsList>;
 
 /**
  * One doc's text or one section's (`section`: the key answered); `chars` the requested span's size; with `part`, the
- * n-th of `parts` lossless pieces (`part` 0: the whole span, asked without a part); its file only with Work.
+ * n-th of `parts` lossless pieces of the decoded text (a UTF-8 byte order mark is no text; `part` 0: the whole span,
+ * asked without a part); its file only with Work.
  */
 export const DocText = obj({
 	kind: lit("text"),
