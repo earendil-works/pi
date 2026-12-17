@@ -253,4 +253,4 @@ or `openssl`, and the enrollment code on standard input, never on a command line
 - **Names:** the command (`p4` for now; `pi` is the coding agent) and the URL on pi.dev.
 - **pi-env per system for the server:** "both" downloads all eight daemons; fetching a remote system's daemon from
   dl when an SSH host first needs it would leave seven out.
-- **Analytics** (ERNDL-1795): pi.dev counts the script's downloads and Pi Roam servers send one `session_start` ping per active UTC day per server process (never with `PI_OFFLINE`); dl's downloads do not reach pi.dev.
+- **Analytics** (ERNDL-1795): pi.dev counts the script's downloads; dl's downloads do not reach pi.dev.
