@@ -54,6 +54,7 @@ export {
 	Connection,
 	type ConnectionFetch,
 	connectionFetch,
+	DaemonCommandsExecutionEnv,
 	envPathsOn,
 	LocalExecutionEnv,
 	openProcess,

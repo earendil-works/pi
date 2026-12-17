@@ -1,10 +1,27 @@
-// This device's mode (`local-mode.ts`): on Node without a daemon, Node with the daemon's `listFiles` with one, wholly
-// through the daemon under `PI_ROAM_LOCAL_PI_ENV=1`; the flag without a daemon throws, saying how to get one, and only
-// `1` sets it.
+// This device's mode (`local-mode.ts`): on Node without a daemon, Node with the daemon's listing with one, Node's files
+// with the daemon's commands on Windows, wholly through the daemon under `PI_ROAM_LOCAL_PI_ENV=1`; Windows and the flag
+// without a daemon throw, saying how to get one, and only `1` sets the flag. The environments of the mode with the
+// daemon's commands: files on Node, commands and listing through the daemon, ready once it answered (the failing
+// daemon's stand-in is a shell script, and `$PPID` reads 1 in Windows' shells: those cases run elsewhere). On Windows
+// the environments of a mode that runs commands on Node are refused.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { localMode } from "../local-mode.ts";
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import {
+	Connection,
+	DaemonCommandsExecutionEnv,
+	type ExecutionEnv,
+	LocalExecutionEnv,
+	NodeExecutionEnv,
+	openProcess,
+	piEnvDaemons,
+	RemoteExecutionEnv,
+} from "@earendil-works/p4/v1/worker";
+import { localMode, type ThisDeviceEnvs, thisDeviceEnvs } from "../local-mode.ts";
 
 const DAEMON = "/opt/pi-env/pi-env";
 
@@ -18,23 +35,125 @@ afterEach(() => {
 describe("This device's mode", () => {
 	it("is Node without a daemon, Node with the daemon's listing with one", () => {
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
-		assert.deepEqual(localMode(undefined), { kind: "node" });
-		assert.deepEqual(localMode(DAEMON), { kind: "listing", daemon: DAEMON });
+		assert.deepEqual(localMode(undefined, "linux"), { kind: "node" });
+		assert.deepEqual(localMode(DAEMON, "linux"), { kind: "listing", daemon: DAEMON });
+		assert.deepEqual(localMode(DAEMON, "darwin"), { kind: "listing", daemon: DAEMON });
 	});
 
-	it("is wholly the daemon under PI_ROAM_LOCAL_PI_ENV=1, and only for 1", () => {
+	it("is Node's files with the daemon's commands on Windows", () => {
+		delete process.env.PI_ROAM_LOCAL_PI_ENV;
+		assert.deepEqual(localMode(DAEMON, "win32"), { kind: "commands", daemon: DAEMON });
+	});
+
+	it("is wholly the daemon under PI_ROAM_LOCAL_PI_ENV=1, on Windows too, and only for 1", () => {
 		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
-		assert.deepEqual(localMode(DAEMON), { kind: "pi-env", daemon: DAEMON });
+		assert.deepEqual(localMode(DAEMON, "linux"), { kind: "pi-env", daemon: DAEMON });
+		assert.deepEqual(localMode(DAEMON, "win32"), { kind: "pi-env", daemon: DAEMON });
 		process.env.PI_ROAM_LOCAL_PI_ENV = "true";
-		assert.deepEqual(localMode(DAEMON), { kind: "listing", daemon: DAEMON });
+		assert.deepEqual(localMode(DAEMON, "linux"), { kind: "listing", daemon: DAEMON });
 	});
 
 	it("throws under the flag without a daemon, saying how to get one", () => {
 		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
 		assert.throws(
-			() => localMode(undefined),
-			/PI_ROAM_PI_ENV_DAEMONS.*npm run build:daemon/,
+			() => localMode(undefined, "linux"),
+			/PI_ROAM_LOCAL_PI_ENV=1 needs a pi-env daemon.*PI_ROAM_PI_ENV_DAEMONS.*npm run build:daemon/,
 			"the flag without a daemon throws",
 		);
+	});
+
+	it("throws on Windows without a daemon, saying how to get one", () => {
+		delete process.env.PI_ROAM_LOCAL_PI_ENV;
+		assert.throws(
+			() => localMode(undefined, "win32"),
+			/on Windows needs a pi-env daemon.*PI_ROAM_PI_ENV_DAEMONS.*npm run build:daemon/,
+			"Windows without a daemon throws",
+		);
+	});
+});
+
+/** pi-env's and Node's classes as a facet's API gives them. */
+const CLASSES = {
+	Connection,
+	DaemonCommandsExecutionEnv,
+	NodeExecutionEnv,
+	LocalExecutionEnv,
+	RemoteExecutionEnv,
+	openProcess,
+};
+
+/** Whether this machine runs Windows, where some of the cases can't show what they pin (the file's head). */
+const WINDOWS = process.platform === "win32";
+
+/** This machine's daemon, as the base finds it: the cases need one. */
+function daemon(): string {
+	const found = piEnvDaemons().local;
+	assert.ok(
+		found !== undefined,
+		"no pi-env daemon: set PI_ROAM_PI_ENV_DAEMONS, or run `npm run build:daemon` in packages/env",
+	);
+	return found;
+}
+
+/** The parent process of the shell `env` runs a command in: this process, or the daemon. */
+async function parentOf(env: ExecutionEnv): Promise<number> {
+	const output: string[] = [];
+	const ran = await env.exec("echo $PPID", { onOutput: (text) => output.push(text) }, context);
+	assert.ok(ran.ok && ran.value.exitCode === 0);
+	return Number(output.join("").trim());
+}
+
+describe("This device's environments with the daemon's commands", () => {
+	let dir: string;
+	let envs: ThisDeviceEnvs | undefined;
+
+	beforeEach(async () => {
+		dir = await realpath(await mkdtemp(join(tmpdir(), "p4-local-mode-")));
+	});
+
+	afterEach(async () => {
+		envs?.close();
+		envs = undefined;
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	it("run commands in the daemon, read files on Node, and list through the daemon", async () => {
+		envs = thisDeviceEnvs({ kind: "commands", daemon: daemon() }, CLASSES);
+		await envs.ready(undefined);
+		const env = envs.at(dir);
+		assert.ok(env instanceof DaemonCommandsExecutionEnv, "Node's files, the daemon's commands");
+		if (!WINDOWS) assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
+		assert.ok((await env.writeFile("a.txt", "a", context)).ok);
+		const listed = await env.listFiles!(dir, {}, context);
+		assert.ok(listed.ok);
+		assert.deepEqual(
+			listed.value.entries.map(({ path }) => path),
+			["a.txt"],
+		);
+	});
+
+	it("are ready once the daemon answered: one that can't start refuses them", { skip: WINDOWS }, async () => {
+		const script = join(dir, "daemons", "pi-env");
+		await mkdir(join(script, ".."));
+		await writeFile(script, "#!/bin/sh\nexit 3\n");
+		await chmod(script, 0o755);
+		envs = thisDeviceEnvs({ kind: "commands", daemon: script }, CLASSES);
+		await assert.rejects(
+			envs.ready(undefined),
+			/exited with code 3 before it was ready/,
+			"a daemon that can't start refuses them",
+		);
+	});
+});
+
+describe("This device's environments on Windows", { skip: !WINDOWS }, () => {
+	it("refuse the modes that run commands on Node", () => {
+		for (const mode of [{ kind: "node" }, { kind: "listing", daemon: DAEMON }] as const) {
+			assert.throws(
+				() => thisDeviceEnvs(mode, CLASSES),
+				/on Windows runs commands and programs only through pi-env's daemon/,
+				`mode ${mode.kind} refused on Windows`,
+			);
+		}
 	});
 });

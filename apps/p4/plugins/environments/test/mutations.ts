@@ -95,8 +95,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the flag without a daemon refuses the start",
 		file: `${E}/local-mode.ts`,
-		find: 'if (daemon === undefined) throw new Error(NO_DAEMON);\n\t\treturn { kind: "pi-env", daemon };',
-		replace: 'return { kind: "pi-env", daemon: daemon ?? "" };',
+		find: "if (daemon === undefined) throw new Error(FLAG_NEEDS_DAEMON);",
+		replace: "",
 		tests: LOCAL_MODE,
 		fails: "the flag without a daemon throws",
 	},
@@ -107,6 +107,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "new classes.LocalExecutionEnv({ cwd, connection })",
 		tests: [...THIS_DEVICE, ...WORKER],
 		fails: "the remote path",
+	},
+	{
+		rule: "This device on Windows needs a daemon",
+		file: `${E}/local-mode.ts`,
+		find: 'if (platform === "win32") {',
+		replace: 'if (platform === "win32" && daemon !== undefined) {',
+		tests: LOCAL_MODE,
+		fails: "Windows without a daemon throws",
+	},
+	{
+		rule: "This device on Windows runs its commands in the daemon",
+		file: `${E}/local-mode.ts`,
+		find: "new classes.DaemonCommandsExecutionEnv({ cwd, connection })",
+		replace: "new classes.LocalExecutionEnv({ cwd, connection })",
+		tests: LOCAL_MODE,
+		fails: "Node's files, the daemon's commands",
+	},
+	{
+		rule: "This device with the daemon's commands is ready once the daemon answered",
+		file: `${E}/local-mode.ts`,
+		find: 'if (mode.kind !== "listing") await connection.info(signal);',
+		replace: 'if (mode.kind === "pi-env") await connection.info(signal);',
+		tests: LOCAL_MODE,
+		fails: "a daemon that can't start refuses them",
 	},
 	{
 		rule: "This device's listing mode is Node with the daemon's listFiles, on the worker",
@@ -240,9 +264,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the worker's folders share one daemon connection",
 		file: `${E}/local-mode.ts`,
-		find: "at: (cwd) => new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd }),",
-		replace:
-			"at: (cwd) =>\n\t\t\t\t\tnew classes.RemoteExecutionEnv({ connection: new classes.Connection({ command: [mode.daemon] }), id: THIS_DEVICE_FILES, cwd }),",
+		find: "at: (cwd) => daemonEnv(mode, connection, classes, cwd),",
+		replace: "at: (cwd) => daemonEnv(mode, new classes.Connection({ command: [mode.daemon] }), classes, cwd),",
 		tests: WORKER,
 		fails: "one daemon for both folders",
 	},

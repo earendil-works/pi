@@ -369,6 +369,7 @@ describe("the entry points", () => {
 		assert.deepEqual(own(server, http, ai, durable), [
 			"ConfigFiles",
 			"Connection",
+			"DaemonCommandsExecutionEnv",
 			"FileError",
 			"FileSyncStateStore",
 			"FileSystemSyncRemote",
@@ -542,6 +543,7 @@ describe("the entry points", () => {
 			"CODEMODE_TOOL_NAME",
 			"CodemodeSandbox",
 			"Connection",
+			"DaemonCommandsExecutionEnv",
 			"FileSyncStateStore",
 			"FlushScheduler",
 			"LocalExecutionEnv",

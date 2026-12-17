@@ -1,16 +1,15 @@
 // This device on the server (`this-device.ts`, `local-mode.ts`, target §7), reached through the keeper as server code
 // reaches it: without `PI_ROAM_LOCAL_PI_ENV`, Node with `listFiles` through this machine's daemon
-// (`LocalExecutionEnv`); with `PI_ROAM_LOCAL_PI_ENV=1`, wholly through the daemon (`RemoteExecutionEnv`: its commands
-// run in the daemon); a daemon that exits before its `hello` makes This device `unavailable` for a person holding it,
-// and a working one at the next reach makes it `ready` again; with no daemon (`PI_ROAM_PI_ENV_DAEMONS` on an empty
-// directory: the only place then), Node without `listFiles`, and under the flag the server doesn't start (the
-// environments plugin's setup throws). The daemon is this checkout's (`npm run build:daemon` in packages/env) or
-// `PI_ROAM_PI_ENV_DAEMONS`'s. Its kept terminals go through the daemon in both modes that have one, and none on Node
-// without one; a kept terminal's program outlives the keeper's connection: the next connection lists it and attaches to
-// it. On Windows the same, but what it can't show there: a command's parent (its shells don't name it: `$PPID` reads 1)
-// and a failing daemon (its stand-in is a shell script). Windows' LOCALAPPDATA places uploads and scratch only for the
-// profile's own home.
-
+// (`LocalExecutionEnv`; on Windows `DaemonCommandsExecutionEnv`: its commands go through the daemon too); with `PI_ROAM_LOCAL_PI_ENV=1`, wholly
+// through the daemon (`RemoteExecutionEnv`: its commands run in the daemon); a daemon that exits before its `hello`
+// makes This device `unavailable` for a person holding it, and a working one at the next reach makes it `ready` again;
+// with no daemon (`PI_ROAM_PI_ENV_DAEMONS` on an empty directory: the only place then), Node without `listFiles`, and
+// under the flag or on Windows the server doesn't start (the environments plugin's setup throws). The daemon is this
+// checkout's (`npm run build:daemon` in packages/env) or `PI_ROAM_PI_ENV_DAEMONS`'s. Its kept terminals go through the
+// daemon in every mode that has one, and none on Node without one; a kept terminal's program outlives the keeper's
+// connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show there: a
+// command's parent (its shells don't name it: `$PPID` reads 1) and a failing daemon (its stand-in is a shell script).
+// Windows' LOCALAPPDATA places uploads and scratch only for the profile's own home.
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,17 +136,21 @@ describe("This device's host", () => {
 		assert.deepEqual(hidden, [join(dir, "real-data"), join(dir, "state")], "placed at the connect");
 	});
 
-	it("is Node without a daemon (PI_ROAM_PI_ENV_DAEMONS on a directory without one): no listFiles", async () => {
-		process.env.PI_ROAM_PI_ENV_DAEMONS = dir;
-		delete process.env.PI_ROAM_LOCAL_PI_ENV;
-		const { env, terminals } = await reach(await start());
-		assert.equal(terminals, undefined, "no kept terminals without a daemon");
-		assert.equal(env.listFiles, undefined, "no listFiles without a daemon");
-		assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node, no daemon");
-		if (!WINDOWS) assert.equal(await parentOf(env), process.pid);
-	});
+	it(
+		"is Node without a daemon (PI_ROAM_PI_ENV_DAEMONS on a directory without one): no listFiles",
+		{ skip: WINDOWS },
+		async () => {
+			process.env.PI_ROAM_PI_ENV_DAEMONS = dir;
+			delete process.env.PI_ROAM_LOCAL_PI_ENV;
+			const { env, terminals } = await reach(await start());
+			assert.equal(terminals, undefined, "no kept terminals without a daemon");
+			assert.equal(env.listFiles, undefined, "no listFiles without a daemon");
+			assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node, no daemon");
+			assert.equal(await parentOf(env), process.pid);
+		},
+	);
 
-	it("is Node with the daemon's listFiles without the flag: commands run in the server's own process tree", async () => {
+	it("is Node with the daemon's listFiles without the flag: commands run in the server's own process tree, on Windows in the daemon", async () => {
 		daemon();
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const { env, terminals } = await reach(await start());
@@ -262,7 +265,7 @@ describe("This device's status", () => {
 	);
 });
 
-describe("the flag without a daemon", () => {
+describe("a start that needs a daemon and has none", () => {
 	it("refuses the server's start: PI_ROAM_PI_ENV_DAEMONS on a directory without one, PI_ROAM_LOCAL_PI_ENV=1", async () => {
 		process.env.PI_ROAM_PI_ENV_DAEMONS = dir;
 		process.env.PI_ROAM_LOCAL_PI_ENV = "1";
@@ -272,6 +275,20 @@ describe("the flag without a daemon", () => {
 		);
 		assert.match(messagesOf(refused), /PI_ROAM_LOCAL_PI_ENV=1 needs a pi-env daemon/, "the server doesn't start");
 	});
+
+	it(
+		"refuses the server's start on Windows: PI_ROAM_PI_ENV_DAEMONS on a directory without one",
+		{ skip: !WINDOWS },
+		async () => {
+			process.env.PI_ROAM_PI_ENV_DAEMONS = dir;
+			delete process.env.PI_ROAM_LOCAL_PI_ENV;
+			const refused = await start().then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+			assert.match(messagesOf(refused), /on Windows needs a pi-env daemon/, "the server doesn't start");
+		},
+	);
 });
 
 /** The messages of `error` and its causes, one per line: a load's failure wraps the setup's. */

@@ -11,8 +11,9 @@ machine `npm run build:daemon` in `packages/env` (cargo); elsewhere prebuilt onl
 set to a directory laid out as pi-env's `bin/` (the published pi-env's `bin/` at the version Pi Roam pins); set, it is
 the only place looked at. A test that needs one and finds none fails, saying so; no test builds one. A change to This
 device or Files runs the environments and Files suites a second time with `PI_ROAM_LOCAL_PI_ENV=1`: This device then
-goes wholly through the daemon, the path remote machines take. A test that pins a mode sets the variable around its
-server's start itself.
+goes wholly through the daemon, the path remote machines take. On Windows every test of This device needs the daemon:
+its commands go through it there, and a start without one is refused. A test that pins a mode sets the variable around
+its server's start itself.
 
 | Command (in `apps/p4`) | What |
 | --- | --- |

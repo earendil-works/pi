@@ -11,7 +11,8 @@
 // running. Only what left the group is not reached.
 //
 // Windows has no process groups and `taskkill /T` can't find a tree whose root exited: a program there needs pi-env's
-// daemon (its job object).
+// daemon (its job object). This device's modes never start one here on Windows (`local-mode.ts`); a start there is
+// refused all the same, so a change that lets one through fails loudly instead of leaking programs.
 
 import { type ChildProcess, type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Socket } from "node:net";

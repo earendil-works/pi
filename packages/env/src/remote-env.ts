@@ -7,7 +7,7 @@ import {
 	type BinaryReader,
 	type DirReader,
 	type ExecutionEnv,
-	ExecutionError,
+	type ExecutionError,
 	err,
 	type FileChange,
 	FileError,
@@ -23,21 +23,18 @@ import {
 	type Result,
 	type ShellExecOptions,
 	type ShellExecResult,
-	type ShellOutputInfo,
-	type ShellOutputSkip,
 	StreamDecoder,
 	type TextLine,
 	type TextLineReader,
 	type WatchTarget,
 } from "@earendil-works/pi-durable/env";
 import { type Connection, type Json, nodePlatform, RemoteError, type RemoteInfo } from "./connection.ts";
+import { DaemonCommands } from "./daemon-commands.ts";
 import { abortResult, toFileError } from "./errors.ts";
 import { openFileSearchOver } from "./file-search.ts";
 import { listFilesOver } from "./list-files.ts";
 import { RemoteWatcher, type RemoteWatchOptions } from "./watch.ts";
 
-const MAX_TIMEOUT_MS = 2_147_483_647;
-const MAX_TIMEOUT_SECONDS = MAX_TIMEOUT_MS / 1000;
 /** Bytes per `pread` request of a binary reader; several are in flight at once. */
 const READ_CHUNK = 256 * 1024;
 const READ_DEPTH = 8;
@@ -356,18 +353,14 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 	readonly id: string;
 	cwd: string;
 	readonly connection: Connection;
-	readonly #shellPath: string | undefined;
-	readonly #shellEnv: Record<string, string> | undefined;
 	readonly #watchOptions: RemoteWatchOptions;
-	/** Running commands this environment started, for `cleanup()`. */
-	readonly #running = new Map<number, number>();
+	readonly #commands: DaemonCommands;
 
 	constructor(options: RemoteExecutionEnvOptions) {
 		this.id = options.id;
 		this.cwd = options.cwd;
 		this.connection = options.connection;
-		this.#shellPath = options.shellPath;
-		this.#shellEnv = options.shellEnv;
+		this.#commands = new DaemonCommands(options.connection, options);
 		this.#watchOptions = options.watch ?? {};
 	}
 
@@ -897,118 +890,17 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 		options: ShellExecOptions | undefined,
 		context: Context,
 	): Promise<Result<ShellExecResult, ExecutionError>> {
-		const signal = context.abortSignal;
-		if (signal?.aborted) return err(new ExecutionError("aborted", "aborted"));
-		const timeout = options?.timeout;
-		if (timeout !== undefined) {
-			if (!Number.isFinite(timeout) || timeout <= 0) {
-				return err(new ExecutionError("timeout", "Invalid timeout: must be a finite number of seconds"));
-			}
-			if (timeout * 1000 > MAX_TIMEOUT_MS) {
-				return err(new ExecutionError("timeout", `Invalid timeout: maximum is ${MAX_TIMEOUT_SECONDS} seconds`));
-			}
-		}
-		const inheritEnv = options?.inheritEnv ?? true;
-		const env: Record<string, string> = {};
-		for (const [key, value] of Object.entries(
-			inheritEnv ? { ...this.#shellEnv, ...options?.env } : { ...options?.env },
-		)) {
-			if (value !== undefined) env[key.toWellFormed()] = value;
-		}
-		let callbackError: ExecutionError | undefined;
-		let timedOut = false;
-		let settled = false;
-		let running: number | undefined;
-		const controller = new AbortController();
-		const onAbort = () => controller.abort();
-		signal?.addEventListener("abort", onAbort, { once: true });
-		// The daemon enforces the timeout once it runs the command. This timer also covers starting the connection and a
-		// daemon that stopped answering (a rebooting host), so the call ends on time whatever the remote host does.
-		const timer =
-			timeout === undefined
-				? undefined
-				: setTimeout(() => {
-						if (controller.signal.aborted) return;
-						timedOut = true;
-						controller.abort();
-					}, timeout * 1000);
-		const stopped = () =>
-			timedOut ? new ExecutionError("timeout", `timeout:${timeout}`) : new ExecutionError("aborted", "aborted");
-		try {
-			let cwd: string;
-			try {
-				cwd = options?.cwd ? await this.#resolve(options.cwd, controller.signal) : this.cwd;
-			} catch (error) {
-				if (controller.signal.aborted) return err(stopped());
-				return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
-			}
-			if (controller.signal.aborted) return err(stopped());
-			const { json } = await this.connection.request(
-				"exec",
-				{
-					...(typeof command === "string" ? { command } : { argv: [...command] }),
-					cwd,
-					env,
-					inheritEnv,
-					...(this.#shellPath === undefined ? {} : { shellPath: this.#shellPath }),
-					...(timeout === undefined ? {} : { timeoutMs: timeout * 1000 }),
-					...(options?.spill === undefined ? {} : { spill: options.spill }),
-					...(options?.window === undefined ? {} : { window: options.window }),
-				},
-				{
-					signal: controller.signal,
-					onStart: (requestId, session) => {
-						running = requestId;
-						this.#running.set(requestId, session);
-					},
-					onEvent: (event, payload) => {
-						if (settled || callbackError !== undefined || event.kind !== "output") return;
-						const text = Buffer.from(payload.buffer, payload.byteOffset, payload.length).toString("utf8");
-						if (text === "" || options?.onOutput === undefined) return;
-						const info: ShellOutputInfo = { stream: event.stream === "stderr" ? "stderr" : "stdout" };
-						if (event.skipped !== undefined) info.skipped = event.skipped as ShellOutputSkip;
-						try {
-							options.onOutput(text, context, info);
-						} catch (error) {
-							const cause = error instanceof Error ? error : new Error(String(error));
-							callbackError = new ExecutionError("callback_error", cause.message, cause);
-							controller.abort();
-						}
-					},
-				},
-			);
-			if (callbackError) return err(callbackError);
-			return ok({
-				exitCode: json.exitCode as number,
-				...(typeof json.spillPath === "string" ? { spillPath: json.spillPath } : {}),
-			});
-		} catch (error) {
-			if (callbackError) return err(callbackError);
-			if (!(error instanceof RemoteError)) {
-				return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
-			}
-			const failure =
-				error.code === "timeout"
-					? new ExecutionError("timeout", `timeout:${timeout}`)
-					: error.code === "aborted"
-						? stopped()
-						: error.code === "shell_unavailable" || error.code === "spawn_error"
-							? new ExecutionError(error.code, error.message)
-							: new ExecutionError("unknown", error.message);
-			if (typeof error.fields.spillPath === "string") failure.spillPath = error.fields.spillPath;
-			return err(failure);
-		} finally {
-			settled = true;
-			clearTimeout(timer);
-			signal?.removeEventListener("abort", onAbort);
-			if (running !== undefined) this.#running.delete(running);
-		}
+		const cwd = options?.cwd;
+		return this.#commands.exec(
+			command,
+			options,
+			async (signal) => (cwd ? this.#resolve(cwd, signal) : this.cwd),
+			context,
+		);
 	}
 
 	async cleanup(_context: Context): Promise<void> {
-		// Kill without aborting, so the commands settle with their killed status, as `NodeExecutionEnv` does.
-		for (const [id, session] of this.#running) this.connection.kill(id, session);
-		this.#running.clear();
+		this.#commands.cleanup();
 	}
 }
 
