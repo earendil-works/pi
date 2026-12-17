@@ -21,7 +21,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   test/               one test file per source file
   README.md           what it does, for people choosing plugins: a `# Title` line and a paragraph (required)
   CHANGELOG.md        its releases, `## [1.3.0]` headings (optional)
-  docs/<topic>.md     more pages, shown on its page and to the agents (optional; ERNDL-1838 and ERNDL-1835, planned)
+  docs/<topic>.md     more pages, shown on its page and to the agents (optional)
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.

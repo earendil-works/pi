@@ -1,8 +1,8 @@
 // The docs the docs plugin serves, found at each call: the base's shipped docs (`pi:<topic>`), then every chosen
-// plugin's README (its name) and `docs/<topic>.md` (`<name>:<topic>`), on or off, from the last judged discovery's rows.
-// Nothing is kept: a doc edited, added or removed shows at the next call, no apply needed. A doc is read only by an id
-// the finding resolves, never by a path the caller gives; every file goes through the base's plugin-file reader. Paths
-// go only to agents with Work on This device.
+// plugin's README (its name) and `docs/<topic>.md` (`<name>:<topic>`), on or off, from the last judged discovery's
+// rows. Nothing is kept: a doc edited, added or removed shows at the next call, no apply needed. A doc is read only by
+// an id the finding resolves, never by a path the caller gives; every file goes through the base's plugin-file reader.
+// Paths go only to agents with Work on This device.
 
 import {
 	ChordError,
@@ -55,8 +55,11 @@ export async function listDocs(
 		if (row !== undefined) base.push(row);
 	}
 	const listed: PluginDocs[] = [];
-	for (const chosen of chosenPlugins(plugins.rows, prefix))
+	for (const chosen of chosenPlugins(plugins.rows, prefix)) {
+		// A plugin without README or `docs/` opens nothing, so the reader's own checks never see a Stop.
+		context.abortSignal?.throwIfAborted();
 		listed.push(await pluginDocs(plugins, chosen, work, context));
+	}
 	return { base, plugins: listed };
 }
 
@@ -184,20 +187,19 @@ function fileDoc(doc: DocId, location: PluginLocation, file: PluginFile, named: 
  * shown.
  */
 export async function readDoc(
-	plugins: FoundPlugins,
+	rows: PluginRows,
 	{ doc, section, part }: ReadArgs,
 	work: boolean,
 	context: Context,
 ): Promise<DocText> {
-	const found = await resolve(plugins.rows, doc, context);
+	const found = await resolve(rows, doc, context);
 	if (section === undefined && !found.whole)
 		throw invalid(
 			"args",
 			`docs: ${doc} is read by section: ${DOCS_READ}({ doc: "${doc}", outline: true }) lists them`,
 		);
 	const text = await wholeText(found, context);
-	const tree = treeOf(text);
-	const span = section === undefined ? undefined : sectionOf(tree, section, found.whole);
+	const span = section === undefined ? undefined : sectionOf(treeOf(text), section, found.whole);
 	const answered = span === undefined ? text : text.slice(span.start, span.end);
 	const piece =
 		part === undefined ? { text: answered, parts: partsOf(answered), part: 0 } : { ...partOf(answered, part), part };
@@ -205,7 +207,7 @@ export async function readDoc(
 	return {
 		kind: "text",
 		doc,
-		title: found.named?.title ?? headOf(text, doc).title,
+		title: found.named?.title ?? titleOf(text, doc),
 		...(span === undefined ? {} : { section: span.key }),
 		chars: answered.length,
 		part: piece.part,
@@ -217,22 +219,33 @@ export async function readDoc(
 
 /** Page `page` (1 when none) of doc `doc`'s outline: its headings with their keys and sizes. */
 export async function outlineDoc(
-	plugins: FoundPlugins,
+	rows: PluginRows,
 	{ doc, page }: { readonly doc: DocId; readonly page?: number },
 	context: Context,
 ): Promise<DocOutline> {
-	const found = await resolve(plugins.rows, doc, context);
+	const found = await resolve(rows, doc, context);
 	const text = await wholeText(found, context);
-	const title = found.named?.title ?? headOf(text, doc).title;
+	const title = found.named?.title ?? titleOf(text, doc);
 	return { ...outlineOf(doc, title, treeOf(text), found.whole, page ?? 1), doc };
 }
 
-/** The doc `doc` names now, or the refusal naming a near id (one `.` for `:` or back) when there is one. */
+/** A doc's title from its head (the start `headOf` reads in a listing), not its whole text. */
+function titleOf(text: string, doc: DocId): string {
+	return headOf(text.slice(0, HEAD_BYTES), doc).title;
+}
+
+/**
+ * The doc `doc` names now, or the refusal naming a near id (one `.` for `:` or back) when one names a doc that is there
+ * (a README a plugin has none of is no near id).
+ */
 async function resolve(rows: PluginRows, doc: DocId, context: Context): Promise<Found> {
 	const found = await lookUp(rows, doc, context);
 	if (found !== undefined) return found;
 	let near: string | undefined;
-	for (const id of nearIds(doc)) if ((await lookUp(rows, id, context)) !== undefined) near ??= id;
+	for (const id of nearIds(doc)) {
+		const candidate = near === undefined ? await lookUp(rows, id, context) : undefined;
+		if (candidate !== undefined && (await candidate.stat(context)).kind !== "none") near = id;
+	}
 	throw invalid(
 		"args",
 		`docs: no doc "${doc}"${near === undefined ? "" : ` (did you mean "${near}"?)`}: ${DOCS_LIST} lists the docs`,

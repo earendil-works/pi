@@ -1,18 +1,22 @@
 // The docs object on the server (`server.ts`, `docs-found.ts`): a session's worker lists the base's shipped docs in
 // their reading order, each with its title, summary and size, then every chosen plugin by name with its manifest's
 // title and description and its Plugins page state (a plugin edited and not applied: changed), its README (the
-// manifest's words) and its `docs/` topics; `prefix` narrows the plugins. A person and the server are refused. Paths and
-// folders on This device go only to a session whose agents hold Work there, asked at each call (This device hidden in
-// the session: none). A topic that can't be read is a row saying why (a link out of the folder, a FIFO, not UTF-8, a
+// manifest's words) and its `docs/` topics; `prefix` narrows the plugins. A person and the server are refused. Paths
+// and folders on This device go only to a session whose agents hold Work there, asked at each call (This device hidden
+// in the session: none). A topic that can't be read is a row saying why (a link out of the folder, a FIFO, not UTF-8, a
 // folder), and the rest is listed; a 2 MB topic is listed by its head, a character cut at the head's end dropped;
 // repeated lists keep no descriptor open. A README added or removed shows at the next call, no apply. Of one name in
 // both owner roots, the Pi's own copy is listed and read. A plugin switched off is listed off, its docs still read;
-// switched on again, loaded (the pending states are `entryState`'s own: `plugins/control/test/plugin-states.test.ts`). A section-only
-// doc is refused whole and read by section; a topic is read only while its plugin's `docs/` lists it; an unknown id
-// is refused naming a near one; an outline answers the headings.
+// switched on again, loaded; one failing only on a session's worker, failed. The pending states (off but not removed
+// yet, on but not delivered yet) are `entryState`'s own (`plugins/control/test/plugin-states.test.ts`): a list passes
+// it the same five values the Plugins page reads, and a real server holds neither state on demand. A read or an outline
+// of one plugin's topic locates only that plugin's folder, walks no rows and reads none of the Plugins page's state. A
+// list stops on Stop between plugins. A near id is suggested only for a doc that is there. A section-only doc is
+// refused whole and read by section; a topic is read only while its plugin's `docs/` lists it; an unknown id is refused
+// naming a near one; an outline answers the headings.
 //
-// One server for the file: each case reads its own plugin's docs or the shipped ones; the one that edits a plugin
-// edits only its own (`edited`), whose state no other case reads.
+// One server for the file: each case reads its own plugin's docs or the shipped ones; the one that edits a plugin edits
+// only its own (`edited`), whose state no other case reads.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -22,10 +26,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { promisify } from "node:util";
-import { type Ctx, BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	type P4Principal,
+	until,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	person,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -34,6 +46,7 @@ import {
 	testServer,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
+import { listDocs } from "../docs-found.ts";
 import { type DocId, type DocRow, Docs, type DocsList, type PluginDocs } from "../own.ts";
 
 const run = promisify(execFile);
@@ -333,6 +346,77 @@ describe("pi.docs.docs", () => {
 		assert.equal(pluginOf(await list(), "test.docs-switched").state.kind, "loaded");
 	});
 
+	it("reads one plugin's topic by its name alone: no other plugin's folder, no rows walked, no Plugins page state", async (test) => {
+		const plugins = (await t.host.registry(ServerRuntime, context)).value.plugins;
+		const state = (["marks", "failures", "applied", "owed", "projection"] as const).map((name) => ({
+			name,
+			calls: test.mock.method(plugins, name).mock,
+		}));
+		const located: string[] = [];
+		let walked = 0;
+		const rows = plugins.rows;
+		test.mock.method(plugins, "rows", () => {
+			const real = rows();
+			return {
+				...real,
+				get all() {
+					walked++;
+					return real.all;
+				},
+				location: (plugin: Parameters<typeof real.location>[0], root?: string) => {
+					located.push(plugin);
+					return real.location(plugin, root);
+				},
+			};
+		});
+		assert.equal((await read({ doc: "test.docs-probe:guide" })).title, "Guide");
+		assert.equal((await outline("test.docs-probe:guide")).headings.length, 2);
+		const probeRow = rows().byName(ids.plugin("test.docs-probe"))!;
+		assert.deepEqual(new Set(located), new Set([probeRow.plugin]), "only the read plugin's folder");
+		assert.equal(walked, 0, "no walk of the rows");
+		assert.deepEqual(
+			state.filter(({ calls }) => calls.callCount() > 0).map(({ name }) => name),
+			[],
+			"none of the Plugins page's state",
+		);
+	});
+
+	it("lists a plugin failing only on a session's worker as failed", async () => {
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const plugin = runtime.plugins.rows().byName(ids.plugin("test.docs-probe"))!.plugin;
+		const session = ids.session("docs-failing");
+		runtime.workerReported(session, {
+			kind: "ready",
+			incarnation: 1,
+			report: { failed: [{ plugin, error: new Error("fails on a worker only") }] },
+		});
+		try {
+			assert.equal(pluginOf(await list(), "test.docs-probe").state.kind, "failed");
+		} finally {
+			runtime.workerReported(session, { kind: "exited", incarnation: 1 });
+		}
+		assert.notEqual(pluginOf(await list(), "test.docs-probe").state.kind, "failed");
+	});
+
+	it("stops a list on Stop between plugins, also past plugins that open no file", async () => {
+		const rows = (await t.host.registry(ServerRuntime, context)).value.plugins.rows();
+		const stop = withCancel(context);
+		const visited: string[] = [];
+		const found = {
+			rows: {
+				...rows,
+				location: (plugin: Parameters<typeof rows.location>[0], root?: string) => {
+					visited.push(plugin);
+					stop.cancel();
+					return rows.location(plugin, root);
+				},
+			},
+			stateOf: () => ({ kind: "loaded" }) as const,
+		};
+		await assert.rejects(listDocs(found, "test.docs-", false, stop.context));
+		assert.equal(visited.length, 1, visited.join(", "));
+	});
+
 	it("refuses a person and the server", async () => {
 		const leo = await person(t, { name: "Leo" }, context);
 		for (const principal of [leo, { kind: "server" } as const])
@@ -395,6 +479,8 @@ describe("pi.docs.docs", () => {
 			["pi.recipes", ' (did you mean "pi:recipes"?)'],
 			["pi:docs", ' (did you mean "pi.docs"?)'],
 			["test.docs-probe.guide", ' (did you mean "test.docs-probe:guide"?)'],
+			["test:docs-probe", ' (did you mean "test.docs-probe"?)'],
+			["test:docs-edited", ""],
 			["test.docs-probe:Guide", ""],
 			["pi:process", ""],
 			["../docs/process", ""],

@@ -4,9 +4,11 @@
 // list the docs and read Pi Roam's overview, an outline and a section by its key, a part of a long doc whole under the
 // script answer's limit, the API reference's outline in one page; a plugin's topic of 5,000 headings pages its outline,
 // each page whole under the script answer's limit, the keys of all pages joined h1 to h5000 with no gap or repeat; an
-// unknown doc is refused naming where the ids are.
+// unknown doc is refused naming where the ids are. A first start with no family folder (its shared plugin root absent)
+// lists all the same.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +57,13 @@ before(async () => {
 	);
 	const headings = Array.from({ length: HEADINGS }, (_, index) => `## Heading number ${index + 1}\n\nText.\n`);
 	await writeFile(join(plugin, "docs", "headings.md"), `# Headings\n\n${headings.join("\n")}`);
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, plugin], leaveOut: harnessBuiltIns("docs") }, context);
+	// A family folder that isn't there (a first start): its shared plugin root stays absent, and the docs list all
+	// the same.
+	const sharedRoot = join(root, "no-config", "plugins");
+	t = await testServer(
+		{ plugins: [TEST_MODEL_PROVIDER, plugin], leaveOut: harnessBuiltIns("docs"), sharedRoot },
+		context,
+	);
 	h = await testHarness(t, { plugins: [DOCS] }, context);
 });
 
@@ -112,7 +120,8 @@ describe("the agents' identity and docs", () => {
 		assert.ok((await script('return api("docs");')).includes("start: pi:pi-roam"));
 	});
 
-	it("lists the docs and reads Pi Roam's overview", async () => {
+	it("lists the docs and reads Pi Roam's overview, with no family folder on the machine", async () => {
+		assert.equal(existsSync(join(root, "no-config")), false, "no family folder");
 		const read = await returned<{ listed: string[]; title: string; text: string }>(
 			"const listed = await tools.docs__list({});\n" +
 				"const read = await tools.docs__read({ doc: 'pi:pi-roam' });\n" +
