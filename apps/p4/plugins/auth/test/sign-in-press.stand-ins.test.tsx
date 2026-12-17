@@ -316,7 +316,10 @@ describe("the press with several methods", () => {
 		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
 		await opened.screen.findByRole("button", { name: "Sign in with your browser" });
 		assert.deepEqual(methodRows(), ["oauth", "key"]);
-		assert.equal(document.activeElement, opened.screen.getByRole("button", { name: "Sign in with your browser" }));
+		assert.ok(
+			document.activeElement === opened.screen.getByRole("button", { name: "Sign in with your browser" }),
+			"the first method focused",
+		);
 		await opened.user.keyboard("{Escape}");
 		await opened.screen.findByRole("button", { name: "Sign in with OpenRouter" });
 		assert.deepEqual(methodRows(), []);
