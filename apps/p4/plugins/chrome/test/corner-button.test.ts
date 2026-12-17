@@ -117,7 +117,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	it("opens the coding app, a global app, at the current place, its rail rooted at Pi", async () => {
 		// The coding app kept (Home left out): the owner on Pi with the test app's whole-page view.
 		const page = await openPage(
-			{ plugins: ["test/plugins/test-app"], leaveOut: ["home"], as: owner, viewport: DESKTOP },
+			{ plugins: ["test/plugins/test-app"], leaveOut: ["home", "onboarding"], as: owner, viewport: DESKTOP },
 			context,
 		);
 		try {

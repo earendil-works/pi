@@ -262,6 +262,12 @@
 	margin-block-start: var(--semantic-dimension-space-gap-small);
 }
 
+/* No room where its parts draw nothing here (the onboarding's in a session's own composer): each part keeps its entry,
+ * empty. */
+.below:not(:has(> * > *)) {
+	display: none;
+}
+
 /* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
 .entry {
 	display: contents;

@@ -84,9 +84,12 @@ export async function paging(
 	const name = options.name ?? who;
 	let tree: Tree | undefined;
 	// The built-in apps left out under the chrome: home's global apps are the test app's (`p4-test-app.global`, then
-	// `test-home`), and no install default is offered.
+	// `test-home`), and no install default is offered; the onboarding goes with Home (it contributes Home's parts).
 	const leaveOut = [
-		...new Set([...(options.chrome === true ? WITHOUT_APPS : ["chrome", "home"]), ...(options.leaveOut ?? [])]),
+		...new Set([
+			...(options.chrome === true ? WITHOUT_APPS : ["chrome", "home", "onboarding"]),
+			...(options.leaveOut ?? []),
+		]),
 	];
 	const coding = !leaveOut.includes("coding");
 	const page = await openPage(

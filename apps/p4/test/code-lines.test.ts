@@ -22,7 +22,7 @@ const colored = (index: number) =>
 
 async function probe(path: string) {
 	const page = await openPage(
-		{ plugins: [CODE_PROBE], leaveOut: ["chrome", "home"], as: owner, viewport: DESKTOP },
+		{ plugins: [CODE_PROBE], leaveOut: ["chrome", "home", "onboarding"], as: owner, viewport: DESKTOP },
 		context,
 	);
 	await page.open(path);
