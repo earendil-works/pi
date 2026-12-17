@@ -28,7 +28,7 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const close = text(messages.message("close"));
 	const content = (Title: FrameTitle, Close: FrameClose) => (
 		<>
-			<Stack align="center" direction="row" gap="auto">
+			<Stack align="start" direction="row" gap="auto">
 				{icon ? (
 					<Stack align="center" direction="row" gap="small">
 						{icon}
