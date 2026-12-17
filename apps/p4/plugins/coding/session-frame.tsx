@@ -51,6 +51,7 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, type StoredArea, TRANSCRIPT } from "./area-grid.ts";
@@ -121,20 +122,28 @@ export function RoutedSessionFrame({
 	useEffect(() => {
 		if (denied) remove();
 	}, [denied, remove]);
-	// A message in another conversation than the main one (a subagent's): that conversation's tab revealing it, in place
-	// of the address (a step back would land on it again).
+	// A message in another conversation than the main one (a subagent's): that conversation's tab, in place of the
+	// address (a step back would land on it again), revealing it once the tab is the view shown: handed over earlier, a
+	// tab open already would reveal it while hidden behind the transcript the message's address shows, and count it done.
 	const other =
 		route.value.kind === "message" && main !== undefined && route.value.conversation !== main
 			? route.value
 			: undefined;
 	const host = useHost();
 	const screen = useScreenId();
+	const handing = useRef<{ readonly conversation: ConversationKey; readonly entry: EntryId } | undefined>(undefined);
 	useEffect(() => {
 		const entry = parts?.side.find((part) => part.part === SubagentPane.part);
 		if (other === undefined || entry === undefined) return;
-		slotOf(host, SubagentReveal, revealKey(session, other.conversation)).set({ entry: other.entry, screen });
+		handing.current = { conversation: other.conversation, entry: other.entry };
 		route.replace({ kind: "side", part: entry.part }, entry.pieceOf(other.conversation));
-	}, [other, parts, route, host, session, screen]);
+	}, [other, parts, route]);
+	useEffect(() => {
+		const handed = handing.current;
+		if (handed === undefined || route.value.kind !== "side" || route.value.part !== SubagentPane.part) return;
+		handing.current = undefined;
+		slotOf(host, SubagentReveal, revealKey(session, handed.conversation)).set({ entry: handed.entry, screen });
+	}, [route, host, session, screen]);
 	if (denied) return <NotAvailable />;
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	// The session's agent thing refused or failed: no conversation to show, said so instead of loading for good.

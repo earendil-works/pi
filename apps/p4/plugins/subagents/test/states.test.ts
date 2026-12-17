@@ -30,12 +30,13 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("${root} [data-subagents-bar]") === null`);
 				await w.page.open(HOSTS[1]!.address(w, `/-/~side/pi.subagents.pane/${reviewer}`));
 				const pane = `[data-subagents-pane="${reviewer}"]`;
+				const inPane = (selector: string) => `document.querySelector(${JSON.stringify(`${pane} ${selector}`)})`;
 				await browser.wait(
-					`document.querySelector('${pane} [data-composer-state]')?.textContent.includes("Sending restores this subagent")`,
+					`${inPane("[data-composer-state]")}?.textContent.includes("Sending restores this subagent")`,
 				);
 				// Its model and thinking are shown, never the pickers' loading skeletons.
 				await browser.wait(
-					`document.querySelector('${pane} [data-composer] [data-providers-picker]') !== null && document.querySelector("${pane} [data-composer] [data-providers-picker='loading']") === null`,
+					`${inPane("[data-composer] [data-providers-picker]")} !== null && ${inPane("[data-composer] [data-providers-picker='loading']")} === null`,
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
