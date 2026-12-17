@@ -1,0 +1,449 @@
+/* The Session Info pane's look: its bar, its sections' blocks, figures, tables and the trace's waterfall. */
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border-bottom: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.tabs {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: auto;
+}
+
+.barEnd {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-width: 0;
+}
+
+.heading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-heading-app-6);
+	color: var(--semantic-color-text-primary);
+	margin: 0;
+}
+
+.note {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	margin: 0;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}
+
+.mono {
+	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
+	font-size: 0.92em;
+	overflow-wrap: anywhere;
+}
+
+.figures {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.figure {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.figureLabel {
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.figureValue {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	font-variant-numeric: tabular-nums;
+}
+
+.table {
+	width: 100%;
+	border-collapse: collapse;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.table th {
+	text-align: start;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	color: var(--semantic-color-text-secondary);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-bottom: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	white-space: nowrap;
+}
+
+.table td {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-bottom: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	vertical-align: top;
+}
+
+.table td.number,
+.table th.number {
+	text-align: end;
+	white-space: nowrap;
+}
+
+.pairs {
+	display: grid;
+	grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	row-gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.pairs dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.pairs dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.fold {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	min-width: 0;
+}
+
+.foldTrigger {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	background: none;
+	border: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.foldTrigger:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.foldTitle {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.foldPanel {
+	padding: 0 var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small);
+	min-width: 0;
+}
+
+.pre {
+	margin: 0;
+	max-height: 32rem;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.preBar {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.stack {
+	display: flex;
+	height: var(--semantic-dimension-size-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow: hidden;
+	background: var(--semantic-color-background-fill-ghost-neutral);
+}
+
+.chart {
+	display: flex;
+	align-items: flex-end;
+	gap: 1px;
+	height: 5rem;
+	padding-bottom: var(--semantic-dimension-space-padding-xx-small);
+	border-bottom: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	overflow-x: auto;
+}
+
+.chartBar {
+	position: relative;
+	flex: 1 0 3px;
+	max-width: 2.5rem;
+	min-height: 1px;
+	display: flex;
+	flex-direction: column-reverse;
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+
+.chartCached {
+	background: var(--semantic-color-background-fill-primary-information);
+}
+
+.chartBar[data-error] {
+	background: var(--semantic-color-background-fill-primary-negative);
+}
+
+.chartBar[data-after]::before {
+	content: "";
+	position: absolute;
+	inset-inline-start: -1px;
+	top: -0.5rem;
+	bottom: 0;
+	border-inline-start: var(--semantic-dimension-border-width-medium) dashed var(--semantic-color-border-primary);
+}
+
+.partSystem {
+	background: var(--semantic-color-background-fill-data-viz-100);
+}
+
+.partTools {
+	background: var(--semantic-color-background-fill-data-viz-200);
+}
+
+.partUser {
+	background: var(--semantic-color-background-fill-data-viz-300);
+}
+
+.partAssistant {
+	background: var(--semantic-color-background-fill-data-viz-400);
+}
+
+.partToolResult {
+	background: var(--semantic-color-background-fill-data-viz-500);
+}
+
+.swatch {
+	display: inline-block;
+	width: 0.7em;
+	height: 0.7em;
+	border-radius: 2px;
+	margin-inline-end: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.run {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.runHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.runInput {
+	flex: 1 1 12rem;
+	min-width: 0;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.spans {
+	display: flex;
+	flex-direction: column;
+}
+
+.span {
+	display: grid;
+	grid-template-columns: minmax(8rem, 38%) minmax(0, 1fr) 4.5rem;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	width: 100%;
+	padding: 2px var(--semantic-dimension-space-padding-x-small);
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.span:hover,
+.span[data-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.spanName {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.spanName[data-depth="1"] {
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+
+.track {
+	position: relative;
+	height: 0.75rem;
+}
+
+.bar {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	min-width: 2px;
+	border-radius: 2px;
+}
+
+.bar[data-kind="model"] {
+	background: var(--semantic-color-background-fill-primary-information);
+}
+
+.bar[data-kind="tool"] {
+	background: var(--semantic-color-background-fill-primary-positive);
+}
+
+/* A script's call: its tool call's colour, lighter, so the call it lies inside stays the stronger bar. */
+.bar[data-kind="nested"] {
+	background: var(--semantic-color-background-fill-primary-positive);
+	opacity: 0.5;
+}
+
+/* A call waiting for its result: striped to the end of the track, its end not known. */
+.bar[data-kind="waiting"] {
+	background: repeating-linear-gradient(
+		-45deg,
+		var(--semantic-color-background-fill-primary-warning) 0 4px,
+		var(--semantic-color-background-fill-secondary-warning) 4px 8px
+	);
+}
+
+.bar[data-error] {
+	background: var(--semantic-color-background-fill-primary-negative);
+}
+
+.spanTime {
+	text-align: end;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.marker {
+	padding: 2px var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+	border-inline-start: var(--semantic-dimension-border-width-medium) dashed var(--semantic-color-border-primary);
+	margin-inline-start: var(--semantic-dimension-space-padding-x-small);
+}
+
+.detail {
+	margin: var(--semantic-dimension-space-gap-xx-small) 0 var(--semantic-dimension-space-gap-small)
+		var(--semantic-dimension-space-padding-large);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.dot {
+	flex: none;
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: var(--semantic-color-icon-secondary);
+}
+
+.dot[data-kind="model"] {
+	background: var(--semantic-color-background-fill-primary-information);
+}
+
+.dot[data-kind="tool"],
+.dot[data-kind="nested"] {
+	background: var(--semantic-color-background-fill-primary-positive);
+}
+
+.dot[data-kind="waiting"] {
+	background: var(--semantic-color-background-fill-primary-warning);
+}
+
+.dot[data-error] {
+	background: var(--semantic-color-background-fill-primary-negative);
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.chip {
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}

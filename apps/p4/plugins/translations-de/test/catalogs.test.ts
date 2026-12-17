@@ -26,6 +26,7 @@ import { messages as canvas } from "@earendil-works/p4/v1/canvas";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
 import { messages as commands } from "@earendil-works/p4/v1/commands";
 import { messages as control } from "@earendil-works/p4/v1/control";
+import { messages as debug } from "@earendil-works/p4/v1/debug";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
 import { messages as files } from "@earendil-works/p4/v1/files";
 import { messages as harness } from "@earendil-works/p4/v1/harness";
@@ -66,6 +67,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"coding/messages.ts": coding,
 	"commands/messages.ts": commands,
 	"control/messages.ts": control,
+	"debug/messages.ts": debug,
 	"markdown-documents/messages.ts": documents,
 	"environments/messages.ts": environments,
 	"files/messages.ts": files,

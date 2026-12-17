@@ -7,6 +7,7 @@ import { catalog as chrome } from "./catalogs/chrome.ts";
 import { catalog as coding } from "./catalogs/coding.ts";
 import { catalog as commands } from "./catalogs/commands.ts";
 import { catalog as control } from "./catalogs/control.ts";
+import { catalog as debug } from "./catalogs/debug.ts";
 import { catalog as environments } from "./catalogs/environments.ts";
 import { catalog as files } from "./catalogs/files.ts";
 import { catalog as harness } from "./catalogs/harness.ts";
@@ -42,6 +43,7 @@ export const catalogs = [
 	coding,
 	commands,
 	control,
+	debug,
 	documents,
 	environments,
 	files,

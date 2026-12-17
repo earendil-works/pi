@@ -39,6 +39,11 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Die Sicht des Eigentümers auf die Plugins: ihr Zustand, Anwenden und Neustart, für Menschen und Agenten.",
 		},
+		"pi.debug": {
+			title: "Sitzungsinfo",
+			description:
+				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, einen Ablauf jedes Laufs, ihre Durable-Tasks und Dokumente, und wo sie gespeichert ist.",
+		},
 		"pi.docs": {
 			title: "Dokumentation",
 			description:
