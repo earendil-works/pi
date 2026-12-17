@@ -235,6 +235,8 @@ export function useRailModel(
 	const appTitle = useMessageText();
 	const links = useLinks();
 	const publicHref = usePublicHref();
+	// A drag carries a link at once: the page's own address until the public origin is known.
+	const address = useCallback((href: string) => publicHref?.(href) ?? new URL(href, location.href).href, [publicHref]);
 	const act = useMemo<RailActs>(
 		() => ({
 			setSwitches,
@@ -275,6 +277,7 @@ export function useRailModel(
 				links,
 				source: FRAME_LEVELS,
 				act,
+				address,
 				menus,
 			}),
 		[
@@ -292,6 +295,7 @@ export function useRailModel(
 			state,
 			links,
 			act,
+			address,
 			menus,
 		],
 	);

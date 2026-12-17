@@ -3427,23 +3427,26 @@ import { TallyKind } from "./contract.ts";
 
 To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
 as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
-targets take (target §18, "Mentions on a drag"):
+targets take (target §18, "Mentions on a drag"): at the Pi's public origin once the page knows it (`usePublicHref`,
+read once in the list and handed to its rows), the page's own address meanwhile, so the drag is never held back:
 
 ```tsx
 // rc-tally/tally-row.tsx (a row of your list)
 import { mentionPart, thingMentionType } from "@earendil-works/p4/v1/mentions";
-import { useLinks } from "@earendil-works/p4/v1/web";
+import { useLinks, usePublicHref } from "@earendil-works/p4/v1/web";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
 import { TallyKind } from "./contract.ts";
 
   const links = useLinks();
+  const publicHref = usePublicHref(); // the list's, handed to its rows: undefined until the Pi's origin is known
   // …
   <li
     draggable
     onDragStart={(event) => {
       const target = { kind: "thing", workspace, thing: row.thing } as const;
       const mention = mentionPart(thingMentionType(TallyKind), { workspace, thing: row.thing }, row.name);
-      const address = new URL(links.href(target), location.href).href;
+      const href = links.href(target);
+      const address = publicHref?.(href) ?? new URL(href, location.href).href;
       // `from`: the workspace the drag starts in (where a mention's bytes are read, `DraggedMentions`).
       dragMentions(event.dataTransfer, { from: workspace, mentions: [mention] }, address);
       event.dataTransfer.setData("text/uri-list", address);

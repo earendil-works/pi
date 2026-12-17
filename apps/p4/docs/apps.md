@@ -375,7 +375,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
 
   The model gives the view the sections in order, all the rows of a level (`level(held)`), its things (`things(...)`)
   and the rows' looks. `linkOf` gives the link to the row's target by id (`useLinks().href`). Dragging the link
-  carries the mention `mentionOf` returns. The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
+  carries the mention `mentionOf` returns, and as its text the full address `addressOf` makes of the link (at the
+  Pi's public origin once the page knows it, `usePublicHref`; the page's own meanwhile). The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
   `opensIn(row, facts)` names the app a place opens in. The model also supplies `settingsOf` and `model.menus`.
 
   For a menu, `levelsOf(row)` names the levels it holds while open. Those levels give the calls each tick grants.

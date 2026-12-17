@@ -239,6 +239,8 @@ export async function codingStandIns(
 		readonly requestInbox?: StandIn;
 		/** The Pi's public origin (`PublicOrigin`; by default none: links at the page's own). */
 		readonly publicOrigin?: string;
+		/** The contracts whose holds fail from the page's first render (`behavior.failHolds`), with the test's words. */
+		readonly failHolds?: readonly { readonly name: string }[];
 	},
 	context: Context,
 ): Promise<PageStandIns> {
@@ -282,6 +284,7 @@ export async function codingStandIns(
 		},
 		context,
 	);
+	for (const Type of options.failHolds ?? []) page.behavior.failHolds(Type, "test: this hold fails");
 	page.render(<Root />);
 	return page;
 }

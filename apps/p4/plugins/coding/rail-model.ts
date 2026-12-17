@@ -207,6 +207,11 @@ export type RailInputs = {
 	readonly links: Links;
 	readonly source: LevelSource;
 	readonly act: RailActs;
+	/**
+	 * A link's `href` as the full address a drag of its row carries: at the Pi's public origin once the page knows it
+	 * (`usePublicHref`), the page's own meanwhile (a drag is never held back); one function while the origin stays.
+	 */
+	readonly address: (href: string) => string;
 	/** The rows' menus over these inputs (`railMenusOf`). */
 	readonly menus: RailMenus;
 };
@@ -241,6 +246,8 @@ export type RailModel = {
 	look(row: RailRow): RowLook;
 	/** The row's link's `href` (see the file's head). */
 	linkOf(row: RailRow): string;
+	/** A link's `href` as the full address a drag carries (`RailInputs.address`): one function while it stays. */
+	readonly addressOf: (href: string) => string;
 	/**
 	 * The mention a drag of the row carries, labelled by its name: a place's workspace mention, a session's session
 	 * mention, a thing's its kind's; `undefined` where that type is not on the page (a kind no plugin made mentionable)
@@ -457,6 +464,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
 		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		addressOf: inputs.address,
 		mentionOf: (row) => {
 			const part = row.name === "" ? undefined : partOf(row);
 			return part !== undefined && inputs.mentionTypes?.has(part.type) ? part : undefined;

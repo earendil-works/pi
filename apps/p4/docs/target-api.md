@@ -4431,7 +4431,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `PublicOrigin` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
   one, a framing host's, as it is; a path at the public origin, at the page's own where the answer is `null`), so Copy
   link (the target command and the coding rail's item) is offered only once that function is there and never copies
-  the page's local address on a Pi that has a public one; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
+  the page's local address on a Pi that has a public one; a drag carrying a link (a rail row's, a sent chip's: section
+  18, "Mentions on a drag") takes the public origin once that function is there and the page's own address before,
+  never held back; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
   a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
   who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
   `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
@@ -6881,11 +6883,12 @@ which path an answer wrote names one of its subjects.
   subject checked against its type's schema where it is used, as a draft's chips are. The Files pane's tree drags a
   file's or a folder's row as its `pi.files.file` mention, labelled by its name (a folder's ending in a slash); the
   coding rail drags a row's link as the row's mention (`RailModel.mentionOf`), labelled by its name, from the row's
-  workspace, its text and `text/uri-list` the row's full address: a place's `WorkspaceMention`, a session's
+  workspace, its text and `text/uri-list` the row's full address (`RailModel.addressOf`: at the Pi's public origin
+  once the page knows it, the page's own meanwhile, the drag never held back; section 10): a place's `WorkspaceMention`, a session's
   `SessionMention`, a thing's its kind's (`thingMentionType`) where the kind registered a page side (`MentionTypes`;
   else the link drags as a plain link); every
   sent chip in a transcript drags as its mention, its text the type's `dragText` (a file's full path), else the address
-  a click on it opens, else `@<label>` (the composer's chips are Elanor's to drag); `AttachDrop` takes any mention into
+  a click on it opens (full the same way, through its list's `ChipsProvider`), else `@<label>` (the composer's chips are Elanor's to drag); `AttachDrop` takes any mention into
   the composer (section 18, the transcript's extension points). A mention dragged out of a browser is its text there
   (Chromium's `DownloadURL` for a file's bytes is not built); in the apps a type's `dragFile` (a file's mention:
   `{ name, url }`, read in the workspace the drag started in, `DraggedMentions.from`) makes the drag carry the file

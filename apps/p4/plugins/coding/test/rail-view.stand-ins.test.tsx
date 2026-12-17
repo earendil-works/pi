@@ -1,6 +1,7 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in the coding app on
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
-// one step; a place's and a session's row dragged as their mentions, with their address; a project's + with Session
+// one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
+// known, the page's own while it isn't, the drag never held back); a project's + with Session
 // opening the start screen there, Back returning; search and then + New (no rail menu), no headings, each session once,
 // sessions then places then things (on by the rail foot's things switch); + New opens the add sheet at once
 // (Recommended first), Back closes it; a place opening with another app: its icon labelled, a click on it leaves the
@@ -17,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Locate, MyMarks, SelectionList } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicOrigin, SelectionList } from "@earendil-works/p4/v1";
 import { mentionPart, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
 import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -96,6 +97,37 @@ describe("the rail", () => {
 		assert.equal(place.data.getData("text/plain"), address);
 		const session = await dragged(`[data-coding-row='${LOOSE}']`);
 		assert.deepEqual(session.dropped?.mentions, [mentionPart(SessionMention, { session: LOOSE }, "Loose ends")]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a row with its address at the Pi's public origin (desktop)", async () => {
+		const origin = "https://pi.relay.test";
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicOrigin: origin }, context);
+		const row = await present(`[data-coding-row='${P3}']`);
+		const own = new URL((row as HTMLAnchorElement).href);
+		const address = `${origin}${own.pathname}${own.search}`;
+		// The origin's answer comes after the rail drew: the drag carries it once it is in.
+		await waitFor(() => {
+			const data = dragData();
+			fireEvent.dragStart(row, { dataTransfer: data });
+			assert.equal(data.getData("text/uri-list"), address);
+			assert.equal(data.getData("text/plain"), address);
+		});
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a row with the page's own address while the public origin isn't known (desktop)", async () => {
+		page = await codingStandIns(
+			{ address: at([PI]), viewport: DESKTOP, publicOrigin: "https://pi.relay.test", failHolds: [PublicOrigin] },
+			context,
+		);
+		const row = await present(`[data-coding-row='${P3}']`);
+		const data = dragData();
+		fireEvent.dragStart(row, { dataTransfer: data });
+		const address = new URL((row as HTMLAnchorElement).href).href;
+		assert.ok(address.startsWith(`${location.origin}/`), address);
+		assert.equal(data.getData("text/uri-list"), address, "the drag not held back: the page's own address");
+		assert.equal(data.getData("text/plain"), address);
 		assert.deepEqual(page.errors, []);
 	});
 });

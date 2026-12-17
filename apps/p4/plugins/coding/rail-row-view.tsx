@@ -38,6 +38,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 			Mark={look.mark}
 			appIcon={opens?.icon}
 			appTitle={opens?.title}
+			address={model.addressOf}
 			href={model.linkOf(row)}
 			// The look's parts, not the look object (new per call): the line stays memoized.
 			kindIcon={look.icon.kind === "kind" ? look.icon.component : undefined}
@@ -59,6 +60,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 const RowLine = memo(function RowLine({
 	row,
 	href,
+	address,
 	rowIcon,
 	kindIcon,
 	Line,
@@ -75,6 +77,7 @@ const RowLine = memo(function RowLine({
 }: {
 	readonly row: RailRow;
 	readonly href: string;
+	readonly address: RailModel["addressOf"];
 	readonly mention: MentionPart | undefined;
 	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
 	readonly kindIcon: ComponentType | undefined;
@@ -131,7 +134,7 @@ const RowLine = memo(function RowLine({
 				ref={link}
 				className={styles.link}
 				href={href}
-				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, href)}
+				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
 				// The mark's span is hidden from assistive technology: the link says where it opens.
 				aria-description={description}
 				iconEnd={
@@ -179,10 +182,9 @@ function leadOf(
 
 /**
  * Puts `row`'s mention on a drag of its link starting (target §18, "Mentions on a drag"): a conversation's view takes it
- * as a chip; any other target its full address, as text and as a link.
+ * as a chip; any other target its full `address` (`RailModel.addressOf`), as text and as a link.
  */
-function dragRow(event: DragEvent, row: RailRow, mention: MentionPart, href: string): void {
-	const address = new URL(href, location.href).href;
+function dragRow(event: DragEvent, row: RailRow, mention: MentionPart, address: string): void {
 	dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);
 	event.dataTransfer.setData("text/uri-list", address);
 }
