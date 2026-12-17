@@ -4984,7 +4984,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the invite sheet says the agents' read was refused (page audit, M2b review)",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "\t\t\t\t<HoldError hold={agents} />\n",
+		find: "\t\t\t<HoldError hold={agents} />\n",
 		replace: "",
 		tests: [READ_STATES],
 		fails: "the invite preview's two reads, each in words",

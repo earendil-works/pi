@@ -94,6 +94,7 @@ describe("a session's invite sheet on stand-ins (desktop)", () => {
 			},
 		);
 		await page.user.click(await present("[data-things-share-actions] [data-things-invite-open]"));
+		await page.user.click(await present('[data-things-invite-preview-fold="folded"]'));
 		await waitFor(() => assert.equal(machines(), "This session's agent works on: Box, This device"));
 		// The machines don't depend on the link: asked once, still shown once a Viewer link's answer is in.
 		await page.user.click(await present("[data-things-invite-role]"));

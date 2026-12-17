@@ -236,6 +236,7 @@ export const catalog = {
 		linkShownOnce: "Der Link selbst wurde einmal angezeigt, als er erstellt wurde.",
 		revoke: "Widerrufen",
 		revokeOpen: "Widerrufen…",
+		revokeLink: (name: string) => `„${name}“ widerrufen…`,
 		revokeTitle: (name: string) => `„${name}“ widerrufen?`,
 		revokeText: "Niemand kann ihn mehr verwenden.",
 		revokePeople: (count: number) =>

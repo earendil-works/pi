@@ -1,6 +1,6 @@
 // The invite sheet (`invite-dialog.tsx`, target §10, §18) and Share's open links (`link-rows.tsx`) on page stand-ins
 // (`things-stand-ins.tsx`: the things probe's `share`), each link's preview (`InvitePreview`) the case's, by the link as
-// it stands: the preview held again for each rung and group chosen, drawn per thing the reader's list shows (one from
+// it stands: the preview folded as the sheet opens, held again for each rung and group chosen, drawn per thing the reader's list shows (one from
 // above too), its ticks lowest rung first; the link asked for as chosen (note, Admin of one thing, three uses, an hour,
 // a group), Make waiting for a number, the warning of an Admin link of more than one use, the link shown once (an
 // absolute one as the server made it, a relative one completed with the page's origin, which is no loopback address
@@ -194,6 +194,10 @@ async function inviteSheet(
 	);
 	await page.user.click(await present("[data-things-share-actions] [data-things-invite-open]"));
 	await present("[data-things-invite]");
+	// What they will see, folded as the sheet opens: no line drawn until it is unfolded.
+	const fold = await present('[data-things-invite-preview-fold="folded"]');
+	assert.equal(document.querySelector("[data-things-invite-preview-lines]"), null, "folded as it opens");
+	await page.user.click(fold);
 	return page;
 }
 

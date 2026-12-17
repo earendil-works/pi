@@ -253,6 +253,7 @@ export const page = thingsPlugin.messages(
 			linkShownOnce: "The link itself was shown once, when it was made.",
 			revoke: "Revoke",
 			revokeOpen: "Revoke…",
+			revokeLink: (name: string) => `Revoke “${name}”…`,
 			revokeTitle: (name: string) => `Revoke “${name}”?`,
 			revokeText: "Nobody can use it any more.",
 			revokePeople: (count: number) =>

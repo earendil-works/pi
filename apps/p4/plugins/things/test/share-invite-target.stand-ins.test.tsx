@@ -159,6 +159,7 @@ for (const viewport of [DESKTOP, PHONE])
 				},
 			);
 			await page.user.click(await present("[data-things-share-actions] [data-things-invite-open]"));
+			await page.user.click(await present('[data-things-invite-preview-fold="folded"]'));
 			await waitFor(() => assert.deepEqual([sheet().to, sheet().lines], ["One", 1]));
 			const asked = page.frames.holds().filter(({ contract }) => contract === "pi.things.invite-preview");
 			assert.deepEqual(
@@ -183,6 +184,7 @@ for (const viewport of [DESKTOP, PHONE])
 				},
 			);
 			await page.user.click(await present("[data-things-share-actions] [data-things-invite-open]"));
+			await page.user.click(await present('[data-things-invite-preview-fold="folded"]'));
 			// This place's preview first: a line for each of its things.
 			await present(`[data-things-invite-preview-line="${one}"]`);
 			await present(`[data-things-invite-preview-line="${other}"]`);
