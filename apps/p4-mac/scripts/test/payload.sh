@@ -35,8 +35,8 @@ parts() {
 	done
 	p4="$scratch/p4/node_modules"
 	mkdir -p "$scratch/p4/bin" "$p4/@earendil-works/p4/dist" "$p4/@earendil-works/pi-env"
-	echo launcher >"$scratch/p4/bin/p4"
-	echo p4 >"$p4/@earendil-works/p4/dist/p4.js"
+	echo launcher >"$scratch/p4/bin/pi-roam"
+	echo pi-roam >"$p4/@earendil-works/p4/dist/pi-roam.js"
 	ln -s ../../../pi-env "$p4/@earendil-works/pi-env/bin"
 	for node in darwin-arm64 linux-x64; do
 		mkdir -p "$p4/@esbuild/$node/bin"
@@ -110,7 +110,7 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 			./p4/node_modules/@earendil-works
 			./p4/node_modules/@earendil-works/p4
 			./p4/node_modules/@earendil-works/p4/dist
-			./p4/node_modules/@earendil-works/p4/dist/p4.js
+			./p4/node_modules/@earendil-works/p4/dist/pi-roam.js
 			./p4/node_modules/@earendil-works/pi-env
 			./p4/node_modules/@earendil-works/pi-env/bin
 			./p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64
@@ -166,7 +166,7 @@ test_a_link_of_the_p4_piece_besides_its_five_is_refused() {
 	parts
 	pieces
 	used
-	ln -s p4.js "$scratch/p4/node_modules/@earendil-works/p4/dist/main.js"
+	ln -s pi-roam.js "$scratch/p4/node_modules/@earendil-works/p4/dist/main.js"
 	pieces
 	expect_failure "links are not shipped:"$'\n'"./p4/node_modules/@earendil-works/p4/dist/main.js" \
 		"$tree/scripts/payload.sh" "$build"

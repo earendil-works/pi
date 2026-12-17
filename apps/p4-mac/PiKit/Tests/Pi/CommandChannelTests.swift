@@ -87,7 +87,10 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 	/// `owner-link` throws while its server does not listen yet (p4's `plugins/sign-in/owner.ts`).
 	@Test(
 		arguments: [
-			(#"{"kind":"failed","error":"Error: p4: the server does not listen yet"}"#, "owner-link answered failed"),
+			(
+				#"{"kind":"failed","error":"Error: pi-roam: the server does not listen yet"}"#,
+				"owner-link answered failed"
+			),
 			(#"{"kind":"answer"}"#, "owner-link answered no value the app reads"),
 		])
 	func `An owner link's answer p4 does not give, or its refusal, is unexpected`(_ answer: String, _ reason: String)

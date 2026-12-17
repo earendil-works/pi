@@ -1,4 +1,4 @@
-// A program the app runs to its end within a deadline: the start's steps (the copy's Node, `p4 start`), the login
+// A program the app runs to its end within a deadline: the start's steps (the copy's Node, `pi-roam start`), the login
 // shell that gives the Pi's environment, and the move's `ditto`. It runs in a process group of its own, so a deadline
 // ends what it started too (a login profile's command the shell waits for), but nothing that left the group (p4's
 // supervisor, which leads a session of its own). Past the deadline, or when its caller gives up, the group gets

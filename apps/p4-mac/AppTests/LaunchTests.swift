@@ -11,8 +11,8 @@
 //
 // The named start, `testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage()` (ERNDL-1220): with a Pi `dev` of the
 // home that started once and is stopped, a pick of it in the menu bar item's menu opens its window at once, starts it
-// from the runtime copy (`p4 --pi dev start`) and shows its page. In the `PackagedApp` plan too: only the packaged app
-// carries a runtime that starts Pis.
+// from the runtime copy (`pi-roam --pi dev start`) and shows its page. In the `PackagedApp` plan too: only the packaged
+// app carries a runtime that starts Pis.
 //
 // `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
 // measured, starts the Pi; each measured launch starts in the same home with no web data of the launches before, and
@@ -78,7 +78,7 @@ final class LaunchTests: XCTestCase {
 		let second = try packaged.launch(app)
 		launched.insert(second)
 		let secondShown = try pageShown(in: app, by: second, within: 120, log)
-		// `p4 start` on a running Pi keeps its server too: the app's own log says it attached and started nothing.
+		// `pi-roam start` on a running Pi keeps its server too: the app's own log says it attached and started nothing.
 		XCTAssertTrue(log.logged("local Pi: attached", by: second), "the second launch attached")
 		XCTAssertFalse(log.logged("local Pi: starting", by: second), "the second launch started no Pi")
 		XCTAssertEqual(try packaged.server(), server, "the second launch used the running Pi")
@@ -161,7 +161,7 @@ final class LaunchTests: XCTestCase {
 	}
 
 	/// Prints how long the start's steps took, from the log of the instance `pid`: the copy, Node's first run,
-	/// `p4 start`, and the page from its load to `ready`.
+	/// `pi-roam start`, and the page from its load to `ready`.
 	private func printSteps(of pid: pid_t, _ log: AppLog) {
 		let steps = [
 			"local Pi: copying", "local Pi: warming", "local Pi: starting", "local Pi: started", "window: loading",
@@ -171,7 +171,7 @@ final class LaunchTests: XCTestCase {
 		guard times.count == steps.count else { return }
 		let took = { (from: Int, to: Int) in seconds(times[to].timeIntervalSince(times[from])) }
 		print(
-			"launch: copy \(took(0, 1)), Node's first run \(took(1, 2)), p4 start \(took(2, 3)); the page from its load "
+			"launch: copy \(took(0, 1)), Node's first run \(took(1, 2)), pi-roam start \(took(2, 3)); the page from its load "
 				+ "to ready \(took(4, 5))")
 	}
 }

@@ -166,8 +166,8 @@ struct PiSwitch: View {
 		}
 	}
 
-	/// The switch's help in a build that starts no Pi: the command that switches it in Terminal, `p4 [--pi <name>]`
-	/// to start it, with `stop` to stop it; none where the app starts it.
+	/// The switch's help in a build that starts no Pi: the command that switches it in Terminal, `pi-roam [--pi
+	/// <name>]` to start it, with `stop` to stop it; none where the app starts it.
 	static func help(_ id: Pi.ID, on: Bool, canStart: Bool) -> String? {
 		guard !canStart, let command = id.command else { return nil }
 		return on ? "\(command) stop" : command

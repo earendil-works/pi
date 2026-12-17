@@ -138,7 +138,8 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
 		// A Debug build carries no runtime: it starts no Pi, and its cover says how to start one (ERNDL-1198).
 		XCTAssertTrue(
-			window.groups["loading"].staticTexts["Start a Pi with p4 to see it here."].waitForExistence(timeout: 10))
+			window.groups["loading"].staticTexts["Start a Pi with pi-roam to see it here."].waitForExistence(
+				timeout: 10))
 		// ERNDL-1185, D3: the covered web view is out of the accessibility tree.
 		XCTAssertFalse(page.exists, "the covered page is no accessibility target")
 	}
@@ -285,7 +286,7 @@ final class PiUITests: XCTestCase {
 	}
 
 	func testAStoppedNamedPisCoverSaysSoWithTheCommandThatStartsItAndCopy() throws {
-		// A Debug build carries no runtime: a stopped named Pi's cover shows `p4 --pi`.
+		// A Debug build carries no runtime: a stopped named Pi's cover shows `pi-roam --pi`.
 		app.terminate()
 		try stoppedPi("idle")
 		launch()
@@ -298,7 +299,7 @@ final class PiUITests: XCTestCase {
 		idle.click()
 		let cover = app.windows["idle"].groups["loading"]
 		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
-		XCTAssertTrue(cover.staticTexts["p4 --pi idle"].exists, "the command that starts it")
+		XCTAssertTrue(cover.staticTexts["pi-roam --pi idle"].exists, "the command that starts it")
 		// Not pressed: it would write the person's clipboard.
 		XCTAssertTrue(cover.buttons["Copy"].exists, "Copy")
 	}
@@ -405,7 +406,7 @@ final class PiUITests: XCTestCase {
 		pickInMenuBarItem("idle")
 		let cover = app.windows["idle"].groups["loading"]
 		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
-		XCTAssertTrue(cover.staticTexts["p4 --pi idle"].exists, "the command that starts it")
+		XCTAssertTrue(cover.staticTexts["pi-roam --pi idle"].exists, "the command that starts it")
 	}
 
 	func testClosingTheLastWindowKeepsPiInTheMenuBarAndAPickThereBringsItBack() throws {

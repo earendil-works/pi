@@ -1,13 +1,13 @@
-// This Mac's Pis (ThisMacSource.swift). `p4 list --json`'s answer read as wire input: version 1 only, every state p4
-// gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name p4 takes or an
+// This Mac's Pis (ThisMacSource.swift). `pi-roam list --json`'s answer read as wire input: version 1 only, every state
+// p4 gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name p4 takes or an
 // absolute data directory (one with a NUL too) left out, an answer that is no JSON object or lacks its Pis refused. The
-// source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `p4 list --json`: loading until
-// its first answer; the default Pi always first, in the data directory the app's start asks, its state as listed, else
-// unknown; the other Pis as listed, a name once; a failed run and a bad answer keep the Pis before in a failed listing,
-// a good answer after loads; no p4 fails it with the default Pi listed. Each Pi's Radius server id: a running Pi's as
-// it says it (`radius-status`, a stand-in Pi, TestPi.swift), kept per data directory in the user defaults for it once
-// stopped; one that says it has none forgotten, one that could not say keeping what was kept. And the real p4 of this
-// checkout, on a temporary home.
+// source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `pi-roam list --json`: loading
+// until its first answer; the default Pi always first, in the data directory the app's start asks, its state as listed,
+// else unknown; the other Pis as listed, a name once; a failed run and a bad answer keep the Pis before in a failed
+// listing, a good answer after loads; no p4 fails it with the default Pi listed. Each Pi's Radius server id: a running
+// Pi's as it says it (`radius-status`, a stand-in Pi, TestPi.swift), kept per data directory in the user defaults for
+// it once stopped; one that says it has none forgotten, one that could not say keeping what was kept. And the real p4
+// of this checkout, on a temporary home.
 
 import Darwin
 import Foundation
@@ -52,7 +52,7 @@ import Testing
 	@Test func aStateP4HasNoCodeForIsUnknownItsTextsWordsToo() async throws {
 		let answer = Self.answer(
 			#"{"name":"dev","state":"sleeping","port":1,"dataDir":"/pis/dev"}"#,
-			#"{"name":"test","port":null,"dataDir":"/pis/test","error":"p4: it failed"}"#,
+			#"{"name":"test","port":null,"dataDir":"/pis/test","error":"pi-roam: it failed"}"#,
 			#"{"name":"words","state":"not answering","port":1,"dataDir":"/pis/words"}"#)
 		#expect(
 			try await Self.read(answer) == [
@@ -83,7 +83,7 @@ import Testing
 	}
 
 	@Test func anAnswerThatIsNoJSONObjectOrLacksItsPisIsRefused() async throws {
-		for answer in ["", "p4: no", "[]", #"{"v":1}"#, #"{"v":1,"pis":{}}"#, #"{"v":1,"pis":[1]}"#] {
+		for answer in ["", "pi-roam: no", "[]", #"{"v":1}"#, #"{"v":1,"pis":{}}"#, #"{"v":1,"pis":[1]}"#] {
 			await #expect(throws: ThisMacSource.ListFailure.badAnswer, "\(answer)") { try await Self.read(answer) }
 		}
 	}
@@ -112,7 +112,7 @@ import Testing
 			])
 	}
 
-	/// Has the stand-in p4 list `pis`.
+	/// Has the stand-in pi-roam list `pis`.
 	private static func list(_ fixture: StandInRuntime, _ pis: String...) throws {
 		try Data((#"{"v":1,"pis":["# + pis.joined(separator: ",") + "]}").utf8).write(to: fixture.listing)
 	}
@@ -281,11 +281,11 @@ import Testing
 		// outlast the list's deadline (`ThisMacSource.deadline`, the app's). One start first, unbounded by it, so the
 		// list's own run is what that deadline bounds.
 		let warm = try await p4.run(["--version"], deadline: .seconds(90))
-		#expect(warm.end == .exited(0), "p4 --version: \(warm.end), \(warm.lastErrorLine ?? "")")
+		#expect(warm.end == .exited(0), "pi-roam --version: \(warm.end), \(warm.lastErrorLine ?? "")")
 		let source = ThisMacSource(p4: p4, home: home)
 		await source.refresh()
 		guard case .loaded(let listed) = source.listing else {
-			Issue.record("p4 list --json answered: \(source.listing)")
+			Issue.record("pi-roam list --json answered: \(source.listing)")
 			return
 		}
 		#expect(listed.map(\.id) == [.defaultPi, .local(name: "dev"), .local(name: "live")])

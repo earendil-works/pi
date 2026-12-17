@@ -319,14 +319,14 @@ extension OnScreen {
 			defer { pi.close() }
 			let runtime = try StandInRuntime()
 			defer { runtime.done() }
-			// A Pi that is starting is no Pi to the window, and left to `p4 start`, which waits here until told.
+			// A Pi that is starting is no Pi to the window, and left to `pi-roam start`, which waits here until told.
 			pi.answerStarting(true)
 			runtime.touch(runtime.hold)
 			let localPi = runtime.localPi(pi.dataDirectory)
 			try await running(pi, localPi: localPi) { model, _ in
 				try await until("waiting for the Pi") { model.state == .waitingForPi }
 				localPi.startAsked()
-				try await until("p4 start runs") { localPi.state == .starting }
+				try await until("pi-roam start runs") { localPi.state == .starting }
 				// Told after the window's model, in the same turn.
 				var atTheEnd: WindowState?
 				let follower = localPi.follow { if case .started = $0 { atTheEnd = model.state } }

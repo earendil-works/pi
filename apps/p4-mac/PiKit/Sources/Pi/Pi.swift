@@ -3,12 +3,12 @@
 // identity is what a window keeps across launches (its restored value, PiWindow.swift); its state is its source's last
 // word on it; its routes say how a window reaches it, best first.
 //
-// This Mac's Pis are named by p4's names (`p4 --pi <name>`; the default Pi is `default`), their data directories in the
-// Pis folder (`packages/env/docs/paths.md`). A Pi's name is p4's rule wherever the app reads one (`p4 list`'s answer)
-// or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi of the Radius account the
-// default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its gateway, its organization and
-// its Radius server id. A Pi of this Mac that registered with Radius says its server id (`radiusServer`), so the
-// directory lists it once, as this Mac's.
+// This Mac's Pis are named by p4's names (`pi-roam --pi <name>`; the default Pi is `default`), their data directories
+// in the Pis folder (`packages/env/docs/paths.md`). A Pi's name is p4's rule wherever the app reads one (`pi-roam
+// list`'s answer) or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi of the Radius
+// account the default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its gateway, its
+// organization and its Radius server id. A Pi of this Mac that registered with Radius says its server id
+// (`radiusServer`), so the directory lists it once, as this Mac's.
 
 import Foundation
 
@@ -19,7 +19,7 @@ public struct Pi: Identifiable, Hashable, Sendable {
 	/// A stored format (each window's restored value, SwiftUI's state restoration keeps it): a case or a field renamed
 	/// is a window that no longer finds its Pi.
 	public enum ID: Hashable, Codable, Sendable {
-		/// A Pi of this Mac, by its name (`p4 --pi <name>`; the default Pi is `default`).
+		/// A Pi of this Mac, by its name (`pi-roam --pi <name>`; the default Pi is `default`).
 		case local(name: String)
 		/// A Pi of a Radius account: its gateway (an address), its organization's id and its Radius server id.
 		case radius(gateway: String, organization: String, server: String)
@@ -92,7 +92,7 @@ extension Pi {
 	/// `<home>/Library/Application Support/Pi/pis` (`packages/env/docs/paths.md`).
 	///
 	/// No variable moves it, as none moves p4's on macOS: the app started from Finder sees no shell's, and must find
-	/// the Pi `p4` in Terminal runs.
+	/// the Pi `pi-roam` in Terminal runs.
 	static func pisFolder(home: URL) -> URL {
 		home.appending(path: "Library/Application Support/Pi/pis", directoryHint: .isDirectory)
 	}
@@ -131,15 +131,15 @@ extension Pi.ID {
 		}
 	}
 
-	/// The command that starts it in Terminal: `p4` for the default Pi, else `p4 --pi <name>`; none for a name p4 does
-	/// not take (a value restored from another version, say), which p4 would refuse, and none for a Radius Pi, which
-	/// runs elsewhere.
+	/// The command that starts it in Terminal: `pi-roam` for the default Pi, else `pi-roam --pi <name>`; none for a
+	/// name p4 does not take (a value restored from another version, say), which p4 would refuse, and none for a Radius
+	/// Pi, which runs elsewhere.
 	///
 	/// A name p4 takes needs no quoting: it holds nothing the shell reads.
 	var command: String? {
 		switch self {
-		case .local(Pi.defaultName): "p4"
-		case .local(let name) where Pi.isPiName(name): "p4 --pi \(name)"
+		case .local(Pi.defaultName): "pi-roam"
+		case .local(let name) where Pi.isPiName(name): "pi-roam --pi \(name)"
 		case .local, .radius: nil
 		}
 	}

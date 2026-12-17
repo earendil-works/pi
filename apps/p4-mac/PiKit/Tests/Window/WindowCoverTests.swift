@@ -35,7 +35,7 @@ import Testing
 	@Test func eachStateOfThePisEntryHasItsLine() {
 		let dev = Pi.ID.local(name: "dev")
 		#expect(NamedPiLine(dev, in: directory(.starting)) == .starting(name: "dev"))
-		#expect(NamedPiLine(dev, in: directory(.stopped)) == .stopped(name: "dev", command: "p4 --pi dev"))
+		#expect(NamedPiLine(dev, in: directory(.stopped)) == .stopped(name: "dev", command: "pi-roam --pi dev"))
 		#expect(NamedPiLine(dev, in: directory(.notAnswering)) == .notAnswering(name: "dev"))
 		#expect(NamedPiLine(dev, in: directory(.running)) == nil)
 		#expect(NamedPiLine(dev, in: directory(.unknown)) == nil)
@@ -88,12 +88,12 @@ import Testing
 		dev.radiusServer = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		#expect(
 			NamedPiLine(id, in: directory(.loaded([dev, listed])))
-				== .stopped(name: "dev", command: "p4 --pi dev"), "This Mac lists it: its line")
+				== .stopped(name: "dev", command: "pi-roam --pi dev"), "This Mac lists it: its line")
 	}
 
 	@Test func eachLineSaysItsWords() {
 		#expect(NamedPiLine.starting(name: "dev").words == "Starting dev…")
-		#expect(NamedPiLine.stopped(name: "dev", command: "p4 --pi dev").words == "dev isn't running.")
+		#expect(NamedPiLine.stopped(name: "dev", command: "pi-roam --pi dev").words == "dev isn't running.")
 		#expect(NamedPiLine.notAnswering(name: "dev").words == "dev isn't answering.")
 		#expect(NamedPiLine.gone(name: "dev").words == "dev isn't on this Mac any more.")
 		#expect(NamedPiLine.offline(name: "studio").words == "studio is offline.")
@@ -112,8 +112,8 @@ import Testing
 		let pasteboard = NSPasteboard.withUniqueName()
 		defer { pasteboard.releaseGlobally() }
 		pasteboard.setString("before", forType: .URL)
-		NamedPiLine.copy("p4 --pi dev", to: pasteboard)
-		#expect(pasteboard.string(forType: .string) == "p4 --pi dev")
+		NamedPiLine.copy("pi-roam --pi dev", to: pasteboard)
+		#expect(pasteboard.string(forType: .string) == "pi-roam --pi dev")
 		#expect(pasteboard.string(forType: .URL) == nil, "what was there before is gone")
 	}
 }

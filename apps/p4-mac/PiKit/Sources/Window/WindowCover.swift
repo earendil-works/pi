@@ -115,7 +115,7 @@ private struct LocalPiLine: View {
 				Text("Pi isn't running.", bundle: .module)
 				Button(String(localized: "Start Pi", bundle: .module), action: start)
 			} else {
-				Text("Start a Pi with p4 to see it here.", bundle: .module)
+				Text("Start a Pi with pi-roam to see it here.", bundle: .module)
 			}
 		case .failed(let failure):
 			Text("Pi didn't start.", bundle: .module)
@@ -132,7 +132,7 @@ private struct LocalPiLine: View {
 				}
 			}
 		case .unavailable:
-			Text("Start a Pi with p4 to see it here.", bundle: .module)
+			Text("Start a Pi with pi-roam to see it here.", bundle: .module)
 		}
 	}
 

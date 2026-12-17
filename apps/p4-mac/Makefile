@@ -1,7 +1,8 @@
 # Builds the Debug Pi.app and runs it in the foreground against a p4 from this checkout. See README.md.
 #
 #   make run          start the default Pi in the background unless it runs, then the app (Ctrl-C quits the app)
-#   make run PI=...   the same for the Pi of that name (p4 --pi); the app lists it, pick it in the window's switcher
+#   make run PI=...   the same for the Pi of that name (pi-roam --pi); the app lists it, pick it in the window's
+#                     switcher
 #   make start        only start the Pi;  make stop: stop it;  make status: whether it runs
 #
 # The Pi outlives the app: the app only connects to it, so quitting the app leaves it running (make stop ends it).

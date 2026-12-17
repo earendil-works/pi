@@ -1,12 +1,12 @@
 // The app's starts of this Mac's Pis (LocalPis.swift) over a payload the test makes (StandInRuntime): one start per Pi
 // of this Mac, kept, the default Pi's made at once; none for a Radius Pi or a name p4 does not take. A named Pi starts
-// with `p4 --pi <name> start` from the same copy of the runtime as the default Pi (no second copy). A pick in a menu
-// starts a Pi of this Mac that the directory saw stopped, not answering or unknown, switching it on, never one running
-// or starting, a Radius Pi, or any Pi in a build without a runtime. A switch starts or stops its Pi (`p4 --pi <name>
-// stop`, plain `p4 stop` for the default Pi) and is remembered by name: the default Pi on, another off until switched;
-// a launch starts the default Pi unless switched off (then stopped, for its cover), and at login every Pi switched on.
-// The Stop answer stops each Pi of This Mac it is given, the choices kept. A build without a runtime switches nothing.
-// Followers hear of every start's changes, a start made after they began too, with its Pi.
+// with `pi-roam --pi <name> start` from the same copy of the runtime as the default Pi (no second copy). A pick in a
+// menu starts a Pi of this Mac that the directory saw stopped, not answering or unknown, switching it on, never one
+// running or starting, a Radius Pi, or any Pi in a build without a runtime. A switch starts or stops its Pi (`pi-roam
+// --pi <name> stop`, plain `pi-roam stop` for the default Pi) and is remembered by name: the default Pi on, another off
+// until switched; a launch starts the default Pi unless switched off (then stopped, for its cover), and at login every
+// Pi switched on. The Stop answer stops each Pi of This Mac it is given, the choices kept. A build without a runtime
+// switches nothing. Followers hear of every start's changes, a start made after they began too, with its Pi.
 
 import Foundation
 import Testing

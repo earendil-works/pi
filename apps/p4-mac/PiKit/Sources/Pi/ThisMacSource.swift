@@ -1,4 +1,4 @@
-// The source "This Mac": the Pis of this Mac, as `p4 list --json` gives them (p4 owns what a Pi is), run through
+// The source "This Mac": the Pis of this Mac, as `pi-roam list --json` gives them (p4 owns what a Pi is), run through
 // P4Command.swift. Its answer is wire input, a trust boundary: version 1 only, a state p4 has no code for is `unknown`
 // (the codes, not the text's words), a Pi without its data directory or with a name p4 does not take (`Pi.isPiName`:
 // the name goes into the cover's command) is left out and logged; a bad answer, or a run that failed, keeps the Pis
@@ -10,10 +10,10 @@
 //
 // Each Pi says the Radius server id it registered as (`radiusServer`), so the directory lists a Pi the Radius account
 // lists too only here (PiDirectory.swift). This source finds it, as it alone knows each Pi's data directory and state:
-// a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after `p4 list`), and its answer kept per
-// data directory in the user defaults (`radiusServers`), for the Pi once it stopped. A Pi that says it has none
-// (never linked) is forgotten; one that could not say (an older p4, a Pi that stopped meanwhile) keeps what was
-// kept. A stale id at worst shows a Pi twice until it runs again.
+// a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after `pi-roam list`), and its answer kept
+// per data directory in the user defaults (`radiusServers`), for the Pi once it stopped. A Pi that says it has none
+// (never linked) is forgotten; one that could not say (an older p4, a Pi that stopped meanwhile) keeps what was kept. A
+// stale id at worst shows a Pi twice until it runs again.
 
 import Foundation
 import OSLog
@@ -33,11 +33,12 @@ final class ThisMacSource: PiSource {
 	/// Where the Pis' Radius server ids are kept.
 	@ObservationIgnored private let defaults: UserDefaults
 
-	/// How long `p4 list` may take: it asks each Pi's sockets, at most a few seconds each when one does not answer.
+	/// How long `pi-roam list` may take: it asks each Pi's sockets, at most a few seconds each when one does not
+	/// answer.
 	static let deadline = Duration.seconds(10)
 
-	/// This Mac's Pis as `p4` lists them, the default Pi in the home folder `home` (the app's) always among them, their
-	/// Radius server ids kept in `defaults`.
+	/// This Mac's Pis as `pi-roam` lists them, the default Pi in the home folder `home` (the app's) always among them,
+	/// their Radius server ids kept in `defaults`.
 	init(p4: P4Command, home: URL = .homeDirectory, defaults: UserDefaults = .standard) {
 		self.p4 = p4
 		self.home = home
@@ -62,7 +63,7 @@ final class ThisMacSource: PiSource {
 			Logger.pis.info("This Mac: \(listed.count, privacy: .public) Pis listed")
 		} catch {
 			let why = String(describing: error)
-			Logger.pis.error("This Mac: p4 list failed: \(why, privacy: .public)")
+			Logger.pis.error("This Mac: pi-roam list failed: \(why, privacy: .public)")
 			let before = listing.pis
 			listing = .failed(why: why, before.isEmpty ? withRadiusServers(Self.pis([], home: home)) : before)
 		}
@@ -119,7 +120,7 @@ final class ThisMacSource: PiSource {
 		}
 	}
 
-	/// A Pi as `p4 list --json` gives it.
+	/// A Pi as `pi-roam list --json` gives it.
 	struct Listed: Equatable {
 		let name: String
 		let state: Pi.State
@@ -136,7 +137,7 @@ final class ThisMacSource: PiSource {
 		case version(Int)
 	}
 
-	/// The Pis `p4 list --json` printed as `output`.
+	/// The Pis `pi-roam list --json` printed as `output`.
 	///
 	/// Its shape: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir", "error"? }] }`.
 	///
@@ -162,11 +163,12 @@ final class ThisMacSource: PiSource {
 			// No NUL: the file system's calls end a path at it (`/tmp\0/other` is `/tmp`).
 			guard let path = pi.dataDir, path.hasPrefix("/"), !path.contains("\0") else {
 				Logger.pis.error(
-					"This Mac: p4 listed \(name, privacy: .public) with no absolute data directory: left out")
+					"This Mac: pi-roam listed \(name, privacy: .public) with no absolute data directory: left out")
 				return nil
 			}
 			guard Pi.isPiName(name) else {
-				Logger.pis.error("This Mac: p4 listed a Pi named \(name, privacy: .public), no Pi's name: left out")
+				Logger.pis.error(
+					"This Mac: pi-roam listed a Pi named \(name, privacy: .public), no Pi's name: left out")
 				return nil
 			}
 			return Listed(
@@ -175,7 +177,7 @@ final class ThisMacSource: PiSource {
 		}
 	}
 
-	/// The states `p4 list --json` gives, by their codes (stable, unlike the text's words).
+	/// The states `pi-roam list --json` gives, by their codes (stable, unlike the text's words).
 	///
 	/// Something holding the Pi's channel that cannot be used leaves the Pi not answering: its server or its supervisor
 	/// that does not answer, or a process that could not prove it is the Pi's (its server's socket, or its supervisor's

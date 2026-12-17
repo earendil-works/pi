@@ -125,8 +125,8 @@
       "comment": "A button on the window's cover after the Pi failed to start: opens the Pi's log in Console",
       "extractionState": "manual"
     },
-    "Start a Pi with p4 to see it here.": {
-      "comment": "Says on the window's cover of a development build, which carries no Pi of its own, that no Pi runs: p4 is the command that starts one",
+    "Start a Pi with pi-roam to see it here.": {
+      "comment": "Says on the window's cover of a development build, which carries no Pi of its own, that no Pi runs: pi-roam is the command that starts one",
       "extractionState": "manual"
     },
     "Pi's files couldn't be set up.": {

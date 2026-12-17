@@ -88,7 +88,7 @@ import Testing
 		static let files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,
 			"node/bin/node": "a node",
-			"p4/node_modules/@earendil-works/p4/dist/p4.js": "the command",
+			"p4/node_modules/@earendil-works/p4/dist/pi-roam.js": "the command",
 			"p4/node_modules/with space/a file.js": "spaced",
 			// A dependency's own file of that name is a payload file like any other: only the root's is the manifest.
 			"p4/node_modules/some-dependency/MANIFEST": "not ours",
@@ -190,7 +190,7 @@ import Testing
 		#expect(try fixture.copies() == [])
 	}
 
-	@Test(arguments: ["build.json", "node/bin/node", "p4/node_modules/@earendil-works/p4/dist/p4.js"])
+	@Test(arguments: ["build.json", "node/bin/node", "p4/node_modules/@earendil-works/p4/dist/pi-roam.js"])
 	func aManifestWithoutTheBuildNodeOrP4IsRefused(path: String) throws {
 		var files = Fixture.files
 		files[path] = nil

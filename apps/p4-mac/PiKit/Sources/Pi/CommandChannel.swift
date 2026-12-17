@@ -33,7 +33,7 @@ enum CommandChannelError: Error, Equatable {
 struct CommandChannel: Hashable {
 	let dataDirectory: URL
 
-	/// How long one question may take, connecting included: as long as `p4` gives its server (`ASK_MS`).
+	/// How long one question may take, connecting included: as long as `pi-roam` gives its server (`ASK_MS`).
 	static let timeout = Duration.seconds(5)
 
 	/// Asks whether the Pi runs, and gives the origin of its page: `http://127.0.0.1:<port>`.

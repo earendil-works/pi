@@ -190,8 +190,8 @@ private final class Listening: Sendable {
 		if fulfills { expectation.fulfill() }
 	}
 
-	/// How many port lines (`p4 on <data directory>, port <n>`) `text` has.
+	/// How many port lines (`Pi Roam on <data directory>, port <n>`) `text` has.
 	private static func portLines(in text: String) -> Int {
-		text.split(separator: "\n").count { $0.hasPrefix("p4 on ") }
+		text.split(separator: "\n").count { $0.hasPrefix("Pi Roam on ") }
 	}
 }

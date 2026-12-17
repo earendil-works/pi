@@ -8,15 +8,15 @@ import XCTest
 ///
 /// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
 /// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
-/// app runs gets its home folder as `HOME`, so its `p4 start` starts the default Pi of the root, never the person's,
-/// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
-/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`). Its
-/// config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise, which
-/// the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a process's
-/// executable by its real path, which `server()` compares. The app names the root without `/private` (Foundation drops
-/// it from the home folder): what it runs from the copy (`p4 start`, `p4 list`, Node's first run) has `/tmp/…` as its
-/// first argument; what those start (the Pi's supervisor, server and workers, esbuild) and the test's own `p4 status`
-/// have `/private/tmp/…`.
+/// app runs gets its home folder as `HOME`, so its `pi-roam start` starts the default Pi of the root, never the
+/// person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
+/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`).
+/// Its config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise,
+/// which the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a
+/// process's executable by its real path, which `server()` compares. The app names the root without `/private`
+/// (Foundation drops it from the home folder): what it runs from the copy (`pi-roam start`, `pi-roam list`, Node's
+/// first run) has `/tmp/…` as its first argument; what those start (the Pi's supervisor, server and workers, esbuild)
+/// and the test's own `pi-roam status` have `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
 /// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first
@@ -262,7 +262,7 @@ final class PackagedApp {
 	/// The server pid of the root's Pi `name` (the default Pi unless given), once both it and its supervisor run the
 	/// Node of the runtime copy in the root.
 	///
-	/// - Throws: `Failure` when there is no copy, `p4 status` fails or names no supervisor, or one of them runs
+	/// - Throws: `Failure` when there is no copy, `pi-roam status` fails or names no supervisor, or one of them runs
 	///   another executable; `Process.run()`'s error when the copy's Node does not start.
 	func server(of name: String = "default") throws -> pid_t {
 		let runtime = root.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory)
@@ -276,7 +276,7 @@ final class PackagedApp {
 		status.executableURL = node
 		// The root's Pi, as the app's p4 finds it.
 		status.arguments =
-			[copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js").path, "status"]
+			[copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/pi-roam.js").path, "status"]
 			+ (name == "default" ? [] : ["--pi", name])
 		status.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 		let pipe = Pipe()
@@ -285,7 +285,7 @@ final class PackagedApp {
 		try status.run()
 		let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
 		status.waitUntilExit()
-		guard status.terminationStatus == 0 else { throw Failure("p4 status: \(output)") }
+		guard status.terminationStatus == 0 else { throw Failure("pi-roam status: \(output)") }
 		var pids: [String: pid_t] = [:]
 		for line in output.split(separator: "\n") {
 			let fields = line.split(separator: " ")
@@ -298,7 +298,7 @@ final class PackagedApp {
 			}
 			pids[String(fields[0])] = pid
 		}
-		guard let server = pids["pid"], pids["supervisor"] != nil else { throw Failure("p4 status: \(output)") }
+		guard let server = pids["pid"], pids["supervisor"] != nil else { throw Failure("pi-roam status: \(output)") }
 		return server
 	}
 

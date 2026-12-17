@@ -10,7 +10,7 @@
 //
 // The person switches each Pi of This Mac on and off (ERNDL-1220, the switches of the menu bar item's menu): on starts
 // it, as a pick of a Pi that does not run does (`switchOn`, also the cover's Start Pi and Try Again); off stops it
-// (`switchOff`: `p4 [--pi <name>] stop`). The app remembers each choice in the user defaults (`pisSwitchedOn`, by
+// (`switchOff`: `pi-roam [--pi <name>] stop`). The app remembers each choice in the user defaults (`pisSwitchedOn`, by
 // name): a launch starts the default Pi unless the person left it switched off, and a launch at login every Pi left
 // switched on (`launched`). The default Pi is on until the person switches it off; another Pi is off until they switch
 // it on. The Stop answer to the question whether to keep the Pis running stops every Pi of This Mac that runs (`stop`),

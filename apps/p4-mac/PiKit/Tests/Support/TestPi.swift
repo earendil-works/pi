@@ -357,7 +357,7 @@ final class TestPi: Sendable {
 		answers.silent.withLock { $0 += 1 }
 	}
 
-	/// Uses up the next owner link right after handing it out, as another `p4` asking for one would.
+	/// Uses up the next owner link right after handing it out, as another `pi-roam` asking for one would.
 	func useUpNextLink() {
 		links.useUpNext()
 	}
@@ -521,7 +521,7 @@ private final class Links: Sendable {
 	func next() -> String {
 		state.withLock { state in
 			let given = state.issue(prefix: prefix)
-			// Another `p4` asking for a link right after the app: the app's is used up before it posts it.
+			// Another `pi-roam` asking for a link right after the app: the app's is used up before it posts it.
 			if state.toUseUp > 0 {
 				state.toUseUp -= 1
 				_ = state.issue(prefix: prefix)
