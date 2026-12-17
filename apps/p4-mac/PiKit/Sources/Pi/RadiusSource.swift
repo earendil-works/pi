@@ -58,7 +58,7 @@ final class RadiusSource: PiSource {
 		} catch CommandChannelError.unknownCommand(let name) {
 			organization = nil
 			listing = .unavailable
-			Logger.pis.info("Radius: the default Pi has no \(name, privacy: .public): an older p4")
+			Logger.pis.info("Radius: the default Pi has no \(name, privacy: .public): an older version of Pi Roam")
 		} catch {
 			let why = String(describing: error)
 			Logger.pis.error("Radius: radius-pis failed: \(why, privacy: .public)")

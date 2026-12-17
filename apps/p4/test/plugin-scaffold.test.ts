@@ -166,8 +166,14 @@ describe("the input", () => {
 	const problems = (extra: Partial<NewPluginArgs>) => newPluginProblems(request("/tmp/x/new", "acme.polls", extra));
 
 	it("refuses a reserved, a malformed and a too long name; takes 128 characters", () => {
-		assert.match(problems({ name: "pi.polls" as NewPluginArgs["name"] }).join(), /Pi Roam's shipped plugins'/);
-		assert.match(problems({ name: "earendil.x" as NewPluginArgs["name"] }).join(), /Pi Roam's shipped plugins'/);
+		assert.match(
+			problems({ name: "pi.polls" as NewPluginArgs["name"] }).join(),
+			/reserved for Pi Roam's shipped plugins/,
+		);
+		assert.match(
+			problems({ name: "earendil.x" as NewPluginArgs["name"] }).join(),
+			/reserved for Pi Roam's shipped plugins/,
+		);
 		assert.match(problems({ name: "Acme.Polls" as NewPluginArgs["name"] }).join(), /kebab-case/);
 		const longest = `acme.${"a".repeat(123)}`;
 		assert.deepEqual(problems({ name: longest as NewPluginArgs["name"] }), []);

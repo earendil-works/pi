@@ -190,7 +190,7 @@ describe("p4 plugin check", () => {
 
 	it("the manifest, the maker, the name's dashes", async (t) => {
 		assert.deepEqual(await check(t, plugin("pi.polls")), [
-			"error plugin.json: pi.polls: pi and earendil names are Pi Roam's shipped plugins' own: name it yours (acme.polls)",
+			"error plugin.json: pi.polls: pi and earendil names are reserved for Pi Roam's shipped plugins: name it yours (acme.polls)",
 		]);
 		assert.match(
 			(await check(t, { ...plugin(), "plugin.json": '{ "name": "acme.polls" }' })).join("\n"),

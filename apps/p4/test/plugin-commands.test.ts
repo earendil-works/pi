@@ -180,7 +180,7 @@ describe("p4 plugin new", () => {
 		assert.match(await refused(join(dir, "pi", "plugin-sources")), /is in or holds the plugin root/);
 		assert.match(
 			(await pluginNewCommand({ folder: "polls", name: "pi.polls", description: "P." }, pi, context)).output,
-			/Pi's own plugins/,
+			/reserved for Pi Roam's shipped plugins/,
 		);
 		assert.deepEqual(asked, []);
 		assert.deepEqual(await readdir(dir), ["pi"]);
