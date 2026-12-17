@@ -176,6 +176,8 @@ describe("the owner's Plugins page", () => {
 	let details: (key: PluginRowKey) => Promise<PluginDetails> = async () => NO_DETAILS;
 	let file: (key: PluginRowKey, file: PluginFileRef) => Promise<PluginText> = async () => ({ kind: "none" });
 	let rechecked: RecheckAnswer = { kind: "applied", seq: 1 };
+	// What `more` waits for after it loaded its window, each call (none: it answers at once).
+	let afterMore: () => Promise<void> = async () => {};
 	let topics: (key: PluginRowKey, after: string | null) => Promise<{ topics: TopicRow[]; more: boolean }> =
 		async () => ({
 			topics: [],
@@ -199,6 +201,7 @@ describe("the owner's Plugins page", () => {
 		sent = [];
 		answer = async () => DELIVERED;
 		rechecked = { kind: "applied", seq: 1 };
+		afterMore = async () => {};
 	});
 
 	/** The page opened at `address` (the list by default), drawing it. */
@@ -229,7 +232,11 @@ describe("the owner's Plugins page", () => {
 								reads.push(`recheck ${key.plugin}`);
 								return rechecked;
 							},
-							more: (ctx) => listed.more(ctx),
+							more: async (ctx) => {
+								const loaded = await listed.more(ctx);
+								await afterMore();
+								return loaded;
+							},
 							details: async (key) => {
 								reads.push(`details ${key.plugin}`);
 								return await details(key);
@@ -561,6 +568,63 @@ describe("the owner's Plugins page", () => {
 		assert.deepEqual(page.log.moves.slice(moves), [{ kind: "replace", to: at }], "in place");
 		assert.equal(page.history.index, index, "no new entry");
 		await waitFor(() => assert.ok(document.querySelector('[data-chrome-plugin-topic-view="votes"]') !== null));
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, final review of ERNDL-1838: the third window was never asked while the second's call still answered.
+	it("finds a plugin two windows past the rows loaded, the next asked once the call out answered", async () => {
+		plugins.set(
+			Array.from({ length: 401 }, (_, i) =>
+				i === 400 ? named("p400", "acme.last") : row(`p${String(i).padStart(3, "0")}`),
+			),
+		);
+		const first = Promise.withResolvers<void>();
+		const waiting = Promise.withResolvers<void>();
+		let calls = 0;
+		afterMore = () => {
+			calls += 1;
+			if (calls > 1) return Promise.resolve();
+			first.resolve();
+			return waiting.promise;
+		};
+		const page = await open(pluginsPath({ kind: "view", id: { kind: "plugin", name: ids.plugin("acme.last") } }));
+		await first.promise;
+		// The second window is in while its call still answers: the page waits for it, then asks for the third.
+		await new Promise<void>((turn) => setImmediate(turn));
+		waiting.resolve();
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-chrome-plugin-view]")?.getAttribute("data-chrome-plugin-view"),
+				"p400",
+			),
+		);
+		assert.equal(calls, 2);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, final review of ERNDL-1838: the aborted read's error stood beside the new README.
+	it("shows no failure of a read a row's change superseded", async () => {
+		plugins.set([named("polls", "acme.polls")]);
+		const waiting: ((text: PluginText) => void)[] = [];
+		let held = true;
+		file = (_key, which) =>
+			which.kind !== "readme"
+				? Promise.resolve({ kind: "none" })
+				: held
+					? new Promise((resolve) => {
+							waiting.push(resolve);
+						})
+					: Promise.resolve({ kind: "text", text: "Current" });
+		const page = await open(pluginsPath({ kind: "view", id: { kind: "plugin", name: ids.plugin("acme.polls") } }));
+		await waitFor(() => assert.ok(waiting.length > 0));
+		held = false;
+		plugins.set([{ ...named("polls", "acme.polls"), warnings: 1 }]);
+		await waitFor(() =>
+			assert.equal(document.querySelector('[data-chrome-plugin-text="readme"]')?.textContent, "Current"),
+		);
+		for (const answer of waiting) answer({ kind: "text", text: "Obsolete" });
+		await new Promise((turn) => setTimeout(turn, 50));
+		assert.ok(document.querySelector("[data-chrome-plugin-failed]") === null, "no failure shown");
 		assert.deepEqual(page.errors, []);
 	});
 

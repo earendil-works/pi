@@ -94,12 +94,16 @@ function FoundPlugin({
 	const loadMore = useEffectEvent(() => void more.run((ctx) => held.plain.more(ctx)));
 	// The prefix of rows the next ones were last asked after: once per prefix (a mount's replay asks nothing more).
 	const askedAfter = useRef<readonly PluginEntry[]>(undefined);
-	// Not among the rows loaded so far: the next ones, until it is or none are left (each new prefix looks again).
+	// Retry's presses after a failed ask: each one asks again after the same prefix.
+	const [tries, setTries] = useState(0);
+	// Not among the rows loaded so far: the next ones, until it is or none are left (each new prefix looks again, once
+	// the ask out answered: a prefix is marked only for an ask that runs).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `tries` counts Retry's presses, each one asks again.
 	useEffect(() => {
-		if (!missing || !plugins.moreAfter || askedAfter.current === plugins.rows) return;
+		if (!missing || !plugins.moreAfter || more.pending || askedAfter.current === plugins.rows) return;
 		askedAfter.current = plugins.rows;
 		loadMore();
-	}, [missing, plugins.moreAfter, plugins.rows]);
+	}, [missing, plugins.moreAfter, plugins.rows, more.pending, tries]);
 	// A folder whose row holds a name now (its manifest fixed, Check again) is that name's: its address in place.
 	const named = row === undefined || id.kind === "plugin" || !holdsName(row) ? undefined : row.manifest?.name;
 	useEffect(() => {
@@ -108,7 +112,17 @@ function FoundPlugin({
 		route.replace(topic === undefined ? { kind: "view", id: to } : { kind: "topic", id: to, topic });
 	}, [named, topic, route]);
 	if (row === undefined) {
-		if (plugins.moreAfter || more.pending) return <ErrorLine text={more.error} />;
+		if (more.error !== undefined && !more.pending)
+			return (
+				<Failure
+					error={more.error}
+					retry={() => {
+						askedAfter.current = undefined;
+						setTries((n) => n + 1);
+					}}
+				/>
+			);
+		if (plugins.moreAfter || more.pending) return null;
 		return (
 			<div className={styles.page} data-chrome-plugin-gone="">
 				<Text>{t("pluginGone")}</Text>
@@ -343,22 +357,32 @@ function useRead<T, P extends string | undefined>(
 ): Read<T> {
 	const action = useAction(held);
 	const [asks, setAsks] = useState(0);
-	const [got, setGot] = useState<{ readonly row: PluginEntry; readonly topic: P; readonly value: T }>();
+	// The latest ask's outcome, for the row and topic it was asked for: a superseded ask's (aborted on purpose) never.
+	const [got, setGot] = useState<{
+		readonly row: PluginEntry;
+		readonly topic: P;
+		readonly outcome:
+			| { readonly kind: "done"; readonly value: T }
+			| { readonly kind: "failed"; readonly error: string };
+	}>();
 	const ask = useEffectEvent(action.overlap);
 	const take = useEffectEvent((ctx: Context) => read(held, row, topic, ctx));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `asks` counts Retry's presses, each one asks again.
 	useEffect(() => {
 		const aborted = new AbortController();
 		void ask((ctx) => take(withAbortSignal(aborted.signal, ctx))).then((result) => {
-			if (aborted.signal.aborted || result.kind !== "done") return;
-			setGot({ row, topic, value: result.value });
+			if (aborted.signal.aborted) return;
+			setGot({ row, topic, outcome: result });
 		});
 		return () => aborted.abort();
 	}, [row, topic, asks]);
-	const same = got !== undefined && got.row.root === row.root && got.row.plugin === row.plugin;
+	const outcome =
+		got !== undefined && got.row.root === row.root && got.row.plugin === row.plugin && got.topic === topic
+			? got.outcome
+			: undefined;
 	return {
-		value: same && got.topic === topic ? got.value : undefined,
-		error: action.error,
+		value: outcome?.kind === "done" ? outcome.value : undefined,
+		error: outcome?.kind === "failed" ? outcome.error : undefined,
 		retry: () => setAsks((n) => n + 1),
 	};
 }
