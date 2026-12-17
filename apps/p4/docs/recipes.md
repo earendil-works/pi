@@ -3467,8 +3467,9 @@ its ids kept), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures
 
 ### I want a composer button
 
-A button beside Send (`slot: "controls"`: voice) or in the row below the field (`slot: "footer"`: attach) in every
-composer that takes the slot, in plugin order; it gets where the composer writes and can insert at the caret.
+A button beside Send (`slot: "controls"`: voice), in the row below the field (`slot: "footer"`: attach) or a chip in
+the row under the composer's frame (`slot: "below"`: a new session's Show me around and its ideas, centred and wrapping)
+in every composer that takes the slot, in plugin order; it gets where the composer writes and can insert at the caret.
 
 ```tsx
 // rc-tally/web.tsx

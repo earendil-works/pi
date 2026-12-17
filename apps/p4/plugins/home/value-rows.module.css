@@ -1,0 +1,92 @@
+/* Home's value rows (radius-rows.tsx, models-act.tsx): a list of rows under a rule, each at least 3rem, its icon or
+ * mark, its title taking the room, its value muted at the end (the value's own words in the text colour), a press's
+ * chevron. A row that is a button takes the ghost hover. The design's sizes; Elanor's tokens. */
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-padding-large);
+	inline-size: 100%;
+	min-block-size: 3rem;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+}
+
+button.row {
+	cursor: pointer;
+	transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button.row:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+/* Keyboard focus Elanor's halo, inside the row: the list's hairlines and the act's edge would cut one outside it. */
+button.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.row > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	fill: var(--semantic-color-text-secondary);
+}
+
+.key {
+	flex: 1 0 auto;
+	white-space: nowrap;
+}
+
+.value {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.9375rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.value b {
+	color: var(--semantic-color-text-primary);
+	font-weight: 550;
+}
+
+/* A thing's mark at a row's start (a provider's, Session defaults' icon). */
+.mark {
+	flex: none;
+	display: grid;
+	place-items: center;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	--provider-mark-size: 1.25rem;
+}
+
+.mark:not([data-brand]) svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+	fill: currentColor;
+}
+
+.mark[data-brand] {
+	background: none;
+}

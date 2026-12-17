@@ -1,0 +1,154 @@
+/* The act (act.tsx): a column beside the map on a desktop (up to 26rem), a sheet docked at the bottom on a phone (its
+ * handle, its head, its scrolling body; at most 92 % of the screen; the provider choice's featured size shows Radius
+ * and OpenRouter whole and fades out over the top of the next row). Its head's mini square is the thing's look (act-
+ * mini.tsx). Elanor's tokens; the sheet's shadow is the design's own lift. */
+
+.act {
+	position: relative;
+	z-index: 1;
+	flex: 0 1 26rem;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-padding-large);
+	min-block-size: 2.5rem;
+}
+
+.miniBox {
+	display: contents;
+}
+
+.title {
+	flex: 1;
+	margin: 0;
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1.3125rem;
+	font-weight: 550;
+	line-height: 1.75rem;
+	text-wrap: balance;
+}
+
+.meta {
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+}
+
+.scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 40;
+	background: var(--semantic-color-background-scrim);
+}
+
+.sheet {
+	--row: 3rem;
+	position: fixed;
+	z-index: 41;
+	inset-inline: 0;
+	inset-block-end: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	max-block-size: 92dvh;
+	border-radius: var(--semantic-dimension-radius-medium) var(--semantic-dimension-radius-medium) 0 0;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 -8px 30px -10px rgb(0 0 0 / 0.3);
+}
+
+.grab {
+	display: grid;
+	place-items: center;
+	align-self: center;
+	flex: none;
+	inline-size: 4rem;
+	block-size: 1.25rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+.grab::before {
+	content: "";
+	inline-size: 2.5rem;
+	block-size: 0.25rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-border-secondary);
+}
+
+button.grab {
+	cursor: pointer;
+	touch-action: none;
+}
+
+.sheetHead {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: 0 var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
+}
+
+.sheetHead [data-mini] {
+	inline-size: 2rem;
+	block-size: 2rem;
+}
+
+.close {
+	display: grid;
+	place-items: center;
+	inline-size: 3rem;
+	block-size: 3rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+.close:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.close svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	fill: currentColor;
+}
+
+.sheetBody {
+	flex: 1 1 auto;
+	min-block-size: 0;
+	overflow: auto;
+	/* Room above the first card for its keyboard ring (5.5px outside it), which the scroller would cut. */
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large)
+		calc(var(--semantic-dimension-space-padding-x-large) + env(safe-area-inset-bottom, 0px));
+}
+
+.sheetBody .act {
+	flex: none;
+	gap: 0.875rem;
+}
+
+/* Featured: Radius (two rows) and OpenRouter (one) whole, the top of the next row fading out. */
+.sheet[data-size="featured"] .sheetBody {
+	flex: none;
+	block-size: calc(
+		var(--semantic-dimension-space-padding-small) +
+		3 *
+		var(--row) +
+		2 *
+		var(--semantic-dimension-space-gap-small) +
+		1.625rem
+	);
+	overflow: hidden;
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75rem), transparent);
+}
