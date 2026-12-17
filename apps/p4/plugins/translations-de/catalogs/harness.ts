@@ -10,6 +10,13 @@ export const catalog = {
 		notAvailable: "Nicht verfügbar",
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
 		agentTools: "Agentenwerkzeuge",
+		tickSwitchesRead: "Ansehen, welche Werkzeuge aktiv sind",
+		tickSwitchesUse: "Die aktiven Werkzeuge verwenden",
+		tickSwitchesEdit: "Werkzeuge ein- und ausschalten",
+		switchesNote:
+			"Die Werkzeuge, die die Agenten hier und darunter erhalten. Ausgeschaltet wird ein Werkzeug ihnen nicht angeboten.",
+		switchesHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keines dieser Werkzeuge.",
+		placesTitle: "Orte und Dinge",
 		codemodeTitle: "Code-Modus",
 		codemodeHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keinen Code-Modus.",
 		tickCodemodeRead: "Ansehen, ob der Code-Modus aktiv ist",

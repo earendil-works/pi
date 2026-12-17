@@ -3,5 +3,6 @@
 	"name": "pi.control",
 	"title": "Plugins",
 	"description": "The owner's view of plugins: their state, Apply and restart, for people and agents.",
-	"icon": "shapes"
+	"icon": "shapes",
+	"requires": ["pi.harness"]
 }

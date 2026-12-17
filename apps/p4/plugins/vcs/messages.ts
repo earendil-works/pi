@@ -77,5 +77,7 @@ export const messages = vcsPlugin.messages({
 		tooLong: "These comments are too long to send at once: send fewer.",
 		notPresent: "You are not in this session.",
 		unreachable: "The machine can't be reached now.",
+		// Its tools kind's title in Settings (`switchesPage`).
+		toolsTitle: "Review tools",
 	},
 });

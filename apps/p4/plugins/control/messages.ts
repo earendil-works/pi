@@ -81,5 +81,7 @@ export const messages = controlPlugin.messages({
 		cardMade: "Made a new plugin",
 		cardMakeFailed: "Making the plugin failed",
 		cardMakes: (count: number) => (count === 1 ? "Made a new plugin" : `Made ${count} new plugins`),
+		// Its tools kind's title in Settings (`switchesPage`).
+		toolsTitle: "Plugin tools",
 	},
 });

@@ -2,6 +2,8 @@
 // plugin tools (`cards.tsx`), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { ShapesIcon } from "@earendil-works/p4/v1/web";
+import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import {
 	APPLY_CARD,
@@ -17,6 +19,7 @@ import {
 	SWITCH_CARD,
 	UPDATE_CARD,
 } from "./cards.tsx";
+import { PluginToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	APPLY_TOOL,
@@ -47,4 +50,22 @@ export default defineFacet((_host, self) => {
 	toolCard(self, RETRY_TOOL, RETRY_CARD);
 	toolCard(self, NEW_TOOL, NEW_CARD);
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, PluginToolsKind, {
+		title: messages.message("toolsTitle"),
+		icon: ShapesIcon,
+		tools: [
+			APPLY_TOOL,
+			RESTART_TOOL,
+			CONFIG_TOOL,
+			LIST_TOOL,
+			SWITCH_TOOL,
+			SOURCES_TOOL,
+			CHECK_UPDATES_TOOL,
+			INSTALL_TOOL,
+			REMOVE_TOOL,
+			UPDATE_TOOL,
+			RETRY_TOOL,
+			NEW_TOOL,
+		],
+	});
 });

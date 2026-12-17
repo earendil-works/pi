@@ -10,6 +10,13 @@ export const messages = harnessPlugin.messages({
 		workEnded: "This session's work ended: it was archived or removed.",
 		// The heading a place's Settings groups every kind giving the agents tools under.
 		agentTools: "Agent tools",
+		// A tool switches kind's ticks and Settings (`toolSwitches`, `switchesPage`).
+		tickSwitchesRead: "See which tools are on",
+		tickSwitchesUse: "Use the tools that are on",
+		tickSwitchesEdit: "Switch tools on and off",
+		switchesNote: "The tools the agents here and below get. Off, a tool is not offered to them.",
+		switchesHidden: "Disabled here: agents here and below get none of these tools.",
+		placesTitle: "Places and things",
 		codemodeTitle: "Code mode",
 		// What hiding code mode from above means at a place (`thingPage`'s `hiddenLine`).
 		codemodeHidden: "Disabled here: agents here and below get no code mode.",

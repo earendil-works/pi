@@ -83,6 +83,8 @@ export {
 	thingTools,
 	workspaceTools,
 } from "./thing-tools.ts";
+// A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
+export { type SwitchedNamespace, switchedTools, switchesTools } from "./tool-switches-worker.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.

@@ -83,5 +83,6 @@ export const catalog = {
 		cardMade: "Neues Plugin angelegt",
 		cardMakeFailed: "Anlegen des Plugins fehlgeschlagen",
 		cardMakes: (count: number) => (count === 1 ? "Neues Plugin angelegt" : `${count} neue Plugins angelegt`),
+		toolsTitle: "Plugin-Werkzeuge",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

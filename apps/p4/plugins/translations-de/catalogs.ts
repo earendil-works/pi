@@ -9,6 +9,7 @@ import { catalog as commands } from "./catalogs/commands.ts";
 import { catalog as context } from "./catalogs/context.ts";
 import { catalog as control } from "./catalogs/control.ts";
 import { catalog as debug } from "./catalogs/debug.ts";
+import { catalog as docs } from "./catalogs/docs.ts";
 import { catalog as environments } from "./catalogs/environments.ts";
 import { catalog as files } from "./catalogs/files.ts";
 import { catalog as git } from "./catalogs/git.ts";
@@ -47,6 +48,7 @@ export const catalogs = [
 	commands,
 	context,
 	control,
+	docs,
 	debug,
 	documents,
 	environments,

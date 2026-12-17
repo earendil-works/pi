@@ -28,7 +28,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { LocationInput } from "@earendil-works/p4/v1/harness";
+import { LocationInput, toolSwitches } from "@earendil-works/p4/v1/harness";
 import { vcsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations.
@@ -294,3 +294,15 @@ export type ReviewCommentsData = {
 
 /** A person's review comments in a session's transcript (see `ReviewCommentsData`). */
 export const ReviewComments = vcsPlugin.entry<ReviewCommentsData>("comments");
+
+/** The review tools' namespace; their installed names are `<namespace>__<verb>` (names.md). */
+export const REVIEW_TOOLS = "review";
+
+/** The review tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve"] as const;
+
+/**
+ * The review tools (`pi.vcs.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`).
+ */
+export const ReviewToolsKind = vcsPlugin.thing("tools", toolSwitches(REVIEW_SWITCHES, "Review tools"));

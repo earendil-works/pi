@@ -3,9 +3,10 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CallSplitIcon } from "@earendil-works/p4/v1/web";
+import { switchesPage } from "@earendil-works/p4/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { ChangesPane } from "./changes-pane.tsx";
-import { ReviewComments } from "./contract.ts";
+import { REVIEW_SWITCHES, REVIEW_TOOLS, ReviewComments, ReviewToolsKind } from "./contract.ts";
 import { ChangesPaneToken } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { ReviewCommentsBody } from "./sent-row.tsx";
@@ -21,4 +22,9 @@ export default defineFacet((_host, self) => {
 	]);
 	entryRenderer(self, ReviewComments, ReviewCommentsBody);
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, ReviewToolsKind, {
+		title: messages.message("toolsTitle"),
+		icon: CallSplitIcon,
+		tools: REVIEW_SWITCHES.map((name) => `${REVIEW_TOOLS}__${name}`),
+	});
 });

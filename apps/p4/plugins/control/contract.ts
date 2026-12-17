@@ -50,6 +50,7 @@ import {
 	UpdateCheck,
 	union,
 } from "@earendil-works/p4/v1";
+import { toolSwitches } from "@earendil-works/p4/v1/harness";
 import { controlPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -499,3 +500,25 @@ export function outcomeUnsettled(
 ): outcome is Extract<SourceOutcome, { kind: "refused" | "failed" | "pending" }> {
 	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
 }
+
+/** The plugin tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const PLUGIN_SWITCHES = [
+	"apply",
+	"restart",
+	"config",
+	"list",
+	"switch",
+	"sources",
+	"check_updates",
+	"install",
+	"remove",
+	"update",
+	"retry",
+	"new",
+] as const;
+
+/**
+ * The plugin tools (`pi.control.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents
+ * those switched on (`toolSwitches`). Each call still needs Work on This device.
+ */
+export const PluginToolsKind = controlPlugin.thing("tools", toolSwitches(PLUGIN_SWITCHES, "Plugin tools"));

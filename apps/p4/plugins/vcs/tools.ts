@@ -5,17 +5,14 @@
 import { arr, bool, type Context, described, int, invalid, obj, opt, type SessionId, str } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { type ConversationId, chord } from "@earendil-works/p4/v1/worker";
-import { answered, defineTool, type HarnessTool } from "@earendil-works/p4/v1/worker/harness";
+import { answered, type CodeModeTool, defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { type Comment, CommentBody, CommentId, RepoPath, Side, Vcs } from "./contract.ts";
-
-/** The tools' namespace; their installed names are `<namespace>__<verb>` (names.md). */
-export const REVIEW_TOOLS = "review";
 
 /** Where a conversation works now (`OpenHarness.location`); none when it works nowhere. */
 export type LocationOf = (conversation: ConversationId, context: Context) => Promise<Location | undefined>;
 
 /** The four tools for session `session`'s agents; `locationOf` finds the repository a new comment is in. */
-export function reviewTools(session: SessionId, locationOf: LocationOf): readonly HarnessTool[] {
+export function reviewTools(session: SessionId, locationOf: LocationOf): readonly CodeModeTool[] {
 	return [commentsTool(session), commentTool(session, locationOf), replyTool(session), resolveTool(session)];
 }
 

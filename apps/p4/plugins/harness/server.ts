@@ -1,15 +1,20 @@
 // The harness plugin on the server: the agent tools interface registered with the things layer (`thingInterface`,
-// target §7), and the code mode kind served (`thingServer`, target §4) over its store.
+// target §7), the code mode kind served (`thingServer`, target §4) over its store, and the store of every tool
+// switches kind's switches (`serveToolSwitches`), the places and things tools' among them.
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { AgentToolsV1 } from "./agent-tools-interface.ts";
 import { CodemodeKind } from "./codemode-kind.ts";
 import { CodemodeStore, FIRST_ROW, serveCodemodeStore } from "./codemode-store.ts";
+import { PLACES_SWITCHES, PlacesToolsKind } from "./places-kind.ts";
+import { serveToolSwitches, serveToolSwitchesStore } from "./tool-switches-server.ts";
 
 export default defineFacet((host) => {
 	thingInterface(host, AgentToolsV1);
 	serveCodemodeStore(host);
+	serveToolSwitchesStore(host);
+	serveToolSwitches(host, PlacesToolsKind, PLACES_SWITCHES);
 	thingServer(host, CodemodeKind, {
 		implement: ({ thing: codemode, self }) => {
 			const store = self.get(CodemodeStore, {});

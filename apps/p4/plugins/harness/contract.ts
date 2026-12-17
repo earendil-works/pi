@@ -45,6 +45,10 @@ export {
 } from "./codemode-kind.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
+// The places and things tools: which tools of `pi__things__workspace` the agents get.
+export { PLACES_SWITCHES, type PlacesToolsId, PlacesToolsKind } from "./places-kind.ts";
+// The declaration of an agent tools kind that only switches tools on and off.
+export { switchOf, toolSwitches } from "./tool-switches.ts";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
 export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });

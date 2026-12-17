@@ -1,6 +1,8 @@
 {
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.docs",
 	"title": "Docs",
 	"description": "Tells every agent what Pi and Pi Roam are, and lets it read Pi Roam's docs and every plugin's.",
-	"icon": "description"
+	"icon": "description",
+	"requires": ["pi.harness"]
 }

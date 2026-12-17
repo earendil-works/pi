@@ -1,5 +1,6 @@
-// The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
-// `pi__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
+// The things plugin's tools on a session's worker (target §6): their namespace `pi__things__workspace` (the `Workspace`
+// contract's agent form), what lets the agents look around before they act, given through the places and things tools
+// thing in effect, each while its switch is on (`switchedTools`); the `where` section is installed in every conversation.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
 // override marks and, per row, the code-mode namespace of the tools the calling conversation's scripts can call for
 // it: the thing's own (an MCP server's, its tools naming it), else its kind's or its interface's (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
@@ -80,10 +81,12 @@ import { unlessNotGiven } from "./get-thing.ts";
 import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
 import { moveTool, previewMoveTool } from "./move-tool.ts";
 import { openTool } from "./open-tool.ts";
+import { PlacesToolsKind } from "./places-kind.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
 import { requestTools } from "./request-tools.ts";
+import { switchedTools } from "./tool-switches-worker.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);
@@ -203,29 +206,34 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 			async (context) => runtime.value.host.hold(Locate, { ...NOT_ASKED, workspace: session }, context),
 			(located) => located.release(),
 		);
+		switchedTools(
+			self,
+			PlacesToolsKind,
+			{
+				name: WORKSPACE_TOOLS,
+				description:
+					"What you can reach: things here and from above, and the workspaces you have a role in; " +
+					"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
+					"place or a thing; archiving and restoring a place; moving a place or a thing to another place; asking " +
+					"people questions, for a role or for a thing, and checking request status.",
+			},
+			[
+				things(session),
+				workspaces(),
+				openTool(session),
+				renameTool(session),
+				removeTool(session),
+				archiveTool(session),
+				restoreTool(),
+				moveTool(),
+				previewMoveTool(),
+				...requestTools(session),
+			],
+		);
+		// The section stays whatever the switches: where the session is, what the agents may make there.
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: harnessPlugin.id("things"),
-				namespace: {
-					name: WORKSPACE_TOOLS,
-					description:
-						"What you can reach: things here and from above, and the workspaces you have a role in; " +
-						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-						"place or a thing; archiving and restoring a place; moving a place or a thing to another place; asking " +
-						"people questions, for a role or for a thing, and checking request status.",
-				},
-				tools: [
-					things(session),
-					workspaces(),
-					openTool(session),
-					renameTool(session),
-					removeTool(session),
-					archiveTool(session),
-					restoreTool(),
-					moveTool(),
-					previewMoveTool(),
-					...requestTools(session),
-				],
 				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none
 				// at a conversation's very first request): never a render error, never a section dropped and added again.
 				sections: [

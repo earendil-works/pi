@@ -35,8 +35,8 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
+import { chord, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { answered, defineTool, switchedTools, switchesTools } from "@earendil-works/p4/v1/worker/harness";
 import {
 	type AgentApplied,
 	AgentConfig,
@@ -54,7 +54,16 @@ import {
 	sourceRowLines,
 	switchAnswer,
 } from "./answer.ts";
-import { InstallAnswer, recordFailed, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import {
+	InstallAnswer,
+	PLUGIN_SWITCHES,
+	PluginToolsKind,
+	recordFailed,
+	SOURCE_TEXT,
+	SourceRow,
+	SourcesChanged,
+	SwitchedAnswer,
+} from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import {
 	APPLY_TOOL,
@@ -96,31 +105,35 @@ const REPLACED =
 	"The control object was replaced before this call returned. A rollout that already started continues; check the " +
 	"Plugins page for the latest record and pending changes.";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	switchesTools(self, PluginToolsKind, {
+		description: `Plugin tools: which of the plugin tools (\`${CONTROL_TOOLS}\`) the agents at and below their place get.`,
+		names: PLUGIN_SWITCHES,
+		seed: "Plugin tools",
+	});
 	contribute(host, controlPlugin.id("agent"), (self) => {
 		const session = self.registry(WorkerRuntime).value.session;
-		self.contribute(HarnessPlugins, [
-			defineExtension({
-				name: controlPlugin.id("agent"),
-				namespace: {
-					name: CONTROL_TOOLS,
-					description:
-						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
-						"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
-						"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
-						"folder), and make a new plugin; each needs Work on This device.",
-				},
-				tools: [
-					applyTool(session),
-					restartTool(session),
-					configTool(session),
-					listTool(session),
-					switchTool(session),
-					...sourceTools(session),
-					newTool(session),
-				],
-			}),
-		]);
+		switchedTools(
+			self,
+			PluginToolsKind,
+			{
+				name: CONTROL_TOOLS,
+				description:
+					"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
+					"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
+					"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
+					"folder), and make a new plugin; each needs Work on This device.",
+			},
+			[
+				applyTool(session),
+				restartTool(session),
+				configTool(session),
+				listTool(session),
+				switchTool(session),
+				...sourceTools(session),
+				newTool(session),
+			],
+		);
 	});
 });
 

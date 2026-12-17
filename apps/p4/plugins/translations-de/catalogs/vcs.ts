@@ -72,5 +72,6 @@ export const catalog = {
 		tooLong: "Diese Kommentare sind zu lang, um sie auf einmal zu senden: Sende weniger.",
 		notPresent: "Du bist nicht in dieser Sitzung.",
 		unreachable: "Der Rechner ist gerade nicht erreichbar.",
+		toolsTitle: "Review-Werkzeuge",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -112,5 +112,7 @@ export const messages = terminalsPlugin.messages({
 		badPattern: "The pattern is no regular expression.",
 		noWindow: (name: string) => `There is no terminal ${name} in this session.`,
 		interrupted: "A restart cut this call off: what it did is unknown.",
+		// Its tools kind's title in Settings (`switchesPage`).
+		toolsTitle: "Terminal tools",
 	},
 });

@@ -90,5 +90,6 @@ export const catalog = {
 		badPattern: "Das Muster ist kein regulärer Ausdruck.",
 		noWindow: (name: string) => `In dieser Sitzung gibt es kein Terminal ${name}.`,
 		interrupted: "Ein Neustart hat diesen Aufruf unterbrochen: Was er getan hat, ist unbekannt.",
+		toolsTitle: "Terminalwerkzeuge",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
