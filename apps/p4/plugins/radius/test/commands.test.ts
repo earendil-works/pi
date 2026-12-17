@@ -5,7 +5,7 @@
 // answer of another shape fails without showing the bearer. `radius-open` gives the grant Radius mints for an address
 // of the owner's Pi, `notFound` for any other Pi, and refuses arguments that name no Pi or no address of its page
 // before asking Radius. Both answer `signedOut` while the Pi isn't signed in. `radius-status` names the address of the
-// Radius thing's Settings face (its server id is `remote.test.ts`'s).
+// Radius thing's Settings face (its server id and name are `remote.test.ts`'s).
 //
 // One server for the file: each case signs in or out itself and sets the stand-in's Pis, its feature and its grants
 // anew, which is all the cases share.

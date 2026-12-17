@@ -11,7 +11,7 @@
 // way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
 // access is off. The Pi's name at Radius is the device's until an owner names it (one line, within Radius's bound):
 // a connect carries it, a rename while online is sent at once without a reconnect, one Radius refused is logged and
-// goes with the next connect.
+// goes with the next connect; `radius-status` names the one an owner gave, none while the device's stands.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -372,6 +372,18 @@ describe("the Pi's name at Radius", () => {
 		assert.equal((await w.relay.attempt(0)).url.searchParams.get("name"), "Studio", "the connect names the Pi");
 		await w.relay.ping();
 		assert.deepEqual(w.relay.renames, [], "the connect carried it");
+	});
+
+	it("is named by radius-status when an owner gave it, none while the device's stands", async () => {
+		const status = async () =>
+			(await (await w.t.host.registry(ServerCommands, context)).value.get("radius-status")!.run(context)) as {
+				name: string | null;
+			};
+		assert.equal((await status()).name, null, "the device's name is not named");
+		await rename("Studio");
+		assert.equal((await status()).name, "Studio");
+		await rename("   ");
+		assert.equal((await status()).name, null, "emptied: the device's again");
 	});
 
 	it("is sent at once when renamed while online, without a reconnect; emptied, the device's is", async () => {

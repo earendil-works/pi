@@ -5817,7 +5817,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   of it waits for the first and gets its outcome; one no longer the owner's finished attempt (used, cancelled, replaced,
   run out) is refused saying so (`signInEnded`), one of another flow or method saying only OAuth signs in (`apiKey`).
   Each answers the sign-in with the Radius server id the Pi last registered as for remote access (`server`, `null`
-  before its first link) and the arrival address of Global Radius's Settings face (`settings`). For the desktop apps,
+  before its first link), the name an owner gave the Pi at Radius (`name`, `null` while Radius has the device's) and
+  the arrival address of Global Radius's Settings face (`settings`). For the desktop apps,
   which list and open the owner's other Pis through this Pi's sign-in (the bearer never leaves the Pi):
   `radius-pis` answers the owner's own Pis in the sign-in's organization as Radius lists them (`GET /v1/pi/servers`;
   shared Pis are left out, as a Pi opens its page through Radius to its owner only), each with its server id,

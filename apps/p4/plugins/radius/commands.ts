@@ -5,8 +5,9 @@
 // never leaves the Pi: `radius-pis` and `radius-open`.
 //
 // `radius-status` also names what a desktop app needs beside the sign-in: the Radius server id this Pi registered as
-// (an app lists this Mac's Pis once, also when Radius lists them too) and the address of the Radius thing's Settings
-// face (where an app sends the owner to sign in).
+// and the name an owner gave it at Radius (an app shows one Pi, by that name, where it reaches it through the socket
+// and Radius lists it too) and the address of the Radius thing's Settings face (where an app sends the owner to sign
+// in).
 
 import {
 	type Context,
@@ -59,10 +60,15 @@ type SignInAnswer =
 	| Exclude<AccountState, { readonly status: "signedOut" }>;
 
 /**
- * What a sign-in command answers: the sign-in, the Radius server id this Pi last registered as (`null`: none yet), and
- * the address of the Radius thing's Settings face on this Pi's page.
+ * What a sign-in command answers: the sign-in, the Radius server id this Pi last registered as (`null`: none yet), the
+ * name an owner gave the Pi at Radius (`null`: none, Radius has the device's name, which an app doesn't show), and the
+ * address of the Radius thing's Settings face on this Pi's page.
  */
-type StatusAnswer = SignInAnswer & { readonly server: string | null; readonly settings: string };
+type StatusAnswer = SignInAnswer & {
+	readonly server: string | null;
+	readonly name: string | null;
+	readonly settings: string;
+};
 
 /** What `radius-pis` and `radius-open` answer when the Pi isn't signed in to Radius (or must sign in again). */
 const SIGNED_OUT = { kind: "signedOut" } as const;
@@ -86,6 +92,7 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 					return {
 						...answerOf(signIn.account.value, signIn.commandSignIn.value),
 						server: remote.server.value,
+						name: remote.name.value.chosen,
 						// The thing's arrival address (`docs/page.md`, "The address and links"): the page resolves it.
 						settings: `/at/w/${await things.pi({}, context)}/t/${thing}/settings`,
 					};
