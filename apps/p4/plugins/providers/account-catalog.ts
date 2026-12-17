@@ -2,7 +2,7 @@
 // key's list, `/models/user`, over the provider's live catalog: pi-ai's `personalizeOpenRouterCatalog`), a person's own
 // Radius login's from its gateway (`/v1/config`, through pi-ai's Radius `refreshModels` in a private `Models`). It is
 // saved in a table of its own with the key source it was fetched with (the stored credential's secret, or the
-// configuration revision an owner's key value or a file's key came with: `keySourceOf`), only while the provider still
+// digest of an owner's key value or a file's key with its address, never its text: `keySourceOf`), only while the provider still
 // uses that source, and shown only while it does (`model-provider-store.ts`), so after a sign-in again or a new key
 // value the login has none and fetches at once; until it has one, the login shows its provider's catalog as before. A
 // fetch goes to the credential's own endpoint, else the provider's configured address: a proxy's key never goes to

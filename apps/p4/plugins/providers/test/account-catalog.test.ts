@@ -595,3 +595,27 @@ describe("an own list's key source", () => {
 		});
 	});
 });
+
+describe("an own list of an owner's key value", () => {
+	// A reviewer's reproduction: the store's opening cleanup compared the list's key source with a Secrets token.
+	it("is kept across a restart while that is still the key, and across a change elsewhere in the configuration", async () => {
+		const ids = await started();
+		stand.answer = byKey(ids);
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const keyed = await store.setKeyValue({ provider, keyValue: "!echo k", revision: own.revision("") }, context);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+		});
+		const old = (await store.catalogs.one.page({ provider }, 1, context)).items[0]!;
+		assert.equal(old.catalog.models.length, 2);
+		await store.setHeader({ provider, owner: true, name: "X-Plain", value: "p" }, context);
+		assert.equal((await store.catalogAuth({ provider }, context)).keySource, old.token, "a header: the same key");
+		assert.notEqual(keyed.revision, "");
+		s = await s!.restart();
+		const now = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal((await now.catalogAuth({ provider }, context)).keySource, old.token);
+		assert.equal((await now.catalogs.one.page({ provider }, 1, context)).items[0]?.catalog.models.length, 2);
+	});
+});

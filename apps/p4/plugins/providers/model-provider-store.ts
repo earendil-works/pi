@@ -8,7 +8,7 @@
 // A login's own model catalog (OpenRouter's per key, a Radius login's from its gateway: `account-catalog.ts`) is a row of
 // its own table (`AccountCatalogs`), never read with the login's row: a request's auth reads the login's row, and a
 // catalog can be hundreds of models. It records the key source it was fetched with (`token`: the secret, or the
-// configuration revision an owner's key value or a file's key came with) and is saved only while the provider still
+// digest of an owner's key value or a file's key with its address, never its text) and is saved only while the provider still
 // uses that source (`saveCatalog`); it counts only while it still does, so whatever selects a new one (a sign-in
 // again, a new key value) leaves it behind without touching it, and a rotation, written at
 // the same token, keeps it. Rows left behind go as the store opens and with their login. Only the login's account reads
@@ -74,6 +74,7 @@ import {
 	type RequestAuth,
 	SignInMethod,
 } from "./contract.ts";
+import { isKeyValueSource, keyDigest, keySourceOf } from "./key-source.ts";
 import { messages } from "./messages.ts";
 import { ModelsFile } from "./models-file.ts";
 import {
@@ -102,7 +103,6 @@ import {
 	emptyConfig,
 	entryOf,
 	fileKeyOf,
-	keySourceOf,
 	patchedConnection,
 	piecesOf,
 	sameRoute,
@@ -280,10 +280,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							}
 						}, ctx);
 					}
-					// A catalog left behind (of a secret no longer selected, or of a login gone) goes: a login's own few.
+					// A catalog left behind (of a secret no longer selected, or of a login gone) goes: a login's own few. One
+					// of a key value or a file's key stays while its login is there: its account shows it only while that is
+					// still the key (the setup it needs isn't read before the store opens).
 					const stale: ProviderId[] = [];
 					for await (const { provider, token } of catalogs.rows(query(AccountCatalogs), ctx)) {
-						if ((await read(provider, ctx))?.token !== token) stale.push(provider);
+						const row = await read(provider, ctx);
+						if (row === undefined || (!isKeyValueSource(token) && row.token !== token)) stale.push(provider);
 					}
 					if (stale.length > 0) {
 						await self.tx(async (tx) => {
@@ -312,7 +315,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			type Resolved = { readonly auth: RequestAuth; readonly snapshot: Snapshot };
 			/** The key source a snapshot's request uses (`keySourceOf`). */
 			const keySourceNow = ({ row, setup, fileKey }: Snapshot) =>
-				keySourceOf(fileKey === undefined ? row.keyFrom : "file", row.token, setup.revision);
+				fileKey === undefined
+					? keySourceOf(row.keyFrom, row.token, keyDigest(row.keyValue), setup.route)
+					: keySourceOf("file", row.token, keyDigest(fileKey), setup.route);
 			/**
 			 * Refuses a request whose model's definition is no longer at `binding`'s revision (`stale`), or no longer
 			 * offered, as `row`'s account has it now (a back-reference, taken per call within `budget`).
@@ -788,6 +793,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								keyFrom,
 								keyVariables: key === undefined ? [] : variablesOf(key),
 								keyCommand: key?.kind === "command",
+								keyDigest: key === undefined ? "" : keyDigest(keyValue),
 								...(signedFor === undefined ? {} : { signedFor }),
 							};
 						},

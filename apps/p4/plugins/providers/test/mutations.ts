@@ -81,7 +81,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a catalog left behind goes as the store opens",
 		file: `${P}/model-provider-store.ts`,
-		find: "if ((await read(provider, ctx))?.token !== token) stale.push(provider);",
+		find: "if (row === undefined || (!isKeyValueSource(token) && row.token !== token)) stale.push(provider);",
 		replace: "",
 		tests: [`${P}/test/account-catalog.test.ts`],
 		fails: "gone as the store opened",
@@ -1008,6 +1008,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${P}/test/store-configuration.test.ts`],
 		fails: "its command never ran",
+	},
+	{
+		rule: "ERNDL-1422: a key value's own list is kept across a restart while that is still the key",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (row === undefined || (!isKeyValueSource(token) && row.token !== token)) stale.push(provider);",
+		replace: "if (row === undefined || row.token !== token) stale.push(provider);",
+		tests: [`${P}/test/account-catalog.test.ts`],
 	},
 ];
 

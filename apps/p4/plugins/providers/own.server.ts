@@ -125,6 +125,8 @@ export const ModelProviderRow = obj({
 	keyFrom: KeyFrom,
 	keyVariables: arr(str()),
 	keyCommand: bool(),
+	/** The digest of an owner's key value's text (`""`: none), what its own catalog is bound to; never the text. */
+	keyDigest: str(),
 	/** The route its stored credential was signed in for (absent: the default route). */
 	signedFor: opt(Route),
 });
@@ -188,8 +190,9 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// `source`. 15: kept providers, `createKept` and `settleKept`. 16: `authorize` only without a configuration,
 	// `catalogAuth` with its key source, `saveCatalog` bound to it. 17: a carried login's route (`logins`, `placeOf`,
 	// `LoginPlace.signInAgain`'s revision). 18: `request`'s `modelRevision`, checked in its turn. 19: `request` bound
-	// to its model's revision alone, resolving from the configuration now.
-	version: 19,
+	// to its model's revision alone, resolving from the configuration now. 20: a row's `keyDigest`; a catalog bound to
+	// its key's identity, kept across a restart while that is the key.
+	version: 20,
 	params: {},
 	members: {
 		/**

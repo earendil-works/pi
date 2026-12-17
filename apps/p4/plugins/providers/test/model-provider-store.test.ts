@@ -280,6 +280,7 @@ describe("refreshing", () => {
 				keyFrom: "secret",
 				keyVariables: [],
 				keyCommand: false,
+				keyDigest: "",
 			});
 			assert.ok(logged.every((line) => !line.includes(EXPIRED.refresh) && !line.includes(WINNER)));
 			const worker = await workerWorld(s.host, workspace, context);
@@ -1003,6 +1004,7 @@ describe("an old store", () => {
 				keyFrom: "secret",
 				keyVariables: [],
 				keyCommand: false,
+				keyDigest: "",
 			});
 			assert.equal(storedProvider(opened.w, login)?.token, "t", "a login keeps its credential");
 			assert.equal(await one(linked), undefined, "a linked provider's row goes");
@@ -1120,6 +1122,7 @@ describe("an old store", () => {
 				keyFrom: "secret",
 				keyVariables: [],
 				keyCommand: false,
+				keyDigest: "",
 			});
 			assert.equal(storedProvider(opened.w, provider)?.token, "t", "the login keeps its credential");
 			assert.equal((await read.configs.one.page({ provider }, 1, context)).items.length, 0, "no configuration");
