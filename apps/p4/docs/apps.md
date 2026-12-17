@@ -369,7 +369,8 @@ The transcript opens with ordinary Read admission and says when a message cannot
   Through a private context it reports to the frame the ids on the pages it shows. The tree leaves out exactly
   those sessions: another page's pins stay in their levels until More shows them, and a mark arriving before the
   list changes moves no row. A refused list draws nothing. Only a ready list offers Pin or Unpin, first in a
-  present session's menu.
+  present session's menu. In the coding app's session frame ⌘K offers the same act, **Pin session** or **Unpin
+  session**, even with the sidebar collapsed or the phone drawer closed. A frame another app places offers neither.
 - **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
   wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
@@ -399,8 +400,9 @@ The transcript opens with ordinary Read admission and says when a message cannot
 ## Latency and cost
 
 - **Holds name what they read** ([page.md](page.md)). The rail holds one `Workspace` per open level and per present
-  place row shown, none per session row; a folded level's children stop (its row watches them only while it is open),
-  and a fold within the linger reopens at once. A session's open menu holds `MyMarks` to set the pin and, for
+  place row shown, none per session row; a level's row watches its children only while open. The shown session's
+  pin commands watch the same children on its parent's hold even behind a fold, for the reader's mark on its row,
+  and share the transcript's `MyMarks`. A session's open menu holds `MyMarks` to set the pin and, for
   Unpin, `Locate` to find the nearest visible place. Both end with the popup or sheet, not a dialog it opens.
 - **Paged lists in chrome take the app's screen:** `useSelection(PinnedSessions, { workspace: root, screen:
   CodingApp })` is one list for the app's life; without `screen` it belongs to the history entry.

@@ -20,7 +20,14 @@ import { type CodingRoute, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
-import { RailPinsProvider, RailRootProvider, type ShownPins, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
+import {
+	CanPinProvider,
+	RailPinsProvider,
+	RailRootProvider,
+	type ShownPins,
+	StartPlaceProvider,
+	useRailModel,
+} from "./rail-data.tsx";
 import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
@@ -93,7 +100,7 @@ function Frame({
 				<StartPlaceProvider value={setStartPlace}>
 					<AppFrame foot={foot} rail={rail}>
 						<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
-						{children}
+						<CanPinProvider value={pins !== undefined}>{children}</CanPinProvider>
 					</AppFrame>
 				</StartPlaceProvider>
 			</StartOpener.Provider>

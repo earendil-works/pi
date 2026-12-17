@@ -1006,8 +1006,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "no Pin where the list is refused",
 		file: `${C}/rail-data.tsx`,
-		find: "sessionMenu && use(RailPins) !== undefined",
-		replace: "sessionMenu",
+		find: "applies && use(CanPin)",
+		replace: "applies",
 		tests: RAIL_STAND_INS,
 		fails: "no Pin at an inert root",
 	},
@@ -1114,6 +1114,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 		fails: "the Pinned section draws nothing without pins",
+	},
+	{
+		rule: "the mark comes from the parent's row, not from Pinned's pages",
+		file: `${C}/commands.tsx`,
+		find: 'row?.presence.kind === "present" ? isPinned(row) : undefined',
+		replace: `row?.presence.kind === "present" ? document.querySelector('[data-coding-pinned-item="' + session + '"]') !== null : undefined`,
+		tests: [`${C}/test/commands.stand-ins.test.tsx`],
+		fails: "Unpin follows the mark behind a fold",
 	},
 ];
 

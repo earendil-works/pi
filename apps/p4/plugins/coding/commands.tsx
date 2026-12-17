@@ -10,9 +10,12 @@
 // project… for its project (`ProjectCommands`, in its view's scope), each the sessions plugin's page over a place,
 // only where the reader may (`usePlaceActs`: Rename, the parent's Move), and the commands on its session defaults
 // (`PlaceDefaultsCommands`). The rail orders projects by name, with no order of the person's: no Move up or Move down.
-// No default keys: Cmd+N and Cmd+, are the browser's own.
+// A session frame handles Pin session or Unpin session in its view's scope, only for a present session below the
+// coding rail's root while its Pinned list and the reader's marks are ready (neither in a frame another app places).
+// The list reports readiness through the rail's private context. The mark is on the session's row in its parent's
+// children, not inferred from the pages Pinned loaded. No default keys: Cmd+N and Cmd+, are the browser's own.
 
-import type { FacetSelf, PathRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { type FacetSelf, MyMarks, type PathRow, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	AddIcon,
@@ -22,11 +25,17 @@ import {
 	DeleteIcon,
 	EditIcon,
 	homePath,
+	KeepIcon,
+	KeepOffIcon,
 	navigate,
 	SettingsIcon,
 	type Target,
 	UnarchiveIcon,
+	useAction,
 	useCommand,
+	useHeld,
+	useWatch,
+	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { PlaceDefaultsCommands, PlacePage, usePlaceActs } from "@earendil-works/p4/v1/web/sessions";
@@ -34,12 +43,28 @@ import { type CodingRoute, SETTINGS } from "./app-route.ts";
 import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { CodingApp, codingPlugin } from "./plugin.ts";
+import { pinChange, useCanPin, useRailRoot } from "./rail-data.tsx";
+import { isPinned } from "./rail-model.ts";
 
 /** New session: the app's start screen at the place shown. */
 export const NewSession: Command = {
 	id: codingPlugin.id("new-session"),
 	title: messages.message("newSession"),
 	icon: AddIcon,
+};
+
+/** Pin session: add the session shown to the reader's pins. */
+export const PinSession: Command = {
+	id: codingPlugin.id("pin-session"),
+	title: messages.message("pinSession"),
+	icon: KeepIcon,
+};
+
+/** Unpin session: remove the session shown from the reader's pins. */
+export const UnpinSession: Command = {
+	id: codingPlugin.id("unpin-session"),
+	title: messages.message("unpinSession"),
+	icon: KeepOffIcon,
 };
 
 /** Settings: the shown place's or thing's Settings face. */
@@ -79,7 +104,16 @@ export const RestoreProject: Command = {
 
 /** Declares the coding app's commands (see the file's head) from its web facet. */
 export function codingCommands(self: FacetSelf): void {
-	for (const each of [NewSession, OpenPlaceSettings, RenameProject, ArchiveProject, DeleteProject, RestoreProject])
+	for (const each of [
+		NewSession,
+		PinSession,
+		UnpinSession,
+		OpenPlaceSettings,
+		RenameProject,
+		ArchiveProject,
+		DeleteProject,
+		RestoreProject,
+	])
 		command(self, each);
 }
 
@@ -107,6 +141,32 @@ export function AppCommands({
 /** The page hold: New session outside the app, the app's start at home. */
 export function NewSessionHold() {
 	useCommand(NewSession, () => navigate(homePath([], CodingApp)));
+	return null;
+}
+
+const INFO = ["info"] as const;
+const NO_READ = [] as const;
+
+/** The session frame's handlers for the reader's pin (see the file's head). */
+export function SessionPinCommands({ session }: { readonly session: SessionId }) {
+	const root = useRailRoot();
+	const canPin = useCanPin(root !== undefined && session !== root);
+	const own = useWorkspace(canPin ? session : undefined, INFO);
+	const info = own.kind === "ready" ? own.held.data.info : undefined;
+	// A read would follow `children` as long as anyone holds the parent; the watch ends with the frame.
+	const parent = useWorkspace(info?.parent ?? undefined, NO_READ);
+	const children = useWatch(parent.kind === "ready" ? parent.held.plain.children : undefined);
+	const row = children?.rows.find((child) => child.workspace === session);
+	const hold = useHeld(MyMarks, canPin ? {} : undefined, NO_READ);
+	const marks = hold.kind === "ready" ? hold.held.plain : undefined;
+	const action = useAction(marks);
+	const pinned = row?.presence.kind === "present" ? isPinned(row) : undefined;
+	const toggle =
+		marks === undefined || pinned === undefined || action.pending
+			? undefined
+			: () => action.run((ctx) => marks.set(pinChange(session, !pinned), ctx));
+	useCommand(PinSession, pinned === false ? toggle : undefined);
+	useCommand(UnpinSession, pinned === true ? toggle : undefined);
 	return null;
 }
 

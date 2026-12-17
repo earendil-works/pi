@@ -96,6 +96,8 @@ export const catalog = {
 		openSettings: "Einstellungen öffnen",
 		openRowMenu: "Zeilenmenü öffnen",
 		newSession: "Neue Sitzung",
+		pinSession: "Sitzung anheften",
+		unpinSession: "Sitzung nicht mehr anheften",
 		renameProject: "Projekt umbenennen…",
 		archiveProject: "Projekt archivieren",
 		deleteProject: "Projekt löschen…",

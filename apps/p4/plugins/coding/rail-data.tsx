@@ -131,8 +131,12 @@ const PinData = namedContext<{ source: PinSource; report: (shown: ShownPins) => 
 	undefined,
 );
 const RailPins = namedContext<ShownPins>(codingPlugin.id("rail-pins"), undefined);
+const CanPin = namedContext<boolean>(codingPlugin.id("can-pin"), false);
 
-/** The section reports to the frame; the tree and open menus read its answer, not the public model. */
+/** Session commands need only readiness, not a new answer when Pinned shows another page. */
+export const CanPinProvider = CanPin.Provider;
+
+/** The section reports to the frame; only the rail gets its source, report and shown ids. */
 export function RailPinsProvider({
 	source = FRAME_LEVELS,
 	shown,
@@ -147,7 +151,9 @@ export function RailPinsProvider({
 	const data = useMemo(() => ({ source, report }), [source, report]);
 	return (
 		<PinData value={data}>
-			<RailPins value={shown}>{children}</RailPins>
+			<RailPins value={shown}>
+				<CanPinProvider value={shown !== undefined}>{children}</CanPinProvider>
+			</RailPins>
 		</PinData>
 	);
 }
@@ -171,9 +177,14 @@ export function useShownPins(rows: readonly PinnedRow[] | undefined): void {
 	useLayoutEffect(() => () => report?.(undefined), [report]);
 }
 
-/** A session menu offers Pin only where the Pinned section can list the result. */
-export function useCanPin(sessionMenu: boolean): boolean {
-	return sessionMenu && use(RailPins) !== undefined;
+/** The row and command menus offer Pin only where the Pinned section can list the result. */
+export function useCanPin(applies: boolean): boolean {
+	return applies && use(CanPin);
+}
+
+/** The reader's mark on the session itself, set by either menu through `MyMarks`. */
+export function pinChange(session: WorkspaceId, value: boolean) {
+	return { workspace: session, row: session, mark: Pinned.name, value };
 }
 
 /** The sessions to leave out of the tree: exactly the ones Pinned draws, never the mark alone. */
@@ -381,7 +392,7 @@ export const FRAME_LEVELS: LevelSource & PinSource = {
 		const value = useMemo(() => {
 			if (!row || marks.kind !== "ready") return undefined;
 			const pin: PinCall = async (session, pinned, ctx) => {
-				await marks.held.plain.set({ workspace: session, row: session, mark: Pinned.name, value: pinned }, ctx);
+				await marks.held.plain.set(pinChange(session, pinned), ctx);
 			};
 			const path = located.kind === "ready" ? located.path.map((part) => part.workspace) : row.path;
 			return { pin, path };

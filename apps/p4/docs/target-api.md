@@ -6986,14 +6986,15 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   source (`coding/rail-data.tsx`, `FRAME_LEVELS`): the root's `Workspace` read with its `children`; each present place
   row shown holds its own `Workspace` (`info`: the app it opens in), none per session row; a
   present place the person opens reads its `children` through its row's hold, watched (`useWatch(held.plain.children)`)
-  while it is open, so a fold stops them (a read would follow them as long as its row shows); one the address's path
+  while it is open, so a fold ends the row's watch (a read would follow them as long as its row shows); one the address's path
   opened reads them (`read`), so its first answer carries them (folded, they stay followed until its row unmounts:
   bounded by the rows drawn); an inert level, always open, its own with its `children`; with things on, each open present level's management listing (`useManagedThings`) and an open
   session's listing, and `ThingKindsView` (`useKindGrouping`) while things show; while a row's menu, or a dialog it
   opened, is open, the `Workspace`s its items read (the row's own and its parent's, or a thing's level: shared with
-  the tree's where it holds them). Only the open menu (popup or sheet) holds `MyMarks` for a session's Pin or
-  Unpin (its setter alone) and, for Unpin, `Locate` for focus behind a fold. Unpin never waits for `Locate`:
-  without its path it knows the session and its parent. Neither hold stays for a dialog the menu opens.
+  the tree's where it holds them). The shown session's pin commands watch the same children on its parent's hold
+  even behind a fold, for the reader's mark on its row, and share the transcript's `MyMarks`. A session's open menu
+  holds `MyMarks` to set the pin and, for Unpin, `Locate` to find the nearest visible place. Both end with the popup
+  or sheet, not a dialog it opens. Unpin never waits for `Locate`: without its path it knows the session and its parent.
   Each plugin section holds what it draws.
   The frame keeps the things switch and the rail's state (`RailState`: what the main
   area shows and each level's opening), read row by row, so a click or a fold renders only the rows it changes.
@@ -7451,10 +7452,15 @@ const { onShown, error } = useMarkRead(session);
 doesn't exist; a value below the stored one is refused at the write's turn. Marks are private: only their person's
 views read them, on every device.
 
-**Pins are an app's own mark:** the coding app declares `codingPlugin.mark("pinned", bool(), false)` (set by Pin and
-Unpin on a session row's menu) and reads its pins in a Selection whose `where` is `marked(Pinned, true)` (its rail's
-Pinned section), paged like any, whatever their age; a third-party sidebar declares its own. Only an app's arrangement
-(order, collapsed groups, time windows) is its preference.
+**Pins are an app's own mark:** the coding app declares `codingPlugin.mark("pinned", bool(), false)` and reads its pins
+in a Selection whose `where` is `marked(Pinned, true)` (its rail's Pinned section), paged like any, whatever their age.
+Pin and Unpin are on a session row's menu and, for the session shown, also in ⌘K: Pin session / Unpin session. The
+session frame handles just the one its row's mark calls for (in its parent's `children`, even behind a fold, not by
+which pages Pinned shows). As on the row, the reader must be present in the session and both `MyMarks` and the coding
+rail's Pinned list ready. The section reports readiness through the frame's private context, also with the sidebar
+collapsed or the phone drawer closed. A `SessionFrame` placed by another app has no coding rail and offers neither.
+A third-party sidebar declares its own mark. Only an app's arrangement (order, collapsed groups, time windows) is its
+preference.
 
 **Status marks** come from the sessions web contract (`/v1/web/sessions`): `markOf(row)` answers, in this priority, `failed` (red
 dot; the summary's reason, as given, its accessible name and its tooltip on hover), `working` (pulsing dots: while a

@@ -120,6 +120,8 @@ export const messages = codingPlugin.messages({
 		openRowMenu: "Open row menu",
 		// The command menu's commands (`commands.tsx`, `pane-commands.tsx`).
 		newSession: "New session",
+		pinSession: "Pin session",
+		unpinSession: "Unpin session",
 		renameProject: "Rename project…",
 		archiveProject: "Archive project",
 		deleteProject: "Delete project…",

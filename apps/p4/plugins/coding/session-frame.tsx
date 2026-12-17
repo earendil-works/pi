@@ -49,6 +49,7 @@ import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts"
 import { Areas, areaPart, type StoredArea } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
+import { SessionPinCommands } from "./commands.tsx";
 import type { SessionFrameProps } from "./contract.web.ts";
 import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
@@ -266,6 +267,7 @@ function FrameBody({
 						transcript={conversation}
 					/>
 					<SessionPlaceCommands session={session} />
+					<SessionPinCommands session={session} />
 					<ConversationCommands conversation={shown} session={session} />
 					{shown === undefined ? null : <SessionCommands conversation={shown} session={session} />}
 					<SidePanelCommand moves={moves} />
