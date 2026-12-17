@@ -137,7 +137,7 @@ public sealed partial class PiWindow : Window
 		StateText.Visibility = Visibility.Collapsed;
 		var dialog = new ContentDialog
 		{
-			Title = "Pi can't open that Pi",
+			Title = "Pi Roam can't open that Pi",
 			Content = $"{refusal.Reason}\n\n{PiChoice.Usage}",
 			CloseButtonText = "Close",
 			XamlRoot = Root.XamlRoot,
@@ -318,8 +318,8 @@ public sealed partial class PiWindow : Window
 			restartFailureSaid = failure;
 			var dialog = new ContentDialog
 			{
-				Title = "Pi couldn't install the update",
-				Content = "Pi stays on this version for now. You can try again with Restart to Update.",
+				Title = "Pi Roam couldn't install the update",
+				Content = "Pi Roam stays on this version for now. You can try again with Restart to Update.",
 				CloseButtonText = "OK",
 				XamlRoot = Root.XamlRoot,
 			};

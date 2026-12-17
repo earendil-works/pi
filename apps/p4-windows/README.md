@@ -1,11 +1,12 @@
-# Pi for Windows (Pi Roam)
+# Pi Roam for Windows
 
-The Windows app of Pi Roam: a native window that shows a Pi's page, with the system's caption buttons floating over the
-page and the page told where they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows app:
-skeleton"); it parallels the macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
-WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT. Builds for people
-are packed as MSIX from the published app (below, "The package"; ERNDL-1387), and update themselves through Windows
-(below, "Updates"; ERNDL-1388).
+The Windows app of Pi Roam, named Pi Roam (its window's title, its package's display name; the program stays `Pi.exe`):
+a native window that shows a Pi's page, with the system's caption buttons floating over the page and the page told where
+they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows app: skeleton"); it parallels the
+macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and WebView2, unpackaged and
+self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT. Builds for people are packed as MSIX from
+the published app (below, "The package"; ERNDL-1387), and update themselves through Windows (below, "Updates";
+ERNDL-1388).
 
 **The Pi is the default Pi on this PC, else a stand-in.** Once Pi Roam made the default Pi's data directory
 (`%LOCALAPPDATA%\Pi\pis\default`: `pi-roam` started it once), the app shows that Pi: it asks the Pi's server for its
@@ -184,9 +185,9 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   `tools/vm`'s timeout leaves them changed.
 - **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names,
   packed with the feed `PI_FEED`; the other commands leave them out): the bundle holds x64 and ARM64 and installs
-  this PC's, for the person with the desktop session's limited token, as "Pi" by Earendil Inc. (the signer's CN and
-  the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this very
-  bundle; launched from its AUMID on a PC where Pi never ran, it shows its page and writes its data to
+  this PC's, for the person with the desktop session's limited token, as "Pi Roam" by Earendil Inc. (the signer's CN
+  and the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this
+  very bundle; launched from its AUMID on a PC where Pi Roam never ran, it shows its page and writes its data to
   `%LocalAppData%\Earendil.PiDev`, nothing to the package's `LocalCache` (mutation-checked: `packagedClassicApp` fails
   it); started through its alias `pi-app` with `--dir` naming a directory where no Pi runs, it waits for
   that Pi instead of showing the stand-in's page. The tests touch only packages of the bundle's family (its name and
@@ -219,8 +220,10 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 ## The package
 
 Builds for people are MSIX (ERNDL-1219, ERNDL-1387): one package per architecture, packed from its `dotnet publish`
-folder, in one `.msixbundle` that installs for the person without admin rights and that App Installer shows as "Pi"
-by Earendil Inc. Development builds stay unpackaged, with the same data folder.
+folder, in one `.msixbundle` that installs for the person without admin rights and that App Installer shows as "Pi Roam"
+by Earendil Inc. (the manifest's `DisplayName`; its identity, `Earendil.PiDev`, stays, so an installed package updates
+in place and only its name in Start and Settings changes). Development builds stay unpackaged, with the same data
+folder.
 
 - `Package/AppxManifest.xml`: the manifest. Name `Earendil.PiDev`; `uap10:RuntimeBehavior="win32App"` with `mediumIL`
   and `runFullTrust`, so the app's writes to AppData and HKCU are real ones, its data in `%LocalAppData%\Earendil.PiDev`

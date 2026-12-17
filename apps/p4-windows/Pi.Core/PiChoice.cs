@@ -39,7 +39,7 @@ public abstract partial record PiChoice
 	public sealed record Refused(string Reason) : PiChoice;
 
 	/// <summary>How to name a Pi on the app's command line, said after a refusal.</summary>
-	public const string Usage = "Start Pi with --pi <name> or --dir <path>.";
+	public const string Usage = "Start Pi Roam with --pi <name> or --dir <path>.";
 
 	/// <summary>
 	/// The Pi the command line <paramref name="arguments"/> (the program first, as <c>Environment.GetCommandLineArgs</c>
