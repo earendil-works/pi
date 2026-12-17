@@ -1,7 +1,7 @@
 // A trial of the command-line install on this machine (docs/install.md "On disk"), before any installer exists: this
 // machine's pieces from a channel folder `install-pieces.ts` wrote, checked against its manifest and unpacked into the
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
-// `PATH`. Then: the p4 piece holds nothing of one platform and only its own links, which reach the build's Node piece
+// `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node piece
 // (esbuild) and pi-env (the daemons); the launcher starts p4 on the build's Node, which applies (esbuild builds the
 // page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS` or
 // `ESBUILD_BINARY_PATH`, which would reach the agent's commands; and p4's release test passes against the build, on its
@@ -26,7 +26,7 @@ const USAGE = `Usage: npm run pieces:p4:trial -- --pieces <dir> --out <dir>
   --pieces <dir>   A channel folder of install-pieces.ts: manifest.json and files/
   --out <dir>      Where the trial installs, outside the repository: missing or empty; kept afterwards`;
 
-/** The links of the p4 piece, by their paths in the build's folder, and what they name. */
+/** The links of the Pi Roam piece, by their paths in the build's folder, and what they name. */
 const PIECE_LINKS = new Map([
 	["node_modules/@earendil-works/pi-env/bin", "../../../pi-env"],
 	...NODE_PLATFORMS.map((platform) => [
@@ -135,18 +135,18 @@ if (import.meta.main) {
 	for (const piece of Object.values(manifest.pieces.piEnv)) {
 		await unpack(await checked(pieces, piece), join(install, "pi-env", manifest.piEnv));
 	}
-	const build = join(install, "p4", manifest.build);
-	await unpack(await checked(pieces, manifest.pieces.p4), build);
+	const build = join(install, "pi-roam", manifest.build);
+	await unpack(await checked(pieces, manifest.pieces["pi-roam"]), build);
 	const shipped = await contents(build);
 	await symlink(`../../node/${nodeName}`, join(build, "node"));
 	await symlink(`../../pi-env/${manifest.piEnv}`, join(build, "pi-env"));
-	await symlink(`p4/${manifest.build}`, join(install, "current"));
+	await symlink(`pi-roam/${manifest.build}`, join(install, "current"));
 	await mkdir(join(out, "bin"));
 	await symlink(join(install, "current", "bin", "pi-roam"), join(out, "bin", "pi-roam"));
 	console.log(`install-trial: installed ${manifest.build} (${manifest.sha}) in ${install}`);
 
-	// The p4 piece: its own links only, and nothing of one platform.
-	check(shipped.links.size === PIECE_LINKS.size, `the p4 piece's links: ${[...shipped.links.keys()].join(", ")}`);
+	// The Pi Roam piece: its own links only, and nothing of one platform.
+	check(shipped.links.size === PIECE_LINKS.size, `the Pi Roam piece's links: ${[...shipped.links.keys()].join(", ")}`);
 	for (const [path, target] of PIECE_LINKS)
 		check(shipped.links.get(path) === target, `${path} -> ${shipped.links.get(path)}`);
 	for (const path of shipped.files) check(!nativeFile(path, await readFile(join(build, path))), `${path} is native`);
@@ -156,7 +156,7 @@ if (import.meta.main) {
 	const daemon = join(build, "node_modules", "@earendil-works", "pi-env", "bin", `pi-env-${system}`, "pi-env");
 	check((await lstat(await realpath(daemon))).isFile(), `no daemon at ${daemon}`);
 	console.log(
-		`install-trial: the p4 piece holds ${shipped.files.length} files, none native, and its ${PIECE_LINKS.size} links`,
+		`install-trial: the Pi Roam piece holds ${shipped.files.length} files, none native, and its ${PIECE_LINKS.size} links`,
 	);
 
 	// The launcher, as a person runs it: `pi-roam` found on a bare PATH, through its link to `current`. Short paths: a

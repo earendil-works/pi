@@ -193,10 +193,10 @@ test plan ("Starting the Pi", below):
 
 - `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds Pi Roam as CI's `p4-build` job does, into a
   temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
-  pieces"), the p4 piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the smoke
-  test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
+  pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the
+  smoke test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
-  v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the p4
+  v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
   piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and

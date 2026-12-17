@@ -39,7 +39,7 @@ small file:
 | --- | --- | --- | --- | --- | --- |
 | Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>.tar.gz` | platform | the Node pin or Pi Roam's esbuild moves | no | its platform's |
 | pi-env | `pi-env-<version>-<system>.tar.gz` | system pi-env ships for | the daemon pin moves | its system's | all eight |
-| p4 | `p4-<build>.tar.gz` | build | every build | no | yes |
+| Pi Roam | `pi-roam-<build>.tar.gz` | build | every build | no | yes |
 
 - **Node:** `bin/node` and `LICENSE` of the official build from nodejs.org, checked against the pinned hashes, the
   binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version Pi Roam
@@ -48,30 +48,29 @@ small file:
   Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
-  version unpack into one folder, which the p4 piece reaches as pi-env's `bin/` (below). The version and the daemons are
-  the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because it deploys
-  them to SSH hosts; a machine needs its own.
-- **p4:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's `.bin`
-  links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and the
-  same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
+  version unpack into one folder, which the Pi Roam piece reaches as pi-env's `bin/` (below). The version and the
+  daemons are the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because
+  it deploys them to SSH hosts; a machine needs its own.
+- **Pi Roam:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's
+  `.bin` links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and
+  the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
   build it starts; and relative links where the platform's files were, into the build's folder ("On disk"):
   `node_modules/@earendil-works/pi-env/bin -> ../../../pi-env`, where `src/daemons.ts` finds the daemons, and for each
   platform with a Node piece `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
-  `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its
-  commit's committer time in UTC to the minute (`202612140837`), as the Mac app's
-  (`apps/p4-mac/scripts/build-version.sh`).
+  `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its commit's
+  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/p4-mac/scripts/build-version.sh`).
 
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
 mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
 Node piece holds `bin/node`, `bin/esbuild` and `LICENSE`; a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on
-Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the p4 piece `bin/pi-roam` and `node_modules/`, its
-links dangling until the installer makes the build's `node` and `pi-env` links. The archives are always made on one
-runner (Linux x64, `p4-build.yml`'s, below); on that runner an archive's bytes depend only on what it holds
-(`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755 or 644, gzip
-level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset 9) is `0x03` on Linux and `0x13`
-on macOS, the only byte measured to differ.
+Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the Pi Roam piece `bin/pi-roam` and
+`node_modules/`, its links dangling until the installer makes the build's `node` and `pi-env` links. The archives are
+always made on one runner (Linux x64, `p4-build.yml`'s, below); on that runner an archive's bytes depend only on what it
+holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755 or 644,
+gzip level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset 9) is `0x03` on Linux and
+`0x13` on macOS, the only byte measured to differ.
 
 ### Platforms
 
@@ -97,13 +96,13 @@ tested.
 
 ```json
 {
-	"format": 1,
+	"format": 2,
 	"build": "202612140837",
 	"sha": "<the build's full commit SHA>",
 	"node": "v26.13.1",
 	"piEnv": "1.9.0",
 	"pieces": {
-		"p4": { "file": "p4-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
+		"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
 		"node": {
 			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "<hex>", "size": 49071233 },
 			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "<hex>", "size": 53929869 }
@@ -127,6 +126,12 @@ CI writes the manifest as above: each piece's object on one line, its keys in th
 Node piece, often no `python3` or `jq`); dl serves the manifest byte for byte, so the layout CI writes is the one the
 installer reads. Any other reader parses it as JSON.
 
+`format` changes when a reader must know: format 1 named the build's piece `p4` (`p4-<build>.tar.gz`), format 2 names
+it `pi-roam`. The installer reads both (the key by the format) and refuses any other with "run the current one"; dl
+takes both, as CI may still publish a commit's build from before the renaming (`p4-mac-release.yml` picks the newest
+commit that passed CI, and its publish job runs the workflow's own revision of `publish-pieces.sh`, which reads either
+key).
+
 ## dl.earendil.com
 
 dl (`src/dl/` in the earendil-pkg repository, its README's "Pi Roam manifests") registers `pi-roam` with the channel
@@ -136,10 +141,10 @@ the XML feeds take (newest run wins, listed files never change). A publish is re
 
 - the body is UTF-8 JSON, one object; every object has exactly its keys, none twice (`JSON.parse` keeps the last of two,
   the installer's `grep` the first);
-- `format` is 1, `build` 12 digits, `node` and `piEnv` versions, `sha` a full lowercase commit SHA equal to the
+- `format` is 1 or 2, `build` 12 digits, `node` and `piEnv` versions, `sha` a full lowercase commit SHA equal to the
   publish's `?sha=`;
-- `pieces.p4` is one piece, `pieces.node` and `pieces.piEnv` one or more, keyed by system; each piece is `file`, a
-  lowercase hex `sha256` and a positive `size`;
+- `pieces["pi-roam"]` (`pieces.p4` in format 1) is one piece, `pieces.node` and `pieces.piEnv` one or more, keyed by
+  system; each piece is `file`, a lowercase hex `sha256` and a positive `size`;
 - every piece is an uploaded file of the channel with that size and that SHA-256 (dl keeps the hash R2 checked at the
   upload);
 - every piece is on one line in exactly the form above (LF line endings, no escapes in a file name), and no other line
@@ -147,14 +152,14 @@ the XML feeds take (newest run wins, listed files never change). A publish is re
 
 `.tar.gz` files are served as `application/gzip` downloads, the manifest byte for byte as `application/json` with the
 headers that keep a browser from running anything in it. `GET /pi-roam/<channel>` describes the build (its version
-`build`, its file the p4 piece); `/download` redirects to the p4 piece, of no use to a command install.
+`build`, its file the Pi Roam piece); `/download` redirects to the Pi Roam piece, of no use to a command install.
 
-Two rules of dl hold for the pieces: a file the published feed lists is never replaced, and an upload with that name
-and the same SHA-256 answers `200` with `existing: true` without reading the body. CI then sends every piece of a
-build each time, and dl stores only new bytes; a pin reused with other bytes is refused with `409`. A publish that
-wins deletes the files its feed does not list once they are older than 30 days, so the pieces the current manifest names
-stay. Files belong to a channel: a stable channel will store its own copies of the Node and pi-env pieces. Each piece
-is well below the 100 MB a request body may carry (a Node piece about 50 MB, the p4 piece 38 MB, a pi-env piece 3 MB).
+Two rules of dl hold for the pieces: a file the published feed lists is never replaced, and an upload with that name and
+the same SHA-256 answers `200` with `existing: true` without reading the body. CI then sends every piece of a build each
+time, and dl stores only new bytes; a pin reused with other bytes is refused with `409`. A publish that wins deletes the
+files its feed does not list once they are older than 30 days, so the pieces the current manifest names stay. Files
+belong to a channel: a stable channel will store its own copies of the Node and pi-env pieces. Each piece is well below
+the 100 MB a request body may carry (a Node piece about 50 MB, the Pi Roam piece 38 MB, a pi-env piece 3 MB).
 
 ## The build
 
@@ -164,19 +169,19 @@ channel folder on as one tar, `p4-build.tar`, which every job that takes it chec
 it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow, `p4-mac-release.yml`, calls it
 for the commit its `pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), beside
 `p4-release.yml`'s release test on that commit. Its `build` job assembles the app's runtime from the tar
-(`apps/p4-mac/scripts/payload.sh`: the p4 piece, the darwin-arm64 Node piece and every pi-env piece, each checked
-against the manifest, the p4 piece's links replaced by what they name); for the nightly, once the release test passed
-too, `publish-roam` runs step 3. The Mac app's CI, `p4-mac-ci.yml`, calls `p4-build.yml` the same way for the app it
-checks.
+(`apps/p4-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node piece and every pi-env piece, each checked
+against the manifest, the Pi Roam piece's links replaced by what they name); for the nightly, once the release test
+passed too, `publish-roam` runs step 3. The Mac app's CI, `p4-mac-ci.yml`, calls `p4-build.yml` the same way for the app
+it checks.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
    - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of Pi Roam's version
      for each platform from npm, checked against the repository's `package-lock.json` integrity;
    - the pi-env pieces from the pinned pi-env release, its `bin/` checked against `pi-env-daemons.txt`;
-   - the p4 piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every daemon
-     (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the release's
-     folder;
+   - the Pi Roam piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every
+     daemon (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the
+     release's folder;
 2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
    in the layout below, runs `pi-roam` through its link (start, `apply`, a session's worker, stop; none of its processes
    has `PI_ROAM_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node;
@@ -200,11 +205,11 @@ not used: a server started from there is the app's.
 install/
   node/node-v26.13.1-esbuild-0.28.2-darwin-arm64/bin/{node,esbuild}
   pi-env/1.9.0/pi-env-<system>/pi-env           every system's daemon
-  p4/202612140837/{bin/pi-roam,node_modules/…}
-  p4/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64
-  p4/202612140837/pi-env -> ../../pi-env/1.9.0
-  current                -> p4/202612140837
-  previous               -> p4/202612131015          the build current named before
+  pi-roam/202612140837/{bin/pi-roam,node_modules/…}
+  pi-roam/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64
+  pi-roam/202612140837/pi-env -> ../../pi-env/1.9.0
+  current                     -> pi-roam/202612140837
+  previous                    -> pi-roam/202612131015     the build current named before
 ```
 
 - **The `pi-roam` command** is a link in `~/.local/bin` to `current/bin/pi-roam` (the installer offers to add the
@@ -214,7 +219,7 @@ install/
   ships the installer first), `pi-roam` links to that. The launcher, a small `sh` script, follows
   the links to its own path once, so it runs the build `current` named when it started: that build's `node/bin/node`
   on `node_modules/@earendil-works/p4/dist/pi-roam.js`. It sets no variable: Pi Roam finds the daemons and esbuild's
-  binary through the build's links (the p4 piece's, above), so nothing of the install reaches the agent's commands,
+  binary through the build's links (the Pi Roam piece's, above), so nothing of the install reaches the agent's commands,
   which inherit the server's environment (a project's own esbuild of another version would refuse an
   `ESBUILD_BINARY_PATH` of this one). Node is never put on `PATH`: the person's own `node`, and what the agent's
   commands find, stay theirs.
@@ -224,10 +229,14 @@ install/
   bytes), then points `previous` at the old build and switches `current`: a new link beside it renamed over it (`mv
   -T`, `mv -h` on macOS; a plain `mv` would move it into the folder the old link names). A running server keeps the
   paths it started with, its workers too, until `pi-roam restart`.
+- **An install from before the pieces were renamed** has its builds in `install/p4/<build>/`, each in the same layout.
+  The installer never moves one, as a Pi may run from its paths: a build there counts as installed, `current` and
+  `previous` may name either folder, new builds go into `pi-roam/`, and so does a reinstalled one. Pruning treats both
+  folders alike and removes `p4/` once it is empty; an uninstall removes the install folder, both with it.
 - **Pruning** keeps `current`'s build, `previous`'s, every build a running process runs from (a command line in `ps`
-  naming `install/p4/<build>/`: the launcher resolves its real path, so every Pi's supervisor, server and workers name
-  their build), and the pieces they point at; it removes the rest, and staging folders whose installer is gone. When
-  `ps` cannot be read it keeps every build.
+  naming `install/pi-roam/<build>/`, or `install/p4/<build>/`: the launcher resolves its real path, so every Pi's
+  supervisor, server and workers name their build), and the pieces they point at; it removes the rest, and staging
+  folders whose installer is gone. When `ps` cannot be read it keeps every build.
 - **The machine part** runs `pi-env install` from the build's own daemon; pi-env copies it into its data folder and runs
   its service from there (`packages/env/docs/agent.md`). The machine mode does the same from a temporary folder and
   keeps nothing else.

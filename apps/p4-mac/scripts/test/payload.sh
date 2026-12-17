@@ -1,11 +1,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's $scratch: test-scripts.sh sources it first
-# scripts/payload.sh on a small build laid out as `pieces:p4:local` writes it (a manifest, a p4 piece with its five
-# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the p4 piece's
+# scripts/payload.sh on a small build laid out as `pieces:p4:local` writes it (a manifest, a Pi Roam piece with its five
+# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam piece's
 # node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
 # modes sign-app.sh pins under any umask, also with CDPATH set. A call without a build folder or with "" for one (also
 # from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
-# manifest's, a build of another commit and a link of the p4 piece besides its five are refused, and leave no runtime,
+# manifest's, a build of another commit and a link of the Pi Roam piece besides its five are refused, and leave no runtime,
 # also where an earlier run left one. The script runs as a copy in a repository of its own, whose commit the build
 # names.
 
@@ -60,13 +60,13 @@ pieces() {
 	mkdir -p "$build/files"
 	cat >"$build/manifest.json" <<-MANIFEST
 		{
-			"format": 1,
+			"format": 2,
 			"build": "202612140837",
 			"sha": "$commit",
 			"node": "v26.13.1",
 			"piEnv": "1.9.0",
 			"pieces": {
-				"p4": $(piece p4-202612140837.tar.gz "$scratch/p4" bin node_modules),
+				"pi-roam": $(piece pi-roam-202612140837.tar.gz "$scratch/p4" bin node_modules),
 				"node": {
 					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE bin),
 					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE bin)
@@ -162,7 +162,7 @@ test_a_build_of_another_commit_is_refused() {
 	left ""
 }
 
-test_a_link_of_the_p4_piece_besides_its_five_is_refused() {
+test_a_link_of_the_pi_roam_piece_besides_its_five_is_refused() {
 	parts
 	pieces
 	used

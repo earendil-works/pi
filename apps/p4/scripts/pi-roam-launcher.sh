@@ -1,5 +1,5 @@
 #!/bin/sh
-# The `pi-roam` command of the command-line install (docs/install.md "On disk"), `bin/pi-roam` in the p4 piece
+# The `pi-roam` command of the command-line install (docs/install.md "On disk"), `bin/pi-roam` in the Pi Roam piece
 # (scripts/install-pieces.ts): follows the links to its own path once, so it runs the build `current` names when it
 # starts, then runs that build's Node on its p4. It sets no variable: the build's links (`pi-env`, and `node` for
 # esbuild's binary) are how p4 finds the daemons and esbuild, so nothing of the launcher reaches the agent's commands.
