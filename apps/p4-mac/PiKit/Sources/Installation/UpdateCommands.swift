@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// Check for Updates… after About Pi in the app menu, and Restart to Update while an update waits.
+/// Check for Updates… after About Pi Roam in the app menu, and Restart to Update while an update waits.
 public struct UpdateCommands: Commands {
 	private let updater: Updater?
 
@@ -12,7 +12,7 @@ public struct UpdateCommands: Commands {
 		self.updater = updater
 	}
 
-	/// The updater's items, after About Pi.
+	/// The updater's items, after About Pi Roam.
 	public var body: some Commands {
 		CommandGroup(after: .appInfo) {
 			if let updater { UpdateMenuItems(updater: updater) }

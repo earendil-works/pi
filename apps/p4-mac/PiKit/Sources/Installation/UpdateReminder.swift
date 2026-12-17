@@ -1,12 +1,13 @@
 // The question the app asks once a downloaded update has waited a week (UpdateMachine.swift; owner, 2026-12-08): "An
-// update is ready. Restart Pi to update?", Restart to Update or Later, asked only while Pi is the active app
+// update is ready. Restart Pi Roam to update?", Restart to Update or Later, asked only while Pi Roam is the active app
 // (`Activation`; owner, 2026-12-08: never over another app's windows, and no Dock bounce). How the person sees it is
 // one seam (`ReminderQuestion`, an alert now). It never blocks the app: the alert is a window of its own, with no modal
 // session, so the app's other work, on the main actor too, goes on while it is open (`runModal()` would hold the main
-// actor for as long as the alert stayed open). It stays over Pi's windows and takes the keyboard, Return answering
-// Restart to Update and Escape Later, and hides while another app is active (a click on a Pi window would otherwise
-// bury it for good). The answer is given the moment the person gives it, so the next week counts from there. And the
-// question can be taken back: an update that went while it was asked leaves no question that would install another.
+// actor for as long as the alert stayed open). It stays over Pi Roam's windows and takes the keyboard, Return answering
+// Restart to Update and Escape Later, and hides while another app is active (a click on a Pi Roam window would
+// otherwise bury it for good). The answer is given the moment the person gives it, so the next week counts from there.
+// And the question can be taken back: an update that went while it was asked leaves no question that would install
+// another.
 
 import AppKit
 
@@ -17,17 +18,17 @@ extension ReminderAnswer {
 	}
 }
 
-/// Whether Pi is the active app, which the reminder asks only while it is.
+/// Whether Pi Roam is the active app, which the reminder asks only while it is.
 @MainActor
 protocol Activation: AnyObject {
-	/// Whether Pi is the active app now.
+	/// Whether Pi Roam is the active app now.
 	var isActive: Bool { get }
-	/// Returns once Pi became the active app, which it may have stopped being again by the time this returns; throws
-	/// `CancellationError` if cancelled before.
+	/// Returns once Pi Roam became the active app, which it may have stopped being again by the time this returns;
+	/// throws `CancellationError` if cancelled before.
 	func activated() async throws
 }
 
-/// Pi's activation as AppKit tells it.
+/// Pi Roam's activation as AppKit tells it.
 @MainActor
 final class AppActivation: Activation {
 	var isActive: Bool { NSApp.isActive }
@@ -53,7 +54,7 @@ protocol ReminderQuestion: AnyObject {
 	func withdraw()
 }
 
-/// The reminder as an alert, shown at once: the reminder asks only while Pi is the active app.
+/// The reminder as an alert, shown at once: the reminder asks only while Pi Roam is the active app.
 @MainActor
 final class ReminderAlert: NSObject, ReminderQuestion {
 	/// The alert shown now, and who gets its answer.
@@ -63,7 +64,7 @@ final class ReminderAlert: NSObject, ReminderQuestion {
 	/// (Escape).
 	static func alert() -> NSAlert {
 		let alert = NSAlert()
-		alert.messageText = String(localized: "An update is ready. Restart Pi to update?", bundle: .module)
+		alert.messageText = String(localized: "An update is ready. Restart Pi Roam to update?", bundle: .module)
 		alert.addButton(withTitle: String(localized: "Restart to Update", bundle: .module))
 		alert.addButton(withTitle: String(localized: "Later", bundle: .module)).keyEquivalent = "\u{1b}"
 		return alert
@@ -78,7 +79,7 @@ final class ReminderAlert: NSObject, ReminderQuestion {
 		}
 		alert.layout()
 		let window = alert.window
-		// Over Pi's windows, so a click on one does not bury it, and gone while another app is active.
+		// Over Pi Roam's windows, so a click on one does not bury it, and gone while another app is active.
 		window.level = .floating
 		window.hidesOnDeactivate = true
 		window.center()

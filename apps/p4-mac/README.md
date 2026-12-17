@@ -408,20 +408,20 @@ ERNDL-1608) every 4 hours and at launch when the last check is older, and downlo
 starts once the app stays where it is: after the move to Applications was offered (not from the read-only disk image,
 where Sparkle cannot replace the app, yet a failed check counts as its last).
 
-- **Check for Updates…** follows **About Pi** in the app menu, and is in the menu bar item's menu too (both places:
+- **Check for Updates…** follows **About Pi Roam** in the app menu, and is in the menu bar item's menu too (both places:
   the item may be hidden; from there the app comes forward first, so Sparkle's window is not behind another app's).
-  While a downloaded update waits, **Restart to Update**, in both menus, installs it and opens Pi again; Sparkle checks
-  no more until then.
-- **Quit** installs a waiting update too, but does not open Pi again: the Pi server moves to the new version at the
+  While a downloaded update waits, **Restart to Update**, in both menus, installs it and opens Pi Roam again; Sparkle
+  checks no more until then.
+- **Quit** installs a waiting update too, but does not open Pi Roam again: the Pi server moves to the new version at the
   app's next launch (ERNDL-1218).
 - **The reminder:** an update that has waited a week (Sparkle's impatient interval, counted from the moment it became
-  ready) brings an alert, "An update is ready. Restart Pi to update?", with **Restart to Update** (Return) and
-  **Later** (Escape), only while Pi is the active app, never over another app's windows and with no Dock bounce; again
-  a week after each answer, counted from the moment it was given (owner, 2026-12-08). The alert blocks nothing: it is
-  a window of its own over Pi's windows, no modal session, hidden while another app is active, and it goes away, or is
-  never shown, if its update does. Another update replaces the waiting one, its question too, and gets its own week.
-  The week counts while the app runs: Sparkle's installer installs the update whenever the app ends, so no update waits
-  across a launch.
+  ready) brings an alert, "An update is ready. Restart Pi Roam to update?", with **Restart to Update** (Return) and
+  **Later** (Escape), only while Pi Roam is the active app, never over another app's windows and with no Dock bounce;
+  again a week after each answer, counted from the moment it was given (owner, 2026-12-08). The alert blocks nothing:
+  it is a window of its own over Pi Roam's windows, no modal session, hidden while another app is active, and it goes
+  away, or is never shown, if its update does. Another update replaces the waiting one, its question too, and gets its
+  own week. The week counts while the app runs: Sparkle's installer installs the update whenever the app ends, so no
+  update waits across a launch.
 - **Settings:** Sparkle's keys in `App/Info.plist`. The feed and the key come from the build (`PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY`, Xcode build settings), so a Debug build, or a package built without them, has no updater and
   no such menu items; a feed that is no http(s) URL with a host, or a key Sparkle refuses, leaves the updater
@@ -612,8 +612,9 @@ Quit Pi Roam                    ⌘Q
   menus' (`BrowserSignIn.swift`, "Sign In to Radius…" above): the default Pi's sign-in in the person's browser, no
   window of the app's. Sign Out runs `radius-logout` once confirmed (`SignOutAlert.swift`: it disconnects the Pi's
   Radius models, machines and remote access).
-- **Check for Updates…** and **Restart to Update** ("Updates"), and **Allow Pi to Open at Login…** while macOS waits
-  for the person's approval of the login item (they turned it off in System Settings › Login Items, which it opens).
+- **Check for Updates…** and **Restart to Update** ("Updates"), and **Allow Pi Roam to Open at Login…** while macOS
+  waits for the person's approval of the login item (they turned it off in System Settings › Login Items, which it
+  opens).
 - **Quit Pi Roam** ⌘Q, which asks as the app menu's Quit does ("In the background").
 
 Why AppKit: SwiftUI's menus cannot draw the switches. Measured on macOS 27: `MenuBarExtra` in the menu style and
@@ -644,7 +645,7 @@ default `showsMenuBarItem` (on by default), which the item follows; `autosaveNam
 elsewhere (HIG: the system may hide the item, people may remove it): the Pis in the switcher and the Dock's menu (a
 pick there switches a Pi on; off is `pi-roam [--pi <name>] stop` in Terminal, or Stop as the app quits), the sign-in in
 the default Pi's Settings → Radius, the rest in the app menu (`AppCommands.swift`, `UpdateCommands.swift`), whose Quit
-Pi is the app's own (SwiftUI's has no Quit and Keep Windows to keep: measured).
+Pi Roam is the app's own (SwiftUI's has no Quit and Keep Windows to keep: measured).
 
 ## In the background
 
@@ -658,7 +659,7 @@ starts or does not answer, as the directory last saw it):
 - **None on:** closing the last window quits the app, and a quit just quits.
 - **Some on:** the app asks "Keep Pi servers running?" ("Your agents keep working, and you can reach your Pis from your
   other devices.", Keep Running or Stop, and AppKit's "Don't ask again" checkbox) when the last window closes and when
-  the person quits (Quit Pi, ⌘Q, in the app menu, or Quit Pi Roam in the menu bar item's); never for a quit they did
+  the person quits (Quit Pi Roam, ⌘Q, in the app menu or in the menu bar item's); never for a quit they did
   not choose there (the system's at logout, an update's restart, the move to Applications), which leaves the Pis
   running. **Keep Running** leaves them on: a closed last window leaves the app running with no Dock icon (an
   accessory app, the menu bar item its face), a quit quits. **Stop** stops every Pi of This Mac that runs (`pi-roam

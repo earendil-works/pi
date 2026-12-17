@@ -37,14 +37,14 @@ extension AppMoveError: LocalizedError {
 		switch self {
 		case .running(let app):
 			String(
-				localized: "Quit the Pi in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
+				localized: "Quit the Pi Roam app in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
 				bundle: .module)
 		case .otherApp(let app, _):
 			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): p2's
 			// `Pi.app` is "Pi" in "Applications". Over 120 columns: the literal is the string catalog's key, kept whole.
 			String(
 				localized:
-					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open Pi again.",
+					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open Pi Roam again.",
 				bundle: .module)
 		case .copyFailed(let line), .quarantineKept(let line): line
 		}

@@ -52,7 +52,7 @@ struct Cover: View {
 				if case .waitingForPi = state {
 					if moving {
 						ProgressView().controlSize(.small)
-						Text("Moving Pi to Applications…", bundle: .module)
+						Text("Moving Pi Roam to Applications…", bundle: .module)
 					} else if let local, named == nil || local.saysWhereTheStartIs {
 						LocalPiLine(state: local, start: canStart ? start : nil)
 					} else if let named {

@@ -13,7 +13,8 @@
 //   <the account's Pis>
 //   Sign Out of Radius
 //   ─────
-//   Check for Updates…, Restart to Update (while an update waits), Allow Pi to Open at Login… (while macOS waits for
+//   Check for Updates…, Restart to Update (while an update waits), Allow Pi Roam to Open at Login… (while macOS waits
+//   for
 //     the person's approval)
 //   ─────
 //   Quit Pi Roam ⌘Q
@@ -180,7 +181,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		}
 		if models.background.loginItemNeedsApproval {
 			updates.append(
-				ActionItem(String(localized: "Allow Pi to Open at Login…", bundle: .module)) { [models] in
+				ActionItem(String(localized: "Allow Pi Roam to Open at Login…", bundle: .module)) { [models] in
 					models.background.openLoginItemsSettings()
 				})
 		}

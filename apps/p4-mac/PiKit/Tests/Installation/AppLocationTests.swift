@@ -206,7 +206,7 @@ import Testing
 	private static let reasons: [(error: AppMoveError, reason: String)] = [
 		(
 			.running(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory)),
-			"Quit the Pi in /Applications first."
+			"Quit the Pi Roam app in /Applications first."
 		)
 	]
 
@@ -225,7 +225,7 @@ import Testing
 		try p2.setResourceValues(hidden)
 		#expect(
 			AppMoveError.otherApp(p2, bundleID: "com.earendil.pi").localizedDescription
-				== "Another app named “Pi” is already in Applications. Move it to the Trash or rename it, then open Pi again."
+				== "Another app named “Pi” is already in Applications. Move it to the Trash or rename it, then open Pi Roam again."
 		)
 	}
 }
