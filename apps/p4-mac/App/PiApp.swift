@@ -3,7 +3,7 @@
 // relaunch: a new window shows the default Pi; File › New Window opens another (Pi is a multi-window app), the windows
 // of one Pi sharing its one sign-in. At launch the app starts the default Pi when none answers (PiAppDelegate.swift),
 // lists this Mac's Pis (PiDirectory.swift), and updates itself through Sparkle when its build has a feed (PiKit's
-// Updater.swift).
+// Updater.swift). The pages' downloads go into one list for every window (PiKit's Downloads.swift).
 
 import AppKit
 import PiKit
@@ -29,6 +29,7 @@ struct PiApp: App {
 				.environment(delegate.appMove)
 				.environment(delegate.directory)
 				.environment(delegate.windows)
+				.environment(delegate.downloads)
 				.environment(\.refreshPis, RefreshPisAction(directory: delegate.directory))
 		} defaultValue: {
 			PiWindow.Value(pi: .defaultPi)
@@ -39,6 +40,7 @@ struct PiApp: App {
 			PiCommands(directory: delegate.directory, windows: delegate.windows)
 			UpdateCommands(updater: delegate.updater)
 			ReloadCommands()
+			DownloadsCommands(downloads: delegate.downloads)
 			HistoryCommands()
 			DebugCommands()
 		}

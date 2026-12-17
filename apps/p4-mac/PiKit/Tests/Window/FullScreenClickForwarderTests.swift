@@ -64,7 +64,7 @@ extension OnScreen {
 			forwarder.area =
 				SafeAreas.measured(
 					viewport: viewport, bar: CGRect(x: 0, y: 0, width: viewport.width, height: 52), buttons: buttons,
-					shown: 0.5, controls: [], leading: .left
+					shown: 0.5, controls: [], trailing: [], leading: .left
 				).titlebarArea
 			try body(page, bar, forwarder)
 		}

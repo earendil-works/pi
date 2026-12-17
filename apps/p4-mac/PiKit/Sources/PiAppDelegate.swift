@@ -1,18 +1,19 @@
 // The app's delegate: it holds the move to Applications (AppMove.swift), the start of the default Pi (LocalPi.swift),
-// the directory of Pis (PiDirectory.swift: This Mac's and the default Pi's Radius account's) and the app's updater
-// (Updater.swift) for the app's life, and runs the launch's steps in their order once the app finished launching, where
-// the move's alert can show: first the move; then, unless the app moved and quits, the updater's start, only where the
-// app stays unasked (a writable volume: from a read-only one Sparkle cannot replace the app, yet a failed check counts
-// as its last), the Pi's start and the directory's first refresh (nothing lists Pis before: from a disk image it would
-// copy the runtime before the move). It gives the Dock its menu of Pis (PiMenuContent.swift): a pick brings forward a
-// window showing that Pi, else opens one (HIG, Dock menus); with ⌥, a new one. AppKit asks for it as the menu opens,
-// which the directory takes as a menu opening (AppKit may tell no menu's tracking for the Dock's).
+// the directory of Pis (PiDirectory.swift: This Mac's and the default Pi's Radius account's), the app's downloads
+// (Downloads.swift) and the app's updater (Updater.swift) for the app's life, and runs the launch's steps in their order
+// once the app finished launching, where the move's alert can show: first the move; then, unless the app moved and
+// quits, the updater's start, only where the app stays unasked (a writable volume: from a read-only one Sparkle cannot
+// replace the app, yet a failed check counts as its last), the Pi's start and the directory's first refresh (nothing
+// lists Pis before: from a disk image it would copy the runtime before the move). It gives the Dock its menu of Pis
+// (PiMenuContent.swift): a pick brings forward a window showing that Pi, else opens one (HIG, Dock menus); with ⌥, a new
+// one. AppKit asks for it as the menu opens, which the directory takes as a menu opening (AppKit may tell no menu's
+// tracking for the Dock's).
 
 import AppKit
 import SwiftUI
 
-/// The app's delegate: the move to Applications, the start of the default Pi, the directory of Pis and the updater, for
-/// the app's life.
+/// The app's delegate: the move to Applications, the start of the default Pi, the directory of Pis, the downloads and
+/// the updater, for the app's life.
 @MainActor
 public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	/// The start of the default Pi, which its windows share.
@@ -21,6 +22,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	public let directory: PiDirectory
 	/// The app's open windows, by their values.
 	public let windows = OpenWindows()
+	/// The pages' downloads, one list for every window.
+	public let downloads = Downloads()
 	/// The move to Applications, which the windows' covers say.
 	public let appMove: AppMove
 	/// The app's updater; none in a build with no feed (Debug, a local package).

@@ -18,7 +18,11 @@
 // a new number, `nil` too, to a restored document and a new bridge; a bridge that stops has it given again, its free
 // answer counting no more. The page's dialogs come to the window only from the current document of the signed-in Pi,
 // ready or not; one open as the window closes, or whose document another replaced or whose process ended, is answered
-// with cancel; a dialog of a frame from another site says whose it is. No test needs WebKit to paint: the tests answer
+// with cancel; a dialog of a frame from another site says whose it is. The page's downloads, once the web view is in
+// the window: a link with `download` the page made (to a `blob:` or `data:` address, never put in its document) and a
+// navigation to a file the Pi answers (an attachment, bytes WebKit cannot show) are saved under their names, the page
+// staying, the app's taker in front of `WebPage`'s own delegate; one a frame of another site asks for is none, and
+// with the web view in no window, a file the Pi answers is none, the page staying. No test needs WebKit to paint: the tests answer
 // for the page's bridge (`ready`) themselves. The tests name p4's path and key as p4 does (`/_p4/signed-in`,
 // `pi.sign-in`), not by the app's constants.
 
@@ -42,7 +46,7 @@ extension OnScreen {
 		/// `open`; none is expected by default.
 		private func holding(
 			_ pi: TestPi, localPi: LocalPi? = nil, refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
-			open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
+			downloads: Downloads? = nil, open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
 			_ body: (Held) async throws -> Void
 		) async throws {
 			_ = NSApplication.shared
@@ -52,7 +56,7 @@ extension OnScreen {
 				let held = Held(
 					PiWindowModel(
 						route: .socket(dataDirectory: pi.dataDirectory), localPi: localPi, refreshPis: refreshPis,
-						open: open))
+						downloads: downloads, open: open))
 				do { try await body(held) } catch { failure = error }
 				let all = [held] + held.others
 				for held in all { held.model.page.stopLoading() }
@@ -106,10 +110,10 @@ extension OnScreen {
 		/// A model showing `pi` in a window of its own (`body` gets both), running until `body` returns (`holding`).
 		private func running(
 			_ pi: TestPi, localPi: LocalPi? = nil, refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
-			open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
+			downloads: Downloads? = nil, open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
 			_ body: (PiWindowModel, NSWindow) async throws -> Void
 		) async throws {
-			try await holding(pi, localPi: localPi, refreshPis: refreshPis, open: open) { held in
+			try await holding(pi, localPi: localPi, refreshPis: refreshPis, downloads: downloads, open: open) { held in
 				let window = testWindow()
 				held.attach(window)
 				held.run()
@@ -501,10 +505,10 @@ extension OnScreen {
 			defer { pi.close() }
 			try await running(pi) { model, window in
 				#expect(
-					model.drag != nil && model.forwarder != nil && model.keyboard != nil && model.shortcuts != nil)
+					model.drag != nil && model.forwarder != nil && model.keyboard != nil && model.sideButtons != nil)
 				NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
 				#expect(
-					model.drag == nil && model.forwarder == nil && model.keyboard == nil && model.shortcuts == nil)
+					model.drag == nil && model.forwarder == nil && model.keyboard == nil && model.sideButtons == nil)
 			}
 		}
 
@@ -1388,6 +1392,103 @@ extension OnScreen {
 				NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
 				try await until("asked at once") { pi.channel.requests.count > asks }
 				#expect(ContinuousClock.now - since < .seconds(3), "not at the end of the wait")
+			}
+		}
+
+		/// The app's downloads into a folder of the test's own, removed once `body` ended.
+		private func downloading(_ body: (Downloads, URL) async throws -> Void) async throws {
+			let folder = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+			defer { try? FileManager.default.removeItem(at: folder) }
+			try await body(Downloads(folder: folder, finished: { _ in }), folder)
+		}
+
+		/// The names of the downloads that finished, newest first.
+		private func finished(_ downloads: Downloads) -> [String] {
+			downloads.items.compactMap { if case .finished = $0.state { $0.name } else { nil } }
+		}
+
+		@Test func `the page's downloads are saved under their names, the page staying`() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			try await downloading { downloads, folder in
+				try await running(pi, downloads: downloads) { model, window in
+					window.contentView = NSHostingView(rootView: WebView(model.page))
+					try await loaded(model, pi)
+					try await ready(model)
+					let shown = model.state
+					// Links the page made and never put in its document, as p4's picture viewers and its keys' export do,
+					// each clicked once the one before was saved: a navigation asked for meanwhile replaces a download's
+					// that WebKit has not decided yet, as it replaces any navigation's.
+					_ = try await model.page.callJavaScript(
+						"""
+						Object.assign(document.createElement('a'), {
+							href: URL.createObjectURL(new Blob(['a picture'], { type: 'image/png' })), download: 'picture.png'
+						}).click();
+						""")
+					try await until("the picture saved") { finished(downloads).count == 1 }
+					_ = try await model.page.callJavaScript(
+						"""
+						Object.assign(document.createElement('a'), {
+							href: 'data:application/json,%7B%7D', download: 'pi-keys.json'
+						}).click();
+						""")
+					try await until("the keys saved") { finished(downloads).count == 2 }
+					#expect(Set(finished(downloads)) == ["picture.png", "pi-keys.json"])
+					#expect(
+						try String(contentsOf: folder.appending(path: "picture.png"), encoding: .utf8) == "a picture")
+					// Navigations to files the Pi answers: an attachment, then bytes WebKit cannot show.
+					_ = try await model.page.callJavaScript("location.href = '/attachment'")
+					try await until("the attachment saved") { finished(downloads).count == 3 }
+					_ = try await model.page.callJavaScript("location.href = '/binary'")
+					try await until("the bytes saved") { finished(downloads).count == 4 }
+					#expect(finished(downloads).dropLast(2) == ["binary", "report.txt"])
+					#expect(
+						try String(contentsOf: folder.appending(path: "report.txt"), encoding: .utf8) == "the report")
+					#expect(model.state == shown, "the page stays")
+					#expect(model.page.url?.path() == "/")
+					let view = try #require(window.contentView?.anyWebView)
+					#expect(view.navigationDelegate is Downloads.Taker, "the app's taker in front of WebPage's own")
+				}
+			}
+		}
+
+		@Test
+		func `a download a frame of another site asks for is none, and with the web view in no window one is none`()
+			async throws
+		{
+			let pi = try TestPi()
+			defer { pi.close() }
+			let other = try TestPi()
+			defer { other.close() }
+			try await downloading { downloads, _ in
+				try await running(pi, downloads: downloads) { model, window in
+					try await loaded(model, pi)
+					try await ready(model)
+					let shown = model.state
+					// The web view is in no window: the page's file is none, and the page stays.
+					_ = try await model.page.callJavaScript("location.href = '/attachment'")
+					try await until("the Pi answered the file") {
+						pi.pages.contains("/attachment") && !model.page.isLoading
+					}
+					#expect(downloads.items.isEmpty)
+					#expect(model.state == shown && model.page.url?.path() == "/", "the page stays")
+					// A frame of another site clicks a link to its own file with `download`, then the page saves one.
+					window.contentView = NSHostingView(rootView: WebView(model.page))
+					_ = try await model.page.callJavaScript(
+						"""
+						const frame = document.createElement('iframe');
+						frame.src = '\(other.origin.absoluteString)/download-link';
+						document.body.append(frame);
+						""")
+					try await until("the frame's document loaded") { other.pages.contains("/download-link") }
+					_ = try await model.page.callJavaScript(
+						"""
+						Object.assign(document.createElement('a'), { href: 'data:text/plain,x', download: 'mine.txt' }).click();
+						""")
+					try await until("the page's own saved") { finished(downloads) == ["mine.txt"] }
+					#expect(!other.pages.contains("/attachment"), "the frame's download never asked for")
+					#expect(downloads.items.count == 1)
+				}
 			}
 		}
 	}

@@ -8,6 +8,8 @@ extension Logger {
 	static let move = Logger(subsystem: piSubsystem, category: "move")
 	/// The host bridge (HostBridge.swift).
 	static let bridge = Logger(subsystem: piSubsystem, category: "bridge")
+	/// The pages' downloads (Downloads.swift).
+	static let downloads = Logger(subsystem: piSubsystem, category: "downloads")
 	/// The app's start of the Pi it shows (LocalPi.swift).
 	static let localPi = Logger(subsystem: piSubsystem, category: "local-pi")
 	/// The app's directory of Pis and its sources (PiDirectory.swift, ThisMacSource.swift).

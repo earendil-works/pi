@@ -308,6 +308,50 @@
     "This Pi can't sign in to Radius in the browser. Update it, then try again.": {
       "comment": "Says in the alert of Sign In to Radius… that the default Pi started no sign-in in the browser (an older Pi)",
       "extractionState": "manual"
+    },
+    "Downloads": {
+      "comment": "The bar's button that opens the list of downloads, and the heading of that list, as Safari's",
+      "extractionState": "manual"
+    },
+    "Clear": {
+      "comment": "The list of downloads' button that takes the downloads that ended out of the list (their files stay)",
+      "extractionState": "manual"
+    },
+    "Show Downloads": {
+      "comment": "The View menu's item (⌥⌘L) that opens the list of downloads in the window in front, as Safari's",
+      "extractionState": "manual"
+    },
+    "Hide Downloads": {
+      "comment": "The View menu's item (⌥⌘L) that closes the list of downloads in the window in front, as Safari's",
+      "extractionState": "manual"
+    },
+    "Stop": {
+      "comment": "A download's button in the list of downloads that stops it while it runs",
+      "extractionState": "manual"
+    },
+    "Show in Finder": {
+      "comment": "A download's button in the list of downloads that shows its file in Finder, selected",
+      "extractionState": "manual"
+    },
+    "Failed": {
+      "comment": "Under a download's name in the list of downloads: it failed, and nothing of it was kept",
+      "extractionState": "manual"
+    },
+    "Download stopped": {
+      "comment": "Under a download's name in the list of downloads: the person stopped it, and nothing of it was kept",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "comment": "Under a download's name in the list of downloads while it runs: the first %@ is how much came so far, the second how much there is, each a file size as 12.3 MB",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

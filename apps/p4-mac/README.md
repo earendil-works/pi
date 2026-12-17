@@ -522,8 +522,8 @@ Each window shows one Pi and can be switched to another in place:
 ## History: Back, Forward and Home
 
 The bar's first item, after the window buttons and before Home and the switcher, is Back and Forward, as Finder's and
-Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; its keys and the mouse's side buttons:
-`PageShortcuts.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
+Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; the mouse's side buttons:
+`SideButtons.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
 history inside its Pi, the person's Back that a browser's button gives, which p4's page already follows (an open sheet
 closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi on its
 origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which
@@ -550,11 +550,15 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   2026-12-16; a fixed `ToolbarSpacer` in the navigation area would not part them anyway: measured).
 - **The History menu**, as Safari's: Home ⇧⌘H, Back ⌘[ and Forward ⌘] for the window in front. Home shows the Pi's home
   (`/`), as a window switched to the Pi shows it, through the bridge's `navigate`: no reload, a new history entry. Its
-  keys are the app's: taken before the web view, which gives the page a key equivalent first, and a page may keep one
-  (after Home, p4's page kept the first ⌘[: measured).
+  keys are the menu's (SwiftUI's `keyboardShortcut`), which a page cannot keep: WebKit gives a key equivalent the main
+  menu has to the menu, never to the page (measured: a page calling `preventDefault` on every Command key never saw
+  ⌘[). Each item reads where the window in front can go as a focused value (`historyMoves(of:)`), not by observing the
+  page: a menu item observes only as its menu opens, and its key would act on the state it had then (⌘[ after Home did
+  nothing until the menu was opened).
 - **The trackpad's swipe** (WebKit's, two fingers) while the page is shown.
 - **The mouse's side buttons** over the window and its full-screen bar, the fourth Back, the fifth Forward; the page no
-  longer gets them as its own mouse events.
+  longer gets them as its own mouse events. SwiftUI has no API for them and no menu item takes them: the app's look at
+  the events does (`SideButtons.swift`).
 - **The page keeps clear** of the group and of Home as of the switcher (`ToolbarControl.swift`): the regions
   `back-forward` and `home`, the titlebar area after the last control.
 - No history menu on a long press yet: p4's documents are all titled "Pi", so a list of them would say nothing.
@@ -575,11 +579,38 @@ new event, so the table shared with the Windows app stays as it is:
   cover offers Sign in, a browser's Reload of a sign-in page does not sign in either, and the table takes no commit
   there (a reload in place would need a new shared row); signing in, the window is already asking.
 
-The route and the sign-in are kept. ⌘R is taken before the web view, with the History menu's keys
-(`PageShortcuts.swift`), so a page cannot keep it; ⇧⌘R and ⌥⌘R pass on to the page (a browser has other commands
-there). The keys are matched by the characters Command types, as the menus match them, so a layout that changes its
-letters with Command (Dvorak – QWERTY ⌘) works. A held ⌘R reloads once: a repeat after the reload's commit would find
-the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
+The route and the sign-in are kept. ⌘R is the menu's, which a page cannot keep, as the History menu's keys; ⇧⌘R and ⌥⌘R
+go to the page (a browser has other commands there). A held ⌘R reloads once (the menu repeats a held key equivalent, and
+Reload skips the repeats): a repeat after the reload's commit would find the page covered and sign in. The Windows app
+needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
+
+## Downloads
+
+The page downloads as a browser does (owner, 2026-12-16), into the person's Downloads folder without asking where, as
+Safari does by default: a link with `download` clicked in a frame on the Pi's origin (also one the page made and never
+put in its document, to a `blob:` or `data:` address: p4's picture viewers and its keys' export), and a navigation to an
+address of the Pi that answers a file to save (`Content-Disposition: attachment`) or one WebKit cannot show
+(`PageNavigation.swift`). A download another site's frame asks for is none; a file another site answers stays WebKit's.
+
+- **How** (`Downloads.swift`): SwiftUI's `WebPage` has no download API (the macOS 27.2 SDK), and its own navigation
+  delegate takes none of WebKit's downloads, which WebKit then cancels. The app finds the page's `WKWebView` in the
+  window, as it does for the keyboard and drags, and puts a delegate of its own in front of `WebPage`'s
+  (`Downloads.Taker`), which hands every call on to it through the runtime's forwarding and takes the two download
+  calls: WebKit then downloads as Safari does, the name the server, the link's `download` attribute or the address
+  gives, a `blob:` or `data:` link read by WebKit, the file quarantined as downloaded. It is put in front as the decider
+  decides a download (WebKit reads which calls a delegate answers when it is set), again in front of a delegate
+  `WebPage` set anew; with the web view in no window, a download is cancelled. Public API only, but it leans on
+  `WebPage` keeping its own delegate on the web view: once `WebPage` has a download API, it goes.
+- **Where**: one list for every window, newest first. A file goes into the Downloads folder under the name WebKit
+  suggests, made unique as Finder names a second file (`report 2.txt`); a download's progress is published on its file
+  for Finder while it runs, its end bounces the Dock's Downloads stack; what a stopped or failed one wrote is removed.
+- **The button** (`DownloadsList.swift`): at the trailing end of the window's bar, once the app has a download, the
+  page keeping clear of it (the region `downloads`, the titlebar area ending before it). It opens the list in a popover,
+  in one window at a time: a row per download with its icon, name and progress, size or end, Stop while it runs, Show
+  in Finder once it finished, a double click opening it; Clear takes the downloads that ended out of the list, never
+  their files.
+- **View › Show Downloads** (⌥⌘L, Safari's) opens the list in the window in front, and reads Hide Downloads while it is
+  open there. Disabled while the app has no download. A held ⌥⌘L opens or closes it once.
 
 ## Known limits
 
@@ -616,6 +647,8 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
   sign-in's document is refused, `PageNavigation.swift`).
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
+- A navigation the page starts right after a download's click (a second download among them) replaces the download
+  if WebKit has not decided it yet, as it replaces any navigation's: a page saves one file per click.
 - In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
   and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
   window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures

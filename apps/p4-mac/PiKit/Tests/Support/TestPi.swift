@@ -6,7 +6,8 @@
 // read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one, then the
 // connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the
 // rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
-// document that alerts as it starts), recording each document's path and each sign-in it was asked about. Its answers
+// document that alerts as it starts; `/attachment`: a file to save, `report.txt`; `/binary`: bytes no browser shows;
+// `/download-link`: a document that clicks a link to its own `/attachment` with `download` as it starts), recording each document's path and each sign-in it was asked about. Its answers
 // can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`,
 // that one alone; `holdRedeems`, the owner links' posts, the first ones let through by `letRedeemsThrough`;
 // `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made unreachable
@@ -199,6 +200,21 @@ final class TestPi: Sendable {
 				response = Data(
 					"HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 						.utf8)
+			} else if path == "/attachment" {
+				let body = Data("the report".utf8)
+				let head =
+					"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+					+ "Content-Disposition: attachment; filename=\"report.txt\"\r\n"
+					+ "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+				response = Data(head.utf8) + body
+			} else if path == "/binary" {
+				response = Self.ok("application/octet-stream", Data([0, 1, 2, 3]))
+			} else if path == "/download-link" {
+				response = Self.ok(
+					"text/html",
+					Data(
+						#"<!doctype html><a download href="/attachment">x</a><script>document.querySelector('a').click()</script>"#
+							.utf8))
 			} else if path == "/alert" {
 				response = Self.ok(
 					"text/html",

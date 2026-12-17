@@ -6,7 +6,8 @@
 // right-to-left layout); a titlebar area of no height is quarter-rounded too. With the Pi switcher: both regions, the
 // titlebar area after the switcher, also while the buttons fade, under the opaque full-screen bar too, and on the left
 // in a right-to-left layout, also a switcher reaching past the middle of the bar. With Back and Forward before the
-// switcher: each a region in the bar's order, the titlebar area after the last, mirrored too.
+// switcher: each a region in the bar's order, the titlebar area after the last, mirrored too. With Downloads at the
+// trailing edge: its region last, the titlebar area ending before it (its inset from the right edge), mirrored too.
 
 import CoreGraphics
 import Foundation
@@ -35,7 +36,7 @@ import Testing
 		let buttons = CGRect(x: 9, y: 9, width: 54, height: 14)
 		let areas = SafeAreas.measured(
 			viewport: CGSize(width: 1100, height: 720), bar: CGRect(x: 0, y: 0, width: 1100, height: 32),
-			buttons: buttons, shown: 1, controls: [], leading: .left)
+			buttons: buttons, shown: 1, controls: [], trailing: [], leading: .left)
 		#expect(areas.insets.top == 32)
 		#expect(areas.titlebarArea == CGRect(x: 71, y: 0, width: 1029, height: 32))
 		#expect(areas.titlebarAreaInsetRight == 0, "the area reaches the right edge")
@@ -44,7 +45,8 @@ import Testing
 
 	@Test func withNoBarThePageHasTheWholeTopEdge() {
 		let areas = SafeAreas.measured(
-			viewport: CGSize(width: 1470, height: 923), bar: nil, buttons: nil, shown: 0, controls: [], leading: .left)
+			viewport: CGSize(width: 1470, height: 923), bar: nil, buttons: nil, shown: 0, controls: [], trailing: [],
+			leading: .left)
 		#expect(areas.insets == .init())
 		#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: 1470, height: 0))
 		#expect(areas.regions.isEmpty)
@@ -56,7 +58,7 @@ import Testing
 		let buttons = CGRect(x: 9, y: 33, width: 54, height: 14)
 		let viewport = CGSize(width: 1470, height: 956)
 		let transparent = SafeAreas.measured(
-			viewport: viewport, bar: bar, buttons: buttons, shown: 1, controls: [], leading: .left)
+			viewport: viewport, bar: bar, buttons: buttons, shown: 1, controls: [], trailing: [], leading: .left)
 		#expect(transparent.insets.top == 56)
 		#expect(transparent.titlebarArea == CGRect(x: 71, y: 24, width: 1399, height: 32))
 		let opaque = transparent.underOpaqueBar(width: 1470)
@@ -66,14 +68,14 @@ import Testing
 		#expect(opaque.regions == transparent.regions)
 		// With no bar on screen there is no row to keep out of.
 		let away = SafeAreas.measured(
-			viewport: viewport, bar: nil, buttons: nil, shown: 0, controls: [], leading: .left)
+			viewport: viewport, bar: nil, buttons: nil, shown: 0, controls: [], trailing: [], leading: .left)
 		#expect(away.underOpaqueBar(width: 1470) == away)
 	}
 
 	@Test func aBarSlidingInFromAboveGivesNoNegativeLengths() {
 		let areas = SafeAreas.measured(
 			viewport: CGSize(width: 1470, height: 956), bar: CGRect(x: 0, y: -20, width: 1470, height: 32),
-			buttons: CGRect(x: 9, y: -11, width: 54, height: 14), shown: 1, controls: [], leading: .left)
+			buttons: CGRect(x: 9, y: -11, width: 54, height: 14), shown: 1, controls: [], trailing: [], leading: .left)
 		#expect(areas.insets.top == 12)
 		#expect(areas.titlebarArea == CGRect(x: 71, y: 0, width: 1399, height: 12))
 		#expect(areas.regions == [.init(id: "window-controls", rect: CGRect(x: 9, y: 0, width: 54, height: 3))])
@@ -85,12 +87,14 @@ import Testing
 		let buttons = CGRect(x: 20, y: 19, width: 52, height: 14)
 		let viewport = CGSize(width: 1470, height: 956)
 		let leading = [0, 0.5, 1].map {
-			SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: $0, controls: [], leading: .left)
-				.titlebarArea.minX
+			SafeAreas.measured(
+				viewport: viewport, bar: bar, buttons: buttons, shown: $0, controls: [], trailing: [], leading: .left
+			)
+			.titlebarArea.minX
 		}
 		#expect(leading == [0, 40, 80])
 		let half = SafeAreas.measured(
-			viewport: viewport, bar: bar, buttons: buttons, shown: 0.5, controls: [], leading: .left)
+			viewport: viewport, bar: bar, buttons: buttons, shown: 0.5, controls: [], trailing: [], leading: .left)
 		#expect(half.titlebarArea.width == 1430)
 		#expect(half.regions == [.init(id: "window-controls", rect: buttons)], "where the buttons are, however shown")
 	}
@@ -102,7 +106,7 @@ import Testing
 			// The page's top bar ends at the right inset, which stays put as the window resizes.
 			let areas = SafeAreas.measured(
 				viewport: CGSize(width: 480, height: 360), bar: CGRect(x: 0, y: 0, width: 480, height: 32),
-				buttons: buttons, shown: shown, controls: [], leading: .right)
+				buttons: buttons, shown: shown, controls: [], trailing: [], leading: .right)
 			#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: width, height: 32), "\(shown)")
 			#expect(areas.titlebarAreaInsetRight == 480 - width, "\(shown)")
 		}
@@ -119,11 +123,13 @@ import Testing
 		// section 3).
 		let viewport = CGSize(width: 900.2, height: 720)
 		#expect(
-			SafeAreas.measured(viewport: viewport, bar: nil, buttons: nil, shown: 0, controls: [], leading: .left)
-				.titlebarArea.width == 900.25)
+			SafeAreas.measured(
+				viewport: viewport, bar: nil, buttons: nil, shown: 0, controls: [], trailing: [], leading: .left
+			)
+			.titlebarArea.width == 900.25)
 		let shown = SafeAreas.measured(
 			viewport: viewport, bar: CGRect(x: 0, y: 24, width: 900.2, height: 52), buttons: nil, shown: 1,
-			controls: [], leading: .left)
+			controls: [], trailing: [], leading: .left)
 		#expect(shown.underOpaqueBar(width: viewport.width).titlebarArea.width == 900.25)
 	}
 
@@ -136,7 +142,7 @@ import Testing
 		let areas = SafeAreas.measured(
 			viewport: CGSize(width: 1100, height: 720), bar: tall, buttons: buttons, shown: 1,
 			controls: [.init(id: "pi-switcher", rect: switcher)],
-			leading: .left)
+			trailing: [], leading: .left)
 		#expect(
 			areas.regions == [
 				.init(id: "window-controls", rect: buttons), .init(id: "pi-switcher", rect: switcher),
@@ -152,7 +158,7 @@ import Testing
 		let areas = SafeAreas.measured(
 			viewport: CGSize(width: 1100, height: 720), bar: tall, buttons: buttons, shown: 1,
 			controls: [.init(id: "back-forward", rect: backForward), .init(id: "pi-switcher", rect: after)],
-			leading: .left)
+			trailing: [], leading: .left)
 		#expect(areas.regions.map(\.id) == ["window-controls", "back-forward", "pi-switcher"])
 		#expect(areas.regions[1].rect == backForward)
 		#expect(areas.titlebarArea == CGRect(x: 265, y: 0, width: 835, height: 52))
@@ -164,7 +170,7 @@ import Testing
 			controls: [
 				.init(id: "back-forward", rect: CGRect(x: 932, y: 8, width: 72, height: 36)),
 				.init(id: "pi-switcher", rect: CGRect(x: 843, y: 8, width: 81, height: 36)),
-			], leading: .right)
+			], trailing: [], leading: .right)
 		#expect(mirrored.titlebarArea == CGRect(x: 0, y: 0, width: 835, height: 52))
 	}
 
@@ -175,14 +181,14 @@ import Testing
 		for shown in [0, 0.5, 1] {
 			let areas = SafeAreas.measured(
 				viewport: viewport, bar: bar, buttons: buttons, shown: shown,
-				controls: [.init(id: "pi-switcher", rect: switcher)], leading: .left)
+				controls: [.init(id: "pi-switcher", rect: switcher)], trailing: [], leading: .left)
 			#expect(areas.titlebarArea.minX == 185, "\(shown)")
 		}
 		// Buttons drawn after the switcher would push it: the wider of the two holds.
 		let late = CGRect(x: 200, y: 19, width: 52, height: 14)
 		let areas = SafeAreas.measured(
 			viewport: viewport, bar: bar, buttons: late, shown: 1, controls: [.init(id: "pi-switcher", rect: switcher)],
-			leading: .left)
+			trailing: [], leading: .left)
 		#expect(areas.titlebarArea.minX == 260)
 	}
 
@@ -193,7 +199,7 @@ import Testing
 		let opaque = SafeAreas.measured(
 			viewport: viewport, bar: bar, buttons: buttons.offsetBy(dx: 0, dy: 24), shown: 1,
 			controls: [.init(id: "pi-switcher", rect: inBar)],
-			leading: .left
+			trailing: [], leading: .left
 		).underOpaqueBar(width: 1470)
 		#expect(opaque.titlebarArea == CGRect(x: 0, y: 76, width: 1470, height: 0))
 		#expect(opaque.regions.map(\.id) == ["window-controls", "pi-switcher"])
@@ -207,14 +213,14 @@ import Testing
 		let rtlSwitcher = CGRect(x: 923, y: 8, width: 81, height: 36)
 		let areas = SafeAreas.measured(
 			viewport: viewport, bar: tall, buttons: rtlButtons, shown: 1,
-			controls: [.init(id: "pi-switcher", rect: rtlSwitcher)], leading: .right)
+			controls: [.init(id: "pi-switcher", rect: rtlSwitcher)], trailing: [], leading: .right)
 		#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: 915, height: 52))
 		#expect(areas.regions.map(\.id) == ["window-controls", "pi-switcher"])
 		// Buttons drawn before the switcher would push it: the wider of the two holds.
 		let early = CGRect(x: 900, y: 19, width: 52, height: 14)
 		let pushed = SafeAreas.measured(
 			viewport: viewport, bar: tall, buttons: early, shown: 1,
-			controls: [.init(id: "pi-switcher", rect: rtlSwitcher)], leading: .right)
+			controls: [.init(id: "pi-switcher", rect: rtlSwitcher)], trailing: [], leading: .right)
 		#expect(pushed.titlebarArea.width == 892)
 	}
 
@@ -226,12 +232,33 @@ import Testing
 		let wide = CGRect(x: 96, y: 8, width: 300, height: 36)
 		let areas = SafeAreas.measured(
 			viewport: viewport, bar: bar, buttons: buttons, shown: 1, controls: [.init(id: "pi-switcher", rect: wide)],
-			leading: .left)
+			trailing: [], leading: .left)
 		#expect(areas.titlebarArea == CGRect(x: 404, y: 0, width: 76, height: 52))
 		// Mirrored.
 		let mirrored = SafeAreas.measured(
 			viewport: viewport, bar: bar, buttons: CGRect(x: 408, y: 19, width: 52, height: 14), shown: 1,
-			controls: [.init(id: "pi-switcher", rect: CGRect(x: 84, y: 8, width: 300, height: 36))], leading: .right)
+			controls: [.init(id: "pi-switcher", rect: CGRect(x: 84, y: 8, width: 300, height: 36))], trailing: [],
+			leading: .right)
 		#expect(mirrored.titlebarArea == CGRect(x: 0, y: 0, width: 76, height: 52))
+	}
+
+	@Test func `a trailing control is a region last, the titlebar area ending before it, mirrored too`() {
+		let downloads = CGRect(x: 1040, y: 8, width: 44, height: 36)
+		let areas = SafeAreas.measured(
+			viewport: CGSize(width: 1100, height: 720), bar: tall, buttons: buttons, shown: 1,
+			controls: [.init(id: "pi-switcher", rect: switcher)], trailing: [.init(id: "downloads", rect: downloads)],
+			leading: .left)
+		#expect(areas.regions.map(\.id) == ["window-controls", "pi-switcher", "downloads"])
+		#expect(areas.regions.last?.rect == downloads)
+		#expect(areas.titlebarArea == CGRect(x: 185, y: 0, width: 847, height: 52))
+		#expect(areas.titlebarAreaInsetRight == 68)
+		// Mirrored: the buttons and the switcher on the right, Downloads on the left.
+		let mirrored = SafeAreas.measured(
+			viewport: CGSize(width: 1100, height: 720), bar: tall,
+			buttons: CGRect(x: 1028, y: 19, width: 52, height: 14), shown: 1,
+			controls: [.init(id: "pi-switcher", rect: CGRect(x: 923, y: 8, width: 81, height: 36))],
+			trailing: [.init(id: "downloads", rect: CGRect(x: 16, y: 8, width: 44, height: 36))], leading: .right)
+		#expect(mirrored.titlebarArea == CGRect(x: 68, y: 0, width: 847, height: 52))
+		#expect(mirrored.titlebarAreaInsetRight == 185)
 	}
 }

@@ -1,7 +1,10 @@
 // View › Reload (⌘R) for the window in front, as a browser's: it loads again what the page shows, retries on the
-// cover's error screen, and never signs in or out (`WindowState.reload` says what it does in each state). Its key is
-// taken before the page too (PageShortcuts.swift), as the History menu's are. No ⇧⌘R: a browser's is another command.
+// cover's error screen, and never signs in or out (`WindowState.reload` says what it does in each state). A held ⌘R
+// reloads once: the menu repeats a held key equivalent, and a repeat after the reload's commit, before `ready`, would
+// find the page covered and sign in, leaving the sign-in's document behind the page, where Back stops. No ⇧⌘R: a
+// browser's is another command.
 
+import AppKit
 import SwiftUI
 
 /// View › Reload.
@@ -18,9 +21,12 @@ public struct ReloadCommands: Commands {
 	public var body: some Commands {
 		CommandGroup(after: .toolbar) {
 			// The action finds the page as it runs: a menu item kept past a switch holds no page before.
-			Button(LocalizedStringResource("Reload", bundle: #bundle)) { windowPage?.model?.pageModel.reload() }
-				.keyboardShortcut(.reload)
-				.disabled(reload == nil)
+			Button(LocalizedStringResource("Reload", bundle: #bundle)) {
+				guard !NSApp.isHandlingKeyRepeat else { return }
+				windowPage?.model?.pageModel.reload()
+			}
+			.keyboardShortcut("r")
+			.disabled(reload == nil)
 		}
 	}
 }
@@ -45,5 +51,15 @@ private struct PageReloadModifier: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content.focusedSceneValue(\.pageReload, windowPage.model?.state.reload)
+	}
+}
+
+extension NSApplication {
+	/// Whether the event the app handles now is a held key's repeat: a menu's key equivalent repeats, and a menu item
+	/// whose act must not (Reload, Show Downloads) asks this.
+	var isHandlingKeyRepeat: Bool {
+		// `isARepeat` is a key event's only: a mouse's pick of the item raises on it.
+		guard let event = currentEvent, event.type == .keyDown else { return false }
+		return event.isARepeat
 	}
 }

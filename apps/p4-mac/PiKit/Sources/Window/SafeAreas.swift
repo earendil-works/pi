@@ -23,7 +23,7 @@ struct SafeAreas: Equatable, Encodable {
 	/// One native control's rectangle: where, never what.
 	struct Region: Equatable, Encodable {
 		/// What the control is: `window-controls` (the window buttons), or a toolbar control's (ToolbarControl.swift):
-		/// `back-forward`, `home`, `pi-switcher`.
+		/// `back-forward`, `home`, `pi-switcher`, `downloads`.
 		var id: String
 		var rect: CGRect
 
@@ -72,15 +72,16 @@ struct SafeAreas: Equatable, Encodable {
 
 	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds, from its
 	/// `leading` edge, the window buttons (`buttons`, drawn `shown` opaque, from 0 to 1) and the toolbar's controls
-	/// (`controls`, each toolbar item's rectangle by its region id, in the bar's order), the page keeping its top bar in
-	/// the bar's row.
+	/// (`controls`, each toolbar item's rectangle by its region id, in the bar's order), and at its trailing edge the
+	/// toolbar's trailing controls (`trailing`, the same way), the page keeping its top bar in the bar's row.
 	///
-	/// The titlebar area starts after all of them, from the leading edge (told by each one's midpoint, a wide switcher
-	/// would count as the other edge's): after the buttons as far as they are shown (as macOS fades them in over a
-	/// full-screen window, the page's top bar makes room for them in step, as a browser's toolbar does), after each
-	/// toolbar control wholly (a toolbar item, never faded). Each control in the viewport is a region, the buttons first.
+	/// The titlebar area starts after all of the leading ones, each counted from the leading edge (never by its
+	/// midpoint: a wide switcher would count as the other edge's), and ends before all of the trailing ones: after
+	/// the buttons as far as they are shown (as macOS fades them in over a full-screen window, the page's top bar makes
+	/// room for them in step, as a browser's toolbar does), around each toolbar control wholly (a toolbar item, never
+	/// faded). Each control in the viewport is a region, the buttons first, the trailing ones last.
 	static func measured(
-		viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat, controls: [Region],
+		viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat, controls: [Region], trailing: [Region],
 		leading edge: Leading
 	) -> SafeAreas {
 		var areas = SafeAreas()
@@ -94,29 +95,30 @@ struct SafeAreas: Equatable, Encodable {
 		areas.insets.top = bottom.rounded(.up)
 		let top = max(0, bar.minY)
 		let scale = min(max(shown, 0), 1)
-		// How far the controls reach in from the leading edge.
-		var reach: CGFloat = 0
-		let reaching: [(rect: CGRect?, scale: CGFloat)] = [(buttons, scale)] + controls.map { ($0.rect, 1) }
-		for (control, scale) in reaching {
-			guard let control else { continue }
-			let extent =
-				switch edge {
-				case .left: control.maxX
-				case .right: viewport.width - control.minX
-				}
-			reach = max(reach, (extent + gap) * scale)
-		}
-		let (leading, trailing): (CGFloat, CGFloat) =
-			switch edge {
-			case .left: (reach, 0)
-			case .right: (0, reach)
+		// How far a control reaches in from the left edge, or from the right one.
+		let fromLeft: (CGRect) -> CGFloat = { $0.maxX }
+		let fromRight: (CGRect) -> CGFloat = { viewport.width - $0.minX }
+		/// How far `controls`, each drawn `scale` opaque, reach in from an edge, each by `extent`.
+		func reach(_ controls: [(rect: CGRect?, scale: CGFloat)], _ extent: (CGRect) -> CGFloat) -> CGFloat {
+			controls.reduce(0) { reach, control in
+				control.rect.map { max(reach, (extent($0) + gap) * control.scale) } ?? reach
 			}
-		let width = max(0, viewport.width - leading - trailing)
-		areas.titlebarArea = CGRect(x: leading, y: top, width: width, height: bottom - top).quantized
-		areas.titlebarAreaInsetRight = (viewport.width - leading - width).quantized
+		}
+		let leadingReach = reach(
+			[(buttons, scale)] + controls.map { ($0.rect, 1) }, edge == .left ? fromLeft : fromRight)
+		let trailingReach = reach(trailing.map { ($0.rect, 1) }, edge == .left ? fromRight : fromLeft)
+		let (left, right): (CGFloat, CGFloat) =
+			switch edge {
+			case .left: (leadingReach, trailingReach)
+			case .right: (trailingReach, leadingReach)
+			}
+		let width = max(0, viewport.width - left - right)
+		areas.titlebarArea = CGRect(x: left, y: top, width: width, height: bottom - top).quantized
+		areas.titlebarAreaInsetRight = (viewport.width - left - width).quantized
 		// Only what is inside the viewport: the bar slides in from above it, and the bridge takes no negative lengths.
 		let viewportRect = CGRect(origin: .zero, size: viewport)
-		let placed: [(id: String, rect: CGRect?)] = [(windowControls, buttons)] + controls.map { ($0.id, $0.rect) }
+		let placed: [(id: String, rect: CGRect?)] =
+			[(windowControls, buttons)] + (controls + trailing).map { ($0.id, $0.rect) }
 		for (id, control) in placed {
 			guard let inside = control?.intersection(viewportRect), !inside.isNull else { continue }
 			areas.regions.append(Region(id: id, rect: inside.quantized))
