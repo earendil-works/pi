@@ -9,7 +9,7 @@
 // sooner, making a machine added at Radius meanwhile (the server's is `PASS_MS`; the case hands in a short one).
 // The switch's store-only write (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits
 // for it. While a lock on the account can't be applied (held closed) Pi follows no listing; once it is in force the sync
-// makes what is listed.
+// makes what is listed; a pass under way when the effects close stops before its next make.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -342,6 +342,62 @@ describe("a lock on the Radius account", () => {
 		await lockedOn(w.t.host, RadiusAccount.name, "in force");
 		await eventually(names, (now) => now.length === 1);
 		assert.deepEqual(await names(), [["New box", box]]);
+	});
+});
+
+describe("a pass a lock closes the effects of", () => {
+	it("stops: no further machine is made once the effects closed during the pass", async () => {
+		const open = { value: true };
+		const made: string[] = [];
+		const first = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const ended = new AbortController();
+		const value = { on: true, machines: {} };
+		// Stand-ins for just the members a pass uses: two machines listed, the first make's check held.
+		const parts = {
+			open,
+			passMs: 60_000,
+			access: { value: { organization: "org-1" } },
+			api: {
+				list: async () =>
+					["First", "Second"].map((name, i) => ({
+						name,
+						server: `00000000-0000-4000-8000-00000000000${i + 1}`,
+						status: "online",
+						lastSeenAt: "",
+					})),
+			},
+			listing: { set() {} },
+			synced: { value, change: async (change: (draft: typeof value) => void) => change(value) },
+			things: {
+				pi: async () => ids.workspace("pi"),
+				owner: async () => ids.person("owner"),
+				make: async ({ name }: { name: string }) => {
+					made.push(name);
+					return { thing: ids.thing(name, RadiusMachine) };
+				},
+				nameOf: async () => {
+					first.resolve();
+					await release.promise;
+					return "machine";
+				},
+			},
+		} as unknown as SyncParts;
+		const sync = new MachineSync(parts);
+		// The sync reads only the context's abort signal and hands it to its parts.
+		const running = sync.run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+		try {
+			await first.promise;
+			open.value = false;
+			const done = sync.wake();
+			release.resolve();
+			await done;
+			assert.deepEqual(made, ["First"], "nothing made after the effects closed");
+		} finally {
+			release.resolve();
+			ended.abort();
+			await running.catch(() => {});
+		}
 	});
 });
 

@@ -359,6 +359,9 @@ export class MachineSync {
 		const listed = new Set<string>();
 		for (const machine of machines) {
 			listed.add(machine.server);
+			// A lock on the account closed the effects meanwhile (a make or rename awaited): the pass stops here; the
+			// effects opening again starts a fresh one.
+			if (!this.#parts.open.value) return;
 			const entry = this.#entryOf(machine.server);
 			const name = nameAt(machine);
 			if (entry === undefined) {
@@ -369,6 +372,7 @@ export class MachineSync {
 		}
 		for (const [server, entry] of Object.entries(this.#parts.synced.value.machines)) {
 			if (entry.organization !== organization || listed.has(server)) continue;
+			if (!this.#parts.open.value) return;
 			// Gone from Radius: the memory of a hand delete goes with it; a thing goes (its `deleted` forgets it).
 			if (entry.place.kind === "deleted") await this.write(server, undefined, context);
 			else await this.#remove(server, entry, entry.place.thing, context);
@@ -414,8 +418,8 @@ export class MachineSync {
 	): Promise<void> {
 		const { things } = this.#parts;
 		const now = await things.nameOf({ thing }, context);
-		// Deleted meanwhile: its `deleted` says how.
-		if (now === null) return;
+		// Deleted meanwhile: its `deleted` says how; effects closed meanwhile: the next open pass follows it.
+		if (now === null || !this.#parts.open.value) return;
 		if (now === entry.name) await things.rename({ thing, name }, context);
 		await this.write(server, { ...entry, name }, context);
 	}
