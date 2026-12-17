@@ -1,12 +1,13 @@
 // The data directory's sockets (`src/local-socket.ts`): one holder at a time, also when several take a killed holder's
 // file at once; a release removes only its own file; a take that waits for its guard ends with its context and leaves
 // nothing behind; `exchange` gets the holder's answer, nothing when nobody holds it, and `silent` once its deadline
-// passed; neither end fails on what is no JSON or on a character split between reads; a path too long for a socket is
-// bound and asked through a short link to its directory, made again when missing or wrong, and refused where no link
-// can be made or its folder is not the user's alone. On Windows (those cases run there only), a channel is its pipe: held
-// by its first taker, which proves itself and answers, with a new key at each take that only its own release removes;
-// unproven while another process holds the name, which then receives nonces only, never a request; and a connection
-// whose first line is no nonce is ended unanswered.
+// passed; a running server of an earlier build, its status without the fields added since, is read as running; neither
+// end fails on what is no JSON or on a character split between reads; a path too long for a socket is bound and asked
+// through a short link to its directory, made again when missing or wrong, and refused where no link can be made or its
+// folder is not the user's alone. On Windows (those cases run there only), a channel is its pipe: held by its first
+// taker, which proves itself and answers, with a new key at each take that only its own release removes; unproven while
+// another process holds the name, which then receives nonces only, never a request; and a connection whose first line
+// is no nonce is ended unanswered.
 
 import assert from "node:assert/strict";
 import {
@@ -227,6 +228,8 @@ describe("asking a holder", () => {
 			{ kind: "running", pid: 0, workers: [], port: 1, version: "v", startedAt: 0 },
 			{ kind: "running", pid: 1234, workers: [-1], port: 1, version: "v", startedAt: 0 },
 			{ kind: "running", pid: 1234, port: 1, version: "v", startedAt: 0 },
+			{ kind: "running", pid: 1234, workers: [], port: 1, version: "v", startedAt: 0, failing: [5] },
+			{ kind: "running", pid: 1234, workers: [], port: 1, version: "v", startedAt: 0, failing: "pi.ssh" },
 			{ kind: "starting", pid: -1, workers: [] },
 			{ kind: "starting", pid: "12", workers: [] },
 			{ kind: "starting", pid: 1234, workers: [1] },
@@ -257,10 +260,23 @@ describe("asking a holder", () => {
 			port: 8799,
 			version: "v",
 			startedAt: 0,
-			failing: [],
+			applying: null,
+			failedStarts: [],
+			failing: ["pi.ssh"],
 		};
 		const taken = releasedAfter(await takeSocket(join(dir, "server.sock"), context, async () => running));
 		assert.deepEqual(await askServer(dir, { kind: "status" }, 1000), { kind: "answered", answer: running });
+		if (taken.kind === "taken") await taken.socket.release();
+	});
+
+	it("reads a running server of an earlier build, its status without the fields added since, as running with nothing failing", async () => {
+		const earlier = { kind: "running", pid: 1234, workers: [4321], port: 8799, version: "v", startedAt: 0 };
+		const taken = releasedAfter(await takeSocket(join(dir, "server.sock"), context, async () => earlier));
+		assert.deepEqual(
+			await askServer(dir, { kind: "status" }, 1000),
+			{ kind: "answered", answer: { ...earlier, applying: null, failedStarts: [], failing: [] } },
+			"running, waiting on no apply, with no failed start and nothing failing",
+		);
 		if (taken.kind === "taken") await taken.socket.release();
 	});
 });

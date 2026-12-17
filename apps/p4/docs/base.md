@@ -88,10 +88,11 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   config is not, so an agent can work on the owner's plugins (with `--dir` the config is in the data directory, so
   hidden too).
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON
-  request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`);
+  request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`); a
+  running server of an earlier build answers without the fields added since (`applying`, `failedStarts`, `failing`),
+  and every reader (`askServer`) takes it as running, waiting on no apply, with no failed start and nothing failing.
   `{ kind: "command", name, args? }` runs that entry of `ServerCommands`, `args` the command line's (JSON, which the
-  command checks). The trust boundary is the OS user: no token
-  travels.
+  command checks). The trust boundary is the OS user: no token travels.
 - **Taking a socket** renames it into place under Chord's `processLock` guard: two starters after a crash cannot
   both win.
 - **On Windows** (`local-pipe.ts`) a channel is a named pipe of a fixed name (`\\.\pipe\p4-<hash of its socket

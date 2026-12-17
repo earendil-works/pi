@@ -195,10 +195,29 @@ export const GUARD_MS = 10_000;
 /** How long a holder gets to answer by default. */
 export const ASK_MS = 5000;
 
-/** Asks the server on `dataDir`; an answer of a shape p4 does not know rejects. */
-export function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
-	return known(serverSocket(dataDir), request, ms, isServerAnswer);
+/**
+ * Asks the server on `dataDir`; an answer of a shape p4 does not know rejects. A running server of an earlier build
+ * answers its status without the fields added since (`applying`, `failedStarts`, `failing`): it runs all the same, read
+ * as waiting on no apply, with no failed start and nothing failing.
+ */
+export async function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
+	const reply = await known(serverSocket(dataDir), request, ms, isServerAnswer);
+	if (reply.kind !== "answered") return reply;
+	const { answer } = reply;
+	if (answer.kind !== "running") return { kind: "answered", answer };
+	const { applying = null, failedStarts = [], failing = [] } = answer;
+	return { kind: "answered", answer: { ...answer, applying, failedStarts, failing } };
 }
+
+/** A running server's status as servers of earlier builds answer it too: without the fields added since. */
+type AnsweredRunning = Omit<Running, "applying" | "failedStarts" | "failing"> &
+	Partial<Pick<Running, "applying" | "failedStarts" | "failing">>;
+
+/** A running server's status. */
+type Running = Extract<ServerStatus, { readonly kind: "running" }>;
+
+/** What a server answers, a running one's status perhaps an earlier build's (`AnsweredRunning`). */
+type AnsweredServer = Exclude<ServerAnswer, Running> | AnsweredRunning;
 
 /** Asks the supervisor on `dataDir`; an answer of a shape p4 does not know rejects. */
 export function askSupervisor(
@@ -645,8 +664,11 @@ function listen(server: Server, address: string): Promise<void> {
 	});
 }
 
-/** Whether `value` is one of the server's answers, its pids and port numbers ones that can be. */
-function isServerAnswer(value: unknown): value is ServerAnswer {
+/**
+ * Whether `value` is one of the server's answers, its pids and port numbers ones that can be; a running one's `failing`
+ * a list of names where it is there (an earlier build's has none).
+ */
+function isServerAnswer(value: unknown): value is AnsweredServer {
 	const answer = value as Record<string, unknown> | null;
 	if (typeof answer !== "object" || answer === null) return false;
 	switch (answer.kind) {
@@ -665,8 +687,8 @@ function isServerAnswer(value: unknown): value is ServerAnswer {
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
 				typeof answer.startedAt === "number" &&
-				Array.isArray(answer.failing) &&
-				answer.failing.every((name: unknown) => typeof name === "string")
+				(answer.failing === undefined ||
+					(Array.isArray(answer.failing) && answer.failing.every((name: unknown) => typeof name === "string")))
 			);
 		case "answer":
 			return Object.hasOwn(answer, "value");
