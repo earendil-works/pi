@@ -28,6 +28,7 @@ import { messages as commands } from "@earendil-works/p4/v1/commands";
 import { messages as contextTools } from "@earendil-works/p4/v1/context";
 import { messages as control } from "@earendil-works/p4/v1/control";
 import { messages as debug } from "@earendil-works/p4/v1/debug";
+import { messages as docs } from "@earendil-works/p4/v1/docs";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
 import { messages as files } from "@earendil-works/p4/v1/files";
 import { messages as git } from "@earendil-works/p4/v1/git";
@@ -72,6 +73,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"context/messages.ts": contextTools,
 	"control/messages.ts": control,
 	"debug/messages.ts": debug,
+	"docs/messages.ts": docs,
 	"markdown-documents/messages.ts": documents,
 	"environments/messages.ts": environments,
 	"files/messages.ts": files,
@@ -174,6 +176,7 @@ it("contributes German catalog functions, including plurals and dates, through T
 		assert.deepEqual(index.locales, ["de", "en"]);
 		const language = createLanguage("de", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(chrome.in(language)("language"), "Sprache");
+		assert.equal(docs.in(language)("kindTitle"), "Dokumentation");
 		assert.equal(thingsPage.in(language)("days", 1), "1 Tag");
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");
 		const at = new Date(2026, 10, 3, 14, 5).getTime();
