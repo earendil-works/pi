@@ -8,8 +8,10 @@
 //
 // It runs its table (PiDirectoryState.swift): the launch's end (`launched`, once the app runs where it stays), then the
 // triggers it follows itself: the app becoming active, any menu beginning to track (one app-wide observer: AppKit tells
-// no more; the Dock's menu as it opens, `dockMenuOpened`), and the end of its own start of the default Pi
-// (LocalPi.swift). Each effect is a source's refresh, run in a task whose end tells the table.
+// no more; the Dock's menu as it opens, `dockMenuOpened`), and the end of any of its own starts or stops of this Mac's
+// Pis (LocalPis.swift). The menu bar item's menu is a menu like any other: it posts the same notification as it begins
+// tracking (measured, 2026-12-17: `NSMenu.didBeginTrackingNotification` with the status item's own menu as its
+// object). Each effect is a source's refresh, run in a task whose end tells the table.
 
 import Foundation
 import Observation
@@ -23,19 +25,22 @@ public final class PiDirectory {
 	/// When the sources refresh.
 	private(set) var machine: PiDirectoryMachine
 
-	/// The start it follows, if any.
-	@ObservationIgnored private let localPi: LocalPi?
+	/// The starts it follows, if any.
+	@ObservationIgnored let localPis: LocalPis?
 	@ObservationIgnored private var localFollower: UUID?
 	/// The app's activation and the menus' tracking, followed for the directory's life.
 	@ObservationIgnored private var observers: Observers<PiDirectory>?
 
-	/// The directory of `sources`; every source refreshes once the start of the default Pi by `localPi` ended.
-	init(sources: [any PiSource], localPi: LocalPi? = nil) {
+	/// The directory of `sources`; every source refreshes once a start of `localPis` ended.
+	init(sources: [any PiSource], localPis: LocalPis? = nil) {
 		self.sources = sources
-		self.localPi = localPi
+		self.localPis = localPis
 		machine = PiDirectoryMachine(sources: sources.count)
-		localFollower = localPi?.follow { [weak self] state in
-			if case .started = state { self?.apply(.started) }
+		localFollower = localPis?.follow { [weak self] _, state in
+			switch state {
+			case .started, .stopped: self?.apply(.settled)
+			case .idle, .checking, .attached, .copying, .warming, .starting, .failed, .unavailable, .stopping: break
+			}
 		}
 		let observers = Observers(self)
 		observers.observe(.didBecomeActive) { $0.apply(.activated) }
@@ -44,7 +49,7 @@ public final class PiDirectory {
 	}
 
 	isolated deinit {
-		if let localFollower { localPi?.unfollow(localFollower) }
+		if let localFollower { localPis?.unfollow(localFollower) }
 	}
 
 	/// Every source's Pis, merged by identity, in the sources' order, without the Radius Pis another source lists as its
@@ -53,6 +58,17 @@ public final class PiDirectory {
 	var pis: [Pi] {
 		let servers = radiusServers
 		return merged.filter { !Self.isElsewhere($0, servers) }
+	}
+
+	/// The Pis of this Mac that something runs (`Pi.State.isOn`): the ones the question whether to keep the Pis running
+	/// is about.
+	var onHere: [Pi] {
+		pis.filter { pi in
+			switch pi.id {
+			case .local: pi.state.isOn
+			case .radius: false
+			}
+		}
 	}
 
 	/// The Pis the menus show of `source`: its own, without the Radius Pis another source lists as its own.

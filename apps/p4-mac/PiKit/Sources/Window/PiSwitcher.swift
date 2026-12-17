@@ -36,7 +36,8 @@ struct PiSwitcher: View {
 								case .open(let pi): openPi?(pi)
 								case .none: break
 								}
-							})))
+							})),
+					menu: .switcher)
 			}
 		} label: {
 			HStack(spacing: 6) {

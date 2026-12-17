@@ -9,6 +9,11 @@
 // says `attached`, never `starting`, and the server is the same. Prints how long the start's steps took; a failure
 // also attaches the app's log. The `PackagedApp` test plan, run by scripts/package-app.sh.
 //
+// The named start, `testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage()` (ERNDL-1220): with a Pi `dev` of the
+// home that started once and is stopped, a pick of it in the menu bar item's menu opens its window at once, starts it
+// from the runtime copy (`p4 --pi dev start`) and shows its page. In the `PackagedApp` plan too: only the packaged app
+// carries a runtime that starts Pis.
+//
 // `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
 // measured, starts the Pi; each measured launch starts in the same home with no web data of the launches before, and
 // the Pi's server runs throughout: no launch restarted it (that a launch on a running Pi attaches is the start test's
@@ -80,6 +85,33 @@ final class LaunchTests: XCTestCase {
 		print(
 			"launch: the second launch used the running Pi, the page shown "
 				+ "\(seconds(secondShown.timeIntervalSince(secondLaunch))) after it")
+	}
+
+	func testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage() throws {
+		let packaged = try XCTUnwrap(packaged)
+		try packaged.stoppedPi("dev")
+		let log = try AppLog()
+		self.log = log
+		let app = packaged.application()
+		let pid = try packaged.launch(app)
+		launched.insert(pid)
+		// The launch starts the default Pi first: up to minutes on a loaded machine, as the start test says.
+		_ = try pageShown(in: app, by: pid, within: 300, log)
+		let item = app.statusItems.firstMatch
+		XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu bar item")
+		item.click()
+		// The item's own menu: the switcher's, closed, lists the Pis too.
+		let dev = item.menuItems["dev"].firstMatch
+		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev listed")
+		let picked = Date()
+		dev.click()
+		let window = app.windows["dev"]
+		XCTAssertTrue(window.waitForExistence(timeout: 10), "its window opened at once")
+		// A new Pi builds its page at its first request.
+		XCTAssertTrue(window.webViews["Pi Roam"].waitForExistence(timeout: 300), "dev started and its page shown")
+		print(
+			"launch: dev started from the menu bar, its page shown \(seconds(Date().timeIntervalSince(picked))) after")
+		_ = try packaged.server(of: "dev")
 	}
 
 	func testLaunchPerformance() throws {

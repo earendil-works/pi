@@ -1,26 +1,30 @@
 // The page's downloads as a person makes them, against a p4 from this checkout the tests start for this class
 // (`Support/P4.swift`), through XCUIAutomation: Export in the account's Keyboard shortcuts (a link with `download` to a
 // `data:` address) saves `pi-keys.json` into the home's Downloads folder, and the Downloads button comes at the bar's
-// trailing end, after the switcher; it opens the list, which shows the file, and closes it again, and View › Show Downloads
-// opens it again. A held ⌥⌘L opens the list once, its repeats skipped, and a second closes it (with the runner trusted
-// to post keys: Support/HeldKey.swift). Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/DownloadsUITests`
-// (README "Test": it takes the screen).
+// trailing end, after the switcher; it opens the list, which shows the file, and closes it again, and View › Show
+// Downloads opens it again. A held ⌥⌘L opens the list once, its repeats skipped, and a second closes it (with the
+// runner trusted to post keys: Support/HeldKey.swift). Run with `xcodebuild test -testPlan UITests
+// -only-testing:PiUITests/DownloadsUITests` (README "Test": it takes the screen).
 
 import XCTest
 
 @MainActor
 final class DownloadsUITests: XCTestCase {
 	private var app: XCUIApplication!
+	/// The dev app's user defaults its runs write, as they were before the test.
+	private var kept: KeptDefaults?
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
+		kept = KeptDefaults()
 		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
 		app = XCUIApplication()
 		app.launchEnvironment["CFFIXED_USER_HOME"] = try XCTUnwrap(Self.p4?.root).path
-		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+		// The question whether to keep the Pi servers running stopped, as a person's answer would (PiUITests).
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-askToKeepPiRunning", "NO"]
 		app.launch()
 	}
 
@@ -35,6 +39,7 @@ final class DownloadsUITests: XCTestCase {
 
 	override func tearDown() async throws {
 		app?.terminate()
+		kept?.putBack()
 	}
 
 	private var window: XCUIElement { app.windows.firstMatch }

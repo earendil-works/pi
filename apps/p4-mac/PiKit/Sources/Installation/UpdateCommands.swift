@@ -1,10 +1,9 @@
-// The updater's items in the app menu (Updater.swift).
+// The updater's items in the app menu (Updater.swift); the menu bar item has AppKit items of the same words
+// (MenuBarItem.swift): both places, as the menu bar item may be hidden.
 
 import SwiftUI
 
 /// Check for Updates… after About Pi in the app menu, and Restart to Update while an update waits.
-///
-/// Restart to Update is here until the menu bar item offers it (ERNDL-1220).
 public struct UpdateCommands: Commands {
 	private let updater: Updater?
 

@@ -1,9 +1,10 @@
 // The app's directory of Pis (PiDirectory.swift), on stand-in sources: its Pis are its sources' merged by identity in
 // their order, a Pi found by its identity; a Radius Pi another source's Pi registered as is left out of its Pis and its
-// source's, and its identity (a restored window's) finds that Pi; nothing refreshes before the launch's end, which refreshes every source;
-// once ready, the app becoming active, any menu beginning to track, the Dock's menu opening, an ask
-// (`RefreshPisAction`) and the end of its own start of the default Pi refresh every source; a request during a run is
-// one more run after it, one at a time. The table's every row is PiDirectoryStateTests'.
+// source's, and its identity (a restored window's) finds that Pi; nothing refreshes before the launch's end, which
+// refreshes every source; once ready, the app becoming active, any menu beginning to track, the Dock's menu opening, an
+// ask (`RefreshPisAction`) and the end of each of its own starts (the default Pi's, a named Pi's made later) refresh
+// every source; a request during a run is one more run after it, one at a time. The table's every row is
+// PiDirectoryStateTests'.
 
 import AppKit
 import Foundation
@@ -88,17 +89,22 @@ extension OnScreen {
 			try await until("an ask refreshed") { sources.map(\.ended) == [5, 5] }
 		}
 
-		@Test func theEndOfItsOwnStartOfTheDefaultPiRefreshesEverySource() async throws {
+		@Test func theEndOfEachOfItsOwnStartsRefreshesEverySource() async throws {
 			let fixture = try StandInRuntime()
 			defer { fixture.done() }
-			let localPi = fixture.localPi()
+			let localPis = fixture.localPis()
 			let source = StandInSource()
-			let directory = PiDirectory(sources: [source], localPi: localPi)
+			let directory = PiDirectory(sources: [source], localPis: localPis)
 			directory.launched()
 			try await until("the first refresh ended") { directory.machine.phase == .ready }
-			localPi.startAsked()
-			try await until("the start ended") { localPi.state == .started }
+			localPis.defaultPi.startAsked()
+			try await until("the start ended") { localPis.defaultPi.state == .started }
 			try await until("its end refreshed") { source.ended == 2 }
+			// A named Pi's start, made after the directory began following.
+			let dev = try #require(localPis.start(of: .local(name: "dev")))
+			dev.startAsked()
+			try await until("dev's start ended") { dev.state == .started }
+			try await until("its end refreshed") { source.ended == 3 }
 		}
 
 		@Test func aRequestDuringARunIsOneMoreRunAfterItOneAtATime() async throws {

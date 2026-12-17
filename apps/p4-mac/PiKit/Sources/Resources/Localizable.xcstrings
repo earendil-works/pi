@@ -110,7 +110,7 @@
       "extractionState": "manual"
     },
     "Start Pi": {
-      "comment": "A button on the window's cover: starts the Pi on this Mac",
+      "comment": "A button on the window's cover: starts the window's Pi on this Mac",
       "extractionState": "manual"
     },
     "Pi didn't start.": {
@@ -174,7 +174,7 @@
       "extractionState": "manual"
     },
     "Not answering": {
-      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: something holds its socket and does not answer",
+      "comment": "A Pi's state: said for its dot in the Pi switcher, the line under its name in the Dock's menu: something holds its socket and does not answer",
       "extractionState": "manual"
     },
     "Unknown": {
@@ -198,7 +198,7 @@
       "extractionState": "manual"
     },
     "%@ isn't running.": {
-      "comment": "The window's cover while it waits for a Pi that is stopped; %@ is the Pi's name, as dev. The command that starts it and Copy follow",
+      "comment": "The window's cover while it waits for a Pi that is stopped; %@ is the Pi's name, as dev. Start Pi follows, or, in a development build, the command that starts it and Copy",
       "extractionState": "manual"
     },
     "Copy": {
@@ -306,7 +306,7 @@
       "extractionState": "manual"
     },
     "Stop": {
-      "comment": "A download's button in the list of downloads that stops it while it runs",
+      "comment": "A download's button in the list of downloads that stops it while it runs; also a button of the question whether to keep the Pi servers running, which stops every Pi of This Mac that runs, then the app quits",
       "extractionState": "manual"
     },
     "Show in Finder": {
@@ -331,6 +331,98 @@
     },
     "%@ of %@": {
       "comment": "Under a download's name in the list of downloads while it runs: the first %@ is how much came so far, the second how much there is, each a file size as 12.3 MB",
+      "extractionState": "manual"
+    },
+    "Signed in to Radius · %@": {
+      "comment": "The menu bar item's menu, disabled: the default Pi is signed in to Radius; %@ is the organization's name",
+      "extractionState": "manual"
+    },
+    "Sign Out of Radius": {
+      "comment": "The menu bar item's menu: signs the default Pi out of Radius, after a confirmation",
+      "extractionState": "manual"
+    },
+    "Sign In to Radius…": {
+      "comment": "The menu bar item's menu: starts the default Pi's Radius sign-in in the person's browser",
+      "extractionState": "manual"
+    },
+    "Allow Pi to Open at Login…": {
+      "comment": "The menu bar item's menu and the app menu, while macOS waits for the person's approval of the login item: opens System Settings › Login Items",
+      "extractionState": "manual"
+    },
+    "Quit Pi": {
+      "comment": "The app menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question",
+      "extractionState": "manual"
+    },
+    "Show in Menu Bar": {
+      "comment": "The app menu, checked while the menu bar item is there: brings back the item after it was dragged out of the menu bar",
+      "extractionState": "manual"
+    },
+    "Pi isn't running.": {
+      "comment": "The window's cover of a Pi of this Mac the person stopped",
+      "extractionState": "manual"
+    },
+    "Keep Running": {
+      "comment": "A button of the question whether to keep the Pi servers running: leaves them running and opens the app at login",
+      "extractionState": "manual"
+    },
+    "Don't ask again": {
+      "comment": "The checkbox of the question whether to keep Pi running in the background: the answer is remembered",
+      "extractionState": "manual"
+    },
+    "Sign Pi out of Radius?": {
+      "comment": "The confirmation of Sign Out of Radius in the menu bar item's menu",
+      "extractionState": "manual"
+    },
+    "Pi disconnects from its Radius models, machines and remote access.": {
+      "comment": "The confirmation of Sign Out of Radius: what signing out does",
+      "extractionState": "manual"
+    },
+    "Sign Out": {
+      "comment": "A button of the confirmation of Sign Out of Radius: signs the default Pi out",
+      "extractionState": "manual"
+    },
+    "Not running": {
+      "comment": "The line under a stopped Pi's name in the Dock's menu",
+      "extractionState": "manual"
+    },
+    "Starting line": {
+      "comment": "The line under a starting Pi's name in the Dock's menu",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting…"
+          }
+        }
+      }
+    },
+    "Keep Pi servers running?": {
+      "comment": "The question when the last window closes or the person quits while Pis of This Mac run: keep them running with the app in the menu bar, or stop them",
+      "extractionState": "manual"
+    },
+    "Your agents keep working, and you can reach your Pis from your other devices.": {
+      "comment": "The question whether to keep the Pi servers running: what keeping them running gives",
+      "extractionState": "manual"
+    },
+    "Quit Pi Roam": {
+      "comment": "The menu bar item's menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question",
+      "extractionState": "manual"
+    },
+    "Pi Roam": {
+      "comment": "The menu bar item's name for VoiceOver: its image is the Pi logo",
+      "extractionState": "manual"
+    },
+    "Stopping Pi…": {
+      "comment": "Says on the window's cover that the app stops the Pi on this Mac",
+      "extractionState": "manual"
+    },
+    "Offline": {
+      "comment": "What VoiceOver and the help say of a Radius Pi that is offline in the menu bar item's menu, whose row is disabled",
+      "extractionState": "manual"
+    },
+    "Stopping": {
+      "comment": "A Pi's state while the app stops it: what VoiceOver and the help say of its row in the menu bar item's menu",
       "extractionState": "manual"
     }
   },

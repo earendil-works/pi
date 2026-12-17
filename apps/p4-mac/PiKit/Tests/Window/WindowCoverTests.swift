@@ -1,10 +1,12 @@
-// The cover's lines about a Pi the app does not start (WindowCover.swift's `NamedPiLine`): from what the directory says
-// of the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
+// The cover's lines about a Pi from the directory (WindowCover.swift's `NamedPiLine`): from what the directory says of
+// the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
 // it runs, is unknown, or its source has not answered or failed; a Radius Pi's, its account signed out (with its Sign
 // In), offline, waiting for it while Radius does not know its status, not in the account once a source of Radius Pis
 // answered without it, else nothing, unless This Mac lists it. Each says its words, and Copy puts the stopped Pi's
-// command alone on the pasteboard. That the cover draws the line while the window waits for a Pi the app does not start
-// is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app).
+// command alone on the pasteboard. A named Pi's cover says where the app's start of it is once one was asked, else
+// what the directory says (before any start, and in a build that starts none). That the cover draws the line while
+// the window waits is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app) and by
+// the UI tests.
 
 import AppKit
 import Testing
@@ -20,6 +22,14 @@ import Testing
 	/// The directory of one loaded source listing `dev` in `state`.
 	private func directory(_ state: Pi.State) -> PiDirectory {
 		directory(.loaded([.standIn("dev", state)]))
+	}
+
+	@Test func aNamedPisCoverSaysWhereItsStartIsOnceOneWasAsked() {
+		let says: [(LocalPiState, Bool)] = [
+			(.idle, false), (.unavailable, false), (.checking, true), (.attached, true), (.copying, true),
+			(.starting, true), (.started, true), (.failed(.timedOut), true), (.stopping, true), (.stopped, false),
+		]
+		for (state, saysIt) in says { #expect(state.saysWhereTheStartIs == saysIt, "\(state)") }
 	}
 
 	@Test func eachStateOfThePisEntryHasItsLine() {

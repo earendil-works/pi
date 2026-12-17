@@ -6,7 +6,9 @@
 // a Pi that is only starting is left to `p4 start`; a `p4 start` that cannot be spawned fails as not spawned; a failed
 // start keeps p4's last line and the log it names, and Try Again starts anew; a start past its deadline is ended and
 // fails; an ask while a start runs is that start; a payload that differs from its manifest starts nothing; a bundle
-// without a payload starts nothing; followers are told each change in the order they began.
+// without a payload starts nothing; followers are told each change in the order they began. p4 runs on the default Pi
+// plainly, on another with `--pi <name>`; a stop runs the copy's `p4 stop` in the app's own environment and returns
+// once it ended, after which the Pi starts again when asked.
 
 import Foundation
 import Testing
@@ -162,6 +164,30 @@ import Testing
 		#expect(pi.state == .unavailable)
 		#expect(fixture.copies == [])
 		#expect(fixture.runs == [])
+	}
+
+	@Test func p4RunsOnTheDefaultPiPlainlyOnAnotherWithItsName() {
+		let copy = RuntimeCopy(
+			key: "k", directory: URL(filePath: "/r/k", directoryHint: .isDirectory),
+			build: RuntimeBuild(commit: "c", committedAt: .now, node: "v26.13.1"))
+		let p4 = copy.p4.path(percentEncoded: false)
+		#expect(LocalPi.arguments(copy, "default", "start") == [p4, "start"])
+		#expect(LocalPi.arguments(copy, "default", "stop") == [p4, "stop"])
+		#expect(LocalPi.arguments(copy, "dev", "start") == [p4, "--pi", "dev", "start"])
+	}
+
+	@Test func aStopRunsTheCopysP4StopInTheAppsEnvironmentAndReturnsOnceItEnded() async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		let pi = fixture.localPi()
+		await pi.stop()
+		#expect(pi.state == .stopped)
+		let run = try #require(fixture.runs.last)
+		#expect(run.components(separatedBy: "|")[0].hasSuffix(" stop"))
+		#expect(run.contains("|mark=|"), "the app's own environment, not the login shell's")
+		pi.startAsked()
+		try await settled(pi)
+		#expect(pi.state == .started, "started again")
 	}
 
 	@Test func followersAreToldEachChangeInTheOrderTheyBegan() async throws {

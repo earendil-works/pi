@@ -88,6 +88,26 @@ struct StandInRuntime {
 			startDeadline: startDeadline, environment: { environment })
 	}
 
+	/// The starts of this fixture's Pis, from one copy of the runtime: the default Pi in this fixture's data directory
+	/// without one (else in `dataDirectory`), another `<name>` in `pis/<name>`; `p4 start` in `environment` as the
+	/// login shell's.
+	@MainActor func localPis(
+		_ dataDirectory: URL? = nil, payload: Bool = true,
+		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
+	) -> LocalPis {
+		let copies = RuntimeCopies(root: root)
+		let payload = payload ? self.payload : nil
+		let data = dataDirectory ?? data
+		let folder = folder
+		return LocalPis(defaults: defaults) { name in
+			LocalPi(
+				name: name,
+				dataDirectory: name == Pi.defaultName
+					? data : folder.appending(path: "pis/\(name)", directoryHint: .isDirectory),
+				payload: payload, copies: copies, environment: { environment })
+		}
+	}
+
 	/// The stand-in Node's runs, one line each.
 	var runs: [String] {
 		((try? String(contentsOf: record, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
@@ -121,7 +141,12 @@ struct StandInRuntime {
 		FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil)
 	}
 
+	/// The user defaults of the fixture's starts: the person's switches of its Pis.
+	var defaults: UserDefaults { UserDefaults(suiteName: defaultsName)! }
+	private var defaultsName: String { "pikit-tests-\(folder.lastPathComponent)" }
+
 	func done() {
 		try? FileManager.default.removeItem(at: folder)
+		UserDefaults.standard.removePersistentDomain(forName: defaultsName)
 	}
 }

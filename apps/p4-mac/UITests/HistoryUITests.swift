@@ -15,16 +15,20 @@ import XCTest
 @MainActor
 final class HistoryUITests: XCTestCase {
 	private var app: XCUIApplication!
+	/// The dev app's user defaults its runs write, as they were before the test.
+	private var kept: KeptDefaults?
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
+		kept = KeptDefaults()
 		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
 		app = XCUIApplication()
 		app.launchEnvironment["CFFIXED_USER_HOME"] = try XCTUnwrap(Self.p4?.root).path
-		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+		// The question whether to keep the Pi servers running stopped, as a person's answer would (PiUITests).
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-askToKeepPiRunning", "NO"]
 		app.launch()
 	}
 
@@ -39,6 +43,7 @@ final class HistoryUITests: XCTestCase {
 
 	override func tearDown() async throws {
 		app?.terminate()
+		kept?.putBack()
 	}
 
 	private var window: XCUIElement { app.windows.firstMatch }

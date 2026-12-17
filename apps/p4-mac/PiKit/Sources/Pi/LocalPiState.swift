@@ -1,20 +1,27 @@
-// How the app gets this Mac's Pi running (ERNDL-1198, part A), as one explicit state machine: a pure function from a
-// state and an event to the next state and its effects, as the window's (WindowState.swift). The model (LocalPi.swift)
-// runs the effects and tells their results as events.
+// How the app gets a Pi of this Mac running (ERNDL-1198, part A; every Pi of This Mac since ERNDL-1220), as one
+// explicit state machine per Pi: a pure function from a state and an event to the next state and its effects, as the
+// window's (WindowState.swift). The model (LocalPi.swift) runs the effects and tells their results as events.
 //
 // A start asks the Pi's socket; a running Pi is used as it is (Q8); otherwise the app copies its runtime out of the
 // bundle (`copyRuntime`) while it reads the login shell's environment, runs the copy's Node once (ERNDL-1375, decision
 // 6: macOS checks a new executable at its first run, 1.6 s, so the start after it takes 0.8 s), and runs the copy's
-// `p4 start` in that environment, which waits for a Pi that is starting, leaves a supervisor that still runs in
-// charge, and starts one only when there is none. A start runs at launch and when the person asks (the cover's Start
-// Pi or Try Again), never by itself later (owner, 2026-12-09, decision 1: over the socket a stop looks like a crash,
-// and a stop must stay a stop). One at a time: an ask while one runs is the same start. A bundle without a payload (a
-// Debug build) starts nothing. Where the app runs (the move to Applications) is the app's, before its first start
-// (AppMove.swift), not the Pi's.
+// `p4 start` in that environment, which waits for a Pi that is starting, leaves a supervisor that still runs in charge,
+// and starts one only when there is none. A start runs at launch (the Pis the person left switched on, LocalPis.swift)
+// and when the person asks (a pick of a Pi in a menu, its switch, the cover's Start Pi or Try Again), never by itself
+// later (owner, 2026-12-09, decision 1: over the socket a stop looks like a crash, and a stop must stay a stop). One at
+// a time: an ask while one runs is the same start. A bundle without a payload (a Debug build) starts nothing. Where the
+// app runs (the move to Applications) is the app's, before its first start (AppMove.swift), not the Pi's.
 //
 // The start is beside the window's table, not in it: that table is shared with the Windows app and pinned by the host
 // bridge's conformance traces, and a start is the Pi's, which every window showing it shares (one start, one Try
 // Again).
+//
+// The person also stops a Pi of this Mac from the app (ERNDL-1220: its switch in the menu bar item's menu, the Stop
+// answer to the question whether to keep the Pis running, BackgroundState.swift): the copy's `p4 [--pi <name>] stop`
+// (`stopAsked`, `stopping`), after which the Pi is `stopped` whatever the stop said (a failed stop is logged, and the
+// directory of Pis says whether the Pi still runs). A stop is asked of a settled start only, and a start of a stopping
+// Pi waits for the person's next ask; a bundle without a payload stops nothing, as it starts nothing. A Pi the person
+// left switched off is `stopped` from the app's launch (`leftOff`), so its cover offers Start Pi.
 
 import Foundation
 
@@ -38,14 +45,21 @@ enum LocalPiState: Equatable {
 	case failed(LocalPiFailure)
 	/// No Pi answered and the app carries no runtime (a Debug build): nothing to start.
 	case unavailable
+	/// The copy's `p4 stop` runs.
+	case stopping
+	/// The person stopped the Pi (`p4 stop` ended, or failed: logged), or left it switched off at the app's launch.
+	case stopped
 
 	/// Whether a start is under way: an ask for one now is the same start.
 	var isStarting: Bool {
 		switch self {
 		case .checking, .copying, .warming, .starting: true
-		case .idle, .attached, .started, .failed, .unavailable: false
+		case .idle, .attached, .started, .failed, .unavailable, .stopping, .stopped: false
 		}
 	}
+
+	/// Whether a start or a stop is under way: the menu bar item's switch waits for it.
+	var isBusy: Bool { isStarting || self == .stopping }
 }
 
 /// Why a start failed: the app's own reasons, which the cover says in its words (the details are in the app's log),
@@ -90,6 +104,8 @@ extension LocalPiState: CustomStringConvertible {
 		case .started: "started"
 		case .failed(let failure): "failed: \(failure)"
 		case .unavailable: "unavailable"
+		case .stopping: "stopping"
+		case .stopped: "stopped"
 		}
 	}
 }
@@ -107,7 +123,7 @@ struct LocalPiMachine: Equatable {
 
 	/// What happened, as the model tells it.
 	enum Event: Equatable {
-		/// A start is asked for: the app's launch, or the person's Start Pi or Try Again.
+		/// A start is asked for: the app's launch, or the person's pick, switch, Start Pi or Try Again.
 		case startAsked
 		/// The socket was asked: `answered`, a running Pi answered.
 		case asked(answered: Bool)
@@ -119,6 +135,12 @@ struct LocalPiMachine: Equatable {
 		case startEnded
 		/// A step failed.
 		case failed(LocalPiFailure)
+		/// A stop is asked for: the person's switch, or their Stop answer.
+		case stopAsked
+		/// `p4 stop` ended, or failed (logged).
+		case stopEnded
+		/// The app launched with the Pi left switched off: it is not started.
+		case leftOff
 	}
 
 	/// What the model does for a transition; each brings its result back as an event.
@@ -132,6 +154,8 @@ struct LocalPiMachine: Equatable {
 		case warm(RuntimeCopy)
 		/// Run the copy's `p4 start` in `environment`: `startEnded` or `failed`.
 		case start(RuntimeCopy, environment: [String: String])
+		/// Run the copy of the runtime at `payload`'s `p4 stop`: `stopEnded`.
+		case stop(payload: URL)
 	}
 
 	/// Takes `event`: the state it leads to, and what the model does for it.
@@ -139,7 +163,7 @@ struct LocalPiMachine: Equatable {
 	/// An event the state does not wait for changes nothing.
 	mutating func take(_ event: Event) -> [Effect] {
 		switch (state, event) {
-		case (_, .startAsked) where !state.isStarting:
+		case (_, .startAsked) where !state.isBusy:
 			state = .checking
 			return [.ask]
 		case (.checking, .asked(let answered)):
@@ -164,6 +188,13 @@ struct LocalPiMachine: Equatable {
 			return []
 		case (.copying, .failed(let failure)), (.warming, .failed(let failure)), (.starting, .failed(let failure)):
 			state = .failed(failure)
+			return []
+		case (_, .stopAsked) where !state.isBusy:
+			guard let payload else { return [] }
+			state = .stopping
+			return [.stop(payload: payload)]
+		case (.stopping, .stopEnded), (.idle, .leftOff):
+			state = .stopped
 			return []
 		default:
 			return []

@@ -37,6 +37,14 @@ public struct Pi: Identifiable, Hashable, Sendable {
 		case notAnswering
 		/// Not known: not listed yet, or its source could not ask it.
 		case unknown
+
+		/// Whether something runs the Pi, its server or its supervisor: the menu bar item's switch shows it on.
+		var isOn: Bool {
+			switch self {
+			case .running, .starting, .notAnswering: true
+			case .stopped, .unknown: false
+			}
+		}
 	}
 
 	/// How a window reaches a Pi.

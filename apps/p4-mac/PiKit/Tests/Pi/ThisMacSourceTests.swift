@@ -179,16 +179,6 @@ import Testing
 		#expect(source.listing == .failed(why: "\(ThisMacSource.ListFailure.version(2))", before))
 	}
 
-	/// User defaults of the test's own, removed by `done`.
-	private struct Defaults {
-		let name = "pikit-tests-\(UUID().uuidString)"
-		var defaults: UserDefaults { UserDefaults(suiteName: name)! }
-
-		func done() {
-			UserDefaults.standard.removePersistentDomain(forName: name)
-		}
-	}
-
 	/// The answer of `radius-status` naming `server` (JSON: a string or null).
 	private static func status(_ server: String) -> String {
 		TestPi.answered(#"{"status":"signedOut","problem":null,"server":\#(server),"settings":"/s"}"#)
@@ -197,7 +187,7 @@ import Testing
 	@Test func aRunningPisRadiusServerIdIsAskedAndKeptForItOnceStopped() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
-		let defaults = Defaults()
+		let defaults = TestDefaults()
 		defer { defaults.done() }
 		let pi = try TestPi()
 		defer { pi.close() }
@@ -222,7 +212,7 @@ import Testing
 	@Test func aPiThatSaysItHasNoRadiusServerIdIsForgotten() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
-		let defaults = Defaults()
+		let defaults = TestDefaults()
 		defer { defaults.done() }
 		let pi = try TestPi()
 		defer { pi.close() }

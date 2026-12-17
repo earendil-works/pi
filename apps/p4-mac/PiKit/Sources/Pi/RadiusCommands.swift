@@ -1,17 +1,19 @@
 // The Radius plugin's server commands as the app reads them (`apps/p4/plugins/radius/commands.ts`), run on a Pi's
-// command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Four of
+// command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Five of
 // them: `radius-status`, which names the Radius server id the Pi registered as (This Mac's Pis say it,
-// ThisMacSource.swift); `radius-pis`, the default Pi's account's own Pis (RadiusSource.swift); `radius-open`, a
-// one-minute grant that opens one of them on its Radius origin (RadiusConnection.swift); and `radius-login` the
-// browser's way, which starts the default Pi's sign-in and gives Radius's authorize address for the person's browser
-// (`RadiusSignIn`): Radius sends the browser back to the Pi's own callback, which finishes it. An older default Pi
-// refuses the way (`failed`) or answers with a device code: no browser sign-in then.
+// ThisMacSource.swift) and the Pi's sign-in (the menu bar item's, RadiusAccountSignIn.swift); `radius-pis`, the default
+// Pi's account's own Pis (RadiusSource.swift); `radius-open`, a one-minute grant that opens one of them on its Radius
+// origin (RadiusConnection.swift); `radius-login` the browser's way, which starts the default Pi's sign-in and gives
+// Radius's authorize address for the person's browser (`RadiusSignIn`): Radius sends the browser back to the Pi's own
+// callback, which finishes it. An older default Pi refuses the way (`failed`) or answers with a device code: no browser
+// sign-in then. And `radius-logout`, which signs the Pi out and answers its sign-in as `radius-status` does.
 //
 // Their answers are wire input, a trust boundary: a value of another shape is refused (`unexpected`), a server id is a
-// lowercase UUID as Radius gives it (`RadiusServerId` in the plugin's `contract.ts`), a gateway an http(s) address
-// with a host, a grant and an authorize address https addresses with a host (http only on this Mac's loopback, for
-// stand-ins) and no user or password, a grant's origin the Pi's. In a listing, a Pi without a server id is left out
-// (logged), a status the app has no word for is `unknown`, a Pi whose host bridge is not said speaks none.
+// lowercase UUID as Radius gives it (`RadiusServerId` in the plugin's `contract.ts`), a gateway an http(s) address with
+// a host, a grant and an authorize address https addresses with a host (http only on this Mac's loopback, for
+// stand-ins) and no user or password, a grant's origin the Pi's, a signed-in sign-in's organization named. In a
+// listing, a Pi without a server id is left out (logged), a status the app has no word for is `unknown`, a Pi whose
+// host bridge is not said speaks none.
 
 import Foundation
 import OSLog
@@ -37,6 +39,16 @@ struct RadiusSignIn: Hashable, Sendable {
 	func start() async throws -> URL {
 		try await channel.radiusLogin()
 	}
+}
+
+/// A Pi's Radius sign-in, as `radius-status` and `radius-logout` say it, as far as the menu bar item reads it.
+enum RadiusAccountState: Equatable, Sendable {
+	/// Signed out, a sign-in under way, or to sign in again: the person signs in.
+	case signedOut
+	/// Signed in to the organization named `organization`.
+	///
+	/// No one's name: the line the menu bar item shows names the organization alone, as p2-mac's did.
+	case signedIn(organization: String)
 }
 
 /// What `radius-pis` answers.
@@ -108,6 +120,26 @@ extension CommandChannel {
 			isRadiusAddress(url)
 		else { throw RadiusSignIn.Refusal.noBrowserWay }
 		return url
+	}
+
+	/// Runs the sign-in command `name` (`radius-status` or `radius-logout`): the Pi's sign-in as it answers it.
+	@concurrent func radiusAccount(_ name: String) async throws -> RadiusAccountState {
+		struct Answer: Decodable, Sendable {
+			let status: String
+			let organization: String?
+		}
+		let answer = try await run(name, as: Answer.self)
+		switch answer.status {
+		case "signedOut", "signingIn", "signInAgain":
+			return .signedOut
+		case "signedIn":
+			guard let organization = answer.organization, !organization.isEmpty else {
+				throw CommandChannelError.unexpected("\(name) answered a sign-in without its organization")
+			}
+			return .signedIn(organization: organization)
+		default:
+			throw CommandChannelError.unexpected("\(name) answered \(answer.status)")
+		}
 	}
 
 	/// Runs `radius-pis`: the account's own Pis, or why there are none.
