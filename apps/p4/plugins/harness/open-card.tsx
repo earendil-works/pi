@@ -31,7 +31,7 @@ export const OPEN_CARD: ToolCard = {
 	describe: () => ({ kind: "tool", verb: messages.message("cardShowed") }),
 	running: () => ({ kind: "tool", verb: messages.message("cardShowing") }),
 	summary: (count) => ({ message: messages.message("cardShowedThings", count), count }),
-	hasResult: (call) => (call.status === "done" ? "after" : false),
+	hasResult: (call) => call.status === "done",
 	result: ({ call }) => <Shown call={call} details={call.details} />,
 	callDetail: ({ call }) => <Shown call={call} details={call.details} />,
 	standalone: true,

@@ -528,11 +528,10 @@ export type ToolCard = {
 	/** "Wrote 2 notes". */
 	summary?(count: number): { message: MessageData; count: number };
 	/**
-	 * Whether the call made something for the reader, shown by `Result`, and where: after its turn's answer (a file
-	 * written, an artifact), or in place, right after the call (the run's line splits around it); `false` or left out:
-	 * nothing.
+	 * Whether the call made something for the reader, shown by `Result` in place, right after the call (the run's line
+	 * splits around it); left out: whenever the card has a `Result`. Nothing shows after a turn's answer.
 	 */
-	hasResult?(call: ToolCall): "after" | "inline" | false;
+	hasResult?(call: ToolCall): boolean;
 	result?: ComponentType<{ call: ToolCall; inline: boolean }>;
 	/**
 	 * What the call was given, as code, in its step in the steps view (a command, a script, a file's new content);

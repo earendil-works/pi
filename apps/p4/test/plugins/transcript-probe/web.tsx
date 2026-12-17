@@ -67,8 +67,8 @@ export default defineFacet((_host, self) => {
 			};
 		},
 		summary: (count) => ({ message: messages.message("probes", count), count }),
-		// A call of `what` "in place" shows its result right after it; any other after its turn's answer.
-		hasResult: (call) => (call.args.kind === "object" && call.args.value.what === "in place" ? "inline" : "after"),
+		// Every call shows its result right after it.
+		hasResult: () => true,
 		result: ProbeResult,
 	});
 	entryRenderer(self, ProbeNote, ({ entry, committed }) => (

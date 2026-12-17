@@ -22,7 +22,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 			describe: (call) => ({ kind: "tool", verb: messages.message("cardForwarded"), object: portOf(call) }),
 			running: (call) => ({ kind: "tool", verb: messages.message("cardForwarding"), object: portOf(call) }),
 			summary: (count) => ({ message: messages.message("cardRuns", count), count }),
-			hasResult: (call) => (call.status === "done" ? "after" : false),
+			hasResult: (call) => call.status === "done",
 			result: ({ call }) => <Forwards call={call} port={portArgument(call)} />,
 			callDetail: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
 			standalone: true,
@@ -33,7 +33,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 		card: {
 			describe: () => ({ kind: "tool", verb: messages.message("cardListed"), object: undefined }),
 			running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
-			hasResult: (call) => (call.status === "done" ? "after" : false),
+			hasResult: (call) => call.status === "done",
 			result: ({ call }) => <Forwards call={call} port={undefined} />,
 		},
 	},

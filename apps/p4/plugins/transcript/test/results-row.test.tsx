@@ -1,8 +1,6 @@
 // What a turn's calls made for the reader (`rows/results-row.tsx`) and `PathChip` (`answer-chips.tsx`) on page
-// stand-ins: the results after the answer under one quiet heading in their cards' summary words, in order, a mix of
-// tools joined; four or more folded under their heading, a button opening them, no card mounted while closed; a
-// settled script's call's result at its place, by its tool's card, with its subject, its script's list read once for
-// all its results; a result in place with no heading; `PathChip` the chip of what the path reader found the path names,
+// stand-ins: the results in place, in order, with no heading; a settled script's call's result at its place, by its
+// tool's card, with its subject, its script's list read once for all its results; `PathChip` the chip of what the path reader found the path names,
 // opening it as an answer's chip does (the session's side), its words as plain text until then and outside a
 // transcript. The written file's result in a browser: `plugins/files/test/pane.test.ts`.
 
@@ -64,7 +62,7 @@ const cards = defineFacet((_host, self) => {
 	});
 	toolCard(self, "note", {
 		summary: (count) => ({ message: messages.message("notes", count), count }),
-		hasResult: () => "inline",
+		hasResult: () => true,
 		result: Made,
 	});
 	mentionType(self, Probed, {
@@ -110,28 +108,21 @@ describe("a turn's results", () => {
 		return page;
 	}
 
-	it("heads the results after the answer with their cards' summaries, the results in order", async () => {
+	it("shows the results in place, in order, with no heading", async () => {
 		const shown = await opened();
 		const calls = [settled("c1", "chart"), settled("c2", "note"), settled("c3", "chart")];
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow results={calls.map((call) => ({ kind: "call", call }))} inline={false} />
+				<ResultsRow results={calls.map((call) => ({ kind: "call", call }))} />
 			</TranscriptContext>,
 		);
-		const heading = await waitFor(() => {
-			const found = document.querySelector("[data-transcript-results-heading]");
-			assert.ok(found !== null);
-			return found;
-		});
-		assert.equal(heading.tagName, "P", "three results stay open: the heading is no button");
 		await waitFor(() =>
 			assert.deepEqual(
 				[...document.querySelectorAll("[data-made]")].map((each) => each.textContent),
 				["c1", "c2", "c3"],
 			),
 		);
-		assert.equal(heading.textContent, "Made 2 charts, noted 1 thing", "each tool's summary, in first-call order");
-		assert.ok(heading === document.querySelector("[data-transcript-results]")?.firstElementChild, "above them");
+		assert.ok(document.querySelector("[data-transcript-results-heading]") === null, "no heading");
 		assert.deepEqual(shown.errors, []);
 	});
 
@@ -156,7 +147,7 @@ describe("a turn's results", () => {
 	const nestedOf = (script: CallRef): readonly ResultRef[] =>
 		placement.nested(script).map((nested) => ({ kind: "nested", call: script, nested }));
 
-	it("shows a settled script's call's result at its place, counted under its own tool, with its subject", async () => {
+	it("shows a settled script's call's result at its place, with its subject", async () => {
 		const shown = await opened();
 		const script = scriptListing([
 			{ id: 1, name: "chart", args: '{"data":"…', status: "ok", subject: { path: "c.svg" } },
@@ -164,7 +155,7 @@ describe("a turn's results", () => {
 		const results: readonly ResultRef[] = [{ kind: "call", call: settled("c1", "chart") }, ...nestedOf(script)];
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow results={results} inline={false} />
+				<ResultsRow results={results} />
 			</TranscriptContext>,
 		);
 		await waitFor(() =>
@@ -179,7 +170,6 @@ describe("a turn's results", () => {
 				],
 			),
 		);
-		assert.equal(document.querySelector("[data-transcript-results-heading]")?.textContent, "Made 2 charts");
 		assert.deepEqual(shown.errors, []);
 	});
 
@@ -200,59 +190,11 @@ describe("a turn's results", () => {
 		const results = nestedOf(scriptListing(calls));
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow results={results} inline={false} />
+				<ResultsRow results={results} />
 			</TranscriptContext>,
 		);
-		const heading = await waitFor(() => {
-			const button = document.querySelector<HTMLElement>("button[data-transcript-results-heading]");
-			assert.ok(button !== null);
-			return button;
-		});
-		assert.equal(reads, count, "each listed call read once, when its result is placed");
-		await shown.user.click(heading);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, count));
-		assert.equal(reads, count, "opened, never read again");
-		assert.deepEqual(shown.errors, []);
-	});
-
-	it("folds many results under their heading, which opens and closes them", async () => {
-		const shown = await opened();
-		const many = ["c1", "c2", "c3", "c4"].map((id) => ({ kind: "call" as const, call: settled(id, "chart") }));
-		shown.render(
-			<TranscriptContext value={shared}>
-				<ResultsRow results={many} inline={false} />
-			</TranscriptContext>,
-		);
-		const heading = await waitFor(() => {
-			const button = document.querySelector<HTMLElement>("button[data-transcript-results-heading]");
-			assert.ok(button !== null);
-			return button;
-		});
-		assert.equal(heading.textContent, "Made 4 charts");
-		assert.equal(heading.getAttribute("aria-expanded"), "false");
-		assert.equal(document.querySelectorAll("[data-made]").length, 0, "closed: no card mounted");
-		await shown.user.click(heading);
-		await waitFor(() =>
-			assert.deepEqual(
-				[...document.querySelectorAll("[data-made]")].map((each) => each.textContent),
-				["c1", "c2", "c3", "c4"],
-			),
-		);
-		assert.equal(heading.getAttribute("aria-expanded"), "true");
-		await shown.user.click(heading);
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, 0));
-		assert.deepEqual(shown.errors, []);
-	});
-
-	it("shows a result in place with no heading", async () => {
-		const shown = await opened();
-		shown.render(
-			<TranscriptContext value={shared}>
-				<ResultsRow results={[{ kind: "call", call: settled("c1", "note") }]} inline />
-			</TranscriptContext>,
-		);
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, 1));
-		assert.ok(document.querySelector("[data-transcript-results-heading]") === null, "no heading in place");
+		assert.equal(reads, count, "each listed call read once, when its result is placed, never again");
 		assert.deepEqual(shown.errors, []);
 	});
 });

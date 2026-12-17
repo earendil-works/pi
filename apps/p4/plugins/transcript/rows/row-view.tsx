@@ -52,7 +52,7 @@ export const RowView = memo(function RowView({
 			// on it together (an inner key would leave the watch on the element it replaced).
 			return <ThoughtRow key={String(row.open)} entry={row.entry} open={row.open} answeredAt={row.answeredAt} />;
 		case "results":
-			return <ResultsRow results={row.results} inline={row.placed === "inline"} />;
+			return <ResultsRow results={row.results} />;
 		case "nested":
 			return <NestedRow call={row.call} toolCall={row.toolCall} />;
 		case "live-nested":

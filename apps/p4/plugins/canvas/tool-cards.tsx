@@ -50,7 +50,7 @@ function cardOf(done: string, running: string, made: boolean): ToolCard {
 		describe: label(done),
 		running: label(running),
 		summary: (count) => ({ message: messages.message("cardBoardSteps", count), count }),
-		hasResult: (call) => (call.status === "done" && boardOf(call, made) !== undefined ? "after" : false),
+		hasResult: (call) => call.status === "done" && boardOf(call, made) !== undefined,
 		result: ({ call }) => <OpenBoard board={boardOf(call, made)} />,
 	};
 }

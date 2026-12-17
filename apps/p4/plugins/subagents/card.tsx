@@ -26,7 +26,7 @@ export const subagentCard: ToolCard = {
 		return { kind: "agent", verb: spawn ? messages.message("spawning") : verb, object: name };
 	},
 	summary: (count) => ({ message: messages.message("calls", count), count }),
-	hasResult: (call) => (wordsOf(call).name === undefined ? false : "inline"),
+	hasResult: (call) => wordsOf(call).name !== undefined,
 	result: SubagentResult,
 };
 

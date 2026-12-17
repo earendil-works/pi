@@ -30,7 +30,7 @@ export function terminalToolCards(self: FacetSelf): void {
 function linkedCard(line: LineOf): ToolCard {
 	return {
 		...plainCard(line),
-		hasResult: (call) => (usedTerminal(call.details) === undefined ? false : "after"),
+		hasResult: (call) => usedTerminal(call.details) !== undefined,
 		result: ({ call }) => <OpenLink used={usedTerminal(call.details)} />,
 		callDetail: ({ call }) => (
 			<>
