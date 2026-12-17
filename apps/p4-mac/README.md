@@ -1,11 +1,11 @@
-# Pi for macOS (p4)
+# Pi for macOS (Pi Roam)
 
-The macOS app of p4: native windows that show the page of a Pi running on this Mac, or of one of the Radius account the
-default Pi is signed in to, each signed in as its owner, with the window buttons, Back and Forward, Home and the Pi
+The macOS app of Pi Roam: native windows that show the page of a Pi running on this Mac, or of one of the Radius account
+the default Pi is signed in to, each signed in as its owner, with the window buttons, Back and Forward, Home and the Pi
 switcher floating over the page and the page told where they are (its safe areas); File > New Window opens another, the
 switcher switches a window to another of this Mac's Pis or of the account's. The plan and the decisions are in
 ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's `WebView`, macOS 26.2 or
-newer (the first with WebKit 26.2, whose Navigation API p4's page needs), Apple Silicon only.
+newer (the first with WebKit 26.2, whose Navigation API Pi Roam's page needs), Apple Silicon only.
 
 ## Build and run
 
@@ -65,7 +65,7 @@ Per change, the package's tests and the UI tests the change concerns (`-only-tes
 whole UI suite in a complete review (owner, 2026-12-04). The tests take the screen while they run, and need an unlocked
 Mac in automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They set the
 full-screen bar's mode at launch (`-fullScreenBar`, in the arguments domain), so the dev app's user defaults keep what a
-person chose. The page's side of the bridge is tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
+person chose. The page's side of the bridge is tested in Pi Roam's browser tests (`apps/p4/plugins/host-bridge/test/`).
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed (its header says why). `scripts/test-scripts.sh` runs the release scripts' tests,
@@ -103,18 +103,18 @@ Control and Data Access once; a new build keeps the grant. Without it they are s
 
 How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app follows the same rules):
 
-- A behaviour is tested in the lowest layer that can show it: the page's side in p4's browser tests, the app's logic in
-  `PiKit` without the pointer (its windows open briefly), the rest in the UI tests. The window's decisions (signing
-  in, covering until `ready`, recovery, the runs) are `PageModel`'s, tested over a stand-in view with no WebKit and no
-  window (`PageModelTests`, `SignInGroupTests`); `PiWindowModelTests` keeps what needs WebKit (its navigations, the
-  real sign-in scripts, the decider, the dialogs), with the test answering for the page's bridge.
-- No unit test waits for WebKit to paint: what the app draws, and p4's real page bridge saying `ready` once a frame is
-  on screen, are the UI tests' (`testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady`,
+- A behaviour is tested in the lowest layer that can show it: the page's side in Pi Roam's browser tests, the app's
+  logic in `PiKit` without the pointer (its windows open briefly), the rest in the UI tests. The window's decisions
+  (signing in, covering until `ready`, recovery, the runs) are `PageModel`'s, tested over a stand-in view with no WebKit
+  and no window (`PageModelTests`, `SignInGroupTests`); `PiWindowModelTests` keeps what needs WebKit (its navigations,
+  the real sign-in scripts, the decider, the dialogs), with the test answering for the page's bridge.
+- No unit test waits for WebKit to paint: what the app draws, and Pi Roam's real page bridge saying `ready` once a frame
+  is on screen, are the UI tests' (`testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady`,
   `testTheEmptyPartOfTheTopBarDragsTheWindowAndThePagesControlsThereDoNot`).
 - No test modes: tests use only what a person or the platform has (user defaults, system settings, put back
   afterwards).
 - Tests read what the page shows through accessibility, and use real input.
-- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel, p4's sign-in and the
+- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel, Pi Roam's sign-in and the
   page's documents.
 - Measured values are never hardcoded: the bar's height is read from the window.
 - A wait on the test's task (`until`, `Until.swift`) has no deadline of its own: Swift Testing's
@@ -145,7 +145,7 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 ## Package
 
 ```sh
-scripts/package-app.sh       # build/Pi.app as it ships: p4's build, payload, unsigned app, signature, smoke test
+scripts/package-app.sh       # build/Pi.app as it ships: Pi Roam's build, payload, unsigned app, signature, smoke test
 scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 150 MB
 ```
 
@@ -182,17 +182,17 @@ the system attributes to the app (their usage strings are in `Config/App.xcconfi
 update channel in the environment, `PI_FEED_URL` and `PI_SPARKLE_PUBLIC_KEY`, for the build, which puts them into the
 app, and for the signature, which checks them ("Updates").
 
-The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` builds
-this commit's p4, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp` test plan
-("Starting the Pi", below):
+The app carries its own Node and this commit's Pi Roam (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh`
+builds this commit's Pi Roam, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp`
+test plan ("Starting the Pi", below):
 
-- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds p4 as CI's `p4-build` job does, into a
+- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds Pi Roam as CI's `p4-build` job does, into a
   temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
   pieces"), the p4 piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the smoke
   test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
   v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the p4
-  piece's `node_modules` (p4, its dependencies, esbuild) with its links replaced by what they name, every pi-env
+  piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
@@ -205,15 +205,15 @@ this commit's p4, then runs four scripts, one per step of CI's jobs (ERNDL-1089)
   the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
   `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
-  the payload copied with the app's own code and checked against every hash, that p4 started in a bare environment and
-  p4's release test run against it. It runs the checkout's probe and release test, so the checkout must be the app's
-  commit (checked). Its header lists every step.
+  the payload copied with the app's own code and checked against every hash, that Pi Roam started in a bare environment
+  and Pi Roam's release test run against it. It runs the checkout's probe and release test, so the checkout must be the
+  app's commit (checked). Its header lists every step.
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
 manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
 Apple's placement rules (code in `Contents/MacOS` or `Contents/Helpers`), each signed one by one and never by `--deep`
 (owner, ERNDL-1326 decision 5). Notarization accepts them there; should it stop, moving them to `Contents/Helpers/` is
-the fallback. A Debug build carries no payload and shows the checkout's p4, as before.
+the fallback. A Debug build carries no payload and shows the checkout's Pi Roam, as before.
 
 ## Starting the Pi
 
@@ -273,22 +273,22 @@ Four workflows (ERNDL-1089) run these scripts in jobs of their own, each job on 
 - `.github/workflows/p4-mac-ci.yml` checks its run's own commit, without any key, environment or secret. `test` lints
   the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without running them,
   checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests. `p4-build` (`p4-build.yml`, below) builds
-  the commit's p4 beside it; `build` waits for `p4-build`; `smoke` waits for `build`, signs that app ad hoc,
+  the commit's Pi Roam beside it; `build` waits for `p4-build`; `smoke` waits for `build`, signs that app ad hoc,
   smoke-tests it without a team and packs it (`dmg.sh`).
-- `.github/workflows/p4-build.yml` builds p4 for a commit: a run's one build, which the app and Pi Roam's command-line
-  install both ship (`apps/p4/docs/install.md`, "The build"; `p4-release.yml` still builds its own for its release
-  test): the pieces and their manifest, tried as installed, as one tar, `p4-build.tar`. No key, no environment.
+- `.github/workflows/p4-build.yml` builds Pi Roam for a commit: a run's one build, which the app and Pi Roam's
+  command-line install both ship (`apps/p4/docs/install.md`, "The build"; `p4-release.yml` still builds its own for its
+  release test): the pieces and their manifest, tried as installed, as one tar, `p4-build.tar`. No key, no environment.
 - `.github/workflows/p4-mac-build.yml` is the app's build both others call (`workflow_call`) on a commit's SHA and that
-  commit's p4 build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh` assembles the
-  payload from it, then `build-app.sh`, the contents report, and the unsigned app as `scripts/app-zip.sh`'s zip. With a
-  channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an updater, without them
-  none. No secret, no environment.
+  commit's Pi Roam build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh` assembles
+  the payload from it, then `build-app.sh`, the contents report, and the unsigned app as `scripts/app-zip.sh`'s zip.
+  With a channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an updater, without
+  them none. No secret, no environment.
 - `.github/workflows/p4-mac-release.yml` signs and publishes, on main only. After `pick` (below), `p4-build` builds the
-  commit's p4 and `p4-release` (`p4-release.yml`, p4's release test on the same commit, on its own runners) runs beside
-  it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the nightly's
-  `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it signs the
-  app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`),
-  notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
+  commit's Pi Roam and `p4-release` (`p4-release.yml`, Pi Roam's release test on the same commit, on its own runners)
+  runs beside it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the
+  nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it
+  signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed
+  (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
   (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and puts the DMG
   on its channel ("Publishing an update"). For `nightly`, `publish-roam` publishes the same build's pieces to dl's
   `pi-roam` (`apps/p4/docs/install.md`, "The build"): neither publish waits for the other. `p4-build` and `p4-release`
@@ -344,11 +344,11 @@ of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/conf
 top-level workflow, so a publish reached from any other workflow is refused.
 
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
-`Pi.app/`) before it is unpacked into a fresh folder; p4's build as `p4-build.tar`, which `build` and `publish-roam`
-check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the signing keychain is
-`scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run), `Pi-unsigned.zip`
-(7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg` (30 days),
-`Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default retention).
+`Pi.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `p4-build.tar`, which `build` and
+`publish-roam` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
+signing keychain is `scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run),
+`Pi-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg`
+(30 days), `Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default retention).
 
 ### The contents report
 
@@ -464,8 +464,9 @@ Each window shows one Pi and can be switched to another in place:
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
     days offline: the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge (a
     p2 Pi) listed but not showable. Signed out, its listing offers the default Pi's sign-in; Radius not offering Pi to
-    the account is a listing of its own, and so is a default Pi without the Radius commands (an older p4). While the
-    default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis in a failed listing.
+    the account is a listing of its own, and so is a default Pi without the Radius commands (an older Pi Roam). While
+    the default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis in a failed
+    listing.
 
   A Pi known both on This Mac and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has is left out
   of the menus (a stale id at worst shows a Pi twice until it runs again), and `pi(id)` of its Radius identity finds the
@@ -490,7 +491,7 @@ Each window shows one Pi and can be switched to another in place:
   as a tab's own load, for the origin's view cookie (`ViewCookie.swift`: an ephemeral session that keeps no cookie, 204
   with `Set-Cookie`), which the app puts into the Pi's own data store, keyed by its gateway, organization and server id
   (`PiDataStore.swift`); the grant's origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
-  p4's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
+  Pi Roam's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
   (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi. A Pi offline or unknown, one the account does not
   list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default Pi, the
   default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off (`PiWait`,
@@ -531,13 +532,13 @@ Each window shows one Pi and can be switched to another in place:
 The bar's first item, after the window buttons and before Home and the switcher, is Back and Forward, as Finder's and
 Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; the mouse's side buttons:
 `SideButtons.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
-history inside its Pi, the person's Back that a browser's button gives, which p4's page already follows (an open sheet
-closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi on its
-origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which
-never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another port, or
-a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page is shown:
-covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are disabled.
-A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
+history inside its Pi, the person's Back that a browser's button gives, which Pi Roam's page already follows (an open
+sheet closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi
+on its origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list,
+which never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another
+port, or a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page
+is shown: covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are
+disabled. A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
 
 When they change: WebKit's list is read as it is, but `WebPage.backForwardList` tells no change and makes its items anew
 at each read (measured). So the window finds them again at each change of its state (a new document), of the page's
@@ -568,7 +569,7 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   the events does (`SideButtons.swift`).
 - **The page keeps clear** of the group and of Home as of the switcher (`ToolbarControl.swift`): the regions
   `back-forward` and `home`, the titlebar area after the last control.
-- No history menu on a long press yet: p4's documents are all titled "Pi", so a list of them would say nothing.
+- No history menu on a long press yet: Pi Roam's documents are all titled "Pi", so a list of them would say nothing.
 
 ## Reload
 
@@ -595,8 +596,8 @@ needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
 
 The page downloads as a browser does (owner, 2026-12-16), into the person's Downloads folder without asking where, as
 Safari does by default: a link with `download` clicked in a frame on the Pi's origin (also one the page made and never
-put in its document, to a `blob:` or `data:` address: p4's picture viewers and its keys' export), and a navigation to an
-address of the Pi that answers a file to save (`Content-Disposition: attachment`) or one WebKit cannot show
+put in its document, to a `blob:` or `data:` address: Pi Roam's picture viewers and its keys' export), and a navigation
+to an address of the Pi that answers a file to save (`Content-Disposition: attachment`) or one WebKit cannot show
 (`PageNavigation.swift`). A download another site's frame asks for is none; a file another site answers stays WebKit's.
 
 - **How** (`Downloads.swift`): SwiftUI's `WebPage` has no download API (the macOS 27.2 SDK), and its own navigation
@@ -633,22 +634,23 @@ address of the Pi that answers a file to save (`Content-Disposition: attachment`
   next of them.
 
 - The app reaches a Pi whose socket path (`<data directory>/server.sock`) is at most 252 bytes, the longest a socket
-  address on macOS holds (`LocalSocket.swift`); p4 binds a longer one through a short link, which the app does not
+  address on macOS holds (`LocalSocket.swift`); Pi Roam binds a longer one through a short link, which the app does not
   use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
   `/Users/<user>/Library/Application Support/Pi/pis/<name>` stays within it while `<user>` and `<name>` take 197
   bytes or fewer together.
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
-  page), so the window never shows the page by itself when that never comes: a p4 without the host bridge plugin or with
-  one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers Reload
-  and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a second
-  failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show anyway
-  over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
+  page), so the window never shows the page by itself when that never comes: a Pi Roam without the host bridge plugin or
+  with one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers
+  Reload and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a
+  second failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show
+  anyway over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
-  `app-region` in Chromium; p4's top bar marks its own) and only once the page answered that there is no control there
-  (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
-  and the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
-  under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
+  `app-region` in Chromium; Pi Roam's top bar marks its own) and only once the page answered that there is no control
+  there (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the
+  page, and the window does not move. The answer is a frame and its way to the app old: a control the page paints in
+  that time under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the
+  window.
 - The trackpad's swipe is WebKit's, offered wherever WebKit's list has an item that way: on the first page after a
   sign-in, where Back is disabled, a swipe back is offered all the same, and the page swipes back to where it was (the
   sign-in's document is refused, `PageNavigation.swift`).

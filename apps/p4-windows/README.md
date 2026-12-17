@@ -1,39 +1,39 @@
-# Pi for Windows (p4)
+# Pi for Windows (Pi Roam)
 
-The Windows app of p4: a native window that shows a Pi's page, with the system's caption buttons floating over the
+The Windows app of Pi Roam: a native window that shows a Pi's page, with the system's caption buttons floating over the
 page and the page told where they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows app:
 skeleton"); it parallels the macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT. Builds for people
 are packed as MSIX from the published app (below, "The package"; ERNDL-1387), and update themselves through Windows
 (below, "Updates"; ERNDL-1388).
 
-**The Pi is the default Pi on this PC, else a stand-in.** Once p4 made the default Pi's data directory
+**The Pi is the default Pi on this PC, else a stand-in.** Once Pi Roam made the default Pi's data directory
 (`%LOCALAPPDATA%\Pi\pis\default`: `p4` started it once), the app shows that Pi: it asks the Pi's server for its
-origin and owner links over p4's command channel on Windows, the server's named pipe, and believes an answer only once
-the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`; p4's
-`apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi on this
-PC is chosen on the command line as p4 chooses it: `Pi.exe --pi dev` shows `p4 --pi dev`'s Pi, `Pi.exe --dir <path>`
-`p4 --dir <path>`'s (for a command line p4 refuses, the window says why in a dialog and closes; `Pi.Core/PiChoice.cs`),
-never the stand-in: the window waits for one that isn't running. The packaged app gets no command line from Start;
-its app execution alias gives it one: `pi-app --pi dev`. Restart to Update starts the new version on the same Pi.
-Without the default Pi, the app shows the host bridge's shared stand-in
+origin and owner links over Pi Roam's command channel on Windows, the server's named pipe, and believes an answer only
+once the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`;
+Pi Roam's `apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi
+on this PC is chosen on the command line as p4 chooses it: `Pi.exe --pi dev` shows `p4 --pi dev`'s Pi,
+`Pi.exe --dir <path>` `p4 --dir <path>`'s (for a command line p4 refuses, the window says why in a dialog and closes;
+`Pi.Core/PiChoice.cs`), never the stand-in: the window waits for one that isn't running. The packaged app gets no
+command line from Start; its app execution alias gives it one: `pi-app --pi dev`. Restart to Update starts the new
+version on the same Pi. Without the default Pi, the app shows the host bridge's shared stand-in
 pages (`stand-in.html` with `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with
 `stand-in-signed-out.js`, from `apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the
-app's `StandIn` folder by the build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a
-small page (the page with no sign-in: p4's signed-out script): a top bar marked for dragging with a control in it, and
-the values it applied. Remote Pis come first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a
+app's `StandIn` folder by the build), answered by `Pi/StandInChannel.cs`. The page is Pi Roam's real page bridge in a
+small page (the page with no sign-in: Pi Roam's signed-out script): a top bar marked for dragging with a control in it,
+and the values it applied. Remote Pis come first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a
 window's channel (ERNDL-1088, its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other).
 
-**Signing in** is p4's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with the
-macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
-window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link from the
-channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at first). A
-page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6), numbered as
-the app's `hello` it answers and told by number as `ready` is (one answering an older `hello` is a document before's):
-p4's base runs the bridge's signed-out script in every page whose head reads no sign-in, and reloads a page whose
-sign-in the server refuses into such a document; the window covers it, signed out, with Sign in, which signs in as
-above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once a sign out (p4's `POST
-/_p4/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
+**Signing in** is Pi Roam's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with
+the macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a browser on Pi Roam
+does. The window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link
+from the channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at
+first). A page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6),
+numbered as the app's `hello` it answers and told by number as `ready` is (one answering an older `hello` is a document
+before's): Pi Roam's base runs the bridge's signed-out script in every page whose head reads no sign-in, and reloads a
+page whose sign-in the server refuses into such a document; the window covers it, signed out, with Sign in, which signs
+in as above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once a sign out (Pi Roam's
+`POST /_p4/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
 
 **Recovery** is ERNDL-1185's, in the same table as the macOS app's: the app never ends for a failure of the page or the
 Pi. The page's process ended reloads the page in place (never a sign-in); WebView2's browser process ended while the
@@ -52,8 +52,8 @@ window, so no other window shares its sign-in (the macOS app's windows take turn
 cover is out of a screen reader's reach: the app makes the document `inert` while it is covered, and each new document
 starts so (`PageInert.cs`); the element that had the focus when the cover rose gets it back once the page is shown, and
 the web view gets the keyboard back (and is in the tab order again) only once the page is inert no more, so a page that
-takes the focus at the window's `focus` (p4's main area) can; a click on the page in the few calls between gives the web
-view the focus before the window puts it back in the tab order.
+takes the focus at the window's `focus` (Pi Roam's main area) can; a click on the page in the few calls between gives
+the web view the focus before the window puts it back in the tab order.
 
 ## Build, run and test from a Mac
 
@@ -110,8 +110,8 @@ check` does not cover C#.
 
 How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follows the same rules):
 
-- A behaviour is tested in the lowest layer that can show it: the page's side in p4's browser tests, the app's logic in
-  `Pi.Core.Tests` without a screen, the rest in the UI tests.
+- A behaviour is tested in the lowest layer that can show it: the page's side in Pi Roam's browser tests, the app's
+  logic in `Pi.Core.Tests` without a screen, the rest in the UI tests.
 - No test modes: tests use only what a person or the platform has (WebView2's own environment variables, Windows
   settings, put back afterwards).
 - Tests read what the page shows through its DevTools (opened by WebView2's own variable, never by the app) and the
@@ -206,7 +206,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
-- **The page's side** of the bridge is p4's own, in the shared stand-in, exercised by the UI tests; p4's tests
+- **The page's side** of the bridge is Pi Roam's own, in the shared stand-in, exercised by the UI tests; Pi Roam's tests
   (`apps/p4/plugins/host-bridge/test/`) cover it.
 - **Not tested:** which failed loads mean the Pi is gone (`PageHost.Unreachable`, over WebView2's own error status,
   which Pi.Core cannot name): the stand-in is never unreachable. A real channel comes with ERNDL-1088.
@@ -311,8 +311,8 @@ development build (unpackaged) and a package made without a feed never update.
   dialog escapes its root's `inert` (the top layer), so the app makes the open ones inert too, and those opened while
   covered; one in a shadow root is not seen. An inert document cannot have the focus: the element that had it when the
   cover rose gets it back once shown, but a focus the page gives while covered goes nowhere, so a page that focuses a
-  field as it loads (p4's composer) is shown without it (the person clicks or tabs into it); the macOS app's page keeps
-  it. Within a frame the frame gets the focus back, not its element. Not kept apart from the cover: the page's own
+  field as it loads (Pi Roam's composer) is shown without it (the person clicks or tabs into it); the macOS app's page
+  keeps it. Within a frame the frame gets the focus back, not its element. Not kept apart from the cover: the page's own
   `inert` on its root (taken as the cover's: its modal dialogs stay reachable under the cover, it is cleared once shown,
   and a page that clears it while covered is reachable) or on a modal dialog the cover made inert. Not covered: a root
   the page puts in place of its own while covered, and a fullscreen element (`requestFullscreen`), which escapes its
