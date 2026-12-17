@@ -5,9 +5,8 @@
 // and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
 // until then; Next waiting in the coding track on a gated step not made yet, never in the craft track; the craft track
-// in its own words, Back from screen 3 on; a talking step with no head; Start over asked, then the server's `startOver`
-// and the track's first screen in the question's entry. Home's lockup and building logo are stand-ins here (Home's own
-// tests draw them).
+// in its own words, Back from screen 3 on; a talking step with no head. Home's lockup and building logo are stand-ins
+// here (Home's own tests draw them).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -104,11 +103,6 @@ function onboarding(tracks: readonly TrackProgress[]): StandIn {
 					finish: async (args) => {
 						calls.record({ contract: Onboarding.name, params: {}, method: "finish", args });
 						changed(args.track, (row) => ({ ...row, finished: true }));
-						return null;
-					},
-					startOver: async (args) => {
-						calls.record({ contract: Onboarding.name, params: {}, method: "startOver", args });
-						value.set(value.value.filter((each) => each.track !== args.track));
 						return null;
 					},
 				}),
@@ -325,32 +319,6 @@ describe("the onboarding app's shell", () => {
 		await waitFor(() => assert.ok(shown().talking, "talking"), { timeout: 4000 });
 		assert.deepEqual([shown().sentence, shown().next], ["Ask it what it can do.", "goes"]);
 		assert.ok(document.querySelector("[data-hero]") === null, "no head");
-	});
-
-	it("starts over: asks, then the server starts the track over, and its first screen shows", async () => {
-		const tour = await opened(at("craft", "places"), {
-			tracks: [{ track: "craft", workspace: null, step: "places", finished: false }],
-		});
-		await waitFor(() => assert.equal(shown().card, "places"));
-		await tour.user.click(document.querySelector<HTMLElement>("[data-tour-start-over]")!);
-		const go = await waitFor(() => {
-			const button = document.querySelector<HTMLElement>("[data-things-confirm-go]");
-			assert.ok(button !== null, "the question asked");
-			return button;
-		});
-		await tour.user.click(go);
-		await waitFor(() => assert.equal(shown().frame, "logo"));
-		assert.equal(
-			document.querySelector<HTMLElement>("[data-building]")?.dataset.building,
-			"built",
-			"shown built: the tour was opened at a later step",
-		);
-		assert.deepEqual(
-			onboardingCalls(tour).filter((call) => call.method === "startOver"),
-			[{ method: "startOver", args: { track: "craft" } }],
-		);
-		// From the open question: the move takes the question's entry (page.md "Back and history").
-		assert.deepEqual(tour.log.moves.at(-1), { kind: "replace", to: at("craft", "logo") });
 	});
 });
 

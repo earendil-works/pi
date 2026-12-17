@@ -1,4 +1,4 @@
-// The onboarding plugin's texts people see: the app's title, the frame (tracks, Back and Next, Start over), each step's
+// The onboarding plugin's texts people see: the app's title, the frame (tracks, Back and Next), each step's
 // sentence and caption in the card (the reference's words, `step-copy.ts`) and the words its controls use. `**…**` marks
 // the words a control shows bold (`Bolded`), so a translation places them where its sentence has them.
 
@@ -15,9 +15,6 @@ export const messages = onboardingPlugin.messages({
 		backHome: "Back to Home",
 		onlyOwners: "Only owners can take this tour.",
 		global: "Global",
-		startOver: "Start over",
-		startOverTitle: "Start over?",
-		startOverText: "Your session is archived. Everything you added to Global stays.",
 		tracks: "How to look around",
 		trackCoding: "Coding",
 		trackCodingWhy: "Hands-on: you try each step yourself, with switches, prompts and a project.",

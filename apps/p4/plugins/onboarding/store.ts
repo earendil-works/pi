@@ -55,8 +55,6 @@ export const OnboardingStore = onboardingPlugin.local("store", {
 		reach: method(obj({ person: PersonId, track: Track, step: str<TourStep>() })),
 		/** Stores that the track's end was reached. */
 		finish: method(Key),
-		/** Forgets the person's progress in the track. */
-		forget: method(Key),
 	},
 });
 
@@ -97,11 +95,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					const row = await tx.get(rows, { person, track });
 					if (row === undefined) tx.put(rows, { person, track, step: FIRST_STEP, finished: true });
 					else tx.update(rows, { person, track }, { finished: true });
-					return null;
-				}, ctx),
-			forget: ({ person, track }, ctx) =>
-				self.tx(async (tx) => {
-					tx.delete(rows, { person, track });
 					return null;
 				}, ctx),
 		};

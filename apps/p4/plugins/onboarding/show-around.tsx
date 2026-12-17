@@ -4,6 +4,7 @@
 // `welcome` part). Under a new session's composer it is the first chip of the row under the frame (`ShowAroundPart`,
 // the composer's `below` slot), opening the coding track, and draws nothing in a session's own composer. Craft an
 // app's own composer, once it has one, places the craft track's.
+
 import { homePath, PiMark, useLinkHref, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/p4/v1/web/transcript";
 import { OnboardingApp } from "./contract.ts";

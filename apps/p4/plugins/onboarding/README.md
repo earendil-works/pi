@@ -8,8 +8,7 @@ in the box, its settings coming in. Every step acts on the real Pi, and Next nev
 **coding** (hands-on, all seventeen steps, the session embedded in the card from its first question on, from Coding's
 Show me around) and **craft** (guided, six screens ending in Craft an app, from Craft an app's). Each track has its own
 session, made in Global when the tour reaches it, and its progress is kept per owner on the server, so the tour picks
-up where it was left on any device. **Start over** archives the track's session (Restore in Coding brings it back) and
-forgets its progress; everything added to Global stays.
+up where it was left on any device.
 
 ## How it plugs into Home
 

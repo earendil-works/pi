@@ -7,7 +7,7 @@ import type { TrackProgress } from "./contract.ts";
 import type { StepState, TourStep, Track } from "./steps.ts";
 import type { TourFacts } from "./tour-facts.ts";
 
-/** The moves a step view may make; the frame's Back, Next and Start over make the others. */
+/** The moves a step view may make; the frame's Back and Next make the others. */
 export type TourMoves = {
 	/** To the step the track walks next (a history step), as Next does; also where the craft track's "Later" goes. */
 	readonly next: () => void;
@@ -23,8 +23,6 @@ export type TourMoves = {
 	 * and the coding track's Open it in Coding. The call goes on when that press leaves the tour.
 	 */
 	readonly finish: () => void;
-	/** Start over, asked first (the frame's question): the track's session archived, its progress forgotten. */
-	readonly startOver: () => void;
 };
 
 /** Where the last `openSession` stands: none asked (or done), under way, or refused with its words. */

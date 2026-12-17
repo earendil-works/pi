@@ -17,7 +17,7 @@ import { useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { useMemo } from "react";
 import type { FactValues } from "./steps.ts";
 
-/** The tour's session as the page has it: none made (or forgotten), being read, live with its name, or gone. */
+/** The tour's session as the page has it: none made, being read, live with its name, or gone. */
 export type SessionFact =
 	| { readonly kind: "none" }
 	| { readonly kind: "loading" }
@@ -25,7 +25,7 @@ export type SessionFact =
 			readonly kind: "live";
 			readonly session: WorkspaceId;
 			readonly name: string;
-			/** Where it sits: Pi, its project, or wherever a move by hand put it (where Start over archives it). */
+			/** Where it sits: Pi, its project, or wherever a move by hand put it. */
 			readonly parent: WorkspaceId;
 	  }
 	| { readonly kind: "gone" };

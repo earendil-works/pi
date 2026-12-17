@@ -47,7 +47,7 @@ export const TourStep = oneOf(...TOUR_STEPS);
 export type TourStep = Static<typeof TourStep>;
 
 /**
- * Where an owner stands in one track: its session (`null`: none made yet, or forgotten), the step they last reached
+ * Where an owner stands in one track: its session (`null`: none made yet), the step they last reached
  * and whether they reached its end.
  */
 export const TrackProgress = obj({ track: Track, workspace: nullable(WorkspaceId), step: TourStep, finished: bool() });
@@ -59,8 +59,7 @@ export type TrackProgress = Static<typeof TrackProgress>;
  * The calling owner's onboarding, owners only: their progress per track (`tracks`, one entry per track they began,
  * theirs alone; no `craft` entry: they never opened the craft track). `open` makes the track's session in Global on its
  * first call, and again once it was archived or removed, and answers it; `reach` records the step reached; `finish`
- * that the track's end was reached; `startOver` archives the track's session in the place right above it (Restore in
- * Coding brings it back) and forgets the track's progress. Global's things stay.
+ * that the track's end was reached.
  */
 export const Onboarding = onboardingPlugin.remote("tracks", {
 	version: 1,
@@ -73,6 +72,5 @@ export const Onboarding = onboardingPlugin.remote("tracks", {
 		open: method(obj({ track: Track }), WorkspaceId),
 		reach: method(obj({ track: Track, step: TourStep })),
 		finish: method(obj({ track: Track })),
-		startOver: method(obj({ track: Track })),
 	},
 });

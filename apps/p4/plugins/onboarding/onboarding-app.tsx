@@ -7,15 +7,13 @@
 // sentence could be read, then moves into its square in the box (the provider once its mark landed there); Next waits
 // for that, and for a gated step's fact. A track with no step goes where its owner left it (its first step when new or
 // finished), in place; a step the track doesn't walk is corrected in place too. Next, Back and a first choice are
-// history steps; each step reached is recorded on the server. Start over asks, archives the track's session, forgets
-// its progress and goes to the track's first screen; Global's things stay.
+// history steps; each step reached is recorded on the server.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { HomeApp } from "@earendil-works/p4/v1/home";
 import {
 	type AppProps,
-	ConfirmSheet,
 	ErrorLine,
 	type Held,
 	homePath,
@@ -126,7 +124,6 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 		if (correction !== undefined) route.replace(correction);
 	}, [correction, route]);
 	useReached(piece, progress, held);
-	const [asking, setAsking] = useState(false);
 	const opener = useAction(held.plain);
 	// Its own action: a finish pressed while a session is being made is no busy answer.
 	const finisher = useAction(held.plain);
@@ -144,7 +141,6 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 			finish: () => {
 				if (piece.kind !== "start") void finisher.run((ctx) => held.plain.finish({ track: piece.track }, ctx));
 			},
-			startOver: () => setAsking(true),
 		}),
 		[piece, route, opener, finisher, held],
 	);
@@ -154,7 +150,7 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 	if (correction !== undefined || (piece.kind === "walk" && piece.step === undefined)) return null;
 	return (
 		<GlobalStage pi={pi}>
-			<TourBar onStartOver={() => setAsking(true)} />
+			<TourBar />
 			<TourPage
 				back={backOf(shown, route)}
 				moves={moves}
@@ -163,14 +159,6 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 				progress={progressOf(shown.track)}
 				shown={shown}
 			/>
-			{asking && piece.kind !== "start" ? (
-				<StartOver
-					held={held}
-					onClose={() => setAsking(false)}
-					onDone={() => route.go({ kind: "walk", track: piece.track, step: "logo" })}
-					track={piece.track}
-				/>
-			) : null}
 		</GlobalStage>
 	);
 }
@@ -346,30 +334,4 @@ function backOf({ track, step }: Shown, route: ViewRoute<OnboardingPiece>): (() 
 	if (track === undefined || !hasBack(step)) return undefined;
 	const before = previousStep(track, step);
 	return before === undefined ? undefined : () => route.go({ kind: "walk", track, step: before });
-}
-
-/** What Start over takes: the owner's onboarding, the track, and its ends. */
-type StartOverProps = {
-	readonly held: OnboardingHeld;
-	readonly track: Track;
-	readonly onDone: () => void;
-	readonly onClose: () => void;
-};
-
-/** Start over's question: the server archives the track's session where it sits and forgets its progress. */
-function StartOver({ held, track, onDone, onClose }: StartOverProps) {
-	const { t } = useMessages(messages);
-	return (
-		<ConfirmSheet
-			act={t("startOver")}
-			data={{ "data-tour-start-over-sheet": "" }}
-			onClose={onClose}
-			onConfirm={async (ctx) => {
-				await held.plain.startOver({ track }, ctx);
-				onDone();
-			}}
-			text={t("startOverText")}
-			title={t("startOverTitle")}
-		/>
-	);
 }

@@ -6,7 +6,7 @@
 // narrow screen). The card: the step's sentence, its caption, the hero's slot on a thing step (the thing big until it
 // is placed, then the step's control in its place; with none, the slot keeps the hero's height, so Next stays put), the
 // control, the session, Next and Back. The lockup, the box and the card carry view transition names: a step change
-// (`morph`) glides them. In the title bar: Close (to Home) and Start over.
+// (`morph`) glides them. In the title bar: Close (to Home).
 
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/p4/v1/home";
@@ -33,7 +33,7 @@ export type TourFrameProps = {
 
 /**
  * The first screen's logo: whether it has built (the box draws in then, "This is your Pi." and the control after it),
- * whether it shows built from the start (the first screen reached again: Back, a Start over after it played), and what
+ * whether it shows built from the start (the first screen reached again: Back after it played), and what
  * runs once it has built.
  */
 export type FirstLogo = { readonly built: boolean; readonly shownBuilt: boolean; readonly onBuilt: () => void };
@@ -175,8 +175,8 @@ export function CardFoot({ next, waits, back }: CardFootProps) {
 	);
 }
 
-/** The title bar's items: Close, to Home, and Start over. */
-export function TourBar({ onStartOver }: { readonly onStartOver: () => void }) {
+/** The title bar's item: Close, to Home. */
+export function TourBar() {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
 	return (
@@ -190,11 +190,6 @@ export function TourBar({ onStartOver }: { readonly onStartOver: () => void }) {
 				>
 					{t("close")}
 				</ButtonLink>
-			</TitleBarItem>
-			<TitleBarItem>
-				<Button data-tour-start-over="" hierarchy="tertiary" onClick={onStartOver}>
-					{t("startOver")}
-				</Button>
 			</TitleBarItem>
 		</>
 	);

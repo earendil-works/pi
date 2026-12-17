@@ -2,15 +2,7 @@
 // (`Onboarding`, owner-only). A track's session is made at the owner's first press that needs it (`open`), not at the
 // plugin's start, so a Pi whose owners never take the tour gets none.
 
-import {
-	type Ctx,
-	defineFacet,
-	type P4Principal,
-	type PersonId,
-	Workspace,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { type Ctx, defineFacet, type P4Principal, type PersonId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { admitOwner, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { Onboarding } from "./contract.ts";
@@ -48,12 +40,6 @@ export default defineFacet((host) => {
 				open: ({ track }, ctx) => oneAtATime(track, () => open(person, track, ctx)),
 				reach: ({ track, step }, ctx) => store.reach({ person, track, step }, ctx),
 				finish: ({ track }, ctx) => store.finish({ person, track }, ctx),
-				startOver: async ({ track }, ctx) => {
-					const session = await liveSession(await store.workspaceOf({ person, track }, ctx), ctx);
-					if (session !== undefined) await archive(session, ctx);
-					await store.forget({ person, track }, ctx);
-					return null;
-				},
 			};
 
 			/** The track's live session, made in Pi by `person` where none is stored or it was archived or removed. */
@@ -91,22 +77,4 @@ async function liveSession(workspace: WorkspaceId | null, ctx: Ctx<P4Principal>)
 	// A removed workspace is left out of the answer.
 	const [state] = await things.archivedOf({ workspaces: [workspace] }, ctx);
 	return state?.archived === false ? workspace : undefined;
-}
-
-/**
- * Archives `session` in the place right above it (Pi, its project, or wherever a move put it), as the calling owner,
- * who has Move everywhere: archived, not removed, so Restore in Coding brings it back.
- */
-async function archive(session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
-	const held = await ctx.get(Workspace, { workspace: session });
-	const { info } = held;
-	const { parent } = info.value;
-	held.release();
-	if (parent === null) return;
-	const above = await ctx.get(Workspace, { workspace: parent });
-	try {
-		await withTicks(above, "move")?.archiveWorkspace({ workspace: session, archived: true }, ctx);
-	} finally {
-		above.release();
-	}
 }

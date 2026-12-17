@@ -232,7 +232,6 @@ function movesOf(moved: Moved): TourMoves {
 		choose: (track) => moved.chosen.push(track),
 		openSession: () => moved.opened++,
 		finish: () => moved.finished++,
-		startOver: () => undefined,
 	};
 }
 

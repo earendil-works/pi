@@ -193,7 +193,6 @@ function movesOf(moved: Moved): TourMoves {
 		choose: (track) => moved.chosen.push(track),
 		openSession: () => undefined,
 		finish: () => undefined,
-		startOver: () => undefined,
 	};
 }
 
