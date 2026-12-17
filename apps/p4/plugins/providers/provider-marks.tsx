@@ -1,13 +1,15 @@
 // The model providers' marks (`ProviderMark`, contract.web.ts), by the provider thing's kind: a built-in kind's logo
 // from `provider-logos.ts` (models.dev's, MIT, in the text colour) or OpenRouter's glyph (its brand page's
-// `glyph-grape.svg`, its cloud colourway on dark); another plugin's kind its own icon (as its plugin registered it: no
-// plugin draws another's brand, Radius's symbol is the Radius plugin's); else the first letter of the provider's name
-// in the same box. Sized by `size`, else by the place's `--provider-mark-size`. Each built-in kind's icon
-// (`providerIcon`, web.tsx) is its mark at the icon size, so the add sheet, the make sheet, the provider's page and
-// Global's lists show it; a type with no logo keeps the model providers' brain icon there.
+// `glyph-grape.svg`, its cloud colourway on dark); the built-in `radius` type Radius's symbol as the Radius plugin
+// offers it (`RadiusMark`); another plugin's kind its own icon (as its plugin registered it: no plugin draws another's
+// brand, Radius's symbol is the Radius plugin's); else the first letter of the provider's name in the same box. Sized
+// by `size`, else by the place's `--provider-mark-size`. Each built-in kind's icon (`providerIcon`, web.tsx) is its mark
+// at the icon size, so the add sheet, the make sheet, the provider's page and Global's lists show it; a type with no
+// logo (and `radius` while the Radius plugin is off) keeps the model providers' brain icon there.
 
 import type { KindName } from "@earendil-works/p4/v1";
-import { NeurologyIcon, useKindIcon } from "@earendil-works/p4/v1/web";
+import { NeurologyIcon, useComponent, useKindIcon } from "@earendil-works/p4/v1/web";
+import { RadiusMark } from "@earendil-works/p4/v1/web/radius";
 import type { ComponentType, CSSProperties } from "react";
 import { BUILT_IN_MODEL_PROVIDERS, builtInKindOf, CompatibleKind } from "./contract.ts";
 import type { ProviderMarkProps } from "./contract.web.ts";
@@ -18,6 +20,7 @@ import styles from "./provider-marks.module.css";
 /** The mark of a provider thing of kind `kind` (see the file's head). */
 export function ProviderMarkView({ kind, name, labelled, size }: ProviderMarkProps) {
 	const iconOf = useKindIcon();
+	const Radius = useComponent(RadiusMark);
 	const builtIn = BUILT_IN_OF_KIND.get(kind);
 	const named = name ?? builtIn?.name;
 	// Read out only when asked and named; else hidden, its name beside it.
@@ -58,8 +61,13 @@ export function ProviderMarkView({ kind, name, labelled, size }: ProviderMarkPro
 				))}
 			</svg>
 		);
-	if (builtIn === undefined && kind !== CompatibleKind.name) {
-		const Icon = iconOf(kind);
+	const Icon =
+		builtIn?.providerType === RADIUS
+			? Radius
+			: builtIn === undefined && kind !== CompatibleKind.name
+				? iconOf(kind)
+				: undefined;
+	if (Icon !== undefined)
 		return (
 			<span
 				{...shared}
@@ -71,7 +79,6 @@ export function ProviderMarkView({ kind, name, labelled, size }: ProviderMarkPro
 				<Icon />
 			</span>
 		);
-	}
 	return (
 		<span
 			{...shared}
@@ -92,12 +99,30 @@ const BUILT_IN_OF_KIND: ReadonlyMap<KindName, (typeof BUILT_IN_PROVIDERS)[number
 
 /**
  * Built-in provider type `providerType`'s kind icon: its mark at the icon size (where the place sizes its icons, at
- * theirs), the brain icon for a type with no logo. Made once per kind, as the facet registers its page.
+ * theirs), the brain icon for a type with no logo (`radius`: while the Radius plugin is off). Made once per kind, as the facet registers its page.
  */
 export function providerIcon(providerType: string): ComponentType {
 	const kind = builtInKindOf(providerType)?.name;
-	if (kind === undefined || (providerType !== "openrouter" && LOGOS[providerType] === undefined)) return NeurologyIcon;
+	if (kind === undefined) return NeurologyIcon;
+	if (providerType === RADIUS) return RadiusIcon;
+	if (providerType !== "openrouter" && LOGOS[providerType] === undefined) return NeurologyIcon;
 	const Icon = () => <ProviderMarkView kind={kind} />;
 	Icon.displayName = `ProviderIcon(${providerType})`;
 	return Icon;
+}
+
+/** pi-ai's built-in Radius provider type, whose mark is the Radius plugin's `RadiusMark`. */
+const RADIUS = "radius";
+
+/** The built-in `radius` type's kind. */
+const RADIUS_KIND = builtInKindOf(RADIUS)?.name;
+
+/** The built-in `radius` type's kind icon: its mark (Radius's symbol), the brain icon while the Radius plugin is off. */
+function RadiusIcon() {
+	const Radius = useComponent(RadiusMark);
+	return Radius === undefined || RADIUS_KIND === undefined ? (
+		<NeurologyIcon />
+	) : (
+		<ProviderMarkView kind={RADIUS_KIND} />
+	);
 }

@@ -1,6 +1,6 @@
 // Radius's symbol (elanor.earendil.com/brand), in the page's four logo tokens: the icon of Radius's models provider
-// (`RadiusModels`), so every page drawing that kind's icon or its provider mark (the providers' `ProviderMark`) draws
-// Radius's own symbol, which only this plugin supplies.
+// (`RadiusModels`) and the `RadiusMark` token (for pi-ai's built-in `radius` type), so every page drawing either kind's
+// icon or its provider mark (the providers' `ProviderMark`) draws Radius's own symbol, which only this plugin supplies.
 
 import styles from "./radius-symbol.module.css";
 
