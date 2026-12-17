@@ -167,15 +167,32 @@ export function configRoute(config: StoredConfig): Route {
 	return routeOf(entryOf(config) as Pick<FileProviderValue, "baseUrl" | "api" | "models">);
 }
 
-/** Whether routes `a` and `b` (absent: the default route) send requests to the same places, models in any order. */
+/**
+ * Whether routes `a` and `b` (absent: the default route) send requests to the same places, models in any order. A
+ * model's address or API equal to its route's own is no destination of its own, on either side (a route stored before
+ * that rule, or carried by a restore, may still list one).
+ */
 export function sameRoute(a: Route | undefined, b: Route | undefined): boolean {
 	const one = a ?? DEFAULT_ROUTE;
 	const other = b ?? DEFAULT_ROUTE;
-	if (one.baseUrl !== other.baseUrl || one.api !== other.api || one.models.length !== other.models.length)
-		return false;
-	const byModel = new Map(other.models.map((model) => [model.model, model]));
-	return one.models.every((model) => {
-		const found = byModel.get(model.model);
-		return found !== undefined && found.baseUrl === model.baseUrl && found.api === model.api;
-	});
+	if (one.baseUrl !== other.baseUrl || one.api !== other.api) return false;
+	const own = ownModels(one);
+	const theirs = ownModels(other);
+	if (own.size !== theirs.size) return false;
+	for (const [model, at] of own) {
+		const found = theirs.get(model);
+		if (found === undefined || found.baseUrl !== at.baseUrl || found.api !== at.api) return false;
+	}
+	return true;
+}
+
+/** `route`'s models with a destination of their own, by model: each field only where it differs from the route's. */
+function ownModels(route: Route): ReadonlyMap<string, { readonly baseUrl?: string; readonly api?: string }> {
+	const found = new Map<string, { readonly baseUrl?: string; readonly api?: string }>();
+	for (const model of route.models) {
+		const baseUrl = model.baseUrl === route.baseUrl ? undefined : model.baseUrl;
+		const api = model.api === route.api ? undefined : model.api;
+		if (baseUrl !== undefined || api !== undefined) found.set(model.model, { baseUrl, api });
+	}
+	return found;
 }
