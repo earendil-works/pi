@@ -1,10 +1,11 @@
-// The first run's floor (`Floor`): Global's things as a grid of squares six across under the apps, the slot of the
-// thing being added at the end of the first row, beside the act. It lights in stages: nothing but the slot while the
+// The first run's floor (`Floor`): Global's things as a grid of squares six or seven across under the apps, the slot
+// of the thing being added at the end of the first row, beside the act; the last row filled out with empty squares, so
+// the grid always ends on a whole row. It lights in stages: nothing but the slot while the
 // app asks; then the three things the sentence names, 120 ms apart; once a provider landed in the slot, every thing,
 // ring by ring outward from it (110 ms a ring), a thing not in effect arriving muted; then all settled.
 
 import type { ThingId } from "@earendil-works/p4/v1";
-import type { Ref } from "react";
+import type { CSSProperties, Ref } from "react";
 import styles from "./floor.module.css";
 import type { GlobalThing } from "./global-things.ts";
 import { M } from "./motion.ts";
@@ -37,17 +38,25 @@ export type FloorProps = {
 	readonly slotRef?: Ref<HTMLLIElement>;
 };
 
-/** Where the slot sits among the squares: the end of the first row. */
-const SLOT_AT = 5;
+/** The floor's columns for `cells` squares (the slot among them): six or seven, whichever needs fewer empty ones. */
+function columnsFor(cells: number): number {
+	return fillers(cells, 7) < fillers(cells, 6) ? 7 : 6;
+}
 
-/** The floor's columns. */
-const COLUMNS = 6;
+/** The empty squares that fill out the last row of `cells` squares `columns` across. */
+function fillers(cells: number, columns: number): number {
+	return (columns - (cells % columns)) % columns;
+}
 
 /** The floor (see the file's head). */
 export function Floor({ things, center, stage, named, hot, onHot, active, slotLabel, slotRef }: FloorProps) {
-	const cells = [...things.slice(0, SLOT_AT), undefined, ...things.slice(SLOT_AT)];
+	const columns = columnsFor(things.length + 1);
+	// The slot ends the first row.
+	const slotAt = columns - 1;
+	const cells = [...things.slice(0, slotAt), undefined, ...things.slice(slotAt)];
+	const empty = Array.from({ length: fillers(cells.length, columns) }, (_, index) => `empty-${index}`);
 	return (
-		<ol className={styles.floor} data-floor={stage}>
+		<ol className={styles.floor} data-floor={stage} style={columnsStyle(columns)}>
 			{cells.map((thing, index) => {
 				if (thing === undefined)
 					return center.kind === "slot" ? (
@@ -67,27 +76,39 @@ export function Floor({ things, center, stage, named, hot, onHot, active, slotLa
 						active={active.has(thing.thing)}
 						hot={hot === thing.thing}
 						key={thing.thing}
-						light={lightOf(stage, order, ring(index))}
+						light={lightOf(stage, order, ring(index, columns))}
 						onHot={isNamed ? (on) => onHot(on ? thing.thing : undefined) : undefined}
 						thing={thing}
 					/>
 				);
 			})}
+			{empty.map((key) => (
+				// Nothing to point at or light: the grid's shape only.
+				<li aria-hidden="true" className={styles.empty} data-floor-empty="" key={key} />
+			))}
 		</ol>
 	);
 }
 
-/** A square's ring around the slot: how many steps away it is on the grid, diagonals counting one. */
-function ring(index: number): number {
-	const columns = Math.abs((index % COLUMNS) - (SLOT_AT % COLUMNS));
-	const rows = Math.abs(Math.floor(index / COLUMNS) - Math.floor(SLOT_AT / COLUMNS));
-	return Math.max(columns, rows);
+/** The floor's columns as its `--columns`. */
+function columnsStyle(columns: number): CSSProperties & { readonly "--columns": number } {
+	return { "--columns": columns };
+}
+
+/**
+ * A square's ring around the slot (the last of the first of rows `columns` wide): how many steps away it is on the
+ * grid, diagonals counting one.
+ */
+function ring(index: number, columns: number): number {
+	const across = Math.abs((index % columns) - (columns - 1));
+	return Math.max(across, Math.floor(index / columns));
 }
 
 /** How the floor's rings take to light, from the first to the last one settled, in milliseconds, for `count` squares. */
 export function disclosureLength(count: number): number {
+	const columns = columnsFor(count);
 	let rings = 0;
-	for (let index = 0; index <= count; index++) rings = Math.max(rings, ring(index));
+	for (let index = 0; index < count; index++) rings = Math.max(rings, ring(index, columns));
 	return rings * M.ringStep + M.ringSettle;
 }
 

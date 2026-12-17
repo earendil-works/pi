@@ -8639,9 +8639,10 @@ only while none is set; a default once set never goes back to none, so an owner'
 **The home app** (the home plugin, `apps/p4/plugins/home/`) is an app, `appView(self, { id: HomeApp, title, icon,
 component: HomeAppView })`, and a fresh Pi's home: at its server's start the plugin offers it as the install's default
 (`offerDefaultApp`, above). For Pi's owner while no model provider reaches a new session in Pi (`SessionModels` of a new
-session's agents at Pi complete and listing none) it draws the first run: the lockup and the app tiles (Coding, Craft an
-app); a press draws Global's things around an empty slot and the model provider choice beside them, each provider a card
-that is Auth's `SignInPress`; a signed-in provider's mark flies into the slot and Session defaults takes the model new
+session's agents at Pi complete and listing none) it draws the first run, one screen with the choice open: the lockup,
+the app tiles (Coding, Craft an app; Coding asks until the other is pressed), Global's things around an empty slot and
+the model provider choice beside them, each provider a card that is Auth's `SignInPress`; a signed-in provider's mark
+flies into the slot and Session defaults takes the model new
 sessions start with. While the Pi is new it offers the owner a restore from a backup (the backup plugin's
 `RestoreBackup` with its `entry`, drawn only then). Anyone else, and the owner once a provider reaches a new session,
 gets the returning Home: "Welcome, <name>", every listed app, Global's things, and Models (the providers with
@@ -8653,8 +8654,10 @@ when home opens for Pi's owner present in Pi while that same list is complete an
 show), pi.dev's block logo is built from the corners into "Pi" at its old size and place (about 2.2 seconds), takes the
 Pi symbol's colors, then glides and shrinks onto the first run's hero symbol (750 ms), where the hero's own symbol takes
 over; "ROAM" appears a letter at a time as the hero's own wordmark (the brand's lettering, outlines drawn from path data
-in the logo tokens' colors, no font), and the first run's entrance follows: nothing fades out and the lockup is not
-drawn twice. Home is drawn under the intro, inert. A click or a key (not Tab or a shortcut) skips to the whole lockup
+in the logo tokens' colors, no font), and the first run's entrance follows (the hero waits in the middle of the view
+under the intro: its tagline, then the finished lockup moves up into its place, then the tiles, floor, choice and
+restore offer): nothing fades out and the lockup is not drawn twice. Home is drawn under the intro, inert. A click
+or a key (not Tab or a shortcut) skips to the whole lockup
 and the entrance; with reduced motion the hero's symbol fades in where it lives, then its wordmark. It plays once per
 person and device: its end is kept in the home plugin's stored page slot `pi.home.intro-seen`, so a reload or coming
 back to home skips it.
