@@ -1,7 +1,8 @@
 // The canvas plugin on the server: the board kind, over the store (`store.ts`), who has each board open (`here.ts`),
 // what moves on it (`motion.ts`) and the send (`sends.ts`). The things layer makes, links, admits and deletes boards. A
 // new board starts empty; its items go when the thing goes (`deleted`), its text items' words with
-// them; a text item's words are a shared text by the item's id (`board-texts.ts`). Version 1 of the kind is accepted
+// them (the base retires a thing's texts); a text item's words are a shared text by the item's id (`board-texts.ts`).
+// Version 1 of the kind is accepted
 // from no holder.
 
 import {
@@ -79,12 +80,9 @@ export default defineFacet((host) => {
 			};
 		},
 		/** Its items go with it. The things layer may run this again; `drop` is safe to repeat. */
+		// Its text items' words go with it too: the base retires every text of a thing, by key or not.
 		deleted: async (thing, ctx) => {
-			const store = await ctx.get(CanvasStore, {});
-			const texts = await textItems(store, thing, ctx);
-			await store.drop({ board: thing }, ctx);
-			// Its text items' words go with it (the base retires a thing's own text alone).
-			await retired(thing, texts, ctx);
+			await (await ctx.get(CanvasStore, {})).drop({ board: thing }, ctx);
 		},
 	});
 });
