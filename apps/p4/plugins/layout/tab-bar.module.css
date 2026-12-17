@@ -1,9 +1,8 @@
 /* A group's band of tabs, as a code editor's tabs look: flat, square, edge to edge. The band is a step off the content
-   (Elanor's `surface`), a hairline at its foot parting it from the pane; each tab is its icon, title and ×, with no
-   border of its own. The tab in use takes the content's own fill (`canvas`), covering the foot's hairline; only in the
-   group holding the focused pane (`data-focused`) is it also framed: a hairline in Elanor's selected blue along its
-   top, the band's grey ones along its sides (except at the group's edge; in another group too where other tabs stand
-   beside it), and its title and icon at full strength: one group at a time reads as where keys go. Other tabs are quiet
+   (Elanor's `surface`), a hairline at its foot parting it from the pane. Each tab has a grey hairline at its end,
+   including the last tab before the band's controls. The tab in use takes the content's fill (`canvas`), covering
+   the foot's hairline. Only in the focused group (`data-focused`) does it have a selected-blue top
+   hairline and its title and icon at full strength: one group at a time reads as where keys go. Other tabs are quiet
    until hovered. Where a pointer hovers, a tab's dot (its pane new to the person) and its × share one place: the ×
    shows on the tab in use without a dot and on hover or focus, the dot in its place otherwise. The host's end (a "+")
    right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging. Elanor has only
@@ -88,11 +87,9 @@
 	background: var(--semantic-color-background-canvas);
 }
 
-/* The tab in use's frame, open at its foot, where it meets its pane: its sides in the band's grey in the focused
-   group and wherever other tabs stand beside it, its top in Elanor's selected blue in the focused group only (and in
-   forced colours, below). */
-.tab[data-active]::before {
-	border-block-start: var(--tab-line) solid transparent;
+/* One line per boundary: the group divider marks the start, and each tab marks only its end. */
+.tab::before {
+	border-inline-end: var(--tab-line) solid var(--tab-edge);
 	content: "";
 	inset: 0;
 	pointer-events: none;
@@ -103,18 +100,8 @@
 	color: var(--semantic-color-text-primary);
 }
 
-.band[data-focused] .tab[data-active]::before,
-.band .tab[data-active]:is(.tab ~ .tab, :has(~ .tab))::before {
-	border-inline: var(--tab-line) solid var(--tab-edge);
-}
-
-.band[data-focused] .tab[data-active]::before {
-	border-block-start-color: var(--semantic-color-background-fill-selected);
-}
-
-/* The first tab's start lies on the group's edge, its divider there already: no line of its own. */
-.band .tab[data-active]:not(.tab ~ .tab)::before {
-	border-inline-start: 0;
+:where(.band[data-focused]) .tab[data-active]::before {
+	border-block-start: var(--tab-line) solid var(--semantic-color-background-fill-selected);
 }
 
 /* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. The first tab's content
@@ -282,9 +269,8 @@
 	}
 }
 
-/* Forced colours drop the fills, which alone mark the tab in use of a group without the focus: there its top line is
-   painted too, in the system's text colour, the focused group's frame in its selection colour; the dot keeps the
-   text's colour. */
+/* Forced colours drop the fills: use the system's text colour for the unfocused group's active tab edges and the dot,
+   and its selection colour for the focused group's frame. */
 @media (forced-colors: active) {
 	.tab[data-active]::before,
 	.unseen {
@@ -296,7 +282,8 @@
 	}
 
 	.band:not([data-focused]) .tab[data-active]::before {
-		border-block-start-color: CanvasText;
+		border-block-start: var(--tab-line) solid CanvasText;
+		border-inline-end-color: CanvasText;
 	}
 
 	.band[data-focused] .tab[data-active]::before {

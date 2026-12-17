@@ -8685,12 +8685,12 @@ rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab k
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
-where it closes; tabs are flat and square, a code editor's, with no border; the tab in use takes its content's fill,
-and only in the group holding the focused pane is it also framed (a hairline in Elanor's selected blue along its top,
-grey ones along its sides except at the group's edge, the sides in another group too where other tabs stand beside it)
-and its title at full strength (no other mark of the focus). Where
-a pointer hovers, a tab's × shows on the tab in use without a dot and on hover or focus, and its dot (below) takes the
-×'s place otherwise. The person focuses a pane by its tab
+where it closes. Tabs are flat and square. Each tab has a grey hairline at its end, even when inactive or alone. This
+separates adjacent tabs and the last tab from the controls without doubling the group divider at the start. Each
+group's tab in use takes its content's fill. Only the focused group's tab in use has a selected-blue top hairline
+and its title at full strength. Where a pointer
+hovers, a tab's × shows on the tab in use without a dot and on hover or focus, and its dot (below) takes the ×'s place
+otherwise. The person focuses a pane by its tab
 (on a phone its chip or a swipe to it) or by a press inside it with the primary button (a middle or right press moves
 no focus), its header or its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves

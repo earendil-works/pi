@@ -696,9 +696,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's
   own frame around its content (the coding app's rail) is `canvas` too, parted from the content by hairlines, as
   Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's ghost fills (the rail's selected row). A
-  band of tabs is a code editor's: on `surface`, its tab in use on the content's `canvas`, framed in the band holding
-  the focus: a `fill-selected` hairline along its top, `border-secondary` ones along its sides (except at the group's
-  edge; the sides in a band without the focus too where other tabs stand beside it).
+  band of tabs sits on `surface`. Each tab has a `border-secondary` hairline at its end, even when inactive or alone.
+  The group divider marks the start. The tab in use takes the content's `canvas`; only in the focused group does it
+  have a `fill-selected` top hairline.
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
