@@ -435,8 +435,8 @@ carried page by page to the conversation's start.
   the conversation's spend from its ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its
   subagents'), summed once per ledger. The context's split into system prompt and tools needs estimates only the worker
   can make (the prompt sections and tool definitions a request sends): not shown.
-- `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
-  triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
+- `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, chips in a centred row
+  under its frame, `below`, completions at their triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
   Enter steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session
   (`where.session`) a right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer
   and Queue with their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person
@@ -445,7 +445,9 @@ carried page by page to the conversation's start.
   slot beside it; a stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep the
   words (refused, or full even then) shows "This draft can't be saved on this device". `header` is what the placing view
   shows above the field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's
-  `Notice`s; the placing view memoizes it); `notice` an event with a × after it. It fills its place;
+  `Notice`s; the placing view memoizes it); `notice` an event with a × after it. Its handle's `fill(text)` replaces the
+  draft's whole value (`DraftStore.edit`), the caret at its end, focused but on a touch screen: a prompt the onboarding
+  tour puts in the box for the person to send. It fills its place;
   `--transcript-composer-hang: 1` there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text
   and the footer's line up with the content around it (`composer.module.css`). With the field focused on a device worked
   by touch alone and the on-screen keyboard up (the viewport shorter by it, `keyboard.ts`: Android's Back puts the

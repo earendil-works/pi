@@ -68,7 +68,7 @@ import { UploadNotices } from "./upload-notices.tsx";
 import { type AttachPartNow, type DraftUploads, useDraftUploads } from "./uploads.ts";
 
 /** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
-const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
+const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
 
 /** Where no `attach` part is (the slot dropped): no part attaches. */
 const NOWHERE: AttachPartNow = () => undefined;
@@ -251,8 +251,14 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				const content = typeof value === "string" ? value : [...value];
 				if (actions.current?.insert(content, { space: true })) focusText();
 			},
+			fill: (text) => {
+				// The draft's whole value: an empty text is no segment (a value holds no empty strings).
+				store.edit(text === "" ? [] : [text]);
+				// As a message taken back: the caret at the end, but no focus on a touch screen (no keyboard unasked).
+				if (!touch) actions.current?.focus({ at: "end" });
+			},
 		}),
-		[attachable, focusText],
+		[attachable, focusText, store, touch],
 	);
 	// A queued message taken back to edit: the focus to the field's end, on a touch screen too, as the person asked to
 	// edit. The focus given back by a control of the transcript that went (a compaction's Cancel): at the caret, not on
@@ -275,6 +281,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	}, [focusText]);
 	const controls = slots.includes("controls");
 	const footers = slots.includes("footer");
+	const belows = slots.includes("below");
 	const suggesting = slots.includes("suggestions");
 	// Steering or queueing means something only to a session's agent.
 	const menu = where.session === undefined ? undefined : sendAs;
@@ -284,6 +291,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() =>
 			footer !== undefined || (footers && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "footer")),
 		[footer, footers, parts],
+	);
+	// The row under the frame shows only with a part of its slot registered.
+	const below = useMemo(
+		() => belows && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "below"),
+		[belows, parts],
 	);
 	const field = useMemo(
 		() => (
@@ -351,6 +363,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						</Composer.Footer>
 					) : null}
 				</StoppingPanel>
+				{below ? (
+					<div className={styles.below} data-composer-below="">
+						<ComposerButtons slot="below" where={where} />
+					</div>
+				) : null}
 				{suggestions}
 				{attaching && !holding ? <Attachers onReport={onReport} where={where} /> : null}
 			</>
@@ -360,6 +377,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer,
 			footed,
 			footers,
+			below,
 			header,
 			noticeText,
 			closeNotice,

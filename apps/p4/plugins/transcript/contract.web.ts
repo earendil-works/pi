@@ -229,6 +229,11 @@ export type ComposerHandle = {
 	 * view (`AttachDrop`).
 	 */
 	readonly insert: (value: string | readonly ComposerSegment[]) => void;
+	/**
+	 * Replaces the draft's whole content with `text` (the empty text empties it), the caret at its end, and focuses the
+	 * text, but on a touch screen: a prompt a guide puts in the box for the person to send (the onboarding tour's).
+	 */
+	readonly fill: (text: string) => void;
 };
 
 /**
@@ -944,8 +949,9 @@ export type TextItem = {
 
 /**
  * One contribution to the composer, by the slot it prefers: a button beside Send (`controls`: voice), one in the row
- * below the field (`footer`), completions at a typed trigger (`suggestions`): mention chips of every mention type or
- * of the named ones, or plain text from a source of its own; or how files from the browser attach (`attach`: pasted,
+ * below the field (`footer`), one in the row of chips under the composer's frame (`below`: centred, wrapping, all of
+ * them at every width; a new session's Show me around, its ideas), completions at a typed trigger (`suggestions`):
+ * mention chips of every mention type or of the named ones, or plain text from a source of its own; or how files from the browser attach (`attach`: pasted,
  * dropped or picked with the composer's Attach button, uploaded at once in a session, at the send outside one, the
  * first part in plugin order that reports an `Attach` taking them). Every entry of a slot is used, in plugin order; a
  * composer takes the slots it has room for. The entries of one trigger character merge into one list (its groups in
@@ -955,6 +961,7 @@ export type TextItem = {
 export type ComposerPart =
 	| { readonly slot: "controls"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "footer"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "below"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "attach"; readonly part: string; readonly attacher: ComponentType<AttacherProps> }
 	| {
 			readonly slot: "suggestions";
