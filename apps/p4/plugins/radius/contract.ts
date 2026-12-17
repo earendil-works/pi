@@ -395,15 +395,15 @@ export const Enrollment = obj({
 /** An enrollment code (see `Enrollment`). */
 export type Enrollment = Static<typeof Enrollment>;
 
+/** A switch of the Radius account device policy may lock (its `policy.value` fields). */
+export type AccountSwitch = "sync" | "models" | "tools" | "remote";
+
 /**
  * The Pi's Radius sign-in (see versions 1 to 6 above), version 7: an owner enrolls a machine at Radius beside adding
  * one to Pi (`enroll`: a new code with the install commands, the name a hint the agent may override; the sync then
  * looks at once), so Settings holds the one thing. Version 6's holders are refused (a page from before reloads).
  */
-/** A switch of the Radius account device policy may lock (its `policy.value` fields). */
-export type AccountSwitch = "sync" | "models" | "tools" | "remote";
-
-export const RadiusAccount = RadiusAccountV6.evolve((e) =>
+const RadiusAccountV7 = RadiusAccountV6.evolve((e) =>
 	e.addMethod("enroll", obj({ name: opt(str({ min: 1, max: 100 })) }), Enrollment).changeTick("manage", {
 		gives: [
 			"account",
@@ -424,6 +424,51 @@ export const RadiusAccount = RadiusAccountV6.evolve((e) =>
 			"setRemote",
 		],
 	}),
+);
+
+/** Longest name of the Pi at Radius, in characters: Radius's bound on a server's name (a DNS label's 63). */
+export const MAX_REMOTE_NAME_LENGTH = 63;
+
+/**
+ * The Pi's name at Radius: the one an owner gave it (`chosen`, `null`: none), else the device's host name
+ * (`device`), read at the server's start.
+ */
+export const RemoteName = obj({ chosen: union([str(), nul()]), device: str() });
+
+/** The Pi's name at Radius (see `RemoteName`). */
+export type RemoteName = Static<typeof RemoteName>;
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 7 above), version 8: the Pi's name at Radius (`remoteName`), which an
+ * owner changes (`setRemoteName`: one line of at most `MAX_REMOTE_NAME_LENGTH` characters once trimmed; `null` or a
+ * blank name goes back to the device's). Version 7's holders are refused (a page from before reloads).
+ */
+export const RadiusAccount = RadiusAccountV7.evolve((e) =>
+	e
+		.addState("remoteName", RemoteName)
+		.addMethod("setRemoteName", obj({ name: union([str({ max: 1024 }), nul()]) }), nul())
+		.changeTick("manage", {
+			gives: [
+				"account",
+				"sync",
+				"listing",
+				"machines",
+				"models",
+				"tools",
+				"remote",
+				"remoteStatus",
+				"remoteName",
+				"signIn",
+				"signOut",
+				"setSync",
+				"addMachine",
+				"enroll",
+				"setModels",
+				"setTools",
+				"setRemote",
+				"setRemoteName",
+			],
+		}),
 );
 
 /** The Radius thing's id: the one thing of `RadiusAccount` in Pi. */

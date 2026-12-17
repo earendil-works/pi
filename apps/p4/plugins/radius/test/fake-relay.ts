@@ -10,7 +10,8 @@
 // forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
 // as an older gateway, and the Pi's own addresses (`x-radius-origin`, `x-radius-join-url`) unless a case clears them; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
 // principal for a visitor) in `open`. It takes the Pi's access reports (`PUT /v1/servers/<id>/access`, 204 unless a
-// case sets another status). What the cases check is kept: every connect attempt, every access report, the most
+// case sets another status) and its renames (`PUT /v1/servers/<id>/name`, 204 unless a case sets another status). What
+// the cases check is kept: every connect attempt, every access report and rename, the most
 // unacknowledged response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
 // the host socket closes fails.
 
@@ -65,6 +66,9 @@ export type AccessReport = {
 	readonly users: readonly string[];
 	readonly admissions: readonly string[];
 };
+
+/** A rename the Pi sent (`PUT /v1/servers/<id>/name`): the server id, the bearer, the body's name. */
+export type Rename = { readonly server: string; readonly bearer: string; readonly name: string };
 
 /** What a relayed HTTP channel gave back: the response head and body, or the Pi's close with its code. */
 export type HttpAnswer =
@@ -122,6 +126,10 @@ export class FakeRelay {
 	};
 	/** The access reports the Pi sent, in order. */
 	readonly reports: AccessReport[] = [];
+	/** The renames the Pi sent, in order. */
+	readonly renames: Rename[] = [];
+	/** The status renames are answered with. */
+	renameStatus = 204;
 	/** The status access reports are answered with. */
 	reportStatus = 204;
 	/** While set, an access report is answered only once it settles (taken at once otherwise). */
@@ -140,6 +148,7 @@ export class FakeRelay {
 	#tickets = false;
 	#attempted: (() => void)[] = [];
 	#reported: (() => void)[] = [];
+	#renamed: (() => void)[] = [];
 	#host: WebSocket | undefined;
 	#connected = Promise.withResolvers<WebSocket>();
 	#hostClosed = Promise.withResolvers<{ code: number }>();
@@ -166,6 +175,15 @@ export class FakeRelay {
 						this.#unanswered--;
 						response.writeHead(status).end();
 					});
+					return;
+				}
+				const rename = /^\/v1\/servers\/([^/]+)\/name$/.exec(request.url ?? "");
+				if (rename !== null && request.method === "PUT") {
+					const { name } = JSON.parse(body) as Pick<Rename, "name">;
+					const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+					this.renames.push({ server: decodeURIComponent(rename[1]!), bearer, name });
+					for (const wake of this.#renamed.splice(0)) wake();
+					response.writeHead(this.renameStatus).end();
 					return;
 				}
 				// The owner's machines, which the machines' sync lists: none here.
@@ -213,6 +231,14 @@ export class FakeRelay {
 			await named(new Promise<void>((resolve) => this.#reported.push(resolve)), `access report ${index}`);
 		}
 		return this.reports[index]!;
+	}
+
+	/** Rename `index` (counted from the first), once the Pi sent it. */
+	async rename(index: number): Promise<Rename> {
+		while (this.renames.length <= index) {
+			await named(new Promise<void>((resolve) => this.#renamed.push(resolve)), `rename ${index}`);
+		}
+		return this.renames[index]!;
 	}
 
 	/** Connect attempt `index` (counted from the first), once the Pi made it. */

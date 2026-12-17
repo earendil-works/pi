@@ -15,7 +15,14 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { RadiusAccountSettings } from "../account-settings.tsx";
-import { type AccountState, type Listing, RadiusAccount, RadiusMachineRow, type RemoteStatus } from "../contract.ts";
+import {
+	type AccountState,
+	type Listing,
+	RadiusAccount,
+	RadiusMachineRow,
+	type RemoteName,
+	type RemoteStatus,
+} from "../contract.ts";
 import radiusWeb from "../web.tsx";
 
 export const pi = ids.workspace("pi");
@@ -33,9 +40,13 @@ export const SIGNED_IN: AccountState = {
 /** The machines' order on the Radius thing: by name, then id. */
 export const Rows = ordered(RadiusMachineRow, { key: ["server"], order: ["name", "server"] });
 
-/** Remote access as a case sets it: the switch and its status. */
+/** The Pi's name at Radius before an owner names it: the device's. */
+export const UNNAMED: RemoteName = { chosen: null, device: "studio" };
+
+/** Remote access as a case sets it: the switch, its status and the Pi's name at Radius. */
 export const remote = standInValue<boolean>(false);
 export const remoteStatus = standInValue<RemoteStatus>({ status: "off" });
+export const remoteName = standInValue<RemoteName>(UNNAMED);
 
 /** How a case's page stands: who reads it, the sign-in, the machines listed, how the page's acts are answered. */
 export type AccountOptions = {
@@ -52,6 +63,7 @@ export type AccountOptions = {
 export function accountPage({ owner, account: state = SIGNED_IN, machines, answers, locked }: AccountOptions) {
 	remote.set(false);
 	remoteStatus.set({ status: "off" });
+	remoteName.set(UNNAMED);
 	const listed = machines ?? standInRows("machines", Rows, []);
 	return pageStandIns(
 		{
@@ -93,6 +105,7 @@ export function accountPage({ owner, account: state = SIGNED_IN, machines, answe
 					tools: () => constant(false),
 					remote: () => remote.watch(self),
 					remoteStatus: () => remoteStatus.watch(self),
+					remoteName: () => remoteName.watch(self),
 					signIn: (args, ctx) => answer("signIn", args, ctx),
 					signOut: (args, ctx) => answer("signOut", args, ctx),
 					setSync: (args, ctx) => answer("setSync", args, ctx),
@@ -101,6 +114,7 @@ export function accountPage({ owner, account: state = SIGNED_IN, machines, answe
 					setModels: (args, ctx) => answer("setModels", args, ctx),
 					setTools: (args, ctx) => answer("setTools", args, ctx),
 					setRemote: (args, ctx) => answer("setRemote", args, ctx),
+					setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
 				})),
 			],
 		},

@@ -1,6 +1,6 @@
-// Remote access's stored switch and registration (`Remote`, `remote.ts`) across its versions: a store version 1 wrote
-// (a registration without the Pi's addresses at Radius) reads at version 2 with the registration kept and its
-// addresses not named yet, so the next connect names them.
+// Remote access's stored switch, registration and name (`Remote`, `remote.ts`) across its versions: a store version 1
+// wrote (a registration without the Pi's addresses at Radius) reads with the registration kept and its addresses not
+// named yet, so the next connect names them; one version 1 or 2 wrote reads with no name given (the device's stands).
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -40,6 +40,31 @@ const RemoteV1 = radiusPlugin.document("remote", {
 	checkpointWhen: () => true,
 });
 
+/** Version 2's document, as it was declared. */
+const RemoteV2 = radiusPlugin.document("remote", {
+	schema: obj({
+		on: bool(),
+		registration: union([
+			obj({
+				server: str(),
+				gateway: str(),
+				organization: str(),
+				principal: str(),
+				addresses: union([obj({ origin: str(), joinUrl: str() }), nul()]),
+			}),
+			nul(),
+		]),
+	}),
+	version: 2,
+	migrate: (old) => {
+		const { on, registration } = old as { on: boolean; registration: typeof REGISTRATION | null };
+		return { on, registration: registration === null ? null : { ...registration, addresses: null } };
+	},
+	initial: () => ({ on: false, registration: null }),
+	persist: true,
+	checkpointWhen: () => true,
+});
+
 /** An object of the remote object's name, writing version 1's value. */
 const WriterV1 = radiusPlugin.local("remote", {
 	version: 1,
@@ -47,11 +72,26 @@ const WriterV1 = radiusPlugin.local("remote", {
 	members: { write: method(RemoteV1.schema) },
 });
 
+/** An object of the remote object's name, writing version 2's value. */
+const WriterV2 = radiusPlugin.local("remote", {
+	version: 1,
+	params: {},
+	members: { write: method(RemoteV2.schema) },
+});
+
 /** An object of the remote object's name, reading the current value. */
 const Reader = radiusPlugin.local("remote", {
 	version: 2,
 	params: {},
 	members: { read: method(obj({}), Remote.schema) },
+});
+
+/** A facet reading the current value. */
+const reader = defineFacet((host) => {
+	host.serve(Reader, (_params, self) => {
+		const remote = self.document(Remote);
+		return { read: async () => remote.value };
+	});
 });
 
 const REGISTRATION = {
@@ -80,16 +120,45 @@ describe("the stored remote access", () => {
 			await onStore(path, old, async (host) => {
 				await (await host.get(WriterV1, {}, context)).write({ on: true, registration: REGISTRATION }, context);
 			});
-			const current = defineFacet((host) => {
-				host.serve(Reader, (_params, self) => {
-					const remote = self.document(Remote);
-					return { read: async () => remote.value };
-				});
-			});
-			await onStore(path, current, async (host) => {
+			await onStore(path, reader, async (host) => {
 				assert.deepEqual(await (await host.get(Reader, {}, context)).read({}, context), {
 					on: true,
 					registration: { ...REGISTRATION, addresses: null },
+					name: null,
+				});
+			});
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("reads version 2's registration with no name given", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-radius-remote-store-"));
+		const path = join(dir, "store.db");
+		const registration = {
+			...REGISTRATION,
+			addresses: { origin: "https://pi.example", joinUrl: "https://j.example" },
+		};
+		try {
+			const old = defineFacet((host) => {
+				host.serve(WriterV2, (_params, self) => {
+					const remote = self.document(RemoteV2);
+					return {
+						write: async (value, ctx) => {
+							await remote.change((draft) => Object.assign(draft, value), ctx);
+							return null;
+						},
+					};
+				});
+			});
+			await onStore(path, old, async (host) => {
+				await (await host.get(WriterV2, {}, context)).write({ on: true, registration }, context);
+			});
+			await onStore(path, reader, async (host) => {
+				assert.deepEqual(await (await host.get(Reader, {}, context)).read({}, context), {
+					on: true,
+					registration,
+					name: null,
 				});
 			});
 		} finally {

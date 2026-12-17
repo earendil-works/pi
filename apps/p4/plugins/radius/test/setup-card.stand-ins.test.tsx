@@ -92,6 +92,7 @@ async function card(served: Served): Promise<PageStandIns> {
 						tools: () => constant(false),
 						remote: () => constant(false),
 						remoteStatus: () => constant({ status: "off" }),
+						remoteName: () => constant({ chosen: null, device: "studio" }),
 						signIn: async () => (served.signIn ?? (async () => null))(),
 						signOut: (args, ctx) => answer("signOut", args, ctx),
 						setSync: (args, ctx) => answer("setSync", args, ctx),
@@ -100,6 +101,7 @@ async function card(served: Served): Promise<PageStandIns> {
 						setModels: (args, ctx) => answer("setModels", args, ctx),
 						setTools: (args, ctx) => answer("setTools", args, ctx),
 						setRemote: async () => (served.setRemote ?? (async () => null))(),
+						setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
 					};
 				}),
 			],

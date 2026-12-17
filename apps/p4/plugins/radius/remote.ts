@@ -7,6 +7,11 @@
 // derives the Pi's origin from the organization, the principal and the server id, so a new id is a new origin,
 // without the pages' storage and sign-ins of the old one.
 //
+// The Pi's name at Radius is the one an owner gave it, else the device's host name. Every connect carries it
+// (`?name=`), and a rename while the link is up is sent at once (`PUT /v1/servers/<id>/name`), without a reconnect,
+// which would drop every channel, the page's that made the rename among them. A rename that fails or comes while the
+// link is down goes with the next connect. Radius keeps a copy for its shell; it never flows back.
+//
 // The relay names the Pi's addresses at Radius at each connect (its origin and where its invite links start); they are
 // kept with the registration they belong to, so they hold across reconnects and restarts and go with a new server id,
 // and are this Pi's public addresses (`PublicAddresses`) while remote access is on and the Pi signed in.
@@ -54,14 +59,15 @@ import {
 } from "./access-report.ts";
 import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { RadiusAccount, RadiusServerId, RemoteStatus } from "./contract.ts";
+import { MAX_REMOTE_NAME_LENGTH, RadiusAccount, RadiusServerId, RemoteName, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
 import { DeviceForwardsStore, MAX_FORWARDS, type StoredForward } from "./device-forwards.ts";
 import { shellOf } from "./gateway.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { problemOf, REMOTE_OFF_FIX, SIGNED_OUT_FIX } from "./problems.ts";
+import { problemOf, REMOTE_OFF_FIX, radiusError, SIGNED_OUT_FIX } from "./problems.ts";
+import { radiusRequest } from "./radius-api.ts";
 import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
 import { Admitted, RadiusSignIn, RemoteOwnerSignIn, remoteIdentities, rosterProvider } from "./remote-identities.ts";
 import { keepLink } from "./remote-link.ts";
@@ -70,17 +76,19 @@ import { ReportedAccess } from "./reported-access.ts";
 
 /**
  * Remote access: whether it is `on`, how it stands (`status`), the server id this Pi last registered as (`server`,
- * `null` before its first link; kept when the switch goes off, as Radius keeps listing the Pi for a while), and
- * `setOn` (answered once stored; the link follows).
+ * `null` before its first link; kept when the switch goes off, as Radius keeps listing the Pi for a while), the Pi's
+ * name at Radius (`name`), `setOn` and `setName` (each answered once stored; the link follows).
  */
 export const RadiusRemote = radiusPlugin.local("remote", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		on: bool(),
 		status: RemoteStatus,
 		server: union([RadiusServerId, nul()]),
+		name: RemoteName,
 		setOn: method(obj({ on: bool() })),
+		setName: method(obj({ name: union([str(), nul()]) })),
 	},
 });
 
@@ -99,17 +107,22 @@ const Registration = obj({
 /** A registration (see `Registration`). */
 type Registration = Static<typeof Registration>;
 
-/** The switch, and the registration (`null`: none made yet). */
+/** The switch, the registration (`null`: none made yet), and the name an owner gave the Pi (`null`: none). */
 export const Remote = radiusPlugin.document("remote", {
-	schema: obj({ on: bool(), registration: union([Registration, nul()]) }),
-	// 2: a registration's `addresses`.
-	version: 2,
-	// Version 1's value, checked by its schema as it was written: its registration has no addresses named yet.
-	migrate: (old) => {
-		const { on, registration } = old as { on: boolean; registration: Omit<Registration, "addresses"> | null };
-		return { on, registration: registration === null ? null : { ...registration, addresses: null } };
+	schema: obj({ on: bool(), registration: union([Registration, nul()]), name: union([str(), nul()]) }),
+	// 2: a registration's `addresses`; 3: the `name`.
+	version: 3,
+	// An older value, checked by its version's schema as it was written: version 1's registration has no addresses
+	// named yet, and neither version has a name.
+	migrate: (old, from) => {
+		if (from === 1) {
+			const { on, registration } = old as { on: boolean; registration: Omit<Registration, "addresses"> | null };
+			return { on, registration: registration === null ? null : { ...registration, addresses: null }, name: null };
+		}
+		const { on, registration } = old as { on: boolean; registration: Registration | null };
+		return { on, registration, name: null };
 	},
-	initial: () => ({ on: false, registration: null }),
+	initial: () => ({ on: false, registration: null, name: null }),
 	persist: true,
 	// One small value: a checkpoint each time keeps it a single row.
 	checkpointWhen: () => true,
@@ -192,6 +205,33 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		self.on(on, want);
 		self.on(access, want);
 		self.on(open, want);
+		// Its own derive first, so a change of the switch or the registration changes no name.
+		const chosen = self.derive([remote], ([now]) => now.name);
+		const name = self.derive(
+			[chosen, runtime],
+			([given, now]): RemoteName => ({ chosen: given, device: now.machine.hostname }),
+		);
+		// The link up now (see the file's head): its access, its context, the server id it connected as and the name
+		// Radius has for it; `undefined` while none is up.
+		let up: { access: RadiusAccessValue; context: Context; server: string; name: string } | undefined;
+		// One rename at a time, so a later one never lands before an earlier one.
+		let naming = Promise.resolve();
+		/** Sends Radius the Pi's name now if the link is up and Radius has another; a failure waits for the next connect. */
+		const tellName = () => {
+			naming = naming.then(async () => {
+				const link = up;
+				const now = nameOf(name.value);
+				if (link === undefined || link.name === now || now === "" || link.context.abortSignal?.aborted) return;
+				try {
+					await putName(link.access, link.server, now, link.context);
+					link.name = now;
+				} catch (error) {
+					if (!link.context.abortSignal?.aborted)
+						reportError("radius: sending the Pi's name", error, link.context);
+				}
+			});
+		};
+		self.on(name, tellName);
 		self.contribute(
 			PublicAddresses,
 			self.derive([remote, wanted], ([{ registration }, current]) =>
@@ -227,6 +267,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			// A status that says what the shown one says is not shown again: "offline, trying again" comes after every
 			// failed connect, each a new object with the same words.
 			const show = (now: RemoteStatus) => {
+				if (now.status !== "online") up = undefined;
 				if (!context.abortSignal?.aborted && !sameStatus(status.value, now)) status.set(now);
 			};
 			try {
@@ -235,7 +276,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 						access: current,
 						mark,
 						shell: shellOf(current.gateway),
-						name: runtime.value.machine.hostname,
+						name: () => nameOf(name.value),
 						port,
 						serverOf: (owner, ctx) => serverOf(current.gateway, owner, ctx),
 						show,
@@ -245,7 +286,11 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 							if (named.forward !== was.forward || named.publicForward !== was.publicForward) origins.set(named);
 						},
 						addresses: (named) => void keepAddresses(named, context),
-						connected: (server) => connects.set({ count: connects.value.count + 1, server }),
+						connected: (server, carried) => {
+							up = { access: current, context, server, name: carried };
+							tellName();
+							connects.set({ count: connects.value.count + 1, server });
+						},
 						admitted,
 					},
 					context,
@@ -321,6 +366,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			on,
 			status: self.derive([status], ([now]) => now),
 			server: self.derive([remote], ([{ registration }]) => registration?.server ?? null),
+			name,
 			setOn: async ({ on: next }, ctx) => {
 				await self.tx(async (tx) => {
 					const draft = await tx.draft(remote);
@@ -331,12 +377,46 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 				}, ctx);
 				return null;
 			},
+			setName: async ({ name: given }, ctx) => {
+				const normal = given === null ? null : normalName(given);
+				await remote.change((draft) => {
+					draft.name = normal;
+				}, ctx);
+				return null;
+			},
 		};
 	});
 	contribute(host, radiusPlugin.id("remote-holder"), (object) => {
 		object.get(RadiusRemote, {});
 		object.contribute(SignInProviders, RemoteOwnerSignIn);
 	});
+}
+
+/** The name Radius gets: the one an owner gave the Pi, else the device's. */
+function nameOf({ chosen, device }: RemoteName): string {
+	return chosen ?? device;
+}
+
+/**
+ * `given` as one trimmed line without control characters, at most `MAX_REMOTE_NAME_LENGTH` characters; `null` when
+ * nothing is left (the device's name stands).
+ */
+function normalName(given: string): string | null {
+	const line = given
+		.replace(/\p{Cc}|\p{Cf}/gu, " ")
+		.replace(/\s+/gu, " ")
+		.trim();
+	const clipped = Array.from(line).slice(0, MAX_REMOTE_NAME_LENGTH).join("").trim();
+	return clipped === "" ? null : clipped;
+}
+
+/** Tells Radius the Pi's name at `server` (`PUT /v1/servers/<id>/name`); a refusal throws, saying Radius's status. */
+async function putName(access: RadiusAccessValue, server: string, name: string, context: Context): Promise<void> {
+	const bearer = await access.token(context);
+	const path = `/v1/servers/${encodeURIComponent(server)}/name`;
+	const response = await radiusRequest(access.gateway, bearer, "PUT", path, context, { name });
+	await response.body?.cancel();
+	if (!response.ok) throw radiusError(messages.message("radiusFailed"), `Radius answered ${response.status}`);
 }
 
 /** Whether `registration` is the one of `owner`: the same gateway, organization and principal. */

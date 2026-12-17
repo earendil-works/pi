@@ -125,6 +125,10 @@ export const messages = radiusPlugin.messages({
 		remoteOffline: "Offline, trying again",
 		remoteOpen: "Open in Radius",
 		ownerOnlyRemote: "Only an owner of this Pi can turn remote access on or off.",
+		remoteName: "Name",
+		remoteNameHint: "What Radius calls this Pi. Leave it empty to use this device's name.",
+		remoteNameSave: "Save",
+		ownerOnlyName: "Only an owner of this Pi can change its name at Radius.",
 		remoteFailed: "Radius refused this Pi. The details say what it answered.",
 		remoteNotEnabled:
 			"Radius hasn't turned on remote access for this account yet. Ask your Radius administrator. This Pi keeps trying meanwhile.",

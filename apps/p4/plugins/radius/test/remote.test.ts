@@ -9,7 +9,9 @@
 // the link is up; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
 // change (the roster identities with a role, the owner's left out), no one once turned off (last, after a report under
 // way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
-// access is off.
+// access is off. The Pi's name at Radius is the device's until an owner names it (one line, within Radius's bound):
+// a connect carries it, a rename while online is sent at once without a reconnect, one Radius refused is logged and
+// goes with the next connect.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -348,6 +350,66 @@ describe("the access report", () => {
 		w.relay.reportStatus = 204;
 		await roleAtPi(people.get("usr_bob")!, "viewer");
 		assert.deepEqual((await w.relay.report(1)).users, ["usr_ada", "usr_bob"]);
+	});
+});
+
+describe("the Pi's name at Radius", () => {
+	eachCase();
+
+	/** The Pi's name at Radius as the Radius thing shows it. */
+	const shown = () => w.managing(async (account) => account.remoteName.value);
+	/** Names the Pi `name` at Radius as the owner. */
+	const rename = (name: string | null) => w.managing((account, ctx) => account.setRemoteName({ name }, ctx));
+
+	it("is the device's until an owner names it, one line within Radius's bound, carried by the next connect", async () => {
+		assert.deepEqual(await shown(), { chosen: null, device: hostname() });
+		await rename("  Studio\n\tMac  ");
+		assert.deepEqual(await shown(), { chosen: "Studio Mac", device: hostname() }, "one line, trimmed");
+		await rename("x".repeat(70));
+		assert.equal((await shown()).chosen, "x".repeat(63), "clipped to Radius's bound");
+		await rename("Studio");
+		await w.online();
+		assert.equal((await w.relay.attempt(0)).url.searchParams.get("name"), "Studio", "the connect names the Pi");
+		await w.relay.ping();
+		assert.deepEqual(w.relay.renames, [], "the connect carried it");
+	});
+
+	it("is sent at once when renamed while online, without a reconnect; emptied, the device's is", async () => {
+		await w.online();
+		const first = await w.relay.attempt(0);
+		await rename("Desk");
+		const sent = await w.relay.rename(0);
+		assert.deepEqual({ server: sent.server, name: sent.name }, { server: serverOf(first.url), name: "Desk" });
+		assert.ok(w.relay.oauth.valid.has(sent.bearer), "the sign-in's bearer");
+		await rename("   ");
+		assert.deepEqual(await shown(), { chosen: null, device: hostname() });
+		assert.equal((await w.relay.rename(1)).name, hostname());
+		assert.equal(w.relay.attempts.length, 1, "no reconnect");
+	});
+
+	it("goes with the next connect when Radius refused the rename, which is logged", async (t) => {
+		const logged = t.mock.method(console, "error", () => {});
+		await w.online();
+		w.relay.renameStatus = 500;
+		await rename("Desk");
+		await w.relay.rename(0);
+		const failed = () =>
+			logged.mock.calls.filter(({ arguments: [line] }) => String(line).includes("sending the Pi's name"));
+		await eventually(failed, (calls) => calls.length > 0);
+		w.relay.drop();
+		assert.equal((await w.relay.attempt(1)).url.searchParams.get("name"), "Desk");
+	});
+
+	it("is an owner's to change", async () => {
+		const pi = await w.t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+		const admin = await person(w.t, { name: "Ada", in: [pi], role: "admin" }, context);
+		await assert.rejects(
+			w.managing((account, ctx) => account.setRemoteName({ name: "Desk" }, ctx), admin),
+			(error: { code?: string; details?: { message?: { key?: string } } }) =>
+				error.code === "forbidden" && error.details?.message?.key === "ownerOnlyName",
+			"only an owner renames the Pi",
+		);
+		assert.equal((await shown()).chosen, null);
 	});
 });
 

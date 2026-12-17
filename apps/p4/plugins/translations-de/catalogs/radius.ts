@@ -131,6 +131,10 @@ export const catalog = {
 		remoteOffline: "Offline, neuer Versuch läuft",
 		remoteOpen: "In Radius öffnen",
 		ownerOnlyRemote: "Nur ein Eigentümer dieses Pi kann den Fernzugriff ein- oder ausschalten.",
+		remoteName: "Name",
+		remoteNameHint: "So nennt Radius diesen Pi. Leer lassen, um den Namen dieses Geräts zu verwenden.",
+		remoteNameSave: "Speichern",
+		ownerOnlyName: "Nur ein Eigentümer dieses Pi kann seinen Namen bei Radius ändern.",
 		remoteFailed: "Radius hat dieses Pi abgelehnt. Die Details enthalten die Antwort.",
 		remoteNotEnabled:
 			"Radius hat den Fernzugriff für dieses Konto noch nicht freigeschaltet. Frage deine Radius-Administration. Dieses Pi versucht es weiter.",

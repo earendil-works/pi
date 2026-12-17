@@ -5805,8 +5805,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Remote access through Radius** (the Radius plugin, `remote.ts`): the switch "Remote access" in Settings
   → Radius (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
   keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,
-  `pi-server.host.v6`, the sign-in's bearer fresh at each connect, `name` the machine's host name (p4 has no Pi name
-  yet, so no rename is sent), `bridge=pi-host`, `join_prefix=/_p4/invite/`, `replace=1` unless another host replaced
+  `pi-server.host.v6`, the sign-in's bearer fresh at each connect, `name` the Pi's name at Radius: the one an owner gave it
+  in the same Settings (`remoteName`, `setRemoteName`: one line of at most 63 characters, emptied back to none), else
+  the machine's host name; a rename while the link is up goes at once as `PUT /v1/servers/<server id>/name`, without
+  a reconnect, one that fails or comes while the link is down with the next connect), `bridge=pi-host`, `join_prefix=/_p4/invite/`, `replace=1` unless another host replaced
   it; the upgrade's answer names the Pi's origin and join URL at Radius, kept with the registration and contributed as
   `PublicAddresses` while the switch is on, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)); the thing shows how it
   stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline and

@@ -14,7 +14,8 @@
 // is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at each open and its
 // loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last problem. Remote
 // access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
-// account; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
+// account; the Pi's name at Radius is an owner's, within Radius's bound, carried by each connect and sent at once on a
+// rename while the link is up; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
 // joiners' and join grants' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never
 // by a header of the page's own; the report names the live admissions; a join grant's redemption is answered once
 // Radius took the report naming the user; once replaced the
@@ -488,8 +489,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "remote access is off until an owner turns it on",
 		file: `${R}/remote.ts`,
-		find: "initial: () => ({ on: false, registration: null }),",
-		replace: "initial: () => ({ on: true, registration: null }),",
+		find: "initial: () => ({ on: false, registration: null, name: null }),",
+		replace: "initial: () => ({ on: true, registration: null, name: null }),",
 		tests: REMOTE,
 		fails: "the switch reads off at first",
 	},
@@ -500,6 +501,38 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: REMOTE,
 		fails: "only an owner registers the Pi",
+	},
+	{
+		rule: "naming the Pi at Radius is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owner(NAME_OWNER_ONLY, ctx);",
+		replace: "",
+		tests: REMOTE,
+		fails: "only an owner renames the Pi",
+	},
+	{
+		rule: "a connect carries the Pi's name at Radius",
+		file: `${R}/remote.ts`,
+		find: "name: () => nameOf(name.value),",
+		replace: 'name: () => "",',
+		tests: REMOTE,
+		fails: "the connect names the Pi",
+	},
+	{
+		rule: "a rename while the link is up is sent at once",
+		file: `${R}/remote.ts`,
+		find: "self.on(name, tellName);",
+		replace: "",
+		tests: REMOTE,
+		fails: "rename 0",
+	},
+	{
+		rule: "the Pi's name at Radius is clipped to Radius's bound",
+		file: `${R}/remote.ts`,
+		find: ".slice(0, MAX_REMOTE_NAME_LENGTH)",
+		replace: "",
+		tests: REMOTE,
+		fails: "clipped to Radius's bound",
 	},
 	{
 		rule: "turning remote access off closes the link",
@@ -674,8 +707,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the access report is sent after each connect",
 		file: `${R}/remote.ts`,
-		find: "connected: (server) => connects.set({ count: connects.value.count + 1, server }),",
-		replace: "connected: () => {},",
+		find: "connects.set({ count: connects.value.count + 1, server });",
+		replace: "",
 		tests: REMOTE,
 		fails: "access report 0",
 	},

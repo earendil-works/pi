@@ -15,12 +15,16 @@ import { RadiusApi } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 import { RadiusSync } from "./sync.ts";
 
-/** What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools and remote access. */
+/**
+ * What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools, remote access and the Pi's
+ * name at Radius.
+ */
 const SIGN_IN_OWNER_ONLY = messages.message("ownerOnly");
 const MACHINES_OWNER_ONLY = messages.message("ownerOnlyMachines");
 const MODELS_OWNER_ONLY = messages.message("ownerOnlyModels");
 const TOOLS_OWNER_ONLY = messages.message("ownerOnlyTools");
 const REMOTE_OWNER_ONLY = messages.message("ownerOnlyRemote");
+const NAME_OWNER_ONLY = messages.message("ownerOnlyName");
 
 /** Serves the Radius thing on `host`. */
 export function serveAccount(host: FacetHost<P4Principal>): void {
@@ -50,6 +54,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				tools: () => mcp.on,
 				remote: () => remote.on,
 				remoteStatus: () => remote.status,
+				remoteName: () => remote.name,
 				signIn: async ({ attempt }, ctx) =>
 					signIn.signIn({ person: await owner(SIGN_IN_OWNER_ONLY, ctx), attempt }, ctx),
 				signOut: async (_args, ctx) => {
@@ -81,6 +86,10 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				setRemote: async (args, ctx) => {
 					await owner(REMOTE_OWNER_ONLY, ctx);
 					return remote.setOn(args, ctx);
+				},
+				setRemoteName: async (args, ctx) => {
+					await owner(NAME_OWNER_ONLY, ctx);
+					return remote.setName(args, ctx);
 				},
 			};
 		},
