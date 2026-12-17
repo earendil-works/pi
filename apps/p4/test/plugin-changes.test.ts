@@ -737,6 +737,40 @@ describe("source changes on p4's server", () => {
 		assert.equal(web(), "acme.polls", "the page still runs its old web facet");
 		assert.equal(answer.kind, "owed", "owed while a kind runs a facet the plugin dropped");
 	});
+
+	// Astra, final review of ERNDL-1838: Check again on another folder cleared this debt, its fix never shipped.
+	it("keeps a repository owed across Check again on another plugin, which pays only its own debts", async (t) => {
+		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		const other = ids.pluginPath("other");
+		await written(join(server.userRoot, other, "plugin.json"), manifestOf("acme.other"));
+		await written(join(server.userRoot, other, "server.ts"), FACET);
+		await server.apply(context);
+		const worker = join(server.userRoot, POLLS.repository, "worker.ts");
+		const published = await runtime.plugins.change(
+			source(async () => {
+				await written(join(server.userRoot, POLLS.repository, "plugin.json"), manifestOf("acme.polls"));
+				await written(worker, "export default {{{ syntax error");
+				return PUBLISHED;
+			}),
+			context,
+		);
+		assert.equal(published.kind, "owed", JSON.stringify(published));
+		await writeFile(worker, FACET);
+		const root = runtime.plugins.rows().byPath(other)!.root;
+		assert.equal((await runtime.plugins.recheck({ plugin: other, root }, context)).kind, "applied");
+		const runs = () =>
+			runtime.plugins
+				.rows()
+				.applied()
+				.kinds.worker?.some(({ name }) => name === "acme.polls") === true;
+		assert.equal(runs(), false, "the repository's fix is outside Check again");
+		assert.deepEqual((await owedOn(runtime))?.repositories, [POLLS], "still owed until it ships");
+		await server.apply(context);
+		assert.equal(runs(), true);
+		assert.deepEqual((await owedOn(runtime))?.repositories, []);
+	});
 });
 
 describe("switches on p4's server", () => {

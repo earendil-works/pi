@@ -10,41 +10,55 @@
 // Check again answers `moved`.
 
 import type { Context } from "@earendil-works/chord/context";
-import type { PluginPath, PluginRowKey, RecheckAnswer } from "@earendil-works/p4/v1";
+import type { PluginName, PluginPath, PluginRowKey, RecheckAnswer } from "@earendil-works/p4/v1";
 import type { AppliedRollout } from "./applying.ts";
 import { type CaptureTarget, capture, captureMoved, withCaptured } from "./captured-identity.ts";
 import type { Loaded } from "./plugin-changes.ts";
 
-/** Check again answered, with its rollout when one ran (what the queue pays debts by). */
-export type Rechecked = { readonly answer: RecheckAnswer; readonly rollout: AppliedRollout | undefined };
+/**
+ * Check again answered, with its rollout when one ran and the name it took (what the queue may pay debts of: a
+ * rollout of one folder proves nothing of another plugin or of a whole repository).
+ */
+export type Rechecked = {
+	readonly answer: RecheckAnswer;
+	readonly rollout: AppliedRollout | undefined;
+	readonly name: PluginName | undefined;
+};
 
 /** Checks the folder `key` names again (the file's head), working in `own` from its turn on. */
 export async function recheck(key: PluginRowKey, loaded: Loaded, own: Context): Promise<Rechecked> {
 	const rows = loaded.rows();
-	// The folder alone first: not listed, shadowed or moved is refused as it is. A folder claiming a name (its
-	// manifest's, or its last readable one's) is checked by that name: every folder claiming it with it.
+	// The folder alone first: not listed, shadowed or moved is refused as it is.
 	const alone = rows.folderScope(key.plugin, key.root);
-	const name = alone?.kind === "scope" ? (alone.winner.name ?? undefined) : undefined;
+	if (alone === undefined) return refused("gone", [key.plugin]);
+	if (alone.kind === "refused") return refused(alone.why, alone.plugins);
+	// A folder claiming a name (its manifest's, or its last readable one's) is checked by that name: every folder
+	// claiming it with it.
+	const name = alone.winner.name ?? undefined;
 	const target: CaptureTarget = name === undefined ? { kind: "folder", key } : { kind: "name", name };
 	const captured = capture([target], rows);
 	if (captured.kind === "refused") return refused(captured.why, captured.plugins);
-	const taken = new Set<string>(
-		captured.identity.flatMap(({ winner, claimants }) => [winner.plugin, ...claimants.map(({ plugin }) => plugin)]),
+	const taken = new Set<PluginPath>(
+		captured.identity.targets.flatMap(({ winner, claimants }) => [
+			winner.plugin,
+			...claimants.map(({ plugin }) => plugin),
+		]),
 	);
 	try {
 		const rollout = await loaded.applying.applyOnly(
 			{ kind: "recheck", plugins: name === undefined ? [] : [name] },
-			(chord) => taken.has(chord),
+			// Chord names the plugins it asks about: a plugin's Chord name enters p4 here.
+			(chord) => taken.has(chord as PluginPath),
 			withCaptured(captured.identity, own),
 		);
-		return { answer: { kind: "applied", seq: rollout.record.seq }, rollout };
+		return { answer: { kind: "applied", seq: rollout.record.seq }, rollout, name };
 	} catch (error) {
-		if (captureMoved(error)) return refused("moved", [...taken] as PluginPath[]);
+		if (captureMoved(error)) return refused("moved", [...taken]);
 		throw error;
 	}
 }
 
 /** A refused Check again, nothing built. */
 function refused(why: Extract<RecheckAnswer, { kind: "refused" }>["why"], plugins: readonly PluginPath[]): Rechecked {
-	return { answer: { kind: "refused", why, plugins: [...new Set(plugins)] }, rollout: undefined };
+	return { answer: { kind: "refused", why, plugins: [...new Set(plugins)] }, rollout: undefined, name: undefined };
 }

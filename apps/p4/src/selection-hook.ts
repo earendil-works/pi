@@ -28,10 +28,8 @@ import {
 	type PluginVerdict,
 	type RequiredWhy,
 } from "@earendil-works/p4/v1";
-import type { AppliedIdentity } from "./applied-plugins.ts";
 import { CaptureMoved, capturedIn, changedIdentity, targetWords } from "./captured-identity.ts";
 import { unread } from "./observed-plugins.ts";
-import { pluginRows } from "./plugin-rows.ts";
 import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
 import {
 	type FileSwitches,
@@ -48,9 +46,6 @@ import { RequiredRefused, type RequiredScope } from "./required-plugins.ts";
  * The required set's check reads it.
  */
 export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("p4.targeted-apply");
-
-/** No kind runs anything: a fresh discovery's scopes judged by its claims alone. */
-const NOTHING_RUN: AppliedIdentity = { kinds: {} };
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
 export type SelectionInputs = Omit<SwitchInputs, "required">;
@@ -150,7 +145,7 @@ export class SelectionHook {
 		// The identity a targeted apply was made for (a switch's, Check again's): any target of it now held or claimed
 		// otherwise refuses the discovery before anything is built (`captured-identity.ts`).
 		const captured = capturedIn(context);
-		const changed = captured === undefined ? undefined : changedIdentity(captured, pluginRows(sourced, NOTHING_RUN));
+		const changed = captured === undefined ? undefined : changedIdentity(captured, sourced);
 		if (changed !== undefined)
 			throw new CaptureMoved(
 				`p4: ${targetWords(changed)} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,

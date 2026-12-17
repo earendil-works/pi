@@ -154,7 +154,7 @@ export class PluginChanges {
 		return awaitWithContext(
 			this.#turn(async (loaded) => {
 				const applied = await loaded.applying.apply(context);
-				this.#pay(applied, loaded);
+				this.#pay(applied, loaded, ALL_OWED);
 				// The evidence is the base's: plugin code gets the result alone.
 				const { evidence: _evidence, ...result } = applied;
 				return result;
@@ -181,8 +181,10 @@ export class PluginChanges {
 	recheck(key: PluginRowKey, context: Context): Promise<RecheckAnswer> {
 		return awaitWithContext(
 			this.#turn(async (loaded) => {
-				const { answer, rollout } = await recheck(key, loaded, this.#own);
-				if (rollout !== undefined) this.#pay(rollout, loaded);
+				const { answer, rollout, name } = await recheck(key, loaded, this.#own);
+				// Only what it took: the rechecked plugin's own debt, never another's or a repository's.
+				if (rollout !== undefined)
+					this.#pay(rollout, loaded, { kind: "plugins", names: name === undefined ? [] : [name] });
 				return answer;
 			}, context),
 			context,
@@ -355,7 +357,7 @@ export class PluginChanges {
 				why: error instanceof Error ? error.message : String(error),
 			};
 		}
-		const why = this.#pay(rollout, loaded);
+		const why = this.#pay(rollout, loaded, ALL_OWED);
 		return why === undefined
 			? { kind: "delivered", ...answered, record: rollout.record }
 			: { kind: "owed", ...answered, record: rollout.record, why };
@@ -388,20 +390,25 @@ export class PluginChanges {
 	}
 
 	/**
-	 * Pays what `rollout` delivered of what is owed, by the record of what each kind runs after it; why the first debt
-	 * left is still owed, or `undefined` when none is.
+	 * Pays what `rollout` delivered of what is owed and `paying` covers (the rest stays owed as it was), by the record of
+	 * what each kind runs after it; why the first debt left is still owed, or `undefined` when none is.
 	 */
-	#pay(rollout: AppliedRollout, loaded: Loaded): string | undefined {
+	#pay(rollout: AppliedRollout, loaded: Loaded, paying: Paying): string | undefined {
 		const applied = loaded.applied.value;
 		const rows = loaded.rows();
 		const reasons: string[] = [];
 		const repositories = this.owed.value.repositories.filter(({ repository }) => {
+			if (paying.kind === "plugins") return true;
 			const why = undelivered(rollout, applied, repository);
 			if (why !== undefined) reasons.push(why);
 			return why !== undefined;
 		});
 		const plugins: Record<string, "on" | "off"> = {};
 		for (const [name, owed] of Object.entries(this.owed.value.plugins)) {
+			if (paying.kind === "plugins" && !paying.names.includes(name as PluginName)) {
+				plugins[name] = owed;
+				continue;
+			}
 			// The owed state's keys are the plugin names a switch wrote.
 			const why = notSwitched(rollout, applied, rows.byName(name as PluginName), name, owed);
 			if (why === undefined) continue;
@@ -412,6 +419,15 @@ export class PluginChanges {
 		return reasons[0];
 	}
 }
+
+/**
+ * What a rollout may pay: everything owed (it took everything owed: a switch's, a source's, Apply's), or only the
+ * debts of the plugins it took by name (Check again's: one folder proves nothing of another plugin or a repository).
+ */
+type Paying = { readonly kind: "all" } | { readonly kind: "plugins"; readonly names: readonly PluginName[] };
+
+/** Everything owed: one value. */
+const ALL_OWED: Paying = { kind: "all" };
 
 /**
  * The named plugins a switch can't take by their names now: two folders claim one (no chosen row holds it then), its
@@ -435,6 +451,7 @@ function identityRefusals(
 /** What an identity refusal says. */
 function identityWords(name: string, why: CaptureRefusal): string {
 	switch (why) {
+		// A folder target's alone: a switch captures names, whose scope always answers.
 		case "gone":
 			return `${name} is no longer listed: Apply delivers it`;
 		case "ambiguous":

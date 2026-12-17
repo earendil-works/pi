@@ -37,10 +37,9 @@ function loadedOf(folders: readonly Folder[], applied: AppliedIdentity, seen: Se
 			applyOnly: async (scope, taken, ctx: Context): Promise<AppliedRollout> => {
 				seen.scope = scope;
 				seen.taken = all.filter(taken);
-				// As the selection's hook judges the capture: by the fresh discovery's claims alone.
+				// As the selection's hook judges the capture: the fresh discovery against what ran at the capture.
 				const identity = capturedIn(ctx);
-				const changed =
-					identity === undefined ? undefined : changedIdentity(identity, pluginRows(later, { kinds: {} }));
+				const changed = identity === undefined ? undefined : changedIdentity(identity, later);
 				seen.captured = changed === undefined ? undefined : targetWords(changed);
 				if (seen.captured !== undefined)
 					throw new Error("discovery failed", { cause: new CaptureMoved(seen.captured) });

@@ -3403,7 +3403,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: a targeted apply's discovery is refused when a name it owes is held otherwise now",
 		file: "src/selection-hook.ts",
-		find: "const changed = captured === undefined ? undefined : changedIdentity(captured, pluginRows(sourced, NOTHING_RUN));",
+		find: "const changed = captured === undefined ? undefined : changedIdentity(captured, sourced);",
 		replace: "const changed = captured === undefined ? undefined : undefined;",
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "the folder's other plugin never built",

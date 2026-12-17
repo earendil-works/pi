@@ -1,7 +1,7 @@
 // The identity a targeted apply was made for (target §21, "On and off" and "Plugins"): for each of its targets (a
 // plugin by its name: a switch's owed plugins, Check again on a folder claiming a name; or one folder by its row's
 // key: Check again on a folder claiming none), the folder holding it and the other folders claiming its name, captured
-// from the installed discovery's rows when the apply is asked for. It rides the targeted apply's context, so only that
+// from the installed discovery's rows when the apply is asked for, with what each host kind ran then. It rides the targeted apply's context, so only that
 // apply's discovery checks it, in the selection's hook, before anything is built: a target now held by another folder,
 // claimed by other folders, or by none (its folder emptied, gone, or reused for another plugin) rejects the discovery
 // (`CaptureMoved`), so a targeted apply never ships what it wasn't made for. A target the rows refuse at the capture
@@ -9,20 +9,28 @@
 
 import { type Context, createContextKey, withContextValue } from "@earendil-works/chord/context";
 import type { PluginName, PluginPath, PluginRowKey } from "@earendil-works/p4/v1";
-import type { AppliedFolder } from "./applied-plugins.ts";
-import type { NameScope, PluginRows } from "./plugin-rows.ts";
+import type { AppliedFolder, AppliedIdentity } from "./applied-plugins.ts";
+import { type NameScope, type PluginRows, pluginRows, sameFolder } from "./plugin-rows.ts";
+import type { SelectionSnapshot } from "./plugin-selection.ts";
 
 /** What a targeted apply was made for: a plugin by its name, or one folder by its row's key. */
 export type CaptureTarget =
 	| { readonly kind: "name"; readonly name: PluginName }
 	| { readonly kind: "folder"; readonly key: PluginRowKey };
 
-/** Each target, with the folder holding it and the other folders claiming its name, at the capture. */
-export type CapturedIdentity = readonly {
+/** One target, with the folder holding it and the other folders claiming its name, at the capture. */
+export type CapturedTarget = {
 	readonly target: CaptureTarget;
 	readonly winner: AppliedFolder;
 	readonly claimants: readonly AppliedFolder[];
-}[];
+};
+
+/**
+ * What a targeted apply was made for: each target as captured, and what each host kind ran then (`applied`): the
+ * record a fresh discovery's scopes are judged against, so a folder that names a plugin only now still meets the
+ * folder that runs it.
+ */
+export type CapturedIdentity = { readonly applied: AppliedIdentity; readonly targets: readonly CapturedTarget[] };
 
 /** Why a target is refused: its scope's refusal, or `gone`: a folder no longer listed. */
 export type CaptureRefusal = Extract<NameScope, { kind: "refused" }>["why"] | "gone";
@@ -39,15 +47,15 @@ export type Capture =
 
 /** Captures each of `targets` from `rows` (the installed discovery's, when the apply is asked for). */
 export function capture(targets: readonly CaptureTarget[], rows: PluginRows): Capture {
-	const identity: CapturedIdentity[number][] = [];
+	const captured: CapturedTarget[] = [];
 	for (const target of targets) {
 		const scope = scopeIn(target, rows);
 		// Only a folder's scope is ever gone: a name's always answers.
 		if (scope === undefined) return { kind: "refused", target, why: "gone", plugins: folderOf(target) };
 		if (scope.kind === "refused") return { kind: "refused", target, why: scope.why, plugins: scope.plugins };
-		identity.push({ target, winner: scope.winner, claimants: scope.claimants });
+		captured.push({ target, winner: scope.winner, claimants: scope.claimants });
 	}
-	return { kind: "captured", identity };
+	return { kind: "captured", identity: { applied: rows.applied(), targets: captured } };
 }
 
 /** `target`'s scope in `rows`: a name's, or a folder's alone (`undefined`: the folder is no longer listed). */
@@ -78,12 +86,13 @@ export function capturedIn(context: Context): CapturedIdentity | undefined {
 }
 
 /**
- * The first target of `identity` whose scope in `rows` (a fresh discovery's) differs from the capture: refused, gone,
- * another folder holding it, or other folders claiming it (compared as folders, in any order); `undefined` when each
- * holds.
+ * The first target of `identity` whose scope in `snapshot` (a fresh discovery's, judged against what ran at the
+ * capture: every refusal rule applied again) differs from the capture: refused, gone, another folder holding it, or
+ * other folders claiming it (compared as folders, in any order); `undefined` when each holds.
  */
-export function changedIdentity(identity: CapturedIdentity, rows: PluginRows): CaptureTarget | undefined {
-	for (const captured of identity) {
+export function changedIdentity(identity: CapturedIdentity, snapshot: SelectionSnapshot): CaptureTarget | undefined {
+	const rows = pluginRows(snapshot, identity.applied);
+	for (const captured of identity.targets) {
 		const scope = scopeIn(captured.target, rows);
 		if (scope === undefined || scope.kind === "refused" || !sameFolder(scope.winner, captured.winner))
 			return captured.target;
@@ -101,11 +110,6 @@ export class CaptureMoved extends Error {}
 export function captureMoved(error: unknown): boolean {
 	for (let at: unknown = error; at instanceof Error; at = at.cause) if (at instanceof CaptureMoved) return true;
 	return false;
-}
-
-/** Whether two folders are the same: their Chord name, root and real path. */
-function sameFolder(a: AppliedFolder, b: AppliedFolder): boolean {
-	return a.plugin === b.plugin && a.root === b.root && a.dir === b.dir;
 }
 
 /** A folder as one key, for a set of folders: its Chord name, root and real path. */
