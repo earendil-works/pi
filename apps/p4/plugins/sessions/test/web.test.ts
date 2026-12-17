@@ -1,6 +1,6 @@
 // The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store: Pi's session
 // defaults in their Settings part, each row applied at once and stored (a folder picked in the folder picker: Browse…
-// and a subfolder; people from above not seeing new sessions; one run, on the phone, where the form's late model line moves the
+// and a subfolder, the keyboard marking the folder's and the model's whole rows; people from above not seeing new sessions; one run, on the phone, where the form's late model line moves the
 // controls below it), a change writing only
 // its own field (another editor's change to a field left alone stays), and two pages changing different fields at once
 // both keeping theirs (a change carries only its field, merged in the store's commit). Skipped without
@@ -57,6 +57,26 @@ function formDrawn(browser: Browser): Promise<void> {
 const FOLDER = "[data-sessions-defaults] [data-sessions-location]";
 
 /** Pi's defaults in `w`'s store now. */
+/** The defaults' model row's trigger. */
+const MODEL_TRIGGER = "[data-sessions-defaults] [data-providers-model-trigger]";
+
+/** What a row whose trigger has the keyboard's focus shows: no ring on the trigger, a halo over the row, inset. */
+const ROW_MARKED = ["none", "solid", true, true];
+
+/**
+ * How the row of `trigger` shows with the keyboard's focus on it: the trigger's own outline, its stretched mark's
+ * outline, whether the mark is as wide as the row's item, and whether the mark's outline is inset.
+ */
+async function rowMarks(browser: Browser, trigger: string): Promise<unknown> {
+	await browser.evaluate(`document.querySelector(${JSON.stringify(trigger)}).focus({ focusVisible: true })`);
+	return browser.evaluate(`(() => {
+		const trigger = document.querySelector(${JSON.stringify(trigger)});
+		const mark = getComputedStyle(trigger, "::after");
+		return [getComputedStyle(trigger).outlineStyle, mark.outlineStyle,
+			mark.width === trigger.closest("li").clientWidth + "px", parseFloat(mark.outlineOffset) < 0];
+	})()`);
+}
+
 async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 	const store = await w.page.server.host.get(DefaultsStore, {}, context);
 	return (await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context)).items[0];
@@ -76,6 +96,10 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector(${JSON.stringify(FOLDER)}).textContent`),
 				"Scratch folder · This device",
 			);
+			// The folder's and the model's rows are what the keyboard marks: Elanor's halo over the whole row (its item),
+			// inset, and no ring around the value.
+			for (const trigger of [FOLDER, MODEL_TRIGGER])
+				assert.deepEqual(await rowMarks(browser, trigger), ROW_MARKED, trigger);
 			await browseTo(browser, FOLDER, "~/code");
 			await eventually(
 				() => piDefaults(w, defaults),
