@@ -1,4 +1,4 @@
-/* Session Settings detail headers and MCP list labels. */
+/* Session Settings detail headers and row labels with their own action. */
 
 .head {
 	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
@@ -37,6 +37,6 @@
 }
 
 /* A row already provides the inset for its title and description. */
-.mcpServerName[data-density="compact"] {
+.inlineName {
 	padding-inline: 0;
 }

@@ -8,6 +8,7 @@ import { type KindName, NAME_MAX, type PluginName, type ThingId, type WorkspaceI
 import {
 	type Action,
 	ArrowBackIcon,
+	ChevronLeftIcon,
 	ChevronRightIcon,
 	type MakeState,
 	Recommended,
@@ -38,8 +39,18 @@ import {
 	usePluginInfo,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ComponentProps,
+	type ComponentType,
+	type KeyboardEvent,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { interfaceOffers, isFolded, type Offer, type Offered, offersOf, type ThingChoice } from "./add-offers.ts";
+import type { AddThingPane as AddThingPaneComponent } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import makeStyles from "./make-step.module.css";
@@ -134,6 +145,42 @@ export function AddThing({
 	);
 }
 
+type AddPaneProps = ComponentProps<typeof AddThingPaneComponent>;
+
+/** Reuses the add sheet's offers and forms in a page whose steps live in the host's route. */
+export function AddThingPane({ workspace, kind, onAdded, ...pane }: AddPaneProps) {
+	const live = useRef(false);
+	useLayoutEffect(() => {
+		live.current = true;
+		return () => {
+			live.current = false;
+		};
+	}, []);
+	return (
+		<OffersHold kind={kind} workspace={workspace}>
+			{(offers, elsewhere, planned) => (
+				<div data-things-add-thing={workspace} data-things-held={offers === undefined ? undefined : ""}>
+					<Steps
+						close={pane.onBack}
+						elsewhere={elsewhere}
+						instead={undefined}
+						key={pane.chosen ?? pane.group ?? workspace}
+						kind={kind}
+						offers={offers}
+						onAdded={(added) => {
+							if (live.current) onAdded(added);
+						}}
+						pane={pane}
+						planned={planned}
+						start={undefined}
+						workspace={workspace}
+					/>
+				</div>
+			)}
+		</OffersHold>
+	);
+}
+
 /**
  * The sheet's steps over `offers` (`undefined` while they load): the list, or a kind's make step (a kind made
  * elsewhere: `instead`'s or `elsewhere`'s way to it). The sheet makes once at a time, whatever step shows: its one
@@ -149,6 +196,7 @@ function Steps({
 	elsewhere,
 	close,
 	onAdded,
+	pane,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
@@ -160,6 +208,7 @@ function Steps({
 	readonly elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined;
 	readonly close: () => void;
 	readonly onAdded: (added: Added) => void;
+	readonly pane?: Omit<AddPaneProps, "workspace" | "kind" | "onAdded">;
 }) {
 	const { t } = useMessages(page);
 	// The sheet's one action, on the workspace whose Make the steps call (held here as well: the same reference), so a
@@ -174,16 +223,29 @@ function Steps({
 	// entry if it navigates).
 	const choose = (offer: Offer) => {
 		const open = instead?.get(offer.kind) ?? elsewhere?.get(offer.kind)?.open;
-		if (open === undefined) setChosen(offer);
-		else open(workspace);
+		if (open !== undefined) open(workspace);
+		else if (pane !== undefined) pane.onChoose(offer.kind);
+		else setChosen(offer);
 	};
 	// The interface row picked in More (its name and heading), its kinds the step shown, as `offers` lists them now (and
 	// the step a make step's back returns to).
-	const [group, setGroup] = useState<Group | undefined>(undefined);
+	const [sheetGroup, setGroup] = useState<Group | undefined>(undefined);
+	const text = useMessageText();
+	const headings = useRegistry(InterfaceHeadings);
+	const interfaces = useKindsData(["interfaces"])?.interfaces;
+	const groupHeading =
+		pane?.group === undefined || headings === undefined
+			? undefined
+			: headingOf(headings, pane.group, interfaces?.[pane.group]?.plugin);
+	const group =
+		pane?.group === undefined
+			? sheetGroup
+			: { name: pane.group, title: groupHeading === undefined ? pane.group : text(groupHeading.title) };
 	// The search's words and whether Configuration is open, kept across the steps.
 	const [query, setQuery] = useState("");
 	const [unfolded, setUnfolded] = useState(false);
-	const offered = start === undefined ? undefined : offers?.find((each) => each.kind === start.kind);
+	const wanted = start?.kind ?? pane?.chosen;
+	const offered = wanted === undefined ? undefined : offers?.find((each) => each.kind === wanted);
 	// `start`'s kind is chosen once it is offered (`makes` and the kinds view come in a moment after the sheet).
 	const [started, setStarted] = useState(false);
 	if (!started && offered !== undefined) {
@@ -193,12 +255,15 @@ function Steps({
 	if (chosen !== undefined)
 		return (
 			<MakeStep
+				inPane={pane !== undefined}
 				back={
-					start !== undefined
-						? { label: t("cancel"), go: close }
-						: group !== undefined
-							? { label: group.title, go: () => setChosen(undefined) }
-							: { label: t("allKinds"), go: () => setChosen(undefined) }
+					pane !== undefined
+						? { label: group?.title ?? pane.backLabel, go: pane.onBack }
+						: start !== undefined
+							? { label: t("cancel"), go: close }
+							: group !== undefined
+								? { label: group.title, go: () => setChosen(undefined) }
+								: { label: t("allKinds"), go: () => setChosen(undefined) }
 				}
 				action={action}
 				held={made}
@@ -214,11 +279,18 @@ function Steps({
 			/>
 		);
 	// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
-	if (start !== undefined) return offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>;
+	if (wanted !== undefined)
+		return (
+			<>
+				{pane === undefined ? null : <PaneBack label={group?.title ?? pane.backLabel} onBack={pane.onBack} />}
+				{offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>}
+			</>
+		);
 	if (group !== undefined)
 		return (
 			<GroupStep
-				back={() => setGroup(undefined)}
+				back={pane?.onBack ?? (() => setGroup(undefined))}
+				backLabel={pane?.backLabel}
 				group={group}
 				kind={kind}
 				offers={offers}
@@ -233,7 +305,7 @@ function Steps({
 			planned={planned}
 			onChoose={choose}
 			onFold={() => setUnfolded(!unfolded)}
-			onGroup={setGroup}
+			onGroup={pane === undefined ? setGroup : (group) => pane.onGroup(group.name)}
 			query={query}
 			setQuery={setQuery}
 			unfolded={unfolded}
@@ -418,6 +490,7 @@ function GroupStep({
 	group,
 	offers,
 	back,
+	backLabel,
 	onChoose,
 }: {
 	readonly workspace: WorkspaceId;
@@ -425,6 +498,7 @@ function GroupStep({
 	readonly group: Group;
 	readonly offers: readonly Offer[] | undefined;
 	readonly back: () => void;
+	readonly backLabel?: string;
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
@@ -438,11 +512,15 @@ function GroupStep({
 	const plugins = usePluginInfo(useMemo(() => pluginsOf(kinds), [kinds]));
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
-			<div>
-				<Button data-things-interface-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back}>
-					{t("allKinds")}
-				</Button>
-			</div>
+			{backLabel === undefined ? (
+				<div>
+					<Button data-things-interface-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back}>
+						{t("allKinds")}
+					</Button>
+				</div>
+			) : (
+				<PaneBack label={backLabel} onBack={back} />
+			)}
 			<Heading level={4}>{group.title}</Heading>
 			<RowList>
 				{kinds.map((offer) => {
@@ -562,6 +640,7 @@ function MakeStep({
 	offer,
 	overrides,
 	back,
+	inPane,
 	action,
 	held: madeAlready,
 	onAdded,
@@ -570,6 +649,7 @@ function MakeStep({
 	readonly offer: Offer;
 	readonly overrides: ThingId | undefined;
 	readonly back: { readonly label: string; readonly go: () => void };
+	readonly inPane: boolean;
 	/** The sheet's one action: a make out holds Make on every step. */
 	readonly action: Action;
 	/** A make succeeded already (what it made is opening): no other goes out. */
@@ -612,7 +692,7 @@ function MakeStep({
 	// out, none succeeded).
 	const atOnce = useRef(false);
 	useEffect(() => {
-		if (form !== false || blocked || atOnce.current) return;
+		if (inPane || form !== false || blocked || atOnce.current) return;
 		atOnce.current = true;
 		run({});
 	});
@@ -627,11 +707,15 @@ function MakeStep({
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	return (
 		<div className={makeStyles.step} data-things-make-step={offer.kind}>
-			<div>
-				<Button data-things-make-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back.go}>
-					{back.label}
-				</Button>
-			</div>
+			{inPane ? (
+				<PaneBack label={back.label} onBack={back.go} />
+			) : (
+				<div>
+					<Button data-things-make-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back.go}>
+						{back.label}
+					</Button>
+				</div>
+			)}
 			<div className={makeStyles.head}>
 				<span className={makeStyles.kindIcon}>
 					<Icon />
@@ -663,6 +747,22 @@ function MakeStep({
 					{t("make")}
 				</Button>
 			</div>
+		</div>
+	);
+}
+
+function PaneBack({ label, onBack }: { readonly label: string; readonly onBack: () => void }) {
+	return (
+		<div>
+			<Button
+				data-things-add-back=""
+				density="compact"
+				hierarchy="tertiary"
+				iconStart={<ChevronLeftIcon />}
+				onClick={onBack}
+			>
+				{label}
+			</Button>
 		</div>
 	);
 }

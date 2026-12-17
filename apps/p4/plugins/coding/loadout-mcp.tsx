@@ -25,10 +25,12 @@ import {
 	useNames,
 	useRegistry,
 	useThing,
+	useWatch,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ThingPages } from "@earendil-works/p4/v1/web/kit";
+import { McpToolList, McpToolsNavigation, useSessionFileServerNames } from "@earendil-works/p4/v1/web/mcp";
 import type { ReactNode } from "react";
 import { LoadoutHeader } from "./loadout-header.tsx";
 import styles from "./loadout-pane.module.css";
@@ -40,20 +42,27 @@ const SERVER_READ = ["status", "tools"] as const;
 const NO_READ = [] as const;
 const FILES = { kind: "thing", name: MCP_FILES_KIND } as const;
 
-/** Opens the MCP category and counts its enabled Settings servers. */
+/** Opens the MCP category and counts the servers enabled in this session. */
 export function McpSettingsRow({ session, onChoose }: { readonly session: SessionId; readonly onChoose: () => void }) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const pages = useRegistry(ThingPages);
 	const servers = useManagedThings(session, { kind: McpServerKind });
-	if (pages?.get(McpServerKind.name) === undefined) return null;
-	const enabled = servers.kind === "ready" ? servers.rows.filter(serverApplies).length : undefined;
+	const installed = pages?.get(McpServerKind.name) !== undefined;
+	const files = useSessionFileServerNames(installed ? session : undefined);
+	if (!installed) return null;
+	let value: string | undefined;
+	if (servers.kind === "ready") {
+		const enabled = new Set(servers.rows.filter(serverApplies).map((row) => row.name));
+		for (const name of files) enabled.add(name);
+		value = enabled.size.toLocaleString(locale);
+	}
 	return (
 		<ValueRow
 			data={{ "data-loadout-mcp": "" }}
 			Icon={LanIcon}
 			label={t("loadoutMcp")}
 			onChoose={onChoose}
-			value={enabled === undefined ? undefined : String(enabled)}
+			value={value}
 		/>
 	);
 }
@@ -98,7 +107,7 @@ export function McpSettingsList({
 				const place = from === null ? undefined : places.get(from);
 				const source =
 					from === null
-						? t("loadoutMcpFromHere")
+						? t("loadoutFromHere")
 						: place === undefined
 							? t("loadoutInherited")
 							: t("loadoutFrom", place);
@@ -144,15 +153,17 @@ export function McpSettingsList({
 	);
 }
 
-/** Shows the server in the pane. An inherited server is read-only here, with editing at its source when allowed. */
+/** Shows the server or its tools. An inherited server is edited only at its source. */
 export function McpServerDetail({
 	session,
 	thing,
 	onBack,
+	screen,
 }: {
 	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly onBack: () => void;
+	readonly screen: { readonly kind: "server"; readonly onTools: () => void } | { readonly kind: "tools" };
 }) {
 	const { t } = useMessages(messages);
 	const { t: mcp } = useMessages(mcpMessages);
@@ -168,7 +179,15 @@ export function McpServerDetail({
 	// A disabled server cannot be held here. A reader let in at its source can still inspect it there.
 	const readAt = server?.hidden === true ? ownerAt : session;
 	const reading = useThing(McpServerKind, readAt ?? session, readAt === undefined ? undefined : serverId, NO_READ);
-	const atOwner = useThing(McpServerKind, ownerAt ?? session, ownerAt === undefined ? undefined : serverId, NO_READ);
+	const read = reading.kind === "ready" ? reading.held.can.read : undefined;
+	const showTools = screen.kind === "tools";
+	const tools = useWatch(showTools ? read?.tools : undefined);
+	const atOwner = useThing(
+		McpServerKind,
+		ownerAt ?? session,
+		showTools || ownerAt === undefined ? undefined : serverId,
+		NO_READ,
+	);
 	const editableAtOwner = atOwner.kind === "ready" && atOwner.held.can.edit !== undefined;
 	let details: ReactNode;
 	let status: ReactNode;
@@ -179,23 +198,31 @@ export function McpServerDetail({
 		(server !== undefined && readAt !== undefined && reading.kind === "loading")
 	) {
 		details = <RowNote>{t("loading")}</RowNote>;
-	} else if (readAt !== undefined && reading.kind === "ready" && reading.held.can.read !== undefined) {
-		status = <ThingPart part="Status" thing={thing} workspace={readAt} />;
-		details = <ThingPart part="Settings" readOnly={server?.from !== null} thing={thing} workspace={readAt} />;
+	} else if (readAt !== undefined && read !== undefined) {
+		if (screen.kind === "tools") {
+			details = tools === undefined ? <RowNote>{t("loading")}</RowNote> : <McpToolList tools={tools} />;
+		} else {
+			status = <ThingPart part="Status" thing={thing} workspace={readAt} />;
+			details = (
+				<McpToolsNavigation.Provider value={screen.onTools}>
+					<ThingPart part="Settings" readOnly={server?.from !== null} thing={thing} workspace={readAt} />
+				</McpToolsNavigation.Provider>
+			);
+		}
 	} else details = <RowNote>{t("notAvailable")}</RowNote>;
 	return (
 		<>
 			<LoadoutHeader
 				Icon={PlugConnectIcon}
-				backLabel={t("loadoutMcp")}
+				backLabel={showTools ? (server?.name ?? mcp("kindTitle")) : t("loadoutMcp")}
 				onBack={onBack}
 				status={status}
-				subtitle={ownerName === undefined ? undefined : t("loadoutFrom", ownerName)}
-				title={server?.name ?? mcp("kindTitle")}
+				subtitle={showTools || ownerName === undefined ? undefined : t("loadoutFrom", ownerName)}
+				title={showTools ? mcp("tools") : (server?.name ?? mcp("kindTitle"))}
 			/>
 			{server?.hidden ? <RowNote>{t("hiddenHere")}</RowNote> : null}
 			{details}
-			{ownerAt !== undefined && ownerName !== undefined && editableAtOwner ? (
+			{!showTools && ownerAt !== undefined && ownerName !== undefined && editableAtOwner ? (
 				<div>
 					<ButtonLink
 						data-loadout-mcp-edit-source=""
@@ -297,7 +324,7 @@ function ServerRow({
 			label={
 				row.letIn && row.available ? (
 					<Button
-						className={styles.mcpServerName}
+						className={styles.inlineName}
 						data-loadout-mcp-open=""
 						density="compact"
 						hierarchy="tertiary"

@@ -43,7 +43,11 @@ describe("MCP servers in session Settings", { skip: BROWSER_SKIP }, () => {
 					const serverRow = `[data-loadout-mcp-server="${global.thing}"]`;
 					const toggle = `[data-loadout-mcp-switch="${global.thing}"]`;
 					const fromGlobal = `[data-loadout-mcp-source][aria-label="From Global"] ${serverRow}`;
-					await openMcp([w.pi, w.p3, w.deployFix]);
+					const overviewRow = "[data-loadout-mcp]";
+					const overviewValue = `${overviewRow} > span:last-child > span:first-child`;
+					await w.page.open(pathTo([w.pi, w.p3, w.deployFix], "/-/~side/pi.coding.loadout?app=pi.coding.app"));
+					await browser.wait(`document.querySelector('${overviewValue}')?.textContent === '3'`);
+					await browser.click(overviewRow);
 					await browser.wait(`document.querySelector('${fromGlobal}')?.textContent.includes('1 tool')`);
 					const localRow = `[aria-label="From here"] [data-loadout-mcp-server="${local.thing}"]`;
 					await browser.wait(
@@ -92,6 +96,27 @@ describe("MCP servers in session Settings", { skip: BROWSER_SKIP }, () => {
 							await browser.evaluate(`document.querySelector('[data-mcp-save]') !== null`),
 							thing === local.thing,
 						);
+						if (thing === global.thing) {
+							await browser.click("[data-mcp-tools-open]");
+							await browser.wait(
+								`document.querySelector('[data-coding-loadout="mcp-tools"] [data-mcp-tool="echo"]') !== null`,
+							);
+							assert.equal(await browser.text("[data-loadout-header] h2"), "Tools");
+							assert.equal(await browser.text("[data-loadout-back]"), "Shared server");
+							assert.equal(
+								await browser.evaluate(`location.pathname.endsWith('/mcp/server/${thing}/tools')`),
+								true,
+							);
+							assert.equal(
+								await browser.evaluate(`document.querySelector('[data-sheet-frame]') === null`),
+								true,
+							);
+							await browser.click("[data-loadout-back]");
+							await browser.wait(
+								`document.querySelector('[data-coding-loadout="mcp-server"] [data-mcp-tools-open]') !== null`,
+							);
+							assert.equal(await browser.text("[data-loadout-header] h2"), "Shared server");
+						}
 						await browser.click("[data-loadout-back]");
 						await browser.wait(`document.querySelector('[data-loadout-mcp-list]') !== null`);
 						assert.equal(await browser.evaluate("location.href"), location);
@@ -108,6 +133,15 @@ describe("MCP servers in session Settings", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`document.querySelector('${toggle}[aria-checked="false"]') !== null`);
 					assert.match(await browser.text(fromGlobal), /Disabled here/);
 					assert.equal(await browser.evaluate("location.href"), location);
+					await browser.click("[data-loadout-back]");
+					await browser.wait(`document.querySelector('${overviewValue}')?.textContent === '2'`);
+					assert.equal(
+						await browser.evaluate(`(() => {
+							const value = document.querySelector('${overviewValue}');
+							return getComputedStyle(value).whiteSpace === 'nowrap' && value.scrollWidth <= value.clientWidth;
+						})()`),
+						true,
+					);
 					await openMcp([w.pi, w.loose]);
 					await browser.wait(`document.querySelector('${toggle}[aria-checked="true"]') !== null`);
 					await openMcp([w.pi, w.p3, w.deployFix]);

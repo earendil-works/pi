@@ -1,7 +1,10 @@
 // The session's Settings side view, with a summary and one detail at a time.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { idOf, type SessionId, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
+import { idOf, type SessionId, type ThingListRow } from "@earendil-works/p4/v1";
+import { PortsKind, messages as portMessages } from "@earendil-works/p4/v1/ports";
+import { ModelProviderV5, messages as providerMessages } from "@earendil-works/p4/v1/providers";
+import { SubagentToolsKind, messages as subagentMessages } from "@earendil-works/p4/v1/subagents";
 import { CODING_TOOLS, type CodingTool, CodingToolsKind, messages as toolsMessages } from "@earendil-works/p4/v1/tools";
 import {
 	BuildIcon,
@@ -9,15 +12,14 @@ import {
 	ErrorLine,
 	type Held,
 	LanIcon,
-	LayersIcon,
 	overrideStateOf,
-	plugin,
-	type RouteShape,
 	RowHeading,
 	RowList,
 	RowNote,
+	SettingsIcon,
 	SwitchRow,
 	useAction,
+	useLinks,
 	useLocate,
 	useMakeIn,
 	useManagedThings,
@@ -28,46 +30,23 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type SidePartProps, sidePart } from "@earendil-works/p4/v1/web/transcript";
+import { SessionSettingsPart } from "./contract.web.ts";
+import { PortForwardSettingsScreen, PortForwardsSettingsRow, PortForwardsSettingsScreen } from "./loadout-forwards.tsx";
 import { LoadoutHeader } from "./loadout-header.tsx";
+import { KnowledgeRows, KnowledgeScreen } from "./loadout-knowledge.tsx";
+import { LocationSettingsRow, LocationSettingsScreen } from "./loadout-location.tsx";
 import { McpFilesDetail, McpServerDetail, McpSettingsList, McpSettingsRow } from "./loadout-mcp.tsx";
 import { McpSettingsMake } from "./loadout-mcp-make.tsx";
+import { ModelSettingsRow, ModelSettingsScreen } from "./loadout-model.tsx";
+import {
+	ModelProviderSettingsScreen,
+	ModelProvidersSettingsRow,
+	ModelProvidersSettingsScreen,
+} from "./loadout-providers.tsx";
+import { type LoadoutPage, loadoutRoute } from "./loadout-route.ts";
+import { SubagentsSettingsRow, SubagentsSettingsScreen } from "./loadout-subagents.tsx";
+import { SessionMakeScreen, SessionWorkspaceRows, SessionWorkspaceScreen } from "./loadout-workspace.tsx";
 import { messages } from "./messages.ts";
-
-type LoadoutPage =
-	| { readonly kind: "overview" | "coding-tools" | "mcp" | "mcp-new" | "mcp-files" }
-	| { readonly kind: "mcp-server"; readonly thing: ThingId };
-
-/** Loadout's address inside one session tab. */
-const loadoutRoute: RouteShape<LoadoutPage> = {
-	parse: (piece) => {
-		if (piece.length === 0) return { value: { kind: "overview" }, inner: [] };
-		if (piece.length === 1 && (piece[0] === "coding-tools" || piece[0] === "mcp")) {
-			return { value: { kind: piece[0] }, inner: [] };
-		}
-		if (piece[0] !== "mcp") return undefined;
-		if (piece.length === 2 && piece[1] === "new") return { value: { kind: "mcp-new" }, inner: [] };
-		if (piece.length === 2 && piece[1] === "files") return { value: { kind: "mcp-files" }, inner: [] };
-		// Thing ids are opaque nonempty segments. The detail checks the kind and access at this session.
-		if (piece.length === 3 && piece[1] === "server" && piece[2]) {
-			return { value: { kind: "mcp-server", thing: piece[2] as ThingId }, inner: [] };
-		}
-		return undefined;
-	},
-	format: (value) => {
-		switch (value.kind) {
-			case "overview":
-				return [];
-			case "mcp-new":
-				return ["mcp", "new"];
-			case "mcp-files":
-				return ["mcp", "files"];
-			case "mcp-server":
-				return ["mcp", "server", value.thing];
-			default:
-				return [value.kind];
-		}
-	},
-};
 
 /** All levels of Session Settings remain in the same side tab. */
 function LoadoutPane(props: SidePartProps<LoadoutPage>) {
@@ -82,16 +61,188 @@ function LoadoutPane(props: SidePartProps<LoadoutPage>) {
 function LoadoutScreen({ session, route }: SidePartProps<LoadoutPage>) {
 	const { t } = useMessages(messages);
 	const { t: toolsText } = useMessages(toolsMessages);
-	const overview = () => route.go({ kind: "overview" });
+	const { t: ports } = useMessages(portMessages);
+	const { t: providers } = useMessages(providerMessages);
+	const { t: subagents } = useMessages(subagentMessages);
+	const links = useLinks();
+	const overview = () => route.replace({ kind: "overview" });
 	const returnToMcp = () => route.replace({ kind: "mcp" });
-	switch (route.value.kind) {
+	const toPorts = () => route.replace({ kind: "port-forwards" });
+	const toProviders = () => route.replace({ kind: "providers" });
+	const page = route.value;
+	const settings = t("settings");
+	switch (page.kind) {
 		case "overview":
 			return (
 				<>
+					<RowHeading>{t("settingsThinksWith")}</RowHeading>
+					<RowList>
+						<ModelSettingsRow onOpen={() => route.go({ kind: "model" })} session={session} />
+						<ModelProvidersSettingsRow onOpen={() => route.go({ kind: "providers" })} session={session} />
+					</RowList>
 					<RowHeading>{t("loadoutCanUse")}</RowHeading>
-					<CodingToolsPane session={session} route={route} />
+					<RowList>
+						<CodingToolsPane session={session} route={route} />
+						<McpSettingsRow onChoose={() => route.go({ kind: "mcp" })} session={session} />
+						<SubagentsSettingsRow onOpen={() => route.go({ kind: "subagents" })} session={session} />
+					</RowList>
+					<RowHeading>{t("settingsKnows")}</RowHeading>
+					<RowList>
+						<KnowledgeRows onOpen={(kind) => route.go({ kind })} session={session} />
+					</RowList>
+					<RowHeading>{t("settingsWorksOn")}</RowHeading>
+					<RowList>
+						<LocationSettingsRow onOpen={() => route.go({ kind: "location" })} session={session} />
+						<PortForwardsSettingsRow onOpen={() => route.go({ kind: "port-forwards" })} session={session} />
+					</RowList>
+					<SessionWorkspaceRows onOpen={route.go} />
 				</>
 			);
+		case "model":
+			return <ModelSettingsScreen backLabel={settings} onBack={overview} session={session} />;
+		case "providers":
+			return (
+				<ModelProvidersSettingsScreen
+					backLabel={settings}
+					onBack={overview}
+					onNew={() => route.go({ kind: "make", scope: "providers" })}
+					onProvider={(thing) => route.go({ kind: "provider", thing })}
+					session={session}
+				/>
+			);
+		case "provider":
+		case "provider-section":
+			return (
+				<ModelProviderSettingsScreen
+					backLabel={providers("modelProviders")}
+					onBack={
+						page.kind === "provider" ? toProviders : () => route.replace({ kind: "provider", thing: page.thing })
+					}
+					onSection={(section) => route.go({ kind: "provider-section", thing: page.thing, section })}
+					section={page.kind === "provider-section" ? page.section : undefined}
+					session={session}
+					thing={page.thing}
+				/>
+			);
+		case "subagents":
+			return (
+				<SubagentsSettingsScreen
+					backLabel={settings}
+					onBack={overview}
+					onMake={() => route.go({ kind: "make", scope: "subagents", chosen: SubagentToolsKind.name })}
+					session={session}
+				/>
+			);
+		case "location":
+			return <LocationSettingsScreen backLabel={settings} onBack={overview} session={session} />;
+		case "port-forwards":
+			return (
+				<PortForwardsSettingsScreen
+					backLabel={settings}
+					onBack={overview}
+					onForward={(machine, forward) => route.go({ kind: "port-forward", machine, forward })}
+					onMake={() => route.go({ kind: "make", scope: "port-forwards", chosen: PortsKind.name })}
+					session={session}
+				/>
+			);
+		case "port-forward":
+			return (
+				<PortForwardSettingsScreen
+					backLabel={ports("kindTitle")}
+					forward={page.forward}
+					machine={page.machine}
+					onBack={toPorts}
+					session={session}
+				/>
+			);
+		case "instructions":
+		case "agents-files":
+		case "skills":
+		case "templates":
+			return (
+				<KnowledgeScreen
+					onBack={overview}
+					onMade={route.replace}
+					onOpen={route.go}
+					page={{ kind: page.kind }}
+					session={session}
+				/>
+			);
+		case "knowledge-thing":
+		case "knowledge-make":
+			return (
+				<KnowledgeScreen
+					onBack={() =>
+						route.replace(
+							page.kind === "knowledge-make" && page.category === "instructions" && page.overrides !== undefined
+								? { kind: "knowledge-thing", category: page.category, thing: page.overrides }
+								: { kind: page.category },
+						)
+					}
+					onMade={route.replace}
+					onOpen={route.go}
+					page={page}
+					session={session}
+				/>
+			);
+		case "disabled":
+		case "things":
+		case "share":
+		case "manage":
+		case "thing": {
+			const parent =
+				page.kind === "thing" || page.kind === "disabled"
+					? "things"
+					: page.kind === "things"
+						? "manage"
+						: "overview";
+			return (
+				<SessionWorkspaceScreen
+					onBack={() => route.replace({ kind: parent })}
+					onNew={() => route.go({ kind: "make", scope: "things" })}
+					onOpen={route.go}
+					page={page.kind === "thing" ? { kind: page.kind, thing: page.thing } : { kind: page.kind }}
+					session={session}
+				/>
+			);
+		}
+		case "make": {
+			const scope = {
+				things: { label: t("settingsThings"), filter: undefined },
+				providers: { label: providers("modelProviders"), filter: ModelProviderV5 },
+				"port-forwards": { label: ports("kindTitle"), filter: PortsKind },
+				subagents: { label: subagents("kindTitle"), filter: SubagentToolsKind },
+			}[page.scope];
+			const back =
+				page.chosen !== undefined && (page.scope === "things" || page.scope === "providers")
+					? { ...page, chosen: undefined }
+					: ({ kind: page.scope } as const);
+			return (
+				<SessionMakeScreen
+					backLabel={scope.label}
+					chosen={page.chosen}
+					filter={scope.filter}
+					group={page.group}
+					onAdded={(added) => {
+						if (added.kind === "workspace") links.replace(added);
+						else if (page.scope === "things") route.replace({ kind: "thing", thing: added.thing });
+						else if (page.scope === "providers") route.replace({ kind: "provider", thing: added.thing });
+						else route.replace({ kind: page.scope });
+					}}
+					onBack={() =>
+						route.replace(
+							page.group !== undefined && page.chosen === undefined ? { kind: "make", scope: page.scope } : back,
+						)
+					}
+					onChoose={(chosen) => route.go({ ...page, chosen })}
+					onGroup={(group) => route.go({ ...page, group })}
+					session={session}
+					stepBackLabel={
+						page.scope === "things" || page.scope === "providers" ? t("settingsNewHere") : scope.label
+					}
+				/>
+			);
+		}
 		case "coding-tools":
 			return (
 				<>
@@ -136,7 +287,23 @@ function LoadoutScreen({ session, route }: SidePartProps<LoadoutPage>) {
 				</>
 			);
 		case "mcp-server":
-			return <McpServerDetail onBack={returnToMcp} session={session} thing={route.value.thing} />;
+			return (
+				<McpServerDetail
+					onBack={returnToMcp}
+					screen={{ kind: "server", onTools: () => route.go({ kind: "mcp-tools", thing: page.thing }) }}
+					session={session}
+					thing={page.thing}
+				/>
+			);
+		case "mcp-tools":
+			return (
+				<McpServerDetail
+					onBack={() => route.replace({ kind: "mcp-server", thing: page.thing })}
+					screen={{ kind: "tools" }}
+					session={session}
+					thing={page.thing}
+				/>
+			);
 		case "mcp-files":
 			return <McpFilesDetail onBack={returnToMcp} session={session} />;
 	}
@@ -155,7 +322,7 @@ const TOOL_LABEL = {
 
 /** Reads the effective coding tools at the session and opens their detail within the Settings tab. */
 function CodingToolsPane({ session, route }: Pick<SidePartProps<LoadoutPage>, "session" | "route">) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const { t: toolsText } = useMessages(toolsMessages);
 	const names = useNames();
 	const listed = useManagedThings(session, { kind: CodingToolsKind });
@@ -184,25 +351,17 @@ function CodingToolsPane({ session, route }: Pick<SidePartProps<LoadoutPage>, "s
 	const note = t(loading ? "loading" : empty ? "loadoutNoTools" : "notAvailable");
 	if (route.value.kind === "overview") {
 		return (
-			<RowList>
-				<ValueRow
-					data={{ "data-loadout-coding-tools": "" }}
-					description={tools.kind === "ready" ? undefined : note}
-					Icon={BuildIcon}
-					label={toolsText("kindTitle")}
-					onChoose={() => route.go({ kind: "coding-tools" })}
-					value={
-						tools.kind === "ready"
-							? t(
-									"loadoutEnabledCount",
-									CODING_TOOLS.length - tools.held.data.disabled.length,
-									CODING_TOOLS.length,
-								)
-							: undefined
-					}
-				/>
-				<McpSettingsRow onChoose={() => route.go({ kind: "mcp" })} session={session} />
-			</RowList>
+			<ValueRow
+				data={{ "data-loadout-coding-tools": "" }}
+				Icon={BuildIcon}
+				label={toolsText("kindTitle")}
+				onChoose={() => route.go({ kind: "coding-tools" })}
+				value={
+					tools.kind === "ready"
+						? (CODING_TOOLS.length - tools.held.data.disabled.length).toLocaleString(locale)
+						: t(loading ? "loading" : empty ? "loadoutNoneActive" : "notAvailable")
+				}
+			/>
 		);
 	}
 	if (error !== undefined) return <ErrorLine text={error} />;
@@ -313,11 +472,11 @@ function CodingToolsDetail({
 	);
 }
 
-/** Settings opens as a single view from a session's Add a view menu. */
+/** Settings opens as a single view inside the session. */
 export const loadoutPart = sidePart({
-	token: plugin("pi.coding").sidePart<LoadoutPage>("loadout"),
+	token: SessionSettingsPart,
 	title: messages.message("settings"),
-	icon: LayersIcon,
+	icon: SettingsIcon,
 	component: LoadoutPane,
 	route: loadoutRoute,
 });

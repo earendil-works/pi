@@ -44,10 +44,16 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentProps } from "react";
-import { AddThing as AddThingView } from "./add-thing.tsx";
+import { AddThingPane as AddThingPaneView, AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ConfirmPopover as ConfirmPopoverView } from "./confirm-popover.tsx";
-import { TargetCommands } from "./contract.web.ts";
+import {
+	AddThingPane,
+	TargetCommands,
+	ThingRowActions,
+	ThingSettingsPane,
+	WorkspaceSettingsPane,
+} from "./contract.web.ts";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
 import { GroupScreen } from "./group-view.tsx";
@@ -68,8 +74,10 @@ import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
 import { TargetCommandsView, targetCommands } from "./target-commands.tsx";
+import { ThingRowActionsView } from "./thing-row-sheet.tsx";
+import { ThingSettings } from "./thing-settings.tsx";
 import { TitleRow as TitleRowView } from "./title-row.tsx";
-import { HereRowsView } from "./workspace-settings.tsx";
+import { HereRowsView, WorkspaceSettingsPane as WorkspaceSettingsPaneView } from "./workspace-settings.tsx";
 
 export default defineFacet((_host, self) => {
 	// Its pages' own texts; the things layer's are the base's.
@@ -80,8 +88,12 @@ export default defineFacet((_host, self) => {
 		componentOf(ConfirmSheet, ConfirmSheetView),
 		componentOf(ConfirmPopover, ConfirmPopoverView),
 		componentOf(Settings, SettingsView),
+		componentOf(ThingSettingsPane, ThingSettings),
+		componentOf(ThingRowActions, ThingRowActionsView),
+		componentOf(WorkspaceSettingsPane, WorkspaceSettingsPaneView),
 		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(AddThing, AddThingView),
+		componentOf(AddThingPane, AddThingPaneView),
 		componentOf(PrivateChoice, PrivateChoiceView),
 		componentOf(ManageDialog, ManageDialogView),
 		componentOf(FromLabel, FromLabelView),

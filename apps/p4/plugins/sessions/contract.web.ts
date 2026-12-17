@@ -11,6 +11,8 @@ import type { SessionStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
 export { useConversationLocation } from "./conversation-location.ts";
+/** A session's default folder, offered as a preset when choosing its current location. */
+export { useSessionPreset } from "./location-preset.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
 export { type NearestDefaults, useNearestDefaults } from "./nearest-defaults.ts";
 /** What the reader may do to a place from the command menu (`place-acts.ts`). */
@@ -100,9 +102,9 @@ export type LocationPickerProps = LocationPickerValue & {
 	 * `data-sessions-location-joiner` for the placing view's own rules (the start composer's quiet words), read-only the
 	 * same words with the same path; a settings row's value ("~ · This device ›"); a session header's line ("slayer · ~/code/pi": the line under its
 	 * title); or a toolbar's ghost computer icon whose tooltip says where ("slayer · ~/code/pi": a session composer's
-	 * footer).
+	 * footer); or a short settings summary with the folder name and, off This device, the machine.
 	 */
-	readonly look: "pill" | "phrase" | "row" | "line" | "icon";
+	readonly look: "pill" | "phrase" | "row" | "line" | "icon" | "summary";
 };
 
 /**

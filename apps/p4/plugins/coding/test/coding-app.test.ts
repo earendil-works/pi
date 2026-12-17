@@ -1,7 +1,7 @@
 // The coding app in a browser on the real server: the session, the project and the start drawn on a phone (the
 // session's real composer and transcript, the project's start in its folder, the drawer); a session archived while
-// shown going up to its place, its row back after Restore; a session's Settings face from its rail row's ⋯ on a phone,
-// its own head naming it and its way up to the parent's Settings; a guest below Pi
+// shown going up to its place, its row back after Restore; a session's Settings pane from its rail row's ⋯ on a phone;
+// a guest below Pi
 // drawn in the app; a project made with the rail's + New (its folder picked in the folder picker) opened in the app. A
 // place's Settings face in the app: no Move, Archive or Delete (its rail row has them), a thing's row opening the
 // thing's Settings face in one step, its ⋯ the row sheet without a Settings row; the thing's face with Rename (the
@@ -102,7 +102,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a session's Settings face from its rail row's ⋯ names it in its own head, its way up to the parent's (phone)", async () => {
+	it("opens the session's Settings pane from its rail row's ⋯ (phone)", async () => {
 		const w = await codingWorld(PHONE, "dark");
 		try {
 			const { browser } = w.page;
@@ -118,13 +118,15 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-coding-drawer]");
 			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
-			const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${w.deployFix}"]`;
+			const settings = pathTo([w.pi, w.p3, w.deployFix], "/-/~side/pi.coding.loadout?app=pi.coding.app");
+			await browser.wait(`location.pathname + location.search === ${JSON.stringify(settings)}`);
 			await browser.wait(
-				`document.querySelector(${JSON.stringify(`${face} [data-things-head]`)})?.textContent.includes("Deploy fix") === true`,
+				`document.querySelector('[data-coding-session="${w.deployFix}"] [data-coding-loadout="overview"]') !== null`,
 			);
+			await browser.wait(`document.querySelector('[data-coding-drawer]') === null`);
 			await browser.screenshot(join(SHOTS, "coding-settings-phone.png"));
-			await browser.click(`${face} [data-things-settings-up="${w.p3}"]`);
-			await browser.wait(`document.querySelector('[data-things-workspace-settings="${w.p3}"]') !== null`);
+			await browser.back();
+			await browser.wait(`location.pathname + location.search === ${JSON.stringify(session)}`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

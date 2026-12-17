@@ -23,17 +23,7 @@ export function LoadoutHeader({
 }) {
 	return (
 		<>
-			<div>
-				<Button
-					data-loadout-back=""
-					density="compact"
-					hierarchy="tertiary"
-					iconStart={<ChevronLeftIcon />}
-					onClick={onBack}
-				>
-					{backLabel}
-				</Button>
-			</div>
+			<LoadoutBack label={backLabel} onBack={onBack} />
 			<Stack align="start" className={styles.head} data-loadout-header="" direction="row" gap="medium">
 				<span aria-hidden="true" className={styles.icon}>
 					<Icon />
@@ -47,5 +37,22 @@ export function LoadoutHeader({
 				</Stack>
 			</Stack>
 		</>
+	);
+}
+
+/** The parent navigation when a reused settings part draws its own title. */
+export function LoadoutBack({ label, onBack }: { readonly label: string; readonly onBack: () => void }) {
+	return (
+		<div>
+			<Button
+				data-loadout-back=""
+				density="compact"
+				hierarchy="tertiary"
+				iconStart={<ChevronLeftIcon />}
+				onClick={onBack}
+			>
+				{label}
+			</Button>
+		</div>
 	);
 }

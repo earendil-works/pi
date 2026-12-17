@@ -10,6 +10,7 @@ import { codingWorld } from "../../../test/coding-world.ts";
 
 const LOADOUT_MENU_ITEM = '[data-coding-add-item="pi.coding.loadout"]';
 const TOOLS_ROW = "[data-loadout-coding-tools]";
+const TOOLS_COUNT = `${TOOLS_ROW} > span:last-child > span:first-child`;
 const BASH = '[data-loadout-tool="bash"]';
 const WRITE = '[data-loadout-tool="write"]';
 const SOURCE = "[data-loadout-source]";
@@ -39,8 +40,9 @@ describe("the session's Settings pane", { skip: BROWSER_SKIP }, () => {
 				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				await browser.click("[data-coding-add]");
 				await browser.wait(`document.querySelector('${LOADOUT_MENU_ITEM}')?.textContent.trim() === 'Settings'`);
+				await browser.settled(LOADOUT_MENU_ITEM);
 				await browser.click(LOADOUT_MENU_ITEM);
-				await browser.wait(`document.querySelector('${TOOLS_ROW}')?.textContent.includes('3 of 4 enabled')`);
+				await browser.wait(`document.querySelector('${TOOLS_COUNT}')?.textContent === '3'`);
 				assert.doesNotMatch(await browser.text(TOOLS_ROW), /From p3/);
 				await browser.click(TOOLS_ROW);
 				await browser.wait(`document.querySelector('${BASH}[aria-checked="false"]') !== null`);
@@ -77,7 +79,7 @@ describe("the session's Settings pane", { skip: BROWSER_SKIP }, () => {
 				}, context);
 				assert.deepEqual(inheritedOff, ["bash"]);
 				await browser.click(BACK);
-				await browser.wait(`document.querySelector('${TOOLS_ROW}')?.textContent.includes('3 of 4 enabled')`);
+				await browser.wait(`document.querySelector('${TOOLS_COUNT}')?.textContent === '3'`);
 				assert.doesNotMatch(await browser.text(TOOLS_ROW), /From p3/);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(server.errors, []);
@@ -91,6 +93,7 @@ describe("the session's Settings pane", { skip: BROWSER_SKIP }, () => {
 				const { browser, server } = w.page;
 				await w.page.open(w.at([w.pi, w.loose]));
 				await browser.click("[data-coding-add]");
+				await browser.settled(LOADOUT_MENU_ITEM);
 				await browser.click(LOADOUT_MENU_ITEM);
 				await browser.click(TOOLS_ROW);
 				await browser.wait(`document.querySelector('${SOURCE}')?.textContent === 'From Global'`);

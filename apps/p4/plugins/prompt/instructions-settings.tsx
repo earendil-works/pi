@@ -4,20 +4,25 @@
 // reopen. "Saved" shows only once the store holds the text the field shows.
 
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
+import { idOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ErrorLine,
+	locatedThing,
 	RowList,
+	RowNote,
 	SheetFrame,
 	TextRow,
 	type ThingSettingsProps,
 	useAction,
+	useLocate,
 	useMessages,
 	useSheet,
+	useThing,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { InstructionsId, InstructionsKind } from "./contract.ts";
+import { type InstructionsId, InstructionsKind } from "./contract.ts";
 import styles from "./instructions.module.css";
 import { askSave, useSaves } from "./instructions-saves.ts";
 import { messages } from "./messages.ts";
@@ -58,14 +63,59 @@ export function InstructionsSettings({ thing, held, readOnly }: ThingSettingsPro
 			{sheet.isOpen(EDITOR) ? null : <ErrorLine text={saves?.error} />}
 			{sheet.isOpen(EDITOR) ? (
 				<SheetFrame onClose={sheet.close} title={t("text")}>
-					{edit === undefined ? (
-						<Text className={styles.text}>{text === "" ? t("empty") : text}</Text>
-					) : (
-						<Editor edit={edit} text={text} thing={thing} />
-					)}
+					<InstructionBody edit={edit} text={text} thing={thing} />
 				</SheetFrame>
 			) : null}
 		</>
+	);
+}
+
+/** The same instructions editor or read-only text, hosted directly in a routed Settings screen. */
+export function InstructionTextView({
+	workspace,
+	thing,
+	readOnly,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
+	readonly readOnly: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const located = useLocate({ kind: "thing", workspace, thing });
+	const row = locatedThing(located);
+	const id = row === undefined ? undefined : idOf(InstructionsKind, row);
+	const value = useThing(InstructionsKind, workspace, id, ["text"]);
+	if (located.kind === "failed") return <ErrorLine text={located.error} />;
+	if (value.kind === "failed") return <ErrorLine text={value.error} />;
+	if (located.kind === "loading" || value.kind === "loading") return <RowNote>{t("instructionsLoading")}</RowNote>;
+	if (id === undefined || value.kind !== "ready" || value.held.can.read === undefined) {
+		return <RowNote>{t("instructionsUnavailable")}</RowNote>;
+	}
+	return (
+		<InstructionBody
+			edit={readOnly ? undefined : value.held.can.edit}
+			key={id}
+			text={value.held.data.text}
+			thing={id}
+		/>
+	);
+}
+
+/** The old text sheet and the new screen use the same editor and save queue. */
+function InstructionBody({
+	edit,
+	text,
+	thing,
+}: {
+	readonly edit: Access<typeof InstructionsKind.contract, "edit"> | undefined;
+	readonly text: string;
+	readonly thing: InstructionsId;
+}) {
+	const { t } = useMessages(messages);
+	return edit === undefined ? (
+		<Text className={styles.text}>{text === "" ? t("empty") : text}</Text>
+	) : (
+		<Editor edit={edit} text={text} thing={thing} />
 	);
 }
 

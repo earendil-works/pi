@@ -17,6 +17,7 @@ import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-stand-ins.tsx";
+import { pathTo } from "../../../test/page-tools.ts";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot, type RailFootProps } from "../rail-foot.tsx";
@@ -241,8 +242,10 @@ describe("the rail's foot in the coding app", () => {
 	let shown: PageStandIns | undefined;
 	afterEach(() => shown?.close(context));
 
-	it("the gear goes from session settings to Global, then closes back to the session (desktop)", async () => {
+	it("the gear goes from session settings to Global, then closes back to the pane (desktop)", async () => {
 		const session = at([PI, P3, DEPLOY_FIX]);
+		const settings = pathTo([PI, P3, DEPLOY_FIX], `/-/~side/pi.coding.loadout?app=${CodingApp}`);
+		const overview = '[data-coding-loadout="overview"]';
 		shown = await codingStandIns({ address: session, viewport: DESKTOP }, context);
 		const present = (selector: string) =>
 			waitFor(() => {
@@ -253,13 +256,13 @@ describe("the rail's foot in the coding app", () => {
 		// The session's Settings from its rail row's ⋯.
 		await shown.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
 		await shown.user.click(await present('[data-coding-action="pi.coding.settings"]'));
-		await present(`[data-coding-place-settings="${DEPLOY_FIX}"]`);
+		await present(overview);
 		const gear = "[data-coding-sidebar] [data-coding-rail-foot] [data-coding-pi-settings]";
 		await shown.user.click(await present(`${gear}[aria-pressed="false"]`));
 		await present(`[data-coding-place-settings="${PI}"]`);
 		await shown.user.click(await present(`${gear}[aria-pressed="true"]`));
-		await waitFor(() => assert.equal(shown!.history.url, session));
-		await present("[data-coding-session]");
+		await waitFor(() => assert.equal(shown!.history.url, settings));
+		await present(overview);
 		assert.deepEqual(shown.errors, []);
 	});
 });
