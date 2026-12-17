@@ -1043,6 +1043,15 @@
 	block-size: 100%;
 }
 
+/* The share stand-in: its glyph alone, in a square (the chip's own padding is wider than tall). */
+.here[data-coding-here-share] {
+	flex: none;
+	justify-content: center;
+	padding: 0;
+	inline-size: calc(var(--semantic-dimension-size-icon-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
+	block-size: calc(var(--semantic-dimension-size-icon-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
+}
+
 /* Live: the dot Share's rows mark the people here now with. */
 .hereLive {
 	flex: none;

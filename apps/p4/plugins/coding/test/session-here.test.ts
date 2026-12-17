@@ -237,11 +237,14 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(`document.querySelector("[data-coding-here-share]") !== null`);
 				await browser.wait(COMPOSER);
 				await browser.settled("[data-coding-session]");
-				// Hovered, its tooltip says what it does.
-				const at = await browser.evaluate<{ x: number; y: number }>(
-					`(() => { const box = document.querySelector("[data-coding-here]").getBoundingClientRect();
-						return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
+				const box = await browser.evaluate<{ x: number; y: number; width: number; height: number }>(
+					`(() => { const { x, y, width, height } = document.querySelector("[data-coding-here]").getBoundingClientRect();
+						return { x, y, width, height }; })()`,
 				);
+				// Its glyph alone, in a square.
+				assert.equal(box.width, box.height, `the stand-in is square: ${JSON.stringify(box)}`);
+				// Hovered, its tooltip says what it does.
+				const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
 				// Shown once it faded in: its words there, at full opacity, no animation left.
 				await browser.wait(`[...document.querySelectorAll("[data-side]")].some((e) =>
