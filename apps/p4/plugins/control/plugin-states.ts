@@ -18,6 +18,7 @@ import {
 	type PluginSwitch,
 	type PluginsPolicy,
 	type RunningHost,
+	switchedOff,
 } from "@earendil-works/p4/v1";
 import type { AppliedIdentity, OwedState, SwitchProjection } from "@earendil-works/p4/v1/server";
 import type { FailingPlugin, PluginEntry, PluginEntryState, PluginState, PluginsStatus } from "./contract.ts";
@@ -138,11 +139,6 @@ function stateOf(row: PluginRow, inputs: EntryInputs, lookups: Lookups): PluginE
 const OFF: PluginEntryState = { kind: "off" };
 const OFF_PENDING: PluginEntryState = { kind: "off_pending" };
 const ON_PENDING: PluginEntryState = { kind: "on_pending" };
-
-/** Whether `current` is off (a required plugin has none to turn; a refused or shadowed folder none at all). */
-export function switchedOff(current: PluginSwitch | null): boolean {
-	return current !== null && current.kind !== "required" && !current.on;
-}
 
 /**
  * The requirements of `row` that don't run with it, in its manifest's order: switched off, or held by no chosen plugin

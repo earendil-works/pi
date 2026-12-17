@@ -786,7 +786,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			return {
 				generation: state.generation,
 				file: fileSwitchesOf(state),
-				report: (listed, inputs) => reader.report(PiConfigFile.name, pluginStateReport(state, listed, inputs)),
+				report: (switches) => reader.report(PiConfigFile.name, pluginStateReport(state, switches)),
 			};
 		};
 		const queueFileTurn = () =>

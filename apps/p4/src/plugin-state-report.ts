@@ -11,24 +11,22 @@ import type { PluginSwitch } from "./api/v1/shared/plugin-state.ts";
 import type { ConfigEntryReport, ConfigReport, ConfigState } from "./config/config-file.ts";
 import { shownValue } from "./config/display.ts";
 import { type PiConfig, PLUGIN_STATE_REPORTER } from "./config/pi-config.ts";
-import { type ListedPlugin, type SwitchInputs, selectionOf } from "./plugin-switches.ts";
 
 /**
  * The report of each entry of `state`'s Pi layer's `plugins.off` and `plugins.on` (its read value, or the last good one
- * while it is unreadable; none when absent), judged against `listed` under `inputs` (whose `file` is `state`'s). A
- * generation with no entries still gets its (empty) report, so a config check knows this reporter judged it.
+ * while it is unreadable; none when absent), judged against `switches`, each listed plugin's switch under inputs whose
+ * `file` is `state`'s (`selectionOf`). A generation with no entries still gets its (empty) report, so a config check
+ * knows this reporter judged it.
  */
 export function pluginStateReport<A>(
 	state: ConfigState<PiConfig, A>,
-	listed: readonly ListedPlugin[],
-	inputs: SwitchInputs,
+	switches: ReadonlyMap<PluginName, PluginSwitch>,
 ): ConfigReport {
 	const layer = state.layers.pi;
 	const plugins = (layer.kind === "read" ? layer.value : layer.kind === "unreadable" ? layer.held?.value : undefined)
 		?.plugins;
 	const off = plugins?.off ?? [];
 	const on = plugins?.on ?? [];
-	const switches = selectionOf(listed, inputs);
 	const offNames = new Set(off);
 	const onNames = new Set(on);
 	const entry = (list: "off" | "on", other: ReadonlySet<string>) => (name: string, at: number) => ({

@@ -7,13 +7,14 @@
 import type { PluginManifest, PluginName, PluginRow } from "@earendil-works/p4/v1";
 import type { ConfigSource } from "./api/v1/shared/config-layer.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
-import type {
-	Blocker,
-	PluginSwitch,
-	RequiredWhy,
-	SwitchLock,
-	SwitchRefusal,
-	SwitchRequest,
+import {
+	type Blocker,
+	type PluginSwitch,
+	type RequiredWhy,
+	type SwitchLock,
+	type SwitchRefusal,
+	type SwitchRequest,
+	switchedOff,
 } from "./api/v1/shared/plugin-state.ts";
 import type { ConfigState, LayerRead } from "./config/config-file.ts";
 import { configOrigin } from "./config/config-origin.ts";
@@ -104,8 +105,7 @@ export function selectionOf(
 
 /** Whether a switch selects its plugin: required, or on; `null` (a row with nothing to switch) never. */
 export function selected(current: PluginSwitch | null): boolean {
-	if (current === null) return false;
-	return current.kind === "required" || current.on;
+	return current !== null && !switchedOff(current);
 }
 
 /** One plugin's switch: the first source in the rule's order that names it. */

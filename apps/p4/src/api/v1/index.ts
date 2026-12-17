@@ -845,6 +845,7 @@ export {
 	SwitchRequest,
 	shadowedInStack,
 	shownVersion,
+	switchedOff,
 	UpdateCheck,
 } from "./shared/plugin-state.ts";
 // What went wrong, as plugins show it to the person.

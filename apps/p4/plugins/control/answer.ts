@@ -98,8 +98,8 @@ export function switchAnswer(request: SwitchRequest, answer: SwitchedAnswer, hin
 	};
 }
 
-/** A plugin's state after a switch, in a few words. */
-const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
+/** A plugin's state in a few words: after a switch, and in `p4 plugin list`'s notes. */
+export const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
 	refused: "refused",
 	refused_running: "refused, still running",
 	shadowed: "shadowed",

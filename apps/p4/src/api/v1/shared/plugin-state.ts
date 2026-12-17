@@ -158,6 +158,14 @@ export const PluginSwitch = union([
 export type PluginSwitch = Static<typeof PluginSwitch>;
 
 /**
+ * Whether `current` turns its plugin off: free or locked, and not on. A required plugin has none to turn, a row with
+ * nothing to switch (`null`: a refused or shadowed folder) none at all.
+ */
+export function switchedOff(current: PluginSwitch | null): boolean {
+	return current !== null && current.kind !== "required" && !current.on;
+}
+
+/**
  * What a shadowed folder is shadowed by: the Pi's own copy of its name as a row (its Chord name and root), or the more
  * specific copy's discovery problem (its path: a broken repository, nothing to link).
  */

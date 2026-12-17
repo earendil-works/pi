@@ -33,6 +33,7 @@ import {
 	type PluginSourceKey,
 	sleep,
 	sortedSplices,
+	switchedOff,
 	uuidv7,
 	withCancel,
 } from "@earendil-works/p4/v1";
@@ -57,7 +58,6 @@ import {
 	UpdatesState,
 } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { switchedOff } from "./plugin-states.ts";
 import { SourcesStore, type SourceUpdateRow } from "./sources-store.ts";
 import { checkSources } from "./update-checks.ts";
 

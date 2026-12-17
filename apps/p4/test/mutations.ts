@@ -3395,8 +3395,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: a committed switch shows at once, whatever its rollout delivers",
 		file: "src/plugin-changes.ts",
-		find: "// Committed: shown at once, whatever its rollout delivers.\n\t\tthis.#project(loaded);",
-		replace: "",
+		find: "// Committed: shown at once, whatever its rollout delivers.\n\t\tconst wanted = this.#project(loaded);",
+		replace: "const wanted = selectionOf(listed, { ...loaded.selection.inputs, required: inputs.required });",
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "the committed switch shown, its start owed",
 	},
@@ -3419,8 +3419,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: each installed discovery reports the last pi.json generation's on and off entries again",
 		file: "src/plugin-changes.ts",
-		find: "this.#file?.report(chosenPlugins(rows), { ...loaded.selection.inputs, required: requiredOfRows(rows) });",
-		replace: "",
+		find: "this.#file?.report(this.#project(loaded));",
+		replace: "this.#project(loaded);",
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "reported again against the new rows",
 	},

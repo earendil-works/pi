@@ -12,6 +12,7 @@ import {
 	type PluginSwitch,
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { STATE_WORDS } from "./answer.ts";
 import type { PluginEntryState, SwitchedAnswer } from "./contract.ts";
 import { type JudgedRow, judgedRows } from "./plugin-states.ts";
 
@@ -134,21 +135,11 @@ function stateText(state: PluginEntryState): string | undefined {
 	switch (state.kind) {
 		case "refused":
 		case "refused_running":
-			return `refused: ${state.reason}`;
-		case "shadowed":
-			return "shadowed";
-		case "off_pending":
-			return "not removed everywhere yet";
-		case "on_pending":
-			return "not running everywhere yet";
-		case "needs_install":
-			return "needs install";
-		case "failed":
-			return "failed";
-		case "changed":
-			return "changed";
+			return `${STATE_WORDS[state.kind]}: ${state.reason}`;
 		case "off":
 		case "loaded":
 			return undefined;
+		default:
+			return STATE_WORDS[state.kind];
 	}
 }

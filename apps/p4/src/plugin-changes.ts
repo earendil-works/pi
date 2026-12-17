@@ -55,10 +55,8 @@ import type { PluginRows } from "./plugin-rows.ts";
 import {
 	chosenPlugins,
 	type FileSwitches,
-	type ListedPlugin,
 	proposalFor,
 	requiredOfRows,
-	type SwitchInputs,
 	selected,
 	selectionOf,
 } from "./plugin-switches.ts";
@@ -80,12 +78,12 @@ export type Loaded = {
 
 /**
  * A `pi.json` generation as its turn takes it: its generation, the Pi's on and off lists, and its report of their
- * entries against the plugins listed and the inputs then.
+ * entries against each listed plugin's switch then.
  */
 export type FileTurn = {
 	readonly generation: ConfigGeneration;
 	readonly file: FileSwitches;
-	readonly report: (listed: readonly ListedPlugin[], inputs: SwitchInputs) => void;
+	readonly report: (switches: ReadonlyMap<PluginName, PluginSwitch>) => void;
 };
 
 /** What an answer says of the change itself: the switches it wrote, each source's outcome. */
@@ -135,9 +133,7 @@ export class PluginChanges {
 	discovered(): void {
 		const loaded = this.#loaded;
 		if (loaded === undefined) return;
-		this.#project(loaded);
-		const rows = loaded.rows().all;
-		this.#file?.report(chosenPlugins(rows), { ...loaded.selection.inputs, required: requiredOfRows(rows) });
+		this.#file?.report(this.#project(loaded));
 	}
 
 	/** Runs `change` at its turn (`ServerRuntime.plugins.change`): a source change is never refused. */
@@ -263,8 +259,7 @@ export class PluginChanges {
 		await loaded.write(switched, this.#own);
 		loaded.selection.switched(switched);
 		// Committed: shown at once, whatever its rollout delivers.
-		this.#project(loaded);
-		const wanted = selectionOf(listed, { ...loaded.selection.inputs, required: inputs.required });
+		const wanted = this.#project(loaded);
 		this.#oweNamed(
 			switched.map(({ plugin }) => plugin),
 			wanted,
@@ -288,10 +283,8 @@ export class PluginChanges {
 		const required = requiredOfRows(rows.all);
 		const before = selectionOf(listed, { ...loaded.selection.inputs, required });
 		loaded.selection.filed(turn.file);
-		this.#project(loaded);
-		const inputs = { ...loaded.selection.inputs, required };
-		turn.report(listed, inputs);
-		const wanted = selectionOf(listed, inputs);
+		const wanted = this.#project(loaded);
+		turn.report(wanted);
 		const changed = listed
 			.map(({ name }) => name)
 			.filter((name) => selected(before.get(name) ?? null) !== selected(wanted.get(name) ?? null));
@@ -300,11 +293,12 @@ export class PluginChanges {
 		await this.#settle({ switched: [], sources: [] }, "config", loaded);
 	}
 
-	/** Publishes each listed plugin's switch from the selection's inputs now (`projection`). */
-	#project(loaded: Loaded): void {
+	/** Publishes each listed plugin's switch from the selection's inputs now (`projection`), and answers them. */
+	#project(loaded: Loaded): ReadonlyMap<PluginName, PluginSwitch> {
 		const rows = loaded.rows().all;
 		const switches = selectionOf(chosenPlugins(rows), { ...loaded.selection.inputs, required: requiredOfRows(rows) });
 		this.projection.set([...switches].map(([plugin, current]) => ({ plugin, switch: current })));
+		return switches;
 	}
 
 	/**
@@ -316,6 +310,7 @@ export class PluginChanges {
 	#oweNamed(named: readonly PluginName[], wanted: ReadonlyMap<PluginName, PluginSwitch>, loaded: Loaded): void {
 		const rows = loaded.rows();
 		const owed = { ...this.owed.value.plugins };
+		let changed = false;
 		for (const plugin of named) {
 			const on = selected(wanted.get(plugin) ?? null);
 			const row = rows.byName(plugin);
@@ -323,9 +318,13 @@ export class PluginChanges {
 			// first set under way, or one a failed rollout shipped to Chord but not to every host).
 			const unsettled =
 				row !== undefined && (runs(row, loaded.applied.value, on) !== on || selected(row.switch) !== on);
-			if (owed[plugin] !== undefined || unsettled) owed[plugin] = on ? "on" : "off";
+			const next = on ? "on" : "off";
+			if ((owed[plugin] === undefined && !unsettled) || owed[plugin] === next) continue;
+			owed[plugin] = next;
+			changed = true;
 		}
-		this.owed.set({ ...this.owed.value, plugins: owed });
+		// Its followers see a new value only when a debt changed.
+		if (changed) this.owed.set({ ...this.owed.value, plugins: owed });
 	}
 
 	/**

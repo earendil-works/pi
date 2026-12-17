@@ -278,10 +278,13 @@ describe("the Pi's pi.json's switches", () => {
 
 describe("what the Pi's pi.json on and off entries did", () => {
 	const entries = (state: ConfigState<PiConfig, unknown>, inputs: Partial<SwitchInputs>) =>
-		pluginStateReport(state, [plugin("acme.x"), plugin("acme.core"), plugin("acme.ports"), plugin("pi.backup")], {
-			...NOTHING,
-			...inputs,
-		}).entries.map(({ at, status, effective, text }) => [at, status, effective, text]);
+		pluginStateReport(
+			state,
+			selectionOf([plugin("acme.x"), plugin("acme.core"), plugin("acme.ports"), plugin("pi.backup")], {
+				...NOTHING,
+				...inputs,
+			}),
+		).entries.map(({ at, status, effective, text }) => [at, status, effective, text]);
 	const file = (value: PiConfig): ConfigState<PiConfig, unknown> => ({
 		name: "pi.json",
 		generation: 3,
@@ -324,7 +327,7 @@ describe("what the Pi's pi.json on and off entries did", () => {
 	});
 
 	it("reports a generation with no plugins section too, empty, bound to its generation", () => {
-		const report = pluginStateReport(file({}), [plugin("acme.x")], NOTHING);
+		const report = pluginStateReport(file({}), selectionOf([plugin("acme.x")], NOTHING));
 		assert.deepEqual([report.generation, report.reporter, report.entries], [3, "pi.plugin-state", []]);
 	});
 });

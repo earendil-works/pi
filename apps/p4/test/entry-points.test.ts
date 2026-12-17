@@ -335,6 +335,7 @@ describe("the entry points", () => {
 			"shownVersion",
 			"sourceKey",
 			"stepText",
+			"switchedOff",
 			"thingsMessages",
 			"toolOfAgent",
 			"touchedWithin",
