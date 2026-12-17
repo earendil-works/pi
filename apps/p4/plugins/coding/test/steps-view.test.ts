@@ -1,7 +1,7 @@
 // The steps view in the coding app's session area (`plugins/transcript/steps-view.tsx`, opened by a run's line,
 // `rows/activity-row.tsx`; Max's Ticker spec, "Opening the steps"), at a phone's width (a view of the strip) and a
 // desktop's (a pane beside the conversation), on a call `test/plugins/transcript-answer` writes as Durable would: a long
-// output scrolls sideways in its block on a phone and wraps on a desktop, cut to its first 12 lines until Show more
+// output wraps at both widths, scrolling nothing sideways, cut to its first 12 lines until Show more
 // opens it. The line's press, its steps, a step's sections and a run going on, on page
 // stand-ins: `steps-view.stand-ins.test.tsx` (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -52,7 +52,7 @@ async function shownSteps(page: OpenedPage): Promise<readonly { readonly tool: s
 
 for (const { name, viewport } of LOOKS) {
 	describe(`the steps view at ${name} px`, { skip: BROWSER_SKIP }, () => {
-		it("a long output scrolls sideways on a phone and wraps on a desktop, its first 12 lines until Show more", async () => {
+		it("a long output wraps, scrolling nothing sideways, its first 12 lines until Show more", async () => {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { page } = w;
@@ -70,25 +70,16 @@ for (const { name, viewport } of LOOKS) {
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-steps]").getAnimations({ subtree: true }).length === 0`,
 				);
-				// Only the phone's code block scrolls sideways. On a desktop the wide line takes several rows.
+				// Nothing scrolls sideways, on a phone neither: the wide line takes several rows.
 				const sideways = `[...document.querySelectorAll('${output} *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX))`;
 				const code = `document.querySelector('${output} code')`;
-				if (viewport.phone) {
-					assert.ok(
-						await page.browser.evaluate(
-							`${sideways}.every((e) => e.closest("[data-code-snippet]") !== null) && ${sideways}.length > 0`,
-						),
-						"the long line scrolls sideways inside its block",
-					);
-				} else {
-					assert.equal(await page.browser.evaluate(`${sideways}.length`), 0, "nothing scrolls sideways");
-					assert.ok(
-						await page.browser.evaluate(
-							`${code}.getBoundingClientRect().height > 12 * parseFloat(getComputedStyle(${code}).lineHeight)`,
-						),
-						"the long line wraps",
-					);
-				}
+				assert.equal(await page.browser.evaluate(`${sideways}.length`), 0, "nothing scrolls sideways");
+				assert.ok(
+					await page.browser.evaluate(
+						`${code}.getBoundingClientRect().height > 12 * parseFloat(getComputedStyle(${code}).lineHeight)`,
+					),
+					"the long line wraps",
+				);
 				const down = `[...document.querySelectorAll('${output} *')].some((e) => e.scrollHeight > e.clientHeight + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowY))`;
 				assert.equal(await page.browser.evaluate(down), false, "nothing scrolls down in the output");
 				const drawn = `${code}.textContent.split("\\n").length`;

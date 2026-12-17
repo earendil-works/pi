@@ -1,8 +1,7 @@
 /*
  * A labelled block of code in a step or a call's card: the label's row with the copy button at its end, the code's
- * lines wrapped where they are too long from 48rem of the viewport (a desktop's pane has room for wrapped lines, and
- * a sideways scroll hides their ends), whole below it (a long one scrolls sideways in Elanor's snippet: wrapped code is
- * unreadable on a phone), cut to its first 12 lines with its end faded out until opened; a failure's error with its
+ * lines wrapped where they are too long, at every width (a sideways scroll hides their ends, on a phone most of them),
+ * cut to its first 12 lines with its end faded out until opened; a failure's error with its
  * label in the negative colour and its code on the negative fill, as Elanor's negative notice. Elanor's tokens only.
  */
 
@@ -49,10 +48,8 @@
 	align-self: flex-start;
 }
 
-/* Elanor's snippet keeps each line whole (`white-space: pre` on its `code`). */
-@media (width >= 48rem) {
-	.snippet code {
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
+/* Elanor's snippet keeps each line whole (`white-space: pre` on its `code`): wrapped here instead. */
+.snippet code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }

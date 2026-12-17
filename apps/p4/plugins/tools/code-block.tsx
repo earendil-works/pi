@@ -1,6 +1,5 @@
 // A labelled code block in a coding tool's step (a command's terminal, an edit's changes, a write's content, an error).
-// A long line wraps from 48rem of the viewport and scrolls sideways inside the block below it: wrapped code is unreadable
-// on a phone (`code-block.module.css`). A closed block draws only its first or last lines (a 2,000-line diff draws 12).
+// A long line wraps at every width (`code-block.module.css`): nothing scrolls sideways, on a phone neither. A closed block draws only its first or last lines (a 2,000-line diff draws 12).
 // Inside `FileLinks` (the step's), plain code links the files it names at a line (`linked-code.tsx`) and a diff of a
 // file links its line numbers to the file's lines.
 
@@ -26,11 +25,14 @@ export type CodeBlockProps = {
 	readonly error?: boolean;
 	/** Which end of the code a cut keeps. */
 	readonly keep: "start" | "end";
-	/** A command's prompt line, above the code and never cut (`$ npm test`). */
+	/** A command's prompt line, above the code and never cut (`$ npm test`), colored as a shell's. */
 	readonly prompt?: string;
 	/** What Copy copies, when not the code (a command and its output). */
 	readonly copy?: string;
 };
+
+/** The language a prompt line is colored in: a command is a shell's. */
+const SHELL = "bash";
 
 /** The lines a closed block shows at most: a command's last ten, else the first twelve. */
 const SHOWN = { start: 12, end: 10 } as const;
@@ -70,7 +72,7 @@ export function CodeBlock(props: CodeBlockProps) {
 						<span className={styles.sign} aria-hidden="true">
 							{"$ "}
 						</span>
-						{prompt}
+						<CodeText code={prompt} language={SHELL} />
 					</span>
 				)}
 				<span className={styles.lines} data-tools-code-lines="">
