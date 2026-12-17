@@ -340,6 +340,8 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"how_to_vote",
 	"info",
 	"ink_eraser",
+	"keep",
+	"keep_off",
 	"keyboard_arrow_down",
 	"keyboard",
 	"key",
