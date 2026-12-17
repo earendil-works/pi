@@ -195,7 +195,9 @@ function StackView({
 				stack={stack}
 			/>
 			<Revisions onAll={() => setPicked(ALL)} onPick={pick} picked={picked} range={range} stack={stack} />
-			{files.kind === "loading" ? <Text className={styles.note}>{t("loading")}</Text> : null}
+			{/* No revisions (a clean working copy at its base): no range, so no files to wait for. */}
+			{range === undefined ? <Text className={styles.note}>{t("noChanges")}</Text> : null}
+			{range !== undefined && files.kind === "loading" ? <Text className={styles.note}>{t("loading")}</Text> : null}
 			{files.kind === "failed" ? <ErrorLine text={files.error} /> : null}
 			{files.kind === "ready" && place !== undefined ? (
 				<div className={styles.files} data-stale={files.stale || undefined}>
