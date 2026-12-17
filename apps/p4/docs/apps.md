@@ -374,7 +374,8 @@ A message result follows an ordinary link to the current session path by ID. The
 `~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
 conversation changes or the session itself is Coding's app root: a message of the main conversation is revealed in the
 transcript, which keeps the reader's place while it stays on screen; one of another conversation (a subagent's) opens
-that conversation's tab in place of the address.
+that conversation's tab without changing the address. Copying or reloading the address therefore still opens the exact
+message, not just the tab.
 On a phone a new destination takes the drawer's history entry, so Back returns in one step.
 Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
 The transcript opens with ordinary Read admission and says when a message cannot be reached.
@@ -391,10 +392,13 @@ sending an answer. A recipient without transcript Read can still answer in the I
 The [request form](target-api.md#13-requests-and-the-inbox) registered by the type's plugin appears in both
 places. The card and sheet use the type's `waiting` text for the open status chip, falling back to the
 translated default when the text is missing or blank. A card can open the full sheet for a decision that
-needs more information. **Give role…** opens the workspace and role choices. **Make…** opens the chosen
-kind's Make form. Its request title uses the kind's display name or the interface owner's heading. If neither
-is available, the title is **Make a thing**. Opening either sheet leaves the request pending. Requests raised
-by an agent from a tool place a card in the asking conversation, including types declared by plugins.
+needs more information. **Give role…** opens the workspace and role choices. The Inbox detail, transcript
+card and its approval sheet show who would receive the role, for example **Role recipient: Juniper's agent**.
+Without transcript Read the session's name and link stay hidden; the role recipient is shown as an agent
+whose session name is unavailable. **Make…** opens the chosen kind's Make form. Its request title uses the
+kind's display name or the interface owner's heading. If neither is available, the title is **Make a thing**.
+Opening either sheet leaves the request pending. Requests raised by an agent from a tool place a card in
+the asking conversation, including types declared by plugins.
 
 While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
 continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**

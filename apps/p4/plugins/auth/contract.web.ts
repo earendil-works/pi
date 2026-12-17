@@ -1,11 +1,18 @@
-// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form component token.
+// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form and which attempts it can resume.
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
-import { plugin } from "@earendil-works/p4/v1/web";
+import { namedContext, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";
 import type { AttemptId, FlowName } from "./contract.ts";
 
 const authWeb = plugin("pi.auth");
+
+/**
+ * How a `SignInForm` resumes attempts: `matching` (the default) resumes the person's matching attempt;
+ * `started-here` only shows and hands on an attempt explicitly started in this mounted form. Use the latter
+ * around a Make request's kind form, where a matching sign-in from another operation carries no consent.
+ */
+export const SignInResume = namedContext<"matching" | "started-here">(authWeb.id("sign-in-resume"), "matching");
 
 /**
  * What the sign-in form takes: the flow, the name its address step opens (a provider's, a server's), the methods it
@@ -49,8 +56,8 @@ export type SignInForThing = {
  * The sign-in form (`sign-in-form.tsx`): one flow's sign-in on the person's own page, as rows (the method, the address
  * to open, a question, progress). Nothing starts until the person presses Sign in, which starts their attempt over the
  * page's link (the server reads the page's origin from Chord's admission of it, so a browser sign-in can come back to
- * Pi itself) and, for a browser method, opens the provider's page in a new tab; it resumes their running one of the
- * flow, thing and target; leaving it while the attempt runs cancels it. It hands the finished attempt's id to
- * `onDone`, for a make or a sign-in again (the credential stays on the server).
+ * Pi itself) and, for a browser method, opens the provider's page in a new tab. `SignInResume` controls which matching
+ * attempts are shown. Leaving the form while it shows a running attempt cancels that attempt. The form hands the
+ * finished attempt's id to `onDone`, for a make or a sign-in again (the credential stays on the server).
  */
 export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");

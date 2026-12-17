@@ -1,9 +1,9 @@
 // The subagents plugin's contract for web facets (`@earendil-works/p4/v1/web/subagents`): tokens a host places.
-// Tokens only, so the subagents' look stays this plugin's and a host only decides where it goes.
+// The subagents' look stays this plugin's; a host decides where it goes and which message to reveal.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { plugin } from "@earendil-works/p4/v1/web";
+import { namedContext, plugin } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
 
 /** The plugin's names on the page: its component tokens. */
@@ -25,11 +25,7 @@ export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId
  */
 export const SubagentPane = subagentsWeb.sidePart<ConversationKey>("pane");
 
-/**
- * The exact message a subagent's tab reveals, by `revealKey`: set by the host that opens the tab for a message's
- * address (a search hit in the subagent's conversation), with the history entry it was opened in (`useScreenId`), so the
- * tab reveals it in that entry only (its piece names the subagent alone: a message in it would make a tab per hit).
- */
+/** The exact message a tab reveals for hosts that hand it over via a page slot, scoped to a history entry. */
 export const SubagentReveal = subagentsWeb.pageSlot<{ readonly entry: EntryId; readonly screen: string } | undefined>(
 	"reveal",
 	{ initial: undefined },
@@ -39,6 +35,11 @@ export const SubagentReveal = subagentsWeb.pageSlot<{ readonly entry: EntryId; r
 export function revealKey(session: SessionId, conversation: ConversationKey): string {
 	return `${session}:${conversation}`;
 }
+
+/** The exact message the host addresses in this area, or null if unaddressed. Without a provider, use the page slot. */
+export const SubagentAddress = namedContext<
+	{ readonly conversation: ConversationKey; readonly entry: EntryId } | null | undefined
+>(subagentsWeb.id("address"), undefined);
 
 /** What `ConversationCommands` takes: the session. */
 export type ConversationCommandsProps = { readonly session: SessionId };

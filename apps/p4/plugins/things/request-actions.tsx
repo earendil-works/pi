@@ -25,6 +25,7 @@ import {
 	useRegistry,
 	useRolePlaces,
 } from "@earendil-works/p4/v1/web";
+import { SignInResume } from "@earendil-works/p4/v1/web/auth";
 import {
 	type AskRole,
 	headingOf,
@@ -226,13 +227,15 @@ function MakeFields({ form, offer }: { form: MakeProps; offer: MakeOffer }) {
 				<InputRow label={t("name")} value={name} onChange={edit} />
 			</RowList>
 			{offer.hasForm && (
-				<KindMake
-					blocked={form.pending || form.refreshing}
-					kind={offer.kind}
-					onState={setState}
-					overrides={offer.overrides}
-					workspace={form.workspace}
-				/>
+				<SignInResume value="started-here">
+					<KindMake
+						blocked={form.pending || form.refreshing}
+						kind={offer.kind}
+						onState={setState}
+						overrides={offer.overrides}
+						workspace={form.workspace}
+					/>
+				</SignInResume>
 			)}
 			{nameError ? <Text>{nameError}</Text> : state.kind === "missing" && <Text>{state.line}</Text>}
 			{form.failed && <ResponseError />}

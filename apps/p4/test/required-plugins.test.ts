@@ -433,6 +433,7 @@ const SOFT: ReadonlyMap<string, string> = new Map([
 	["pi.host-bridge -> pi.preferences", "the theme after the first frame: the bridge starts with the remembered one"],
 	["pi.host-bridge -> pi.mentions", "a drag's mention files, read by an object of their own (none without Mentions)"],
 	["pi.sign-in -> pi.backup", "the owner's sign-ins carried over a restore: a contribution and bundled helpers"],
+	["pi.things -> pi.auth", "sets SignInResume on Make requests without needing Auth to be loaded"],
 	["pi.things -> pi.environments", "MachineV1's name, data bundled into the invite dialog"],
 	[
 		"pi.things -> pi.commands",

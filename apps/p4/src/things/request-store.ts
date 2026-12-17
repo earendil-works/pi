@@ -47,6 +47,7 @@ import {
 	QuestionAnswer,
 	type RaisedRequest,
 	type RequestAnswer,
+	type RequestDeliveryReference,
 	type RequestHead,
 	type RequestId,
 	RequestInboxFields,
@@ -950,8 +951,36 @@ export class RequestStore {
 		return members;
 	}
 
+	/** Rebuilds outstanding placements from their stored origins, before retiring old delivery jobs. */
+	async requeueDeliveries(tx: Tx, deliveries: RequestDeliveries): Promise<void> {
+		for await (const row of tx.rows(
+			this.#rows,
+			query(Requests).where((r) => eq(r.type, Question.name)),
+		)) {
+			const asking = ordinaryOrigin(row);
+			if (asking === undefined) continue;
+			const { session, ...origin } = asking;
+			const { request, outcome } = row;
+			if (row.entry === undefined) deliveries.start(tx, session, { ...origin, kind: "raised", request });
+			if (row.delivery === "pending" && outcome !== null)
+				deliveries.start(tx, session, { ...origin, kind: "settled", request, status: outcome.kind });
+		}
+		for await (const { request, conversation, toolCall, card, delivery } of tx.rows(
+			this.#conversations,
+			query(RequestConversations),
+		)) {
+			if (card !== "pending" && delivery !== "pending") continue;
+			const row = await tx.get(this.#rows, { request });
+			if (row?.by.kind !== "agent") continue;
+			if (card === "pending")
+				deliveries.start(tx, row.by.session, { kind: "card", request, conversation, toolCall });
+			if (delivery === "pending" && row.outcome !== null)
+				deliveries.start(tx, row.by.session, { kind: "notice", request, conversation, status: row.outcome.kind });
+		}
+	}
+
 	/** Whether a delivery still needs an acknowledgement and its request is retained. */
-	async deliveryPending(tx: Tx, { request, kind, conversation }: SessionRequestDelivery): Promise<boolean> {
+	async deliveryPending(tx: Tx, { request, kind, conversation }: RequestDeliveryReference): Promise<boolean> {
 		if (kind === "card" || kind === "notice") {
 			const placement = await tx.get(this.#conversations, { request, conversation });
 			return (kind === "card" ? placement?.card : placement?.delivery) === "pending";
@@ -960,10 +989,22 @@ export class RequestStore {
 		return row !== undefined && (kind === "raised" ? row.entry === undefined : row.delivery === "pending");
 	}
 
+	/** Loads the checked Question answer only for a still-pending, retained delivery. */
+	async resolveDelivery(tx: Tx, delivery: RequestDeliveryReference): Promise<SessionRequestDelivery | undefined> {
+		if (delivery.kind !== "settled" || delivery.status !== "resolved")
+			return (await this.deliveryPending(tx, delivery)) ? delivery : undefined;
+		const row = await tx.get(this.#rows, { request: delivery.request });
+		if (row?.type !== Question.name || row.delivery !== "pending" || row.outcome?.kind !== "resolved") return;
+		// Question's first-answer rule records the checked answer itself as its immutable result.
+		const { result } = row.outcome;
+		if (checkValue(QuestionAnswer, result) !== undefined) return delivery;
+		return { ...delivery, answer: { text: (result as Static<typeof QuestionAnswer>).text } };
+	}
+
 	/** Records a stored request entry's anchor or the settled reply's disposition, independently of one another. */
 	async acknowledgeDelivery(
 		tx: Tx,
-		delivery: SessionRequestDelivery,
+		delivery: RequestDeliveryReference,
 		result: SessionRequestDeliveryResult,
 	): Promise<void> {
 		const { request, kind, conversation } = delivery;
@@ -1026,17 +1067,7 @@ export class RequestStore {
 		}
 		if (target !== undefined && outcome !== null) {
 			const { session, ...origin } = target;
-			const answer = outcome.kind === "resolved" ? outcome.answers[0]?.answer : undefined;
-			// Use only the built-in Question's checked answer, never the rule's generic result.
-			const accepted =
-				checkValue(QuestionAnswer, answer) === undefined ? (answer as Static<typeof QuestionAnswer>) : undefined;
-			this.#deliveries.start(tx, session, {
-				...origin,
-				kind: "settled",
-				request,
-				status: outcome.kind,
-				...(accepted === undefined ? {} : { answer: { text: accepted.text } }),
-			});
+			this.#deliveries.start(tx, session, { ...origin, kind: "settled", request, status: outcome.kind });
 		}
 		tx.update(
 			this.#rows,

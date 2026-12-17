@@ -57,6 +57,8 @@ export type TranscriptProps = {
 	readonly conversation: ConversationKey | undefined;
 	/** Reveal this committed entry once in the named conversation, or say it is unavailable. */
 	readonly revealEntry?: EntryId | undefined;
+	/** Where the exact entry is revealed (`main` by default); moving it to a different pane places it anew. */
+	readonly revealPlacement?: "main" | "side";
 	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
 	readonly onPickModel?: () => void;

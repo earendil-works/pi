@@ -69,11 +69,12 @@ export async function placeRequestDelivery(
 	// The wire schema checks decimal text. Never round an out-of-range key to a different conversation's id.
 	const id = conversationId(delivery.conversation as ConversationKey);
 	if (!Number.isSafeInteger(id)) return { kind: "gone" };
-	if (delivery.kind !== "raised") await open.ready(context);
+	// Even display-only writes can resume Durable's scheduler.
+	await open.ready(context);
 	if (open.closing) throw new Error("sessions: the request's worker is closing");
 	const conversation = await durable.conversation(id, context);
 	if (conversation === undefined) return { kind: "gone" };
-	// Durable's request ids are scoped to this conversation; card and notice are distinct submissions.
+	// Keep the legacy `raised:` key distinct from `card:` so retries find the original submission.
 	const requestId = `${delivery.kind}:${request}`;
 	const putAway = () => archived(conversationKey(id));
 
@@ -84,10 +85,7 @@ export async function placeRequestDelivery(
 			requestId,
 			entry: { kind: "pi.things.request", data: { request, toolCall: delivery.toolCall } },
 		} as const;
-		const admitted =
-			delivery.kind === "raised"
-				? (await conversation.submit(draft, context)).id
-				: await admitWhileLive(conversation, draft, putAway, context);
+		const admitted = await admitWhileLive(conversation, draft, putAway, context);
 		if (admitted === undefined) return { kind: "gone" };
 		record = await waitForPlacement(durable, conversation, admitted, putAway, context);
 	} else {

@@ -13,6 +13,8 @@ export const catalog = {
 		general: "Allgemein",
 		requestReviewRole: "Rolle vergeben…",
 		requestRoleTitle: (role: string) => `Rolle „${role}“ für einen Agenten`,
+		requestRoleBeneficiary: (asker: string) => `Rolle für: ${asker}`,
+		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
 		requestGiveRole: "Rolle vergeben",
 		requestRoleElectorate: "Wer darf antworten: Admins des angefragten Arbeitsbereichs (sonst der Pi-Inhaber).",
 		requestRoleGranted: (role: string, place: string, name: string, at: number) => {

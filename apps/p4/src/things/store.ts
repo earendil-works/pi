@@ -868,6 +868,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const deliveries = serveRequestDeliveries(self, {
 			incarnation,
 			available: ({ delivery }, ctx) => gated((tx) => requests.deliveryPending(tx, delivery), ctx),
+			resolve: ({ delivery }, ctx) => gated((tx) => requests.resolveDelivery(tx, delivery), ctx),
+			requeue: (placements, ctx) => gated((tx) => requests.requeueDeliveries(tx, placements), ctx),
 			acknowledge: ({ delivery }, result, ctx) =>
 				gated((tx) => requests.acknowledgeDelivery(tx, delivery, result), ctx),
 		});

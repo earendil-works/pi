@@ -239,9 +239,9 @@ test("each invocation that created or joined a Role ask recovers its decline aft
 	const joined = { invocation: "12", origin: { ...ask.origin, conversation: "3" } };
 	const { request } = await raiseRole(w, session, workspace, "editor", first);
 	assert.deepEqual(await raiseRole(w, session, workspace, "editor", joined), { request, status: "open" });
-	assert.equal(w.runs("pi.things.deliver-request"), 2, "each joined conversation keeps its own card job");
+	assert.equal(w.runs("pi.things.place-request"), 2, "each joined conversation keeps its own card job");
 	await respond(owner, request, (held, ctx) => held.decline({}, ctx));
-	assert.equal(w.runs("pi.things.deliver-request"), 4, "each joined conversation keeps its own notice job");
+	assert.equal(w.runs("pi.things.place-request"), 4, "each joined conversation keeps its own notice job");
 	await w.stop(context);
 	const reopened = await world(context, [], { at: w.path });
 	try {

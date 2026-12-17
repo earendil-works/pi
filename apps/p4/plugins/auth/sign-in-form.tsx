@@ -2,8 +2,9 @@
 // It starts nothing until the person presses Sign in (as a row among rows, with several methods the press first shows
 // them, each a press of its own). "Doesn't work?" unfolds its ways in place, under the steps. The server reads the
 // page's origin from Chord's admission of the link, so a browser sign-in comes back to Pi itself. The flow's choice of way is answered on the server by the start's
-// way (`SignInWay`), so no page answers it however many show the attempt. It resumes only the person's attempt of its
-// flow, thing and target. Leaving the form while the attempt runs cancels it. The credential is never in the page.
+// way (`SignInWay`), so no page answers it however many show the attempt. It resumes only the person's matching
+// attempt, and in a Make request only one it started. Leaving the form while its attempt runs cancels it. The
+// credential is never in the page.
 
 import { Button, Separator, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -19,11 +20,11 @@ import {
 	useMessages,
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AttemptSteps } from "./attempt-steps.tsx";
 import { pastedReturn, reachesReturn } from "./browser-return.ts";
 import { type AttemptId, CredentialSignIn, type PromptId, type SignInWay } from "./contract.ts";
-import type { SignInFormProps } from "./contract.web.ts";
+import { type SignInFormProps, SignInResume } from "./contract.web.ts";
 import { DoesntWork } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
 import { useProviderTab } from "./provider-tab.ts";
@@ -62,12 +63,14 @@ export function SignInFormView({
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => only?.includes(method) ?? true);
-	// The person's attempt of this flow for this thing and target by a method this form offers, if any (a running one is
-	// resumed, whichever of those methods it runs). One by another method is not this form's: its press replaces it; nor
-	// one for another target in the same thing (another server of one MCP files thing).
+	const resume = useContext(SignInResume);
+	const [startedHere, setStartedHere] = useState<AttemptId>();
+	// Flow, thing, target and method match ordinary forms. In a Make request those alone can match a sign-in
+	// the person meant for somewhere else, even a running one about to finish.
 	const mine =
 		attempt !== null &&
 		attempt !== undefined &&
+		(resume === "matching" || attempt.attempt === startedHere) &&
 		attempt.flow === flow &&
 		attempt.thing === (forThing?.thing ?? null) &&
 		attempt.target === (forThing?.target ?? "") &&
@@ -100,6 +103,7 @@ export function SignInFormView({
 					await sign!.cancel({ attempt: started }, ctx);
 					return;
 				}
+				if (resume === "started-here") setStartedHere(started);
 				tab.waitFor(started);
 			} catch (error) {
 				tab.drop();

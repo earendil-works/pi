@@ -78,7 +78,7 @@ export type TranscriptParts = {
 	readonly models: ConversationModels;
 	readonly heights: KeptHeights;
 	readonly estimator: RowEstimator;
-	readonly visits: Map<string, "pending" | "placed">;
+	readonly visits: Map<string, RevealVisit>;
 };
 
 /** The transcript of a session's conversation (see the file's head). */
@@ -115,6 +115,11 @@ type HeldProps = TranscriptProps & {
 	readonly model: ConversationModel;
 };
 
+type RevealVisit = {
+	readonly placement: NonNullable<TranscriptProps["revealPlacement"]>;
+	readonly kind: "pending" | "placed";
+};
+
 type MessageRequest = {
 	readonly entry: EntryId;
 	readonly attempt: number;
@@ -137,6 +142,7 @@ function HeldConversation(props: HeldProps) {
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const {
 		revealEntry,
+		revealPlacement: placement = "main",
 		session,
 		conversation,
 		parts: { visits },
@@ -144,29 +150,31 @@ function HeldConversation(props: HeldProps) {
 	const screen = useScreenId();
 	const visitKey = revealEntry === undefined ? undefined : `${screen}/${session}/${conversation}/${revealEntry}`;
 	const [attempt, retry] = useState(0);
-	const request = useMemo<MessageRequest | undefined>(
-		() =>
-			visitKey === undefined || revealEntry === undefined
-				? undefined
-				: {
-						entry: revealEntry,
-						attempt,
-						resume: visits.get(visitKey) === "pending",
-						isPlaced: () => visits.get(visitKey) === "placed",
-						placed: () => {
-							visits.set(visitKey, "placed");
-						},
-					},
-		[revealEntry, visitKey, visits, attempt],
-	);
-	// This survives a remount of the same screen. Back to a pending visit still owes its message a placement.
+	const request = useMemo<MessageRequest | undefined>(() => {
+		if (visitKey === undefined || revealEntry === undefined) return undefined;
+		const previous = visits.get(visitKey);
+		return {
+			entry: revealEntry,
+			attempt,
+			resume: previous !== undefined && (previous.kind === "pending" || previous.placement !== placement),
+			isPlaced: () => {
+				const visit = visits.get(visitKey);
+				return visit?.kind === "placed" && visit.placement === placement;
+			},
+			placed: () => {
+				visits.set(visitKey, { placement, kind: "placed" });
+			},
+		};
+	}, [revealEntry, visitKey, visits, placement, attempt]);
+	// Back to a pending visit still owes a jump. Switching the conversation between main and side takes the same
+	// visit to a different scroller, so the old scroller's placement does not count there.
 	useLayoutEffect(() => {
 		if (visitKey === undefined) return;
 		const previous = visits.get(visitKey);
 		visits.delete(visitKey);
-		visits.set(visitKey, previous ?? "pending");
+		visits.set(visitKey, previous?.placement === placement ? previous : { placement, kind: "pending" });
 		if (visits.size > KEPT_VISITS) visits.delete(visits.keys().next().value!);
-	}, [visitKey, visits]);
+	}, [visitKey, visits, placement]);
 	const run = useEffectEvent(overlap);
 	const [reveal, setReveal] = useState<{
 		readonly model: ConversationModel;

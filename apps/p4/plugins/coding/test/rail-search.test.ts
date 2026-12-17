@@ -17,6 +17,7 @@ import {
 	ROOT_CONVERSATION,
 } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { agentThingOf, asAgents } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -75,6 +76,10 @@ async function openSearch(browser: Browser) {
 
 async function pick(browser: Browser, hit: SearchHit, expected: string) {
 	await browser.click(hitLink(hit));
+	await revealed(browser, hit, expected);
+}
+
+async function revealed(browser: Browser, hit: SearchHit, expected: string) {
 	await browser.wait(
 		`(() => {
 			const transcript = document.querySelector('[data-coding-session="${hit.session}"] [data-transcript="${hit.conversation}"]');
@@ -172,10 +177,12 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				(agent, ctx) => agent.setMain!({ conversation: branch }, ctx),
 				context,
 			);
-			// Main moved: the frame shows the new main conversation, the hit's own conversation (no longer main) in its tab,
-			// in place of the address.
-			await browser.wait(`location.pathname.includes("/~side/pi.subagents.pane/${ROOT_CONVERSATION}") &&
-				document.querySelector('[data-subagents-pane="${ROOT_CONVERSATION}"] [data-transcript]') !== null`);
+			// Main moved: the original conversation's tab must place the old entry in its new scroller.
+			await browser.wait(
+				`document.querySelector('[data-subagents-pane="${ROOT_CONVERSATION}"] [data-transcript]') !== null`,
+			);
+			await revealed(browser, oldest, NEEDLE);
+			assert.equal(await browser.evaluate(HERE), beforeRepeat);
 			await browser.click(collapse);
 			await browser.click("[data-coding-search-close]");
 			await openSearch(browser);
@@ -229,7 +236,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		"re-picks an old named subagent hit in its open tab: the tab reveals the message again, in the same history entry",
 	);
 
-	it("taps an old named subagent hit in a short phone drawer: its tab reveals the message", async () => {
+	it("an old subagent hit from the phone drawer keeps its exact address and reload reveals the same message", async () => {
 		const w = await codingWorld({ ...PHONE, width: 375, height: 480 }, "dark", "owner", [ANSWER]);
 		try {
 			const { browser, server } = w.page;
@@ -346,17 +353,39 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			assert.ok(geometry.matchVisible, "the bold keyword stays inside the clipped excerpt");
 			assert.ok(geometry.inlineCount, "the result count fits beside Messages in the phone drawer");
 
-			await pick(browser, hit, `${keyword} from the Reviewer`);
+			const answer = `${keyword} from the Reviewer`;
+			await pick(browser, hit, answer);
 			await browser.wait(drawerClosed);
 			assert.equal((await browser.history()).index, before + 1);
-			assert.ok(
-				await browser.evaluate(`document.querySelector('[data-subagents-pane="${branch}"]') !== null`),
-				"in the Reviewer's tab",
-			);
+			const pane = `[data-subagents-pane="${branch}"]`;
+			assert.ok(await browser.evaluate(`document.querySelector('${pane}') !== null`), "in the Reviewer's tab");
 			assert.ok(await browser.evaluate('document.activeElement?.closest("[data-composer]") === null'));
+			const copied = await browser.evaluate<string>(HERE);
+			assert.equal(
+				copied,
+				pathTo([w.pi, w.p3, w.deployFix], `/-/~c/${branch}/~entry/${hit.entry}?app=${CodingApp}`),
+			);
 
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)} && ${drawerClosed}`);
+			await browser.forward();
+			await browser.wait(`${HERE} === ${JSON.stringify(copied)} && document.querySelector('${pane}') !== null`);
+			await browser.reload();
+			await revealed(browser, hit, answer);
+			assert.equal(await browser.evaluate(HERE), copied);
+
+			// Leaving and selecting Reviewer normally opens the same tab, not another exact-message visit.
+			await browser.click('[data-coding-chip="transcript"] [role="tab"]');
+			const subagentTab = '[data-coding-strip-views] [role="tab"]';
+			assert.equal(await browser.evaluate(`document.querySelectorAll('${subagentTab}').length`), 1);
+			await browser.click(subagentTab);
+			await browser.wait(`location.pathname.endsWith("/~side/pi.subagents.pane/${branch}") &&
+				document.querySelector('${pane} [data-transcript]') !== null`);
+			assert.ok(await browser.evaluate(`document.querySelector('${pane} [data-reveal-entry]') === null`));
+
+			await w.page.open(copied);
+			await revealed(browser, hit, answer);
+			assert.equal(await browser.evaluate(HERE), copied);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

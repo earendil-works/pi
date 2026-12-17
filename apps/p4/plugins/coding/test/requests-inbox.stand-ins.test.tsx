@@ -28,10 +28,10 @@ import {
 	str,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { type Attempt, type AttemptId, CredentialSignIn, flowOf } from "@earendil-works/p4/v1/auth";
+import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
-import { builtInKindOf } from "@earendil-works/p4/v1/providers";
+import { builtInKindOf, COMPATIBLE_APIS, CompatibleKind } from "@earendil-works/p4/v1/providers";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { requestForm } from "@earendil-works/p4/v1/web";
@@ -1089,20 +1089,10 @@ it("keeps the inline Make kind's own draft mounted through an unrelated Inbox re
 	assert.ok(shown.screen.queryByRole("button", { name: "Make" }) === null);
 });
 
-it("does not cancel a running provider sign-in on Inbox refresh or the loss of transcript Read alone", async () => {
-	const provider = builtInKindOf("anthropic")!;
-	const flow = flowOf(provider);
-	const input = { kind: provider.name, category: "kind" } as const;
-	const ready = question(FIRST, {
-		type: ThingRequestForm.name,
-		input,
-		description: ThingRequestForm.describeInput(input),
-		conversation: { session: DEPLOY_FIX, key: "1", entry: "12" },
-	});
-	const world = fixture([ready]);
-	// The sign-in's server assigns this opaque id; no credentials or provider requests are used.
-	const attemptId = "attempt-in-make" as AttemptId;
+function providerSignIn(flow: FlowName) {
 	const attempt = standInValue<Attempt | null>(null);
+	let starts = 0;
+	let current: Extract<Attempt, { status: "working" }> | undefined;
 	const label = plugin("test.inbox-fixture")
 		.messages({ en: { oauth: "Browser" } })
 		.message("oauth");
@@ -1114,9 +1104,10 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 					flows: constant([{ flow, methods: [{ method: "oauth", label }] }]),
 					attempt: attempt.watch(self),
 					start: async ({ method }) => {
-						attempt.set({
+						current = {
 							status: "working",
-							attempt: attemptId,
+							// These stand in for the opaque attempt ids Auth's server makes.
+							attempt: `attempt-in-make-${++starts}` as AttemptId,
 							flow,
 							method,
 							thing: null,
@@ -1124,19 +1115,108 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 							chose: null,
 							prompt: null,
 							notices: [{ type: "auth_url", url: "https://provider.example.test/sign-in" }],
-						});
-						return attemptId;
+						};
+						attempt.set(current);
+						return current.attempt;
 					},
 					answer: async () => assert.fail("the request test does not answer sign-in prompts"),
 					cancel: async (args) => {
 						calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
-						attempt.set(null);
+						if (current?.attempt === args.attempt) {
+							current = undefined;
+							attempt.set(null);
+						}
 						return null;
 					},
 				}),
 				{ admit: () => constant(allow({})) },
 			),
 	};
+	return {
+		signIn,
+		finish: () => {
+			assert.ok(current !== undefined);
+			const { prompt: _prompt, ...finished } = current;
+			attempt.set({ ...finished, status: "done" });
+			return finished.attempt;
+		},
+	};
+}
+
+for (const provider of [builtInKindOf("anthropic")!, CompatibleKind]) {
+	it(`requires a fresh ${provider.name} sign-in in a reopened or different Make request`, async () => {
+		const input = { kind: provider.name, category: "kind" } as const;
+		const request = { type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) };
+		const world = fixture([question(FIRST, request), question(SECOND, request)]);
+		const { signIn, finish } = providerSignIn(flowOf(provider));
+		const shown = await world.open(DESKTOP, START, {
+			builtIns: ["providers", "auth"],
+			p3Makes: [provider.name],
+			kinds: [provider],
+			serve: [signIn],
+		});
+		page = shown;
+		await shown.user.click(await present(ENTRY));
+		const baseUrl = "https://provider.example.test/v1";
+		const open = async (id: RequestId) => {
+			await shown.user.click(await present(rowSelector(id)));
+			await present(`[data-providers-sign-in="${flowOf(provider)}"]`);
+			const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
+			if (provider === CompatibleKind) {
+				await shown.user.type(await shown.screen.findByRole("textbox", { name: "Address" }), baseUrl);
+			}
+			assert.ok(make.disabled, "Make cannot silently use a previous sign-in");
+			return make;
+		};
+		const signInHere = async () => {
+			await shown.user.click(await shown.screen.findByRole("button", { name: "Sign in" }));
+			await shown.screen.findByRole("link", { name: /to sign in/ });
+			return finish();
+		};
+		const back = async () => shown.user.click(shown.screen.getByRole("button", { name: "Back to Inbox" }));
+
+		const first = await open(FIRST);
+		const unused = await signInHere();
+		await waitFor(() => assert.ok(!first.disabled));
+		await back();
+		await open(FIRST);
+		await shown.screen.findByRole("button", { name: "Sign in" });
+		await back();
+		const second = await open(SECOND);
+		const fresh = await signInHere();
+		assert.notEqual(unused, fresh);
+		await waitFor(() => assert.ok(!second.disabled));
+		assert.deepEqual(answerCalls(shown), []);
+		await shown.user.click(second);
+		await waitFor(() => {
+			const [reply] = answerCalls(shown);
+			assert.deepEqual(reply?.params, { request: SECOND });
+			assert.deepEqual(reply?.args, {
+				answer: {
+					kind: provider.name,
+					name: provider === CompatibleKind ? "provider.example.test" : "Anthropic",
+					input:
+						provider === CompatibleKind
+							? { attempt: fresh, connection: { baseUrl, api: COMPATIBLE_APIS[0] } }
+							: { attempt: fresh },
+				},
+			});
+		});
+		assert.deepEqual(shown.errors, []);
+	});
+}
+
+it("does not cancel a running provider sign-in on Inbox refresh or the loss of transcript Read alone", async () => {
+	const provider = builtInKindOf("anthropic")!;
+	const input = { kind: provider.name, category: "kind" } as const;
+	const ready = question(FIRST, {
+		type: ThingRequestForm.name,
+		input,
+		description: ThingRequestForm.describeInput(input),
+		conversation: { session: DEPLOY_FIX, key: "1", entry: "12" },
+	});
+	const world = fixture([ready]);
+	const { signIn } = providerSignIn(flowOf(provider));
 	const shown = await world.open(DESKTOP, LIST.replace("?", `/${FIRST}?`), {
 		builtIns: ["providers", "auth"],
 		p3Makes: [provider.name],
@@ -1171,7 +1251,7 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 	assert.deepEqual(cancelled(), []);
 
 	world.grant.set("view");
-	await waitFor(() => assert.deepEqual(cancelled(), [{ attempt: attemptId }]));
+	await waitFor(() => assert.deepEqual(cancelled(), [{ attempt: "attempt-in-make-1" }]));
 	assert.ok(!providerLink.isConnected, "losing Respond tears down the provider form");
 });
 
@@ -1310,13 +1390,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 				assert.ok(href === destination || href === `/at/w/${LOOSE}${piece}`);
 				const before = shown.log.moves.length;
 				await shown.user.click(link);
-				// Coding replaces the exact message address with the subagent's tab in the same history entry.
+				// The exact message address opens the subagent's tab without losing the entry.
 				const pane = `[data-subagents-pane="${key}"]`;
 				const revealed = `${pane} [data-reveal-entry="${anchor}"] [data-transcript-entry="pi.things.request"]`;
 				const card = await present(revealed);
 				await within(card).findByText(prompt);
 				assert.ok(card.querySelector("em") === null);
-				assert.equal(shown.history.url, pathTo([PI, LOOSE], `/-/~side/pi.subagents.pane/${key}?app=pi.coding.app`));
+				assert.equal(shown.history.url, destination);
 				assert.deepEqual(shown.log.moves.at(before), { kind: viewport === DESKTOP ? "replace" : "push", to: href });
 				shown.back();
 				if (viewport === PHONE) await shown.screen.findByRole("link", { name: "Open conversation" });
@@ -1324,6 +1404,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 				assert.equal(shown.history.url, detail);
 				shown.forward();
 				await present(revealed);
+				assert.equal(shown.history.url, destination);
 				if (viewport === PHONE) {
 					shown.back();
 					await shown.screen.findByRole("link", { name: "Open conversation" });

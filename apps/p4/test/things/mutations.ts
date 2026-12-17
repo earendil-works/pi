@@ -8774,12 +8774,19 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "A request delivery rechecks retention after the bridge comes back",
 		file: "src/things/request-delivery.ts",
-		find: `					// The bridge can be absent until after retention purged the request.
-					if (!(await store.available(args, once))) return;
-`,
-		replace: "",
+		find: `					const delivery = await store.resolve(args, once);
+					if (delivery === undefined) return;`,
+		replace: "\t\t\t\t\tconst delivery = (await store.resolve(args, once)) ?? args.delivery;",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "only the request retained when the bridge returns may be sent",
+	},
+	{
+		rule: "Legacy Question delivery jobs retire their answer-bearing records without a bridge",
+		file: "src/things/request-delivery.ts",
+		find: "\t\tfor (const { id } of blocked) await retired.abort(id, ctx);\n",
+		replace: "",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "no legacy copy remains without the bridge",
 	},
 	{
 		rule: "The actionable Inbox cursor requires another eligible row",

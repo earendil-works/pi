@@ -311,6 +311,15 @@ export const SessionRequestDelivery = union([
 ]);
 export type SessionRequestDelivery = Static<typeof SessionRequestDelivery>;
 
+/** What a pending job retains: the accepted Question answer lives only on the request. */
+export const RequestDeliveryReference = union([
+	obj({ ...SessionDeliveryFields, kind: lit("raised") }),
+	obj({ ...SessionDeliveryFields, kind: lit("settled"), status: SettlementStatus }),
+	obj({ ...SessionDeliveryFields, kind: lit("card") }),
+	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
+]);
+export type RequestDeliveryReference = Static<typeof RequestDeliveryReference>;
+
 /** What committed in the destination conversation, or that the destination is gone. */
 export const SessionRequestDeliveryResult = union([
 	obj({ kind: lit("delivered"), entry: str(), ancestors: opt(arr(str())) }),

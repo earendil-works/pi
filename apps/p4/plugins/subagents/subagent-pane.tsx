@@ -18,8 +18,8 @@ import {
 	Transcript,
 	TranscriptDock,
 } from "@earendil-works/p4/v1/web/transcript";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { revealKey, SubagentReveal } from "./contract.web.ts";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { revealKey, SubagentAddress, SubagentReveal } from "./contract.web.ts";
 import styles from "./subagents.module.css";
 
 /** The tab's piece: the subagent's conversation, checked (the address is a trust boundary). */
@@ -47,18 +47,17 @@ export function SubagentPaneView({ session, route }: SidePartProps<ConversationK
 	const composer = useRef<SessionComposerHandle>(null);
 	const quote = useCallback((quoted: Quote) => composer.current?.quote(quoted), []);
 	const pickModel = useCallback(() => composer.current?.pickModel(), []);
-	// A message its host was asked to show (a search hit), in the history entry it was opened in.
+	const address = useContext(SubagentAddress);
 	const [reveal] = usePageSlot(SubagentReveal, revealKey(session, conversation));
 	const screen = useScreenId();
-	const revealEntry = reveal !== undefined && reveal.screen === screen ? reveal.entry : undefined;
-	// Each new message to reveal mounts the transcript afresh with it, as a transcript opened at a message's address
-	// does: a list already following its end loses a reveal that comes later. Kept once the reveal is done, so the
-	// reader's place stays.
+	const legacy = address === undefined && reveal?.screen === screen ? reveal : undefined;
+	const revealEntry = address?.conversation === conversation ? address.entry : legacy?.entry;
+	// Keep the remount behavior for older hosts that signal a new visit by writing the slot again.
 	const [mounted, setMounted] = useState(0);
-	const [revealed, setRevealed] = useState(reveal);
-	if (reveal !== revealed) {
-		setRevealed(reveal);
-		if (revealEntry !== undefined) setMounted(mounted + 1);
+	const [previous, setPrevious] = useState(legacy);
+	if (legacy !== previous) {
+		setPrevious(legacy);
+		if (legacy !== undefined) setMounted(mounted + 1);
 	}
 	return (
 		<AttachDrop to={composer}>
@@ -69,6 +68,7 @@ export function SubagentPaneView({ session, route }: SidePartProps<ConversationK
 					onPickModel={writes ? pickModel : undefined}
 					onQuote={writes ? quote : undefined}
 					revealEntry={revealEntry}
+					revealPlacement="side"
 					session={session}
 				/>
 				{writes ? (

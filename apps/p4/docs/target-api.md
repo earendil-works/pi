@@ -5037,11 +5037,16 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
 - **Deliver.** An admitted `raiseAsAgents` records the asking conversation and queues a stored card in the same
   write. On settlement, Things queues a notice for each recorded conversation. Neither delivery needs the request
   type still registered. A Role request shared by several conversations has one card and one notice in each. The
-  server bridges pending deliveries to the exact Durable conversation for as long as the request is retained;
+  server checks that a request is retained before sending a pending delivery to its exact Durable conversation.
+  Question and generic deliveries wait for a ready worker. Before admitting a new entry the worker checks whether
+  the conversation is archived; a retry of an already committed placement still returns the original entry.
   Durable deduplicates the card and notice independently. Notices contain only the request id and settlement status.
   Question keeps its existing delivery, including checked answer text on resolution, visible to anyone who can read
-  that conversation. A server raise attributed to agents does not supply a conversation, and retries of older
-  plugin requests without an origin do not create one. Recovery can place a queued reply after a
+  that conversation. The pending job stores a reference, not the answer: it reads the checked result from the
+  retained request once the bridge is available. When the store finds older delivery jobs, it requeues pending
+  placements from the retained requests and drops the old records even if the bridge is absent. Purging a request
+  does not remove a reply already committed in the transcript. A server raise attributed to agents does not supply a
+  conversation, and retries of older plugin requests without an origin do not create one. Recovery can place a queued reply after a
   model failure. If the run policy withdraws queued inputs on failure, delivery saves the reply as a passive entry.
   A deliberate Stop leaves the reply queued for a later turn. Archiving a subagent withdraws its unplaced replies, and
   an `asker-gone` closure skips reply delivery. Agent receipts and history contain only status and identifiers or dates.
@@ -5088,8 +5093,10 @@ A refused or missing read leaves a neutral card. Question accepts an exact choic
 **Role settlement.** The target must be a live strict ancestor where the agents don't already hold the
 requested rung. The store uses the ordinary owner fallback when freezing the Admins. A new invocation after the
 deadline can close and replace the old request without waiting for the deadline loop.
-The sheet defaults to the requested place and role. **Where** lists places above the session where the responder
-is an Admin. Without the session path, the list is limited to the requested place and its known ancestors.
+The card and approval sheet identify the session's agent as the beneficiary when its name is readable. They do not
+use **Where** as the beneficiary: it is the target of the grant. The sheet defaults to the requested place and role.
+**Where** lists places above the session where the responder is an Admin. Without the session path, the list is
+limited to the requested place and its known ancestors.
 At approval the server checks the responder's original eligibility, current authority at the asked place, and Share at
 the chosen strict ancestor. `RoleWrites.put` records the grant as that person and makes the session Private in the
 same transaction that resolves the request. Declining or expiring grants nothing. An addressee without Share at the
@@ -5104,8 +5111,10 @@ name, not the Make input. The generic response path does not publish a Make comp
 The form reads the stored target category from `ThingRequestForm`. For an interface, the responder first chooses
 a matching implementation from the workspace's Make offers. The chosen kind's `KindMake` part supplies its
 input and readiness. Only the explicit Make action sends `Request.answer({ answer: { kind, name, input } })`.
-A finished sign-in attempt is single-use, as in ordinary Make. If preparation consumes it and the commit loses or
-fails, the attempt is not restored. If the request is still open, sign in again before retrying.
+When the kind uses Auth's shared sign-in UI, the request form accepts only a sign-in started from that open form
+(`SignInResume` set to `"started-here"`). It does not silently reuse a completed sign-in from ordinary Make or a
+different request. A finished sign-in attempt is single-use, as in ordinary Make. If preparation consumes it and the
+commit loses or fails, the attempt is not restored. If the request is still open, sign in again before retrying.
 
 ---
 

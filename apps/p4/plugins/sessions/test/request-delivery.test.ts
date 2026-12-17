@@ -1,3 +1,4 @@
+// Request delivery on Durable: readiness, archive, retries, placement and exact destinations.
 // p4-test: heavy
 
 import assert from "node:assert/strict";
@@ -41,15 +42,22 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { AskRole, fauxAssistantMessage, ThingRequest } from "@earendil-works/p4/v1/worker";
-import { HarnessSettings } from "@earendil-works/p4/v1/worker/harness";
-import type {
-	Conversation,
-	ConversationView,
-	EntryRecord,
+import {
+	AskRole,
+	type Conversation,
+	type ConversationView,
+	createModels,
+	createRegistry,
+	defineExtension,
+	defineTask,
+	type EntryRecord,
+	fauxAssistantMessage,
 	Harness,
-	SubmissionRecord,
-} from "@earendil-works/pi-durable";
+	MemoryStorage,
+	type SubmissionRecord,
+	ThingRequest,
+} from "@earendil-works/p4/v1/worker";
+import { HarnessSettings } from "@earendil-works/p4/v1/worker/harness";
 import { conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { FAUX, harnessWorld, holdingOf, ModelProviderKind, PROVIDER, SETTINGS } from "../../../test/harness-world.ts";
 import { agentThingOf } from "../../../test/sessions-server.ts";
@@ -88,6 +96,80 @@ function gatedModelFailure() {
 		},
 	};
 }
+
+it("a legacy Question card waits for readiness and refuses a newly archived conversation without resuming work", async (test) => {
+	const context = withAbortSignal(test.signal, background);
+	const pending = defineTask<null, { phase: "run" }, null>({
+		name: "test.unrelated-request-delivery-task",
+		version: 1,
+		initial: () => ({ phase: "run" }),
+		phases: {
+			run: (_task, runtime, ctx) =>
+				runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+		},
+		abort: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+	});
+	const registry = createRegistry();
+	registry.install(defineExtension({ name: "test.request-delivery", tasks: [pending] }));
+	const durable = await Harness.open(new MemoryStorage(), { models: createModels(), registry }, context);
+	test.after(() => durable.close(background));
+	const other = await durable.root(context);
+	const task = await other.commit(
+		(tx) => tx.createTask(pending, null, { ownership: { kind: "conversation" } }),
+		context,
+	);
+	const destination = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+	const raised = {
+		kind: "raised",
+		request: REQUEST,
+		conversation: conversationKey(destination.id),
+		toolCall: TOOL_CALL,
+	} as const;
+	const entered = Promise.withResolvers<"ready">();
+	const release = Promise.withResolvers<void>();
+	const worker = {
+		...open(durable),
+		ready: (ctx: Context) => {
+			entered.resolve("ready");
+			return awaitWithContext(release.promise, ctx);
+		},
+	};
+	let archived = false;
+	const isArchived = (key: ConversationKey) => key === raised.conversation && archived;
+	const attempt = placeRequestDelivery(worker, raised, isArchived, context);
+	assert.equal(await Promise.race([entered.promise, attempt]), "ready", "delivery waits for worker readiness");
+	const beforeArchive = await durable.inspect(context);
+	assert.equal(beforeArchive.scheduling, "paused");
+	assert.equal(beforeArchive.tasks.find(({ record }) => record.id === task)?.state.kind, "pending");
+
+	archived = true;
+	release.resolve();
+	assert.deepEqual(await attempt, { kind: "gone" });
+	assert.equal((await durable.inspect(context)).scheduling, "paused", "refusal does not resume unrelated work");
+	assert.deepEqual(await entries(destination, context), []);
+
+	archived = false;
+	const receipt = await placeRequestDelivery(worker, raised, isArchived, context);
+	const [card] = await entries(destination, context);
+	assert.ok(card);
+	assert.deepEqual(receipt, { kind: "delivered", entry: String(card.id) });
+	assert.equal(card.kind, CARD);
+	assert.deepEqual(card.data, { request: REQUEST, toolCall: TOOL_CALL });
+	assert.equal(card.model, undefined);
+	const saved = await destination.commit(
+		async (tx) => ({
+			legacy: await tx.submissionByRequest(destination.id, `raised:${REQUEST}`),
+			generic: await tx.submissionByRequest(destination.id, `card:${REQUEST}`),
+		}),
+		context,
+	);
+	assert.equal(saved.legacy?.entry, card.id);
+	assert.equal(saved.generic, undefined);
+	archived = true;
+	assert.deepEqual(await placeRequestDelivery(worker, raised, isArchived, context), receipt);
+	assert.deepEqual(await entries(destination, context), [card]);
+});
 
 it(
 	"keeps reset ordering and distinguishes an archive-withdrawn reply from a stored entry",
@@ -461,6 +543,12 @@ it("delivers a non-main agent's Question and retries both acknowledgements acros
 		await agents.archive({ agentThing, conversation, archived: true }, root);
 	}, context);
 	assert.deepEqual(await redeliver({ ...settled, request: "new-reply-for-archive" as RequestId }), { kind: "gone" });
+	assert.deepEqual(await redeliver({ ...raised, request: "new-card-for-archive" as RequestId }), { kind: "gone" });
+	assert.deepEqual(await redeliver(raised), {
+		kind: "delivered",
+		entry: anchor,
+		...(ancestors === undefined ? {} : { ancestors }),
+	});
 	assert.deepEqual(await redeliver(settled), {
 		kind: "delivered",
 		entry: String(before[1]?.id),

@@ -1,6 +1,7 @@
 // Worker raises, Question delivery and status-only history over separate authenticated in-memory links.
 
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 import {
 	awaitWithContext,
@@ -19,10 +20,11 @@ import {
 	type PluginFacet,
 	plugin,
 	Question,
+	QuestionDelivery,
 	Request,
 	type RequestId,
-	type SessionId,
-	type SessionRequestDelivery,
+	SessionId,
+	SessionRequestDelivery,
 	type SessionRequestDeliveryResult,
 	SessionRequests,
 	SessionRequestWrites,
@@ -32,6 +34,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { raiseAsServer, SessionDeliveries, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
 import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { CHAINED, RetryState } from "../../src/things/jobs.ts";
 import { RequestV1 } from "../../src/things/request-contract.ts";
 import { REQUEST_RETENTION_MS } from "../../src/things/request-deadlines.ts";
 import { RequestStore } from "../../src/things/request-store.ts";
@@ -60,7 +63,9 @@ const REVIEWS = {
 };
 const HOUR = 60 * 60_000;
 const BRIDGE = "test.session-deliveries";
-const DELIVERY_JOB = "pi.things.deliver-request";
+const DELIVERY_JOB = "pi.things.place-request";
+const LEGACY_DELIVERY_JOB = "pi.things.deliver-request";
+const PRIVATE_ANSWER = "Private answer";
 const denied = (error: unknown) => isChordError(error, "forbidden");
 const missing = "missing-request" as RequestId;
 const notGiven = (error: unknown) =>
@@ -118,7 +123,7 @@ async function setup(t: TestContext, bridge?: Facet<P4Principal>, beside: readon
 				const held = await ctx.get(Request, { request });
 				assert.ok(held.answer && held.decline);
 				return how === "answer"
-					? held.answer({ answer: { text: "Private answer" } }, ctx)
+					? held.answer({ answer: { text: PRIVATE_ANSWER } }, ctx)
 					: held.decline({ why: "Private decline reason" }, ctx);
 			},
 			context,
@@ -557,6 +562,138 @@ test("skips a closure when the asker is archived and sends only status when a re
 	});
 });
 
+const DELIVERY_RUNS = `SELECT r.document_id, r.content
+	FROM chord_revisions r JOIN chord_documents d ON d.id = r.document_id
+	WHERE d.namespace = ? AND d.kind = ?`;
+
+function deliveryRuns(path: string, job = DELIVERY_JOB, namespace = "chord.jobs") {
+	using db = new DatabaseSync(path, { readOnly: true });
+	return db
+		.prepare(DELIVERY_RUNS)
+		.all(namespace, job)
+		.map(({ content }) => String(content));
+}
+
+/** Write the old run definition and answer into a stopped store's real settlement record. */
+function writeLegacyJob(path: string, version: 1 | 2, request: RequestId) {
+	const old = plugin("pi.things").job("deliver-request", {
+		version,
+		args: obj({
+			session: SessionId,
+			delivery: version === 1 ? QuestionDelivery : SessionRequestDelivery,
+			...CHAINED,
+		}),
+		result: obj({}),
+		state: RetryState,
+		persist: { resume: "rerun" },
+	});
+	using db = new DatabaseSync(path);
+	const key = `settled:${request}`;
+	for (const { document_id, content } of db.prepare(DELIVERY_RUNS).all("chord.jobs", DELIVERY_JOB)) {
+		const record = JSON.parse(String(content));
+		if (record.key !== key) continue;
+		const { changes } = db.prepare("UPDATE chord_revisions SET content = ? WHERE document_id = ?").run(
+			JSON.stringify({
+				...record,
+				version,
+				fingerprint: old.fingerprint,
+				args: { ...record.args, delivery: { ...record.args.delivery, answer: { text: PRIVATE_ANSWER } } },
+			}),
+			document_id!,
+		);
+		assert.equal(changes, 1);
+		assert.equal(
+			db
+				.prepare(`UPDATE chord_documents SET kind = ? WHERE id = ? OR
+					(namespace = 'chord.job-states' AND kind = ? AND key = (SELECT key FROM chord_documents WHERE id = ?))`)
+				.run(LEGACY_DELIVERY_JOB, document_id!, DELIVERY_JOB, document_id!).changes,
+			2,
+			"move both the legacy run and its retry state",
+		);
+		return;
+	}
+	assert.fail(`no stored job with key ${key}`);
+}
+
+for (const version of [1, 2] as const) {
+	test(`rewrites a v${version} Question job on reopen while its bridge is missing`, { timeout: 15_000 }, async (t) => {
+		const { w, a, respond } = await setup(
+			t,
+			defineFacet(() => {}),
+		);
+		const { request } = await from(w, { kind: "worker", session: a }, async (ctx) =>
+			(await ctx.get(SessionRequestWrites, { session: a })).raise(
+				{ ...ask, input: { question: "Legacy ask?" } },
+				ctx,
+			),
+		);
+		await respond(request, "answer");
+		await w.stop(context);
+		writeLegacyJob(w.path, version, request);
+		assert.match(deliveryRuns(w.path, LEGACY_DELIVERY_JOB).join("\n"), /Private answer/);
+
+		const reopened = await world(context, [{ name: BRIDGE, facet: defineFacet(() => {}) }], { at: w.path });
+		t.after(() => reopened.close(context));
+		await thingsStore(reopened.host, context);
+		await eventually(() => {
+			assert.deepEqual(
+				deliveryRuns(reopened.path, LEGACY_DELIVERY_JOB),
+				[],
+				"no legacy copy remains without the bridge",
+			);
+			assert.deepEqual(deliveryRuns(reopened.path, LEGACY_DELIVERY_JOB, "chord.job-states"), []);
+			const stored = deliveryRuns(reopened.path);
+			assert.doesNotMatch(stored.join("\n"), /Private answer/);
+			const settlements = stored.map((text) => JSON.parse(text)).filter(({ key }) => key === `settled:${request}`);
+			assert.partialDeepStrictEqual(settlements, [
+				{ version: 1, args: { delivery: { request, kind: "settled", status: "resolved" } } },
+			]);
+		});
+
+		const delivered: SessionRequestDelivery[] = [];
+		await reopened.reload(
+			BRIDGE,
+			context,
+			deliveryFacet(async (delivery) => {
+				delivered.push(delivery);
+				return { kind: "delivered", entry: "committed" };
+			}),
+		);
+		await eventually(() => assert.equal(reopened.runs(DELIVERY_JOB), 0));
+		assert.deepEqual(
+			delivered.filter(({ kind }) => kind === "settled"),
+			[{ kind: "settled", request, ...ask.origin, status: "resolved", answer: { text: PRIVATE_ANSWER } }],
+		);
+	});
+}
+
+for (const failure of ["throws", "rejects"] as const) {
+	test(
+		`a Question bridge that ${failure} cannot persist the answer in its retry state`,
+		{ timeout: 10_000 },
+		async (t) => {
+			const { w, a, respond } = await setup(
+				t,
+				deliveryFacet((delivery) => {
+					if (delivery.kind !== "settled") return Promise.resolve({ kind: "delivered", entry: "committed" });
+					const error = new Error(JSON.stringify(delivery));
+					if (failure === "throws") throw error;
+					return Promise.reject(error);
+				}),
+			);
+			const { request } = await from(w, { kind: "worker", session: a }, async (ctx) =>
+				(await ctx.get(SessionRequestWrites, { session: a })).raise({ ...ask, input: { question: "Retry?" } }, ctx),
+			);
+			await respond(request, "answer");
+			await eventually(() => {
+				const states = deliveryRuns(w.path, DELIVERY_JOB, "chord.job-states").join("\n");
+				assert.match(states, /Question reply placement failed/);
+				assert.doesNotMatch(states, /Private answer/);
+			});
+		},
+	);
+}
+
 test("a bridge restored after retention purge receives no old deliveries", { timeout: 10_000 }, async (t) => {
 	let now = epochNow();
 	t.mock.method(Date, "now", () => now);
@@ -587,6 +724,9 @@ test("a bridge restored after retention purge receives no old deliveries", { tim
 	// The old reply's job has read a retained request and is now waiting for the missing bridge.
 	await awaitWithContext(firstCheck.promise, withAbortSignal(t.signal, context));
 	assert.equal(w.rows("requests")[0]?.delivery, "pending");
+	const pendingRuns = deliveryRuns(w.path).join("\n");
+	assert.match(pendingRuns, new RegExp(`settled:${request}`), "the reply really is queued on disk");
+	assert.doesNotMatch(pendingRuns, /Private answer/, "persisted delivery jobs carry no reply text");
 	now = epochPlus(outcome.at, REQUEST_RETENTION_MS);
 	const kept = await from(w, worker, async (ctx) =>
 		(await ctx.get(SessionRequestWrites, { session: a })).raise({ ...ask, invocation: "2" }, ctx),
@@ -595,6 +735,7 @@ test("a bridge restored after retention purge receives no old deliveries", { tim
 		() => w.rows("requests").map((row) => row.request),
 		(requests) => requests.length === 1 && requests[0] === kept.request,
 	);
+	assert.doesNotMatch(deliveryRuns(w.path).join("\n"), /Private answer/, "purge leaves no answer in pending jobs");
 
 	const deliveries: SessionRequestDelivery[] = [];
 	await w.reload(

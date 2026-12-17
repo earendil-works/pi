@@ -8,6 +8,8 @@ carries the sign-in (no kinds, no agent tools): the plugin that asked for it kee
 - **The sign-in form** (component `SignInForm`, `/v1/web/auth`): one flow's sign-in, drawn where another plugin puts
   it: a model provider's Make and Settings (`pi.providers`), an MCP server's sign-in row (`pi.mcp`), Settings →
   Radius and Home (`pi.radius`). Any signed-in person may use it; what the finished sign-in is for checks its own role.
+  A Make request uses `SignInResume` with `started-here`: the sign-in must start in that open form, even when a
+  previous sign-in for the same provider finished without being used.
 - **Sign-in flows** (registry `CredentialFlows`, `/v1/server/auth`): each flow is named as the kind it signs in for
   (`flowOf`: a model provider kind's, the MCP server's; the Pi's Radius sign-in is `pi.radius.account`), with its
   methods (a browser login, a device code, an API key). The first in plugin order wins a name.

@@ -88,6 +88,7 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 					<Heading className={styles.words} level={3} size={5}>
 						{state.renderDescription(shown)}
 					</Heading>
+					<RoleBeneficiary view={shown} />
 					{shown.why === "" ? null : <Text className={styles.reason}>{shown.why}</Text>}
 					<RoleDecision view={shown} />
 				</>
@@ -135,6 +136,7 @@ export function RequestSheetView({ state, requester, navigation }: ComponentProp
 							{view.conversation ? t("requestAgent") : view.asker} · {view.place.replace(/^Root › /, "")}
 						</Text>
 					)}
+					<RoleBeneficiary view={view} />
 					{view.why === "" ? null : <Text className={styles.words}>{view.why}</Text>}
 					<RoleDecision view={view} />
 					{navigation}
@@ -143,6 +145,17 @@ export function RequestSheetView({ state, requester, navigation }: ComponentProp
 			{view?.available && !state.supported && <Text>{t("requestOtherType")}</Text>}
 			{state.renderForm()}
 		</>
+	);
+}
+
+function RoleBeneficiary({ view }: { readonly view: RequestView }) {
+	const { t } = useMessages(page);
+	if (view.type !== AskRole.name || !view.available) return null;
+	// Use the current authorized label, not a session lookup or the form's retained draft.
+	return (
+		<Text className={styles.words} data-role-request-beneficiary="">
+			{view.asker === "Agent" ? t("requestRoleBeneficiaryHidden") : t("requestRoleBeneficiary", view.asker)}
+		</Text>
 	);
 }
 
