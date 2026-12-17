@@ -409,12 +409,10 @@ afterEach(() => w.close(context));
 
 /** The keeper's report of generation `g` (its last), once made. */
 async function reported(g: number): Promise<ConfigReport> {
-	// A wait that never ends prints what it waited for: `{"generation":<g>,"report":null}`.
-	const { report } = await eventually(
-		() => ({ generation: g, report: CONFIG.reports.findLast((report) => report.generation === g) ?? null }),
-		({ report }) => report !== null,
-	);
-	return report!;
+	return eventually(
+		() => CONFIG.reports.findLast((report) => report.generation === g),
+		(report) => report !== undefined,
+	) as Promise<ConfigReport>;
 }
 
 /** The record of key `key` in `report`. */

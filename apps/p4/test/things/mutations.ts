@@ -4079,13 +4079,14 @@ const KEPT: readonly Mutation[] = [
 		tests: [KEEP_FROM_FILE],
 		fails: '{"newestPrepared":false}',
 	},
+	// No `fails`: its mutant cancels the setup's first pass, so each case's setup (`beforeEach`, where no wait is
+	// kept) times out before any case of its own runs.
 	{
 		rule: "the same wake never cancels its own pass",
 		file: "src/things/keep-from-file.ts",
 		find: "if (running !== undefined && !sameWake(running.wake, value))",
 		replace: "if (running !== undefined)",
 		tests: [KEEP_FROM_FILE],
-		fails: '{"generation":1,"report":null}',
 	},
 	{
 		rule: "a superseded pass ends quietly",
