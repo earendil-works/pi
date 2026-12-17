@@ -308,6 +308,27 @@ describe("the backup thing's Settings part under a lock from the config files", 
 	});
 });
 
+describe("the switch while backups are coming soon", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("draws the switch read only while backups are off, saying they are coming soon", async () => {
+		page = await settingsFor(true, false, false, []);
+		const toggle = document.querySelector("[data-backup-enabled]");
+		assert.equal(toggle?.hasAttribute("data-disabled"), true);
+		assert.match(toggle?.closest("label")?.textContent ?? "", /Coming soon: backups can't be turned on yet\./);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the switch of backups already on, to turn them off", async () => {
+		page = await settingsFor(true, true, false, []);
+		const toggle = document.querySelector("[data-backup-enabled]");
+		await waitFor(() => assert.equal(toggle?.hasAttribute("data-disabled"), false));
+		assert.doesNotMatch(toggle?.closest("label")?.textContent ?? "", /Coming soon/);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("the note to keep the recovery key", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));

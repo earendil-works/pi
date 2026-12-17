@@ -2,7 +2,8 @@
 // plugin's page): the things living in Pi the reader is let in on, each with its
 // kind's icon and whether it is in effect, and apart from them the model providers (the floor's slot, the strip's new
 // square). In effect is decided per kind Home knows: the Radius thing while the Pi is signed in to Radius (then with a
-// tick), the backup while it is on and has a target; every other thing is in effect. Home's floor leaves out what
+// tick), the backup while it is on and has a target (off: coming soon, since backups can't be turned on yet; on
+// without a target: not set up); every other thing is in effect. Home's floor leaves out what
 // stands for a model provider shown already (`useFloorThings`).
 
 import { type IdOf, idOf, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -75,8 +76,9 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 	const backup = useThing(BackupKind, pi, backupId, BACKUP);
 	const account = radius.kind === "ready" ? radius.held.data.account.status : undefined;
 	// Both read on every path (a member read and never used is warned of).
-	const backupOn =
-		backup.kind === "ready" ? [backup.held.data.enabled, backup.held.data.target !== null].every(Boolean) : undefined;
+	const backupEnabled = backup.kind === "ready" ? backup.held.data.enabled : undefined;
+	const backupTarget = backup.kind === "ready" ? backup.held.data.target : undefined;
+	const backupOff = backupEnabled === false ? t("comingSoon") : backupTarget === null ? t("notSetUp") : undefined;
 	return useMemo((): GlobalThings => {
 		if (listed.kind === "loading") return LOADING;
 		if (listed.kind === "unavailable") return UNAVAILABLE;
@@ -90,8 +92,8 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 			const off =
 				isRadius && account !== undefined && account !== "signedIn"
 					? t("notSignedIn")
-					: row.kind === BackupKind.name && backupOn === false
-						? t("notSetUp")
+					: row.kind === BackupKind.name
+						? backupOff
 						: undefined;
 			(provider ? providers : things).push({
 				thing: row.thing,
@@ -104,7 +106,7 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 			});
 		}
 		return { kind: "ready", things: ordered(things), providers, radius: radiusId };
-	}, [listed, account, backupOn, iconOf, t, radiusId]);
+	}, [listed, account, backupOff, iconOf, t, radiusId]);
 }
 
 const ON: ThingEffect = { kind: "on" };

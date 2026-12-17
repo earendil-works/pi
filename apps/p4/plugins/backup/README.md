@@ -25,8 +25,10 @@ up, where, how a restore works and who may manage it.
 ## For people
 
 - **The backup's Settings** (Global's Settings, the backup thing; nothing without Manage): **Back up this Pi** turns
-  it on or off; **Where backups go** chooses a folder with the folder picker, **Back up to your Radius account**
-  (refused while the Pi isn't signed in to Radius), or **Clear**; a refusal shows under the row ("The folder ... is not
+  it off; backups are coming soon, so while off the switch is read only, "Coming soon: backups can't be turned on
+  yet." under it (backups already on stay on until turned off; the config files may still turn them on); **Where
+  backups go** chooses a folder with the folder picker, **Back up to your Radius account** (refused while the Pi isn't
+  signed in to Radius), or **Clear**; a refusal shows under the row ("The folder ... is not
   there now (a drive or share not connected?)", "Pi may not write in ...", "A backup may not go inside Pi's own data
   folder."). Under the backup's name, how this Pi's own data stands ("Not backed up yet", "Uploading", "Backed up",
   ...). Once a target is chosen, how many sessions are Backed up, Retrying, Paused and Stopped, each count opening its

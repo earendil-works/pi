@@ -16,6 +16,7 @@ export const catalog = {
 		kindTitle: "Sicherung",
 		tickManage: "Verwalten",
 		enabled: "Dieses Pi sichern",
+		enabledSoon: "Kommt bald: Sicherungen lassen sich noch nicht einschalten.",
 		where: "Speicherort der Sicherungen",
 		saveRecoveryKey:
 			"Bewahre deinen Wiederherstellungsschlüssel sicher auf; du brauchst ihn, um deine Anmeldungen wiederherzustellen.",

@@ -15,6 +15,8 @@ export const messages = backupPlugin.messages({
 		kindTitle: "Backup",
 		tickManage: "Manage",
 		enabled: "Back up this Pi",
+		// Under the switch while backups are off: they can't be turned on yet.
+		enabledSoon: "Coming soon: backups can't be turned on yet.",
 		where: "Where backups go",
 		saveRecoveryKey: "Save your recovery key somewhere safe; you'll need it to restore your logins.",
 		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",

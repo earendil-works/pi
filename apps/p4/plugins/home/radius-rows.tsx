@@ -1,7 +1,8 @@
 // What a Radius sign-in gives beside the models (`RadiusRows`), under the act: right after connecting ("Also with
 // Radius", what it is for, each thing to turn on) and on the returning Home ("Radius", whom the Pi is signed in as, the
 // organization alone where Radius names nobody, and each thing's state). Every row is real: opening this Pi from anywhere is the Radius thing's remote access (`setRemote`);
-// backups of this Pi are the backup thing's, going to Radius (`setTarget` with the Radius target, then `setEnabled`);
+// backups of this Pi are the backup thing's, on while it is on and goes to Radius, else coming soon (backups can't be
+// turned on yet);
 // machines are This device and the owner's machines at Radius, the row opening the Radius thing's settings.
 
 import { Button } from "@earendil-works/elanor-react";
@@ -48,7 +49,6 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 	const radiusHeld = radius.kind === "ready" ? radius.held : undefined;
 	const backupHeld = backup.kind === "ready" ? backup.held : undefined;
 	const remoteAction = useAction(radiusHeld);
-	const backupAction = useAction(backupHeld);
 	// Read before anything returns early: a member read is used on every path.
 	const backupOn =
 		backupHeld !== undefined && [backupHeld.data.enabled, backupHeld.data.target?.type === "radius"].every(Boolean);
@@ -58,7 +58,6 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 	const account = radiusHeld.data.account;
 	if (account.status !== "signedIn") return null;
 	const setRemote = radiusHeld.can.manage?.setRemote;
-	const manageBackup = backupHeld?.can.manage;
 	return (
 		<section aria-labelledby="home-radius-label" className={styles.group} data-home-radius={place}>
 			<div className={styles.head}>
@@ -94,22 +93,7 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 				/>
 				<Row
 					Icon={CloudIcon}
-					end={
-						backupOn ? (
-							<span className={rows.value}>{t("on")}</span>
-						) : manageBackup === undefined ? null : (
-							<TurnOn
-								onPress={() =>
-									void backupAction.run(async (ctx) => {
-										if (backupHeld?.data.target?.type !== "radius")
-											await manageBackup.setTarget({ type: "radius", settings: {} }, ctx);
-										await manageBackup.setEnabled(true, ctx);
-									})
-								}
-								pending={backupAction.pending}
-							/>
-						)
-					}
+					end={<span className={rows.value}>{backupOn ? t("on") : t("comingSoon")}</span>}
 					title={t("backupsOfPi")}
 				/>
 				<button
@@ -123,7 +107,7 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 					<ChevronRightIcon />
 				</button>
 			</div>
-			<ErrorLine text={remoteAction.error ?? backupAction.error} />
+			<ErrorLine text={remoteAction.error} />
 		</section>
 	);
 }

@@ -5,6 +5,8 @@
 // While backups are on, for Pi's owner, a note to keep the recovery key, with the secrets plugin's row showing it
 // (`RecoveryKeyRow`). A field a lock from the config files fixes (`useLockedFields`) is read only, the lock's words
 // below: the switch, or the target with its Radius and Clear rows; nothing either while what the files fix loads.
+// Backups are coming soon: while off, the switch is read only and says so; one already on stays on and may be turned
+// off.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type FolderPath, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -99,9 +101,12 @@ export function BackupSettings({
 				<SwitchRow
 					checked={enabled}
 					data={{ "data-backup-enabled": "" }}
+					description={enabled ? undefined : t("enabledSoon")}
 					disabled={action.pending}
 					label={t("enabled")}
-					onChange={fixed("enabled") ? undefined : (on) => action.run((ctx) => manage.setEnabled(on, ctx))}
+					onChange={
+						fixed("enabled") || !enabled ? undefined : (on) => action.run((ctx) => manage.setEnabled(on, ctx))
+					}
 				/>
 				<ValueRow
 					control={
