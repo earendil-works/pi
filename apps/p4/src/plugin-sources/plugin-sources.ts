@@ -318,32 +318,68 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/**
-	 * The start's candidate check over the provisional links (design step 5): a provisional source whose plugin the
-	 * selection would refuse, or every provisional source when the required set doesn't hold, goes back to the device
-	 * policy's earlier copy (or, with none, refuses the start); then judged again, until it holds or none is left.
+	 * The start's candidate check over the provisional links (design step 5): the device policy's sources installed now
+	 * and the standing pending updates the plan linked (step 3). One whose plugin the selection would refuse, or every one
+	 * when the required set doesn't hold, goes back to its earlier copy, its row failed; with none, a device policy
+	 * source refuses the start, an owner's links nothing (the owner's sources never stop a start). Then judged again,
+	 * until it holds or none is left.
 	 */
 	async #checkProvisional(check: CandidateCheck, context: Context): Promise<void> {
-		while (this.#provisional.size > 0) {
-			const judged = await check(context);
-			const reverted = [...this.#provisional.values()].flatMap((staged) => {
-				const why =
-					judged.refused.get(staged.link) ?? (judged.required.length > 0 ? judged.required.join("; ") : undefined);
-				return why === undefined ? [] : [{ staged, why }];
+		for (;;) {
+			const promoted = (this.#plan?.changes ?? []).flatMap((change) => {
+				const view = change.kind === "promote" ? this.#viewOf(change.source) : undefined;
+				return view === undefined ? [] : [view];
 			});
-			if (reverted.length === 0) return;
+			if (this.#provisional.size === 0 && promoted.length === 0) return;
+			const judged = await check(context);
+			const whyOf = (link: string) =>
+				judged.refused.get(link) ?? (judged.required.length > 0 ? judged.required.join("; ") : undefined);
+			const staged = [...this.#provisional.values()].flatMap((each) => {
+				const why = whyOf(each.link);
+				return why === undefined ? [] : [{ staged: each, why: `${each.label}: ${why}` }];
+			});
+			const pending = promoted.flatMap((view) => {
+				const why = whyOf(view.link);
+				return why === undefined ? [] : [{ view, why: `${view.label}: ${why}` }];
+			});
+			if (staged.length + pending.length === 0) return;
 			const problems: string[] = [];
-			for (const { staged, why } of reverted) {
-				this.#provisional.delete(staged.source);
-				const view = this.#list.sources.find((each) => each.source === staged.source);
-				const earlier = view?.mayRun === undefined ? undefined : await this.#earlierTarget(view);
-				if (earlier !== undefined) await publishLink(this.#options.root, staged.link, earlier);
-				else await removeLink(this.#options.root, staged.link);
-				await this.discard(staged, context);
-				if (view === undefined || earlier === undefined) problems.push(`${staged.label}: ${why}`);
-				else this.#earlierServes(view, `${staged.label}: ${why}`);
+			for (const { staged: each, why } of staged) {
+				this.#provisional.delete(each.source);
+				const view = this.#viewOf(each.source);
+				const back = view !== undefined && (await this.#putBack(view));
+				await this.discard(each, context);
+				if (view === undefined || !back) problems.push(why);
+				else this.#earlierServes(view, why);
+			}
+			for (const { view, why } of pending) {
+				const plan = this.#plan;
+				// The pending update stays the record's intent, tried again at the next start or by Retry.
+				if (plan !== undefined)
+					this.#plan = { ...plan, changes: plan.changes.filter((change) => change.source !== view.source) };
+				const back = await this.#putBack(view);
+				if (view.layer === "admin" && !back) problems.push(why);
+				else if (view.layer === "admin") this.#earlierServes(view, why);
+				else {
+					this.#log(`plugin sources: ${why}; ${back ? "its earlier copy serves" : "nothing of it runs"}`);
+					this.#failed.set(view.source, { kind: "failed", why, at: epochNow(), inputs: viewInputs(view) });
+				}
 			}
 			if (problems.length > 0) throw new SourcesRefused(problems);
 		}
+	}
+
+	/** `source`'s entry in the list now. */
+	#viewOf(source: PluginSourceKey): SourceView | undefined {
+		return this.#list.sources.find((each) => each.source === source);
+	}
+
+	/** Points `view`'s link back at its earlier copy (the one its record runs), or removes it with none: whether it had one. */
+	async #putBack(view: SourceView): Promise<boolean> {
+		const earlier = await this.#earlierTarget(view);
+		if (earlier !== undefined) await publishLink(this.#options.root, view.link, earlier);
+		else await removeLink(this.#options.root, view.link);
+		return earlier !== undefined;
 	}
 
 	/** Where `view`'s earlier copy is (the one its record runs), when it may run. */

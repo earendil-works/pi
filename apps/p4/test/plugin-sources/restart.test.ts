@@ -2,7 +2,8 @@
 // `plugin-sources.ts`): a copy counts only whole (its repository there), a `pi.json` that can't be read at the start
 // changes none of its sources, an unshadowed app source brings back exactly its approved artifact (the file's copy
 // stops), a restored pending update keeps its committed target wanted, and a follow takes exactly the artifact its case
-// names; the sources' folders are private. Git through `file://` bare repositories; no network. Each case its own
+// names; a pending update linked at the start whose plugins the selection would refuse goes back to the copy that ran;
+// the sources' folders are private. Git through `file://` bare repositories; no network. Each case its own
 // server: every case changes the sources and restarts.
 
 import assert from "node:assert/strict";
@@ -178,6 +179,35 @@ describe("a restored pending update", () => {
 			context,
 		);
 		assert.equal(result.changes[0]?.outcome.kind, "refused", "the fallback is not the target");
+	});
+});
+
+describe("a pending update linked at the start", () => {
+	// Opus, ERNDL-1737 final review (should): the start's candidate check judged only the device policy's installs.
+	it("whose plugin another source took since goes back to the copy that ran, its row failed; the start goes on", async () => {
+		const repository = await gitRepository("taken", plugin("ana.mine"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin("ana.taken", "2.0.0"));
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		const link = join(server.dataDir, "plugin-sources", first.link);
+		await unlink(link);
+		await writeFile(link, "occupied");
+		assert.equal(
+			(await sources.submit([{ kind: "update", staged: second }], context)).changes[0]?.outcome.kind,
+			"pending",
+		);
+		await unlink(link);
+		// Another source takes the name the pending update's plugin claims.
+		const folder = await temp();
+		await write(folder, plugin("ana.taken"));
+		const other = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: other, turnOn: [] }], context);
+		const again = await restarted(server);
+		const row = again.list.sources.find((each) => each.source === first.source);
+		assert.deepEqual([row?.running, row?.wanted, row?.state.kind], [first.artifact, second.artifact, "failed"]);
+		assert.equal(await readlink(link), join(again.server.dataDir, "plugin-copies", first.copy ?? "", "package"));
 	});
 });
 

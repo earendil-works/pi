@@ -8999,17 +8999,18 @@ Back closes them.
 The device policy's own sources (npm, git, one repository's folder; a folder of repositories is a root of its own) are
 installed at the start before discovery (`SourcesBase.prepare`): each whose case needs a fetch (not installed yet, a
 changed request, a lost copy, a pending update's lost target; a pending update whose copy is whole is linked as it is)
-is staged, its dependencies installed, and linked provisionally while `p4 start` waits
-("installing <label> (device policy)"); the startup commit records it as the device policy's, its copy then no longer
-provisional (one write per record: what the start installed wins over the pending update it replaced). One that can't
-be installed keeps the device policy's earlier copy serving (said in the log, and its row failed with why, so the page offers
-Retry; so is a request recorded failed, at every start); with none the
-start is refused (`StartFailure` `sources`, each source by its label and why). With provisional links made, the start
-discovers every root and judges it as its first discovery will (the selection's rules, the required set with scope
-`all`): a provisional source whose plugin would be refused, or every one when the required set doesn't hold, goes back
-to the device policy's earlier copy (none: the start is refused), judged again until it holds. When the first judgement
-or load fails with provisional copies linked, each is marked `loadFailed` in its `copy.json`: the next start doesn't
-try that request again (the mark is read from every copy, so a start stopped before its commit keeps it), serves the earlier copy, and its startup commit records the request as the record's
+is staged, its dependencies installed, and linked provisionally while `p4 start` waits ("installing <label> (device
+policy)"); the startup commit records it as the device policy's, its copy then no longer provisional (one write per
+record: what the start installed wins over the pending update it replaced). One that can't be installed keeps the
+device policy's earlier copy serving (said in the log, and its row failed with why, so the page offers Retry; so is a
+request recorded failed, at every start); with none the start is refused (`StartFailure` `sources`, each source by its
+label and why). With provisional links made (these installs, and any source's standing pending update the start
+linked), the start discovers every root and judges it as its first discovery will (the selection's rules, the required
+set with scope `all`): a provisional link whose plugin would be refused, or every one when the required set doesn't
+hold, goes back to its earlier copy, its row failed (none: a device policy source refuses the start, an owner's links
+nothing; a pending update stays pending), judged again until it holds. When the first judgement or load fails with provisional copies linked, each is marked `loadFailed` in its
+`copy.json`: the next start doesn't try that request again (the mark is read from every copy, so a start stopped before
+its commit keeps it), serves the earlier copy, and its startup commit records the request as the record's
 `failedRequest`, never tried again at a start (only Retry or another request do; a Retry that installs it clears
 it, so a lost copy of it is recovered as any).
 

@@ -442,7 +442,8 @@ new` and the agents' `new` add a scaffolded repository through the same add (`Se
 `plugins/control/new-plugin.ts`). The rest (the selection's part): [ERNDL-1737 Install plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737),
 planned. The start installs and links the device policy's own sources before discovery (`SourcesBase.prepare`),
 refusing the start (`SourcesRefused`) for one it can't install with no earlier copy of the device policy's serving; a
-provisional one that would break the set goes back to its earlier copy before anything loads, and one whose plugins
+provisional one (or a standing pending update the start linked) that would break the set goes back to its earlier
+copy before anything loads, and one whose plugins
 fail to load is marked so the next start serves the earlier copy. The
 Plugins page's source parts are the chrome's (target-api §21, "Plugin sources").
 
