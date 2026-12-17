@@ -9004,7 +9004,8 @@ discovers every root and judges it as its first discovery will (the selection's 
 to the device policy's earlier copy (none: the start is refused), judged again until it holds. When the first judgement
 or load fails with provisional copies linked, each is marked `loadFailed` in its `copy.json`: the next start doesn't
 try that request again, serves the earlier copy, and its startup commit records the request as the record's
-`failedRequest`, never tried again at a start (only Retry or another request do).
+`failedRequest`, never tried again at a start (only Retry or another request do; a Retry that installs it clears
+it, so a lost copy of it is recovered as any).
 
 (ERNDL-1737, planned) The required plugins' part of a change's candidate check.
 

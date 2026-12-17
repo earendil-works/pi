@@ -18,9 +18,10 @@ import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } from "@earendil-works/p4/v1";
 import { ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { sourceDirs } from "../src/files.ts";
 import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
 import { RequiredRefused } from "../src/required-plugins.ts";
-import { folders, gitRepository, plugin as sourcePlugin } from "./plugin-sources/sources-server.ts";
+import { folders, gitRepository, plugin as sourcePlugin, staged } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
 
@@ -270,6 +271,52 @@ describe("the admin's installed sources", () => {
 			"the earlier copy serves",
 		);
 		assert.ok((await rowOf(third, "acme.loaded")) !== undefined);
+	});
+
+	// Opus, ERNDL-1737 final review (M1): a Retry kept the request's failedRequest, so its lost copy was never recovered.
+	it("retried, then its copy lost (a restored backup), is recovered exactly at the next start", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("flaky", sourcePlugin("acme.flaky"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		await readyListing(first);
+		// The next commit's server facet fails while the flag is set (a transient failure).
+		await repository.commit({
+			"server.ts":
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { if (process.env.P4_TEST_FLAKY === "1") throw new Error("flaky"); });\n',
+		});
+		process.env.P4_TEST_FLAKY = "1";
+		t.after(() => delete process.env.P4_TEST_FLAKY);
+		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+		await assert.rejects(first.restart(context));
+		const third = await started(t, at);
+		const [view] = (await readyListing(third)).sources;
+		assert.equal(view?.case, "changed");
+		// The failure has passed: Retry (the design's way to try a failed device policy request again).
+		delete process.env.P4_TEST_FLAKY;
+		const sources = (await runtimeOf(third)).plugins.sources;
+		const result = await sources.stage(view!.request, undefined, context);
+		assert.equal(result.kind, "staged");
+		const submitted = await sources.submit(
+			[{ kind: "follow", source: view!.source, staged: staged(result), revision: view!.revision }],
+			context,
+		);
+		assert.deepEqual(
+			submitted.changes.map(({ outcome }) => outcome.kind),
+			["retried"],
+		);
+		const after = await eventually(
+			async () => (await readyListing(third)).sources[0],
+			(each) => each?.case === "current",
+		);
+		assert.equal(after?.case, "current");
+		await third.stop(context);
+		await rm(sourceDirs(third.dataDir).copies, { recursive: true, force: true });
+		const fourth = await started(t, at);
+		const row = (await runtimeOf(fourth)).plugins.rows().byName("acme.flaky" as PluginName);
+		assert.ok(row !== undefined, "its committed artifact recovered exactly, as for any lost copy");
 	});
 
 	it("refuses the start when an admin's source can't be installed and no earlier copy serves", async (t) => {
