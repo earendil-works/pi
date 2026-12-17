@@ -501,7 +501,7 @@ function Conversation(
 									scrollerRef={(element) => {
 										scroller.current = element;
 										shown.root(element);
-										if (element !== null) estimator.resize(element.clientWidth);
+										if (element !== null) estimator.resize(columnText(element));
 									}}
 								/>
 							</section>
@@ -646,4 +646,15 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 		default:
 			return { kind: row.kind, chars: 0, images: [] };
 	}
+}
+
+/**
+ * The width of the text in `scroller`'s column (the rows' content box, `column.module.css`: capped, with its keylines'
+ * padding), what the estimator lays a row's text out in; the scroller's own while the column isn't there.
+ */
+function columnText(scroller: HTMLElement): number {
+	const column = scroller.querySelector<HTMLElement>("[data-selectable]");
+	if (column === null) return scroller.clientWidth;
+	const style = getComputedStyle(column);
+	return column.clientWidth - Number.parseFloat(style.paddingInlineStart) - Number.parseFloat(style.paddingInlineEnd);
 }
