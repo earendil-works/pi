@@ -35,7 +35,6 @@ import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rank
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus } from "./return-focus.ts";
-import { searchWords } from "./search.ts";
 import { providersWeb } from "./web-plugin.ts";
 
 /** A thinking level (the harness's). */
@@ -524,9 +523,9 @@ function useModelList(
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
-	const typed = useMemo(() => searchWords(query), [query]);
-	const searching = typed.length > 0;
-	const found = useMemo(() => (searching ? rankedModels(groups, typed) : all), [searching, groups, typed, all]);
+	const ranked = useMemo(() => rankedModels(groups, query), [groups, query]);
+	const searching = ranked !== undefined;
+	const found = ranked ?? all;
 	const selected = useMemo(
 		() =>
 			value === null

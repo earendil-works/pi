@@ -63,8 +63,10 @@ await tools.pi__sessions__session__configure({ model: { provider, model: models[
   with its API, limits, images and prices). The Key row says where the key comes from, never its value. The status
   line says what the last request met resolving its key or a header.
 - **Choosing a model:** the picker in the composer lists the providers' models, the provider in use first, then those
-  you chose from last on this device, then the nearest first; search by model or provider name. A thinking level goes
-  with it. The command menu's "Change model…" and "Thinking level…" do the same.
+  you chose from last on this device, then the nearest first. Search by model name, id, account or provider. You can
+  skip letters (`snnt` for Sonnet), combine terms (`anthropic/snnt`) or type a version without punctuation (`gpt52`
+  for GPT-5.2). Enter picks the first result. The command menu's "Change model…" uses the same search. Pick a
+  thinking level beside the model or with "Thinking level…".
 - **Mentioning a model:** `@` in a message lists the models and thinking levels ("switch to @Claude Opus 4.5 with
   @thinking high"); a model's chip opens its provider's Settings. A mention switches nothing: the agent does when asked.
 

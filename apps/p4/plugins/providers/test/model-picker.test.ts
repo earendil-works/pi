@@ -324,7 +324,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 					assert.equal(await browser.evaluate(seen(model)), true, "Escape in the levels left the form");
 					await browser.click(model);
 					await browser.wait(seen(SEARCH));
-					await browser.type(SEARCH, "haiku");
+					await browser.type(SEARCH, "anth/hku");
 					await browser.enter();
 					await browser.wait(`${CHOICE} === "a/haiku/medium"`);
 					assert.equal(await browser.evaluate(seen(model)), true, "Enter in the search left the form");
