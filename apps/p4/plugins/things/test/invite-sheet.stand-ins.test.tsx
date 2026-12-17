@@ -196,7 +196,7 @@ async function inviteSheet(
 	await present("[data-things-invite]");
 	// What they will see, folded as the sheet opens: no line drawn until it is unfolded.
 	const fold = await present('[data-things-invite-preview-fold="folded"]');
-	assert.equal(document.querySelector("[data-things-invite-preview-lines]"), null, "folded as it opens");
+	assert.ok(document.querySelector("[data-things-invite-preview-lines]") === null, "folded as it opens");
 	await page.user.click(fold);
 	return page;
 }

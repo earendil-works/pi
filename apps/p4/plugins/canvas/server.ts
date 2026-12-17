@@ -1,6 +1,6 @@
 // The canvas plugin on the server: the board kind, over the store (`store.ts`), who has each board open (`here.ts`),
 // what moves on it (`motion.ts`) and the send (`sends.ts`). The things layer makes, links, admits and deletes boards. A
-// new board starts empty; its items and snapshots go when the thing goes (`deleted`), its text items' words with
+// new board starts empty; its items go when the thing goes (`deleted`), its text items' words with
 // them; a text item's words are a shared text by the item's id (`board-texts.ts`). Version 1 of the kind is accepted
 // from no holder.
 
@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
 import { BoardTexts, retexted, retired, serveBoardTexts } from "./board-texts.ts";
-import { type BoardId, BoardKind, ITEMS_MAX, type Item, type Rect, SNAPSHOTS_MAX, type Viewer } from "./contract.ts";
+import { type BoardId, BoardKind, ITEMS_MAX, type Item, type Rect, type Viewer } from "./contract.ts";
 import { meets } from "./geometry.ts";
 import { BoardsHere, NO_VIEWERS, serveHere } from "./here.ts";
 import { BoardMotion, serveMotion } from "./motion.ts";
@@ -42,14 +42,12 @@ export default defineFacet((host) => {
 			return {
 				items: () => self.list("items", [[store.items.ofBoard, board]]).value,
 				here: () => hereOf(self, hub, thing, workspace),
-				snapshots: () => self.list("snapshots", [[store.snapshots.ofBoard, board]]).value,
 				motion: () => live.motion,
 				// Who moves is the caller, never what the call says.
 				// Bounded per caller on the board's relay (`motion.ts`).
 				point: ({ x, y }, ctx) => live.send({ kind: "cursor", who: caller, x, y }, ctx),
 				sketch: (sketch, ctx) => live.send({ ...sketch, who: caller }, ctx),
 				add: ({ items }, ctx) => store.add({ ...board, items, author: caller }, ctx),
-				transform: ({ placements }, ctx) => store.transform({ ...board, placements }, ctx),
 				// A text item's words go through its shared text, merged with whoever types in it; the rest as given.
 				change: async ({ changes }, ctx) => {
 					const words = changes.filter((one) => one.text !== undefined);
@@ -63,10 +61,6 @@ export default defineFacet((host) => {
 					const applied = await store.change({ ...board, changes: rest }, ctx);
 					return [...new Set([...applied, ...retextedIds])];
 				},
-				restyle: ({ items, style }, ctx) => store.restyle({ ...board, items, style }, ctx),
-				retext: async ({ item, text }, ctx) =>
-					(await retexted(store, thing, item, text, caller, ctx)) || store.retext({ ...board, item, text }, ctx),
-				reorder: ({ items, to }, ctx) => store.reorder({ ...board, items, to }, ctx),
 				erase: async ({ items }, ctx) => {
 					const erased = await store.erase({ ...board, items }, ctx);
 					await retired(thing, erased, ctx);
@@ -81,15 +75,10 @@ export default defineFacet((host) => {
 				},
 				// Read now, not followed: what an agent's tool reads. The bounds make one page the whole of each.
 				readItems: ({ region, after, first }, ctx) => itemsRead(store, thing, { region, after, first }, ctx),
-				listSnapshots: async (_args, ctx) => (await store.snapshots.ofBoard.page(board, SNAPSHOTS_MAX, ctx)).items,
-				readSnapshot: ({ snapshot }, ctx) => store.readSnapshot({ ...board, snapshot }, ctx),
-				takeSnapshot: ({ name }, ctx) => store.takeSnapshot({ ...board, name, by: caller }, ctx),
-				removeSnapshot: ({ snapshot }, ctx) => store.removeSnapshot({ ...board, snapshot }, ctx),
-				send: (args, ctx) =>
-					sent({ host: runtime.value.host, workspace, board: thing, store, given, place }, args, ctx),
+				send: (args, ctx) => sent({ host: runtime.value.host, workspace, board: thing, given, place }, args, ctx),
 			};
 		},
-		/** Its items and snapshots go with it. The things layer may run this again; `drop` is safe to repeat. */
+		/** Its items go with it. The things layer may run this again; `drop` is safe to repeat. */
 		deleted: async (thing, ctx) => {
 			const store = await ctx.get(CanvasStore, {});
 			const texts = await textItems(store, thing, ctx);

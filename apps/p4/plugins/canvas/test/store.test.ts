@@ -2,13 +2,10 @@
 // order, by its author, and answers the ids taken, an id already there taken as it is (a retried add, the same id twice
 // in one call); a board holds `ITEMS_MAX` items and `POINTS_MAX` pencil points, an add past either refused whole, and
 // an erase gives its room back; a stroke's coordinates pair up; each change names what it changes and answers what it
-// applied (a box, a look's given fields, a text's words, the stacking order to the front or the back), an item that
-// isn't there skipped; a snapshot keeps the items as they were (the list reading none of them), `SNAPSHOTS_MAX` a
-// board, the oldest first; `TEXT_TOTAL_MAX` characters of text and `SNAPSHOT_BYTES_MAX` bytes of snapshots a board,
-// each refused past and given back; a clear keeps the stacking order going and the snapshots, a drop forgets the board and its
-// snapshots, and both are safe to repeat; an erased item restored as it was (author, stacking position), once, never
-// after a clear, the newest `ERASED_MAX` erased kept;
-// one board's writes leave another's items alone.
+// applied (a box, a look's given fields, a text's words), an item that isn't there skipped; `TEXT_TOTAL_MAX` characters
+// of text a board, refused past and given back; a clear keeps the stacking order going, a drop forgets the board, and
+// both are safe to repeat; an erased item restored as it was (author, stacking position), once, never after a clear,
+// the newest `ERASED_MAX` erased kept; one board's writes leave another's items alone.
 //
 // One server for the file: every case works on boards of its own.
 
@@ -27,7 +24,6 @@ import {
 	type ItemId,
 	type NewItem,
 	POINTS_MAX,
-	SNAPSHOTS_MAX,
 	STROKE_POINTS_MAX,
 	TEXT_MAX,
 	TEXT_TOTAL_MAX,
@@ -167,14 +163,14 @@ describe("a board's bounds", () => {
 	});
 });
 
-describe("a board's text and snapshot budgets", () => {
+describe("a board's text budget", () => {
 	/** A text item `id` of `chars` characters. */
 	const text = (id: string, chars: number): NewItem => ({
 		...rect(id),
 		body: { kind: "text", text: "a".repeat(chars), size: 20 },
 	});
 
-	it("hold `TEXT_TOTAL_MAX` characters of text: an add or a retext past them refused, an erase gives room back", async () => {
+	it("hold `TEXT_TOTAL_MAX` characters of text: an add or a change past them refused, an erase gives room back", async () => {
 		const b = board();
 		const count = TEXT_TOTAL_MAX / TEXT_MAX;
 		await store.add(
@@ -185,34 +181,14 @@ describe("a board's text and snapshot budgets", () => {
 		await store.erase({ board: b, items: [item("t0")] }, context);
 		await store.add({ board: b, items: [text("short", 10), text("fill", TEXT_MAX - 10)], author: ANN }, context);
 		await refused(
-			store.retext({ board: b, item: item("short"), text: "a".repeat(11) }, context),
+			store.change({ board: b, changes: [{ item: item("short"), text: "a".repeat(11) }] }, context),
 			"invalid",
 			"fullText",
 		);
-		assert.equal(await store.retext({ board: b, item: item("short"), text: "b".repeat(5) }, context), true);
-	});
-
-	it("keep `SNAPSHOT_BYTES_MAX` bytes of snapshots: one more refused, a removal gives room back", async () => {
-		const b = board();
-		const strokes = POINTS_MAX / STROKE_POINTS_MAX;
-		for (let at = 0; at < strokes; at += 10) {
-			const items = Array.from({ length: 10 }, (_, i) => stroke(`s${at + i}`, STROKE_POINTS_MAX));
-			await store.add({ board: b, items, author: ANN }, context);
-		}
-		const taken = [];
-		for (;;) {
-			const next = await store
-				.takeSnapshot({ board: b, name: "full", by: ANN }, context)
-				.catch((error: unknown) => error);
-			if (typeof next !== "string") {
-				await refused(Promise.reject(next), "invalid", "fullSnapshotBytes");
-				break;
-			}
-			taken.push(next);
-		}
-		assert.ok(taken.length > 1 && taken.length < SNAPSHOTS_MAX, `${taken.length} full boards fit`);
-		await store.removeSnapshot({ board: b, snapshot: taken[0]! as never }, context);
-		await store.takeSnapshot({ board: b, name: "again", by: ANN }, context);
+		assert.deepEqual(
+			await store.change({ board: b, changes: [{ item: item("short"), text: "b".repeat(5) }] }, context),
+			["short"],
+		);
 	});
 });
 
@@ -222,10 +198,10 @@ describe("a change", () => {
 		await store.add({ board: b, items: [rect("a"), rect("b")], author: ANN }, context);
 		const box = { x: 5, y: 6, w: 7, h: 8, rotation: 1 };
 		assert.deepEqual(
-			await store.transform(
+			await store.change(
 				{
 					board: b,
-					placements: [
+					changes: [
 						{ item: item("gone"), ...box },
 						{ item: item("b"), ...box },
 					],
@@ -242,35 +218,34 @@ describe("a change", () => {
 		const b = board();
 		await store.add({ board: b, items: [rect("a")], author: ANN }, context);
 		assert.deepEqual(
-			await store.restyle({ board: b, items: [item("a"), item("gone")], style: { color: "red" } }, context),
+			await store.change(
+				{
+					board: b,
+					changes: [
+						{ item: item("a"), color: "red" },
+						{ item: item("gone"), color: "red" },
+					],
+				},
+				context,
+			),
 			["a"],
 		);
-		await store.restyle({ board: b, items: [item("a")], style: { fill: "tint" } }, context);
+		await store.change({ board: b, changes: [{ item: item("a"), fill: "tint" }] }, context);
 		assert.deepEqual((await rows(b))[0]!.style, { color: "red", stroke: "medium", fill: "tint" });
 	});
 
-	it("changes a text's words; refuses an item that is no text, and answers false for one that isn't there", async () => {
+	it("changes a text's words; refuses words for an item that is no text, and skips one that isn't there", async () => {
 		const b = board();
 		const text: NewItem = { ...rect("t"), body: { kind: "text", text: "Hi", size: 24 } };
 		await store.add({ board: b, items: [text, rect("box")], author: ANN }, context);
-		assert.equal(await store.retext({ board: b, item: item("t"), text: "Hello" }, context), true);
+		assert.deepEqual(await store.change({ board: b, changes: [{ item: item("t"), text: "Hello" }] }, context), ["t"]);
 		assert.deepEqual((await rows(b))[0]!.body, { kind: "text", text: "Hello", size: 24 });
-		await refused(store.retext({ board: b, item: item("box"), text: "x" }, context), "invalid", "notText");
-		assert.equal(await store.retext({ board: b, item: item("gone"), text: "x" }, context), false);
-	});
-
-	it("brings items to the front or sends them to the back, in the order given", async () => {
-		const b = board();
-		await store.add({ board: b, items: [rect("a"), rect("b"), rect("c"), rect("d")], author: ANN }, context);
-		assert.deepEqual(await store.reorder({ board: b, items: [item("b"), item("a")], to: "front" }, context), [
-			"b",
-			"a",
-		]);
-		assert.deepEqual(await onBoard(b), ["c", "d", "b", "a"]);
-		await store.reorder({ board: b, items: [item("a"), item("d")], to: "back" }, context);
-		assert.deepEqual(await onBoard(b), ["a", "d", "c", "b"]);
-		await store.add({ board: b, items: [rect("e")], author: ANN }, context);
-		assert.equal((await onBoard(b)).at(-1), "e", "a new item above the ones brought to the front");
+		await refused(
+			store.change({ board: b, changes: [{ item: item("box"), text: "x" }] }, context),
+			"invalid",
+			"notText",
+		);
+		assert.deepEqual(await store.change({ board: b, changes: [{ item: item("gone"), text: "x" }] }, context), []);
 	});
 
 	it("erases anyone's items, answering those removed", async () => {
@@ -327,55 +302,20 @@ describe("an erased item", () => {
 	});
 });
 
-describe("a snapshot", () => {
-	it("keeps the board's items as they were, by `z`, whatever the board does since; the list reads no items", async () => {
-		const b = board();
-		await store.add({ board: b, items: [rect("a"), rect("b")], author: ANN }, context);
-		const snapshot = await store.takeSnapshot({ board: b, name: "First", by: ANN }, context);
-		await store.erase({ board: b, items: [item("a")] }, context);
-		await store.add({ board: b, items: [rect("c")], author: ANN }, context);
-		const read = await store.readSnapshot({ board: b, snapshot }, context);
-		assert.deepEqual([read.name, read.by, read.items.map(({ id }) => id)], ["First", ANN, ["a", "b"]]);
-		const [listed] = (await store.snapshots.ofBoard.page({ board: b }, 10, context)).items;
-		assert.deepEqual([listed?.snapshot, listed?.items], [snapshot, 2]);
-	});
-
-	it("is kept `SNAPSHOTS_MAX` times a board, the oldest first: one more refused until one is removed", async () => {
-		const b = board();
-		const taken = [];
-		for (let i = 0; i < SNAPSHOTS_MAX; i++)
-			taken.push(await store.takeSnapshot({ board: b, name: `s${i}`, by: ANN }, context));
-		await refused(store.takeSnapshot({ board: b, name: "over", by: ANN }, context), "invalid", "fullSnapshots");
-		const listed = (await store.snapshots.ofBoard.page({ board: b }, SNAPSHOTS_MAX + 1, context)).items;
-		assert.deepEqual(
-			listed.map(({ snapshot }) => snapshot),
-			taken,
-			"the oldest first",
-		);
-		await store.removeSnapshot({ board: b, snapshot: taken[0]! }, context);
-		await store.removeSnapshot({ board: b, snapshot: taken[0]! }, context);
-		await store.takeSnapshot({ board: b, name: "fits", by: ANN }, context);
-		await refused(store.readSnapshot({ board: b, snapshot: taken[0]! }, context), "invalid", "noSnapshot");
-	});
-});
-
 describe("a clear and a drop", () => {
-	it("clear the board's items only (a clear keeps its snapshots), the next item still above every earlier one; both safe to repeat", async () => {
+	it("clear the board's items, the next item still above every earlier one; both safe to repeat", async () => {
 		const [b, other] = [board(), board()];
 		await store.add({ board: b, items: [rect("a"), rect("b")], author: ANN }, context);
-		await store.takeSnapshot({ board: b, name: "kept", by: ANN }, context);
 		await store.add({ board: other, items: [rect("x")], author: ANN }, context);
 		const [, top] = await rows(b);
 		await store.clear({ board: b }, context);
 		await store.clear({ board: b }, context);
 		assert.deepEqual(await onBoard(b), []);
-		assert.equal((await store.snapshots.ofBoard.page({ board: b }, 10, context)).items.length, 1, "kept by a clear");
 		await store.add({ board: b, items: [rect("c")], author: ANN }, context);
 		assert.ok((await rows(b))[0]!.z > top!.z, "the stacking order goes on");
 		await store.drop({ board: b }, context);
 		await store.drop({ board: b }, context);
 		assert.deepEqual(await onBoard(b), []);
-		assert.equal((await store.snapshots.ofBoard.page({ board: b }, 10, context)).items.length, 0, "gone with a drop");
 		assert.deepEqual(await onBoard(other), ["x"], "another board's items stay");
 	});
 });

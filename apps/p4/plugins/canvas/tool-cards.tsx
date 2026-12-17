@@ -25,7 +25,6 @@ const WORDS = {
 	draw: ["cardDrew", "cardDrawing"],
 	change: ["cardChanged", "cardChanging"],
 	erase: ["cardErased", "cardErasing"],
-	snapshots: ["cardSnapshots", "cardSnapshots"],
 } as const;
 
 /** Gives the board tools their cards in every transcript. */

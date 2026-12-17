@@ -1,5 +1,5 @@
 // The plans of the canvas store's named queries (testing.md rule 6), as SQLite runs them: `items.ofBoard` and
-// `items.above` read index `by_z`, `snapshots.ofBoard` the key (each its first page and the page after a bookmark); neither sorts in a temporary
+// `items.above` read index `by_z` (each its first page and the page after a bookmark); neither sorts in a temporary
 // B-tree.
 
 import assert from "node:assert/strict";
@@ -38,7 +38,7 @@ function rect(id: string): NewItem {
 }
 
 describe("the plans of the canvas store's queries", () => {
-	it("read index `by_z` and the key, and never sort", async () => {
+	it("read index `by_z`, and never sort", async () => {
 		const recording = recorded(/pi\.canvas\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
@@ -59,8 +59,6 @@ describe("the plans of the canvas store's queries", () => {
 			);
 			const canvasStore = await host.get(CanvasStore, {}, context);
 			await canvasStore.add({ board, items: [rect("a"), rect("b")], author: { kind: "server" } }, context);
-			await canvasStore.takeSnapshot({ board, name: "one", by: { kind: "server" } }, context);
-			await canvasStore.takeSnapshot({ board, name: "two", by: { kind: "server" } }, context);
 			await assertPlans(recording, [
 				["items.ofBoard", pages(canvasStore.items.ofBoard, { board }), "pi.canvas.store:pi.canvas.items:by_z"],
 				[
@@ -68,7 +66,6 @@ describe("the plans of the canvas store's queries", () => {
 					pages(canvasStore.items.above, { board, after: -1 }),
 					"pi.canvas.store:pi.canvas.items:by_z",
 				],
-				["snapshots.ofBoard", pages(canvasStore.snapshots.ofBoard, { board }), undefined],
 			]);
 		} finally {
 			await host.close(context);

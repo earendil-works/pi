@@ -6397,13 +6397,15 @@ never stored. Version 2 of the kind adds Read's `readItems` and `listSnapshots`,
 (what an agent's tool reads without following the lists; `readItems({ region?, after?, first? })` filters on the
 server, the items past a stacking position through index `by_z`, so a page sends only itself), and Draw's `change` (any of a box's fields, a look's and a
 text's words, by item, in one transaction); version 1's holders are accepted from no one (no released Pi had it).
+Version 3 adds Draw's `restore`. Version 4 drops what no page or tool calls: snapshots (the Snapshot tick and its
+members), `transform`, `restyle`, `retext` and `reorder` (`change` covers them), and `send`'s item selection (a person
+sends what their view shows, a region); version 3's holders are refused.
 
 | Tick (`atLeast`) | Gives |
 |---|---|
-| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `snapshots`, `readSnapshot`, `readItems`, `listSnapshots` |
-| Draw (Participant) | Read, `add`, `transform`, `change`, `restyle`, `retext`, `reorder`, `erase`, `restore`, `sketch` |
+| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `readItems` |
+| Draw (Participant) | Read, `add`, `change`, `erase`, `restore`, `sketch` |
 | Wipe (people, Admin's) | Read, `clear` |
-| Snapshot (Admin's) | Read, `takeSnapshot`, `removeSnapshot` |
 
 - **Items** (`CanvasStore`, keyed by the board): each `{ id, z, author, x, y, w, h, rotation, style, body }`, a box in
   board units (x right, y down, no edge) rotated in radians about its centre; `style` a palette name (drawn per theme,
@@ -6411,21 +6413,15 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
   rectangle, an ellipse, a line with its arrowheads, or a text wrapped at the box's width. The caller mints an item's id
   (`uuidv7()`): a retried add is taken once, and an item being drawn shares its id with its row. `z` is the board's own
   counter, never a clock. A board holds 5,000 items, 200,000 pencil points (a stroke 2,000) and 500,000 characters of
-  text (a text 2,000), an add or a retext past any refused whole: the view reads a board whole (`items`, one list
+  text (a text 2,000), an add or a change past any refused whole: the view reads a board whole (`items`, one list
   without pages), and the bounds keep that list, the agent's picture and its context small.
 - **Changes** name what they change, on the rows as stored in the store's transaction, and answer what they applied:
-  `add`, `transform` (a box), `change` (only the fields each change names, a field left out never written back, words
-  for an item that is no text refusing the whole call), `restyle` (only the look's fields given), `retext` (a text's
-  words), `reorder` (to the front or the back, in the order given), `erase` (anyone's: a shared sketch), `clear`; an
+  `add`, `change` (only the fields each change names, a field left out never written back, words for an item that is
+  no text refusing the whole call), `erase` (anyone's: a shared sketch), `clear`; an
   item erased meanwhile is skipped, never a failure of the rest. `restore` (version 3) puts erased items back as they
   were (author, stacking position), each only while it is still gone: the board keeps its newest 1,000 erased, a clear
   none; the page's undo of an erase restores. Two people working on one board never undo each
   other.
-- **Snapshots:** copies of the board kept at a moment people want to remember, read only, never restored onto it.
-  `takeSnapshot({ name })` copies the items as they are into one row (their ids, by `z`), `removeSnapshot` drops one;
-  `snapshots` lists them whole, the oldest first, without their items (50 a board and 50 MiB of their items as JSON at
-  most: one more is refused until one is removed, none dropped behind the keepers' back); `readSnapshot` reads one
-  whole. A clear keeps them; they go with the board.
 - **Who has it open** (`here`): one `BoardViewer { workspace, board, tab }` per open view (a page's mount, an agent's
   tool), admitted for a person or a session's agents with Read; its holds, through `host.references`, are the rows, so
   a closed tab or a dropped link leaves at once, with no timer. A view is listed from its first `look({ viewport, cursor
@@ -6441,22 +6437,22 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
   object hands out, at most 60 a second from one caller, counted on that relay so holding the board anew starts no
   fresh budget (the rest of that second dropped: a flood can't reach every holder; an end or a cancel always goes, so
   no draft stays on the others' boards). Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
-- **`send({ selection, note?, requestId })`**: a person's selection (items, or a region) and a note go to the main
-  agent of the session the board lives in, as a widget's send and a document's comments do: refused, each with words
-  for people, for anyone but a person, a board living in no session (or seen there from above), a person without Send
-  on that session's agents (held through the delivery), and items none of which is on the board any more (the rest are
-  dropped). Placed through `SessionInputs` as a drawn input of `CanvasSend` (`pi.canvas.send`, data `{ board, name,
-  selection, note }`), its request id `<board>:<requestId>`; the model reads `<canvas-send board="…" name="…">` with
-  `<items>` or `<region>` and `<note>`, escaped.
-- **The agents' tools** (`pi__canvas__board__*`, `worker.ts`): `make`; `view` (the board, a `region` of it or a
-  `snapshot`, as a PNG with a coordinate grid labelled in board units, and the items in it as JSON); `read` (the items
+- **`send({ region, note?, requestId })`**: what a person's view shows (a region) and a note go to the main agent of
+  the session the board lives in, as a widget's send and a document's comments do: refused, each with words for
+  people, for anyone but a person, a board living in no session (or seen there from above), and a person without Send
+  on that session's agents (held through the delivery). Placed through `SessionInputs` as a drawn input of
+  `CanvasSend` (`pi.canvas.send`, data `{ board, name, selection, note }`: an entry kept from before version 4 names
+  items), its request id `<board>:<requestId>`; the model reads `<canvas-send board="…" name="…">` with `<region>` (or
+  `<items>`) and `<note>`, escaped.
+- **The agents' tools** (`pi__canvas__board__*`, `worker.ts`): `make`; `view` (the board or a `region` of it,
+  as a PNG with a coordinate grid labelled in board units, and the items in it as JSON); `read` (the items
   alone); `draw` (rect, ellipse, line, pencil, text in board coordinates, made into items whose strokes and lines are
-  in units of their box); `change` (the kind's `change`: only the fields given, all at once); `erase`; `snapshots`. `view` and `read` answer at most 50 KiB of items by stacking order, with
+  in units of their box); `change` (the kind's `change`: only the fields given, all at once); `erase`. `view` and `read` answer at most 50 KiB of items by stacking order, with
   `more` and `next` (into `after`) past it, as the coding tools' read pages a file: a full board would fill the agent's
   context. While `draw` runs and a person has the board open in the session, the agents hold a view of it there and
   walk their cursor over the first 20 items they add, each sketched first, pausing 2 s at most in all, then end the
-  sketches (or cancel them when the add failed, also after a Stop); nobody watching, the add goes at once. No prompt section: a person mentions a board or sends a
-  selection. A mentioned board expands to its picture and its items as JSON within the mention's budget, the rest
+  sketches (or cancel them when the add failed, also after a Stop); nobody watching, the add goes at once. No prompt section: a person mentions a board or sends what
+  their view shows. A mentioned board expands to its picture and its items as JSON within the mention's budget, the rest
   named in `cut` with `read`.
 - **The picture** (`raster.ts`, `png.ts`, `stroke-font.ts`): drawn on the worker with no dependency, items through
   their box and rotation as anti-aliased lines and filled polygons in the palette's light theme, text in the Hershey

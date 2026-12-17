@@ -1,7 +1,7 @@
 // The board kind's tools, run by a real session's agents on a faux model (`testHarness`): `make` in the session (the
 // agents Admin of it); `draw` in board coordinates (a stroke and a line stored in units of their box), `view` (a PNG
 // with the items in its region as JSON), `read` (by stacking order, a region keeping only what is in it), `change`
-// (only the fields given, an erased item skipped), `erase` and `snapshots`, each as the agents; a board they may only
+// (only the fields given, an erased item skipped) and `erase`, each as the agents; a board they may only
 // look at refuses a draw with what they may do; two changes at once both hold, and words for an item that is no text
 // refuse the whole change. A person with the board open watches the agents' cursor walk over what they draw; nobody
 // watching, a draw adds at once. A mentioned board expands to its picture and its items as JSON, cut to the mention's budget.
@@ -172,7 +172,7 @@ describe("the board kind's tools", () => {
 		assert.equal(result.pages.at(-1)!.more, 0);
 	});
 
-	it("change only the fields given, skipping an item erased meanwhile; erase anyone's; list no snapshots yet", async () => {
+	it("change only the fields given, skipping an item erased meanwhile; erase anyone's", async () => {
 		const board = await madeBoard("Changes");
 		const result = (await script(`
 			const board = "${board}";
@@ -188,13 +188,11 @@ describe("the board kind's tools", () => {
 				{ item: gone, x: 5 },
 			] });
 			const { items } = await tools.pi__canvas__board__read({ board });
-			const { snapshots } = await tools.pi__canvas__board__snapshots({ board });
-			return { changed: changed.items.length, items: items.map(({ x, y, w, color, text }) => ({ x, y, w, color, text })), snapshots };
-		`)) as { changed: number; items: Record<string, unknown>[]; snapshots: unknown[] };
+			return { changed: changed.items.length, items: items.map(({ x, y, w, color, text }) => ({ x, y, w, color, text })) };
+		`)) as { changed: number; items: Record<string, unknown>[] };
 		assert.equal(result.changed, 2);
 		assert.deepEqual(result.items[0], { x: 30, y: 0, w: 10, color: "green" });
 		assert.equal(result.items[1]!.text, "New");
-		assert.deepEqual(result.snapshots, []);
 	});
 
 	it("keep both of two changes a script runs at once, each only what it names", async () => {
