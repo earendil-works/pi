@@ -1,4 +1,4 @@
-// The "+" after a session's tabs offers side entries in plugin order. On a desktop a menu pick opens from that
+// The "+" after a session's tabs offers the entries ordered by the session frame. On a desktop a menu pick opens from that
 // group; on a phone a sheet pick opens by the area's rule.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";

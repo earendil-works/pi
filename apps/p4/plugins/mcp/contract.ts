@@ -32,6 +32,9 @@ import { mcpPlugin } from "./plugin.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 
+/** The kind of the setting for servers read from the agents' mcp.json files. */
+export const MCP_FILES_KIND = mcpPlugin.kindName("files");
+
 /** An MCP server's address: an `http` or `https` URL. */
 export const McpUrl = str({ min: 1, max: 2048, pattern: "^https?://\\S+$" });
 

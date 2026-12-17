@@ -61,11 +61,12 @@ import {
 } from "@earendil-works/p4/v1/web/kit";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { AccountRows } from "./account-rows.tsx";
+import type { PiDirectory, WorkspaceSettingsSection } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { type LockedSeeds, useLockedSeeds } from "./file-policy-lines.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
-import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
+import { AllGroups, AllGroupsRow, AllLinks, AllLinksRow, AllPeople, AllPeopleRow } from "./pi-overviews.tsx";
 import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { FoldRow } from "./rows.tsx";
@@ -90,15 +91,43 @@ export function WorkspaceSettings({
 	return <Face key={workspace} manage={manage} titled={titled} workspace={workspace} />;
 }
 
+/** A section of the same workspace face hosted on its own screen. */
+export function WorkspaceSettingsPane({
+	workspace,
+	section,
+	manage,
+	omitKinds,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly section: WorkspaceSettingsSection;
+	readonly manage: readonly SettingsManage[];
+	readonly omitKinds?: ReadonlySet<KindName>;
+}) {
+	return (
+		<Face
+			key={workspace}
+			manage={manage}
+			omitKinds={omitKinds}
+			section={section}
+			titled="host"
+			workspace={workspace}
+		/>
+	);
+}
+
 /** The face (see the file's head). */
 function Face({
 	workspace,
 	titled,
 	manage,
+	section,
+	omitKinds,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
+	readonly section?: WorkspaceSettingsSection;
+	readonly omitKinds?: ReadonlySet<KindName>;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
@@ -122,7 +151,11 @@ function Face({
 	const [adding, setAdding] = useState(false);
 	// The lists below are memo parts given values made once per change of what they are made of (the rows, the kinds,
 	// the face), never of the place's `info`: a rename renders the head alone.
-	const rows = managed.kind === "ready" ? managed.rows : undefined;
+	const managedRows = managed.kind === "ready" ? managed.rows : undefined;
+	const rows = useMemo(
+		() => (omitKinds === undefined ? managedRows : managedRows?.filter((row) => !omitKinds.has(row.kind))),
+		[managedRows, omitKinds],
+	);
 	const kind = info?.kind;
 	const face = useMemo(
 		() => (pages === undefined || kind === undefined ? undefined : workspaceFaceOf(pages.get(kind)?.value)),
@@ -130,10 +163,15 @@ function Face({
 	);
 	// What the face and the host both offer.
 	const offered = useMemo(() => face?.manage.filter((item) => manage.includes(item)) ?? [], [face, manage]);
-	const shown = useMemo(
-		() => (rows === undefined || kinds === undefined ? undefined : inEffect(rows, kinds)),
-		[rows, kinds],
-	);
+	const omitListedKinds = section?.kind === "things" ? section.omitListedKinds : undefined;
+	const shown = useMemo(() => {
+		if (rows === undefined || kinds === undefined) return undefined;
+		const listed =
+			omitListedKinds === undefined
+				? rows
+				: rows.filter((row) => !omitListedKinds.has(row.kind) && !omitListedKinds.has(row.implements));
+		return inEffect(listed, kinds);
+	}, [rows, kinds, omitListedKinds]);
 	const hidden = useMemo(() => rows?.filter((row) => row.from !== null && row.hidden) ?? [], [rows]);
 	if (info?.present !== true || face === undefined) return null;
 	const pi = info.parent === null;
@@ -141,6 +179,90 @@ function Face({
 	const parent = located.kind === "ready" ? located.path.at(-2) : undefined;
 	const parentName = parent === undefined ? undefined : names.place(parent.kind, parent.name);
 	const owner = me?.kind === "person" && me.owner;
+	const newHere =
+		shown === undefined || ready?.can.make === undefined ? null : (
+			<ActionRow
+				data={{ "data-things-new-here": "" }}
+				Icon={AddIcon}
+				label={t("newHere")}
+				onChoose={section?.kind === "things" ? section.onNew : () => setAdding(true)}
+			/>
+		);
+	const list =
+		shown === undefined ? null : (
+			<RowList data={{ "data-things-list": "" }}>
+				<KindGroups
+					order="name"
+					origins={origins}
+					idle={shown.idle}
+					locked={locked}
+					place={names.place(info.kind, info.name)}
+					rows={shown.rows}
+					workspace={workspace}
+				/>
+				{pi && owner ? <PiSettingsRows section="things" /> : null}
+				{section?.kind === "things" ? null : newHere}
+			</RowList>
+		);
+	const listError = (
+		<ErrorLine
+			text={managed.kind === "failed" ? managed.error : kindsView.kind === "failed" ? kindsView.error : undefined}
+		/>
+	);
+	const inherit = offered.includes("inheritThings") ? (
+		<InheritThings parent={parentName} workspace={workspace} />
+	) : null;
+	if (section !== undefined) {
+		switch (section.kind) {
+			case "things":
+				return (
+					<>
+						{list}
+						{listError}
+						{hidden.length === 0 && newHere === null ? null : (
+							<RowList>
+								{hidden.length === 0 ? null : (
+									<ValueRow
+										data={{ "data-things-hidden-open": "" }}
+										Icon={VisibilityOffIcon}
+										label={t("disabledHere")}
+										onChoose={section.onDisabled}
+										value={String(hidden.length)}
+									/>
+								)}
+								{newHere}
+							</RowList>
+						)}
+					</>
+				);
+			case "disabled":
+				return (
+					<>
+						{listError}
+						<EnableRows rows={hidden} workspace={workspace} />
+					</>
+				);
+			case "manage":
+				return (
+					<>
+						{section.hideTitle ? null : <Head parent={parentName} workspace={workspace} />}
+						{inherit}
+						<Manage offered={offered} workspace={workspace} />
+					</>
+				);
+			case "this-pi":
+				return pi && owner ? (
+					<ThisPi onOpen={section.onOpen} pi={workspace}>
+						{section.children}
+					</ThisPi>
+				) : null;
+			case "directory":
+				if (!pi || !owner) return null;
+				if (section.page === "people") return <AllPeople />;
+				if (section.page === "groups") return <AllGroups pi={workspace} />;
+				return <AllLinks />;
+		}
+	}
 	return (
 		<div className={styles.face} data-things-workspace-settings={workspace}>
 			<SettingsUp to={parent} />
@@ -154,34 +276,13 @@ function Face({
 			{shown === undefined ? null : (
 				<>
 					<RowHeading>{t("things")}</RowHeading>
-					<RowList data={{ "data-things-list": "" }}>
-						<KindGroups
-							order="name"
-							origins={origins}
-							idle={shown.idle}
-							locked={locked}
-							place={names.place(info.kind, info.name)}
-							rows={shown.rows}
-							workspace={workspace}
-						/>
-						{pi && owner ? <PiSettingsRows section="things" /> : null}
-						{ready?.can.make === undefined ? null : (
-							<ActionRow
-								data={{ "data-things-new-here": "" }}
-								Icon={AddIcon}
-								label={t("newHere")}
-								onChoose={() => setAdding(true)}
-							/>
-						)}
-					</RowList>
-					{offered.includes("inheritThings") ? <InheritThings parent={parentName} workspace={workspace} /> : null}
+					{list}
+					{inherit}
 					{hidden.length === 0 ? null : <HiddenHere rows={hidden} workspace={workspace} />}
 				</>
 			)}
 			{/* The things' listing or the kinds' data refused: their words where the list would be. */}
-			<ErrorLine
-				text={managed.kind === "failed" ? managed.error : kindsView.kind === "failed" ? kindsView.error : undefined}
-			/>
+			{listError}
 			{pi && owner ? <ThisPi pi={workspace} /> : null}
 			{face.share ? <ShareRows workspace={workspace} /> : null}
 			<Manage offered={offered} workspace={workspace} />
@@ -551,13 +652,11 @@ const HiddenHere = memo(function HiddenHere({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const icon = useKindIcon();
 	const held = useWorkspace(workspace, INFO);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const hide = ready?.can.hide;
-	const action = useAction(ready);
 	const [open, setOpen] = useState(false);
 	return (
 		<>
@@ -579,43 +678,61 @@ const HiddenHere = memo(function HiddenHere({
 					onClose={() => setOpen(false)}
 					title={t("hiddenHere", rows.length)}
 				>
-					{() => (
-						<>
-							<RowList>
-								{[...rows].sort(compareNames).map((row) => (
-									<ValueRow
-										control={
-											hide === undefined ? undefined : (
-												<Button
-													data-things-show={row.thing}
-													density="compact"
-													disabled={action.pending}
-													hierarchy="tertiary"
-													onClick={() =>
-														action.run((ctx) => hide.hideThing({ thing: row.thing, shown: true }, ctx))
-													}
-												>
-													{t("showHere")}
-												</Button>
-											)
-										}
-										Icon={icon(row.kind)}
-										key={row.thing}
-										label={names.thing(row.kind, row.name)}
-									/>
-								))}
-							</RowList>
-							<ErrorLine text={action.error} />
-						</>
-					)}
+					{() => <EnableRows rows={rows} workspace={workspace} />}
 				</RowSheet>
 			) : null}
 		</>
 	);
 });
 
+/** The disabled things and the action to enable each one at this workspace. */
+function EnableRows({ rows, workspace }: { readonly rows: readonly ManagedRow[]; readonly workspace: WorkspaceId }) {
+	const { t } = useMessages(page);
+	const names = useNames();
+	const icon = useKindIcon();
+	const held = useWorkspace(workspace, NO_READ);
+	const hide = held.kind === "ready" ? held.held.can.hide : undefined;
+	const action = useAction(hide);
+	if (rows.length === 0) return null;
+	return (
+		<>
+			<RowList>
+				{[...rows].sort(compareNames).map((row) => (
+					<ValueRow
+						control={
+							hide === undefined ? undefined : (
+								<Button
+									data-things-show={row.thing}
+									density="compact"
+									disabled={action.pending}
+									hierarchy="tertiary"
+									onClick={() => action.run((ctx) => hide.hideThing({ thing: row.thing, shown: true }, ctx))}
+								>
+									{t("showHere")}
+								</Button>
+							)
+						}
+						Icon={icon(row.kind)}
+						key={row.thing}
+						label={names.thing(row.kind, row.name)}
+					/>
+				))}
+			</RowList>
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+
 /** Pi's "This Pi" group for its owners: plugin settings and Pi-wide lists. */
-function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
+function ThisPi({
+	pi,
+	onOpen,
+	children,
+}: {
+	readonly pi: WorkspaceId;
+	readonly onOpen?: (page: PiDirectory) => void;
+	readonly children?: ReactNode;
+}) {
 	const { t } = useMessages(page);
 	return (
 		<>
@@ -623,10 +740,11 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 				{t("thisPi")} · {t("ownersOnly")}
 			</RowHeading>
 			<RowList data={{ "data-things-this-pi": "" }}>
+				{children}
 				<PiSettingsRows />
-				<AllPeopleRow />
-				<AllGroupsRow pi={pi} />
-				<AllLinksRow />
+				<AllPeopleRow onOpen={onOpen === undefined ? undefined : () => onOpen("people")} />
+				<AllGroupsRow onOpen={onOpen === undefined ? undefined : () => onOpen("groups")} pi={pi} />
+				<AllLinksRow onOpen={onOpen === undefined ? undefined : () => onOpen("invite-links")} />
 			</RowList>
 		</>
 	);

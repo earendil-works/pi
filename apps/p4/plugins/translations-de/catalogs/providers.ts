@@ -31,6 +31,8 @@ export const catalog = {
 		tickSignIn: "Anmelden",
 		providerText: (value: string) => value,
 		provider: "Anbieter",
+		providerAccount: "Konto",
+		providerAdvanced: "Erweitert",
 		status: "Status",
 		signedIn: "Angemeldet",
 		signedInHow: (how: string) => `Angemeldet · ${how}`,

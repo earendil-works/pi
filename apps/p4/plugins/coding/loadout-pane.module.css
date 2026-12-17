@@ -1,0 +1,42 @@
+/* Session Settings detail headers and row labels with their own action. */
+
+.head {
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+}
+
+.icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.icon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.headText {
+	min-inline-size: 0;
+}
+
+.subtitle {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A kind's own status uses the same scale as the rest of the header's secondary text. */
+.status > p {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-typography-ui-primary-font-weight);
+}
+
+/* A row already provides the inset for its title and description. */
+.inlineName {
+	padding-inline: 0;
+}

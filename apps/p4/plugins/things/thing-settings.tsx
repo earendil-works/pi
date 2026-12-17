@@ -10,6 +10,7 @@ import { Button, Switch, Text } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	type KeptFrom,
+	type KindName,
 	type ManagedRow,
 	mayMake,
 	type PathRow,
@@ -24,6 +25,7 @@ import {
 	locatedThing,
 	MoveDialog,
 	type Names,
+	NotAvailable,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -41,7 +43,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ThingFaceShown, ThingPages, useThingFaces } from "@earendil-works/p4/v1/web/kit";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { FilePolicyLines, useLockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -60,14 +62,28 @@ export function ThingSettings({
 	thing,
 	titled,
 	manage,
+	back,
+	omitKinds,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly titled?: "host";
 	readonly manage: readonly SettingsManage[];
+	readonly back?: ReactNode;
+	readonly omitKinds?: ReadonlySet<KindName>;
 }) {
 	// Another thing is another face: it shows whole again.
-	return <Face key={thing} manage={manage} thing={thing} titled={titled} workspace={workspace} />;
+	return (
+		<Face
+			back={back}
+			key={thing}
+			manage={manage}
+			omitKinds={omitKinds}
+			thing={thing}
+			titled={titled}
+			workspace={workspace}
+		/>
+	);
 }
 
 /** The face (see the file's head), once its row is located. */
@@ -76,17 +92,34 @@ function Face({
 	thing,
 	titled,
 	manage,
+	back,
+	omitKinds,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
+	readonly back?: ReactNode;
+	readonly omitKinds?: ReadonlySet<KindName>;
 }) {
 	const located = useLocate({ kind: "thing", workspace, thing });
-	if (located.kind !== "ready") return null;
+	if (located.kind !== "ready")
+		return back === undefined ? null : (
+			<>
+				{back}
+				{located.kind === "failed" ? <ErrorLine text={located.error} /> : null}
+			</>
+		);
 	const row = locatedThing(located);
-	if (row === undefined) return null;
-	return <FaceRows manage={manage} path={located.path} row={row} titled={titled} workspace={workspace} />;
+	if (row === undefined) return back;
+	if (omitKinds?.has(row.kind))
+		return (
+			<>
+				{back}
+				<NotAvailable />
+			</>
+		);
+	return <FaceRows back={back} manage={manage} path={located.path} row={row} titled={titled} workspace={workspace} />;
 }
 
 /**
@@ -99,12 +132,14 @@ function FaceRows({
 	path,
 	titled,
 	manage,
+	back,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly row: ManagedRow;
 	readonly path: readonly PathRow[];
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
+	readonly back?: ReactNode;
 }) {
 	const pages = useRegistry(ThingPages);
 	const faces = useThingFaces();
@@ -123,9 +158,7 @@ function FaceRows({
 			ref={root}
 		>
 			{/* The way up, named from the face's path: nothing to wait for. */}
-			<div className={styles.part}>
-				<SettingsUp to={path.at(-1)} />
-			</div>
+			<div className={styles.part}>{back ?? <SettingsUp to={path.at(-1)} />}</div>
 			{titled === "host" ? (
 				row.letIn ? (
 					<Status awaits={page?.status !== undefined} row={row} workspace={workspace} />

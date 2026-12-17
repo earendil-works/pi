@@ -38,7 +38,6 @@ import {
 	type Held,
 	homePath,
 	NotAvailable,
-	navigate,
 	type PlainAccess,
 	RefreshIcon,
 	RowHeading,
@@ -58,14 +57,15 @@ import {
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
 import { type More, pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { type ComponentProps, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import { AddPluginRow } from "./add-plugin.tsx";
+import { PluginsSettingsNavigation, type PluginsSettingsPane } from "./contract.web.ts";
 import { type ChromeWords, messages } from "./messages.ts";
 import { type Listed, lineOf, SwitchedRow } from "./plugin-switch.tsx";
 import { Lines, PluginShown, rowWords, Up } from "./plugin-view.tsx";
-import { chipShort, PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
+import { chipShort, useOwner, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
-import { idOfRow, type PluginsRoute, pluginsPath } from "./plugins-route.ts";
+import { idOfRow, type PluginsRoute, pluginsRoute, usePluginsHref, usePluginsOpen } from "./plugins-route.ts";
 import { PolicyPage } from "./policy-page.tsx";
 import {
 	changeTrouble,
@@ -117,6 +117,22 @@ export function PluginsPage({ route }: { readonly route: AppProps<PluginsRoute>[
 		case "topic":
 			return <PluginShown id={value.id} route={route} topic={value.kind === "topic" ? value.topic : undefined} />;
 	}
+}
+
+/** Reuses the app's pages inside a Settings detail, with the pane owning their address. */
+export function PluginsSettingsPaneView({ piece, onPiece }: ComponentProps<typeof PluginsSettingsPane>) {
+	const owner = useOwner();
+	const shown = pluginsRoute.parse(piece);
+	if (!owner || shown === undefined) return <NotAvailable />;
+	return (
+		<PluginsPage
+			route={{
+				...shown,
+				go: (value) => onPiece(pluginsRoute.format(value), "push"),
+				replace: (value) => onPiece(pluginsRoute.format(value), "replace"),
+			}}
+		/>
+	);
 }
 
 /** The list (see the file's head), once the owner's plugins are held. */
@@ -172,14 +188,14 @@ const PLUGINS = [
  */
 export function PluginsSettingRow() {
 	const { t } = useMessages(messages);
-	const href = useLinkHref();
+	const href = usePluginsHref();
 	const state = usePluginsChip();
 	const value = state.kind === "none" ? undefined : chipShort(state, t);
 	return (
 		<ValueRow
 			data={{ "data-chrome-plugins-row": "" }}
 			Icon={ShapesIcon}
-			href={href(PLUGINS_PAGE)}
+			href={href({ kind: "list" })}
 			label={t("plugins")}
 			value={value}
 		/>
@@ -195,18 +211,18 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 	const more = useAction(held);
 	const sheet = useSheet();
 	const href = useLinkHref();
+	const pluginHref = usePluginsHref();
+	const embedded = useContext(PluginsSettingsNavigation);
 	const listed: Listed[] = plugins.rows
 		.map((row) => {
 			const { title, description } = rowWords(row, words);
-			const path = pluginsPath({ kind: "view", id: idOfRow(row) });
 			return {
 				row,
 				state: row.state,
 				title,
 				description,
 				Icon: pluginIcon(row.manifest?.icon ?? null),
-				path,
-				href: href(path),
+				href: pluginHref({ kind: "view", id: idOfRow(row) }),
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
@@ -226,7 +242,7 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 	return (
 		<div className={styles.page} data-chrome-plugins="">
 			{/* Up to Home: the app has no rail, and an app on a phone's home screen has no Back of its own. */}
-			<Up href={href(HOME)} label={t("home")} />
+			{embedded === undefined ? <Up href={href(HOME)} label={t("home")} /> : null}
 			<div className={styles.head}>
 				<span className={styles.icon}>
 					<ShapesIcon />
@@ -610,6 +626,7 @@ function PluginRow({
 	const { t } = useMessages(messages);
 	const { row, state, title, Icon, href } = listed;
 	const data = { "data-chrome-plugin": row.plugin, "data-chrome-plugin-state": state.kind };
+	const open = usePluginsOpen();
 	const current = row.switch;
 	if (current === null || row.manifest === null)
 		return (
@@ -635,7 +652,7 @@ function PluginRow({
 	// The row's press turns its switch: its view opens from its ⋯, a target of its own.
 	const more: More = {
 		label: t("aboutPlugin", title),
-		onChoose: () => navigate(listed.path),
+		onChoose: () => open({ kind: "view", id: idOfRow(row) }),
 		data: { "data-chrome-plugin-more": row.plugin },
 	};
 	return (

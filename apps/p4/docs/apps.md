@@ -249,10 +249,57 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 ### Settings screens
 
-In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
-leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
-it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view
-the target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
+Choose **Settings** from the session's **⋯** menu in the rail or from **Add a view** inside the session. Settings opens
+beside Chat on desktop and as a selected chip in the session strip on phone.
+It groups the settings for the running session by what the agent uses, knows and works on. **Model** and **Location**
+use the main conversation's current settings and the same controls as the composer. **Model providers** shows the
+sources in order, and a provider opens in the pane with its existing settings. Inherited providers can be disabled
+in the session. Their account settings are read-only there.
+
+The **Add a view** menu places **Shelf** and **Settings** after **Terminals**, in that order. Shelf lists the content
+the session can open, including documents and widgets. **From here** lists the session's content, followed by content
+inherited from each place. The tab counts the items made here. Open an item in the session's area or use **New here**
+to create content in the session.
+
+The overview uses one-line values for the settings in effect. It shows the model and its thinking level, the number
+of model providers, the number of enabled MCP servers, and whether subagents are on. It names a lone instruction
+and shows a count when several apply. It summarizes AGENTS.md scopes and displays the folder name, the machine when
+remote, and counts of skills, prompt templates and session port forwards.
+
+The Coding tools row summarizes the tools in effect. The detail names the source the session inherits from and lists
+the effective switches. Changing an inherited switch creates a session override. The heading keeps the inherited source,
+and a tool turned off by the session says "Disabled here" where it would be on in that source. **Use inherited settings**
+asks before clearing the session's override and restoring inheritance.
+
+The session's **MCP servers** detail groups servers by where they were added, from Global down to the session.
+Inherited servers stay in their source group when disabled here. Each inherited switch writes in the session.
+A server name opens its detail in the same Settings pane, with the kind's existing settings and status. An inherited
+server is read-only there, with an explicit link to edit at its source when allowed. **Tools** opens its own screen
+in the pane, and Back returns to the server. **From a file** follows the
+workspace groups and opens the session's effective `mcp.json` settings in the pane. **‹ MCP servers** returns to the list.
+**New MCP server here** opens the kind's make form on its own screen in Session Settings. **‹ MCP servers** returns to
+the list, and a successful Make returns there with the server under **From here**.
+
+**Instructions**, **AGENTS.md files**, **Skills**, and **Prompt templates** use the prompt plugin's settings and make
+parts. An inherited instruction can be copied into the session to edit it there. **Subagents** controls the agent's
+subagent tool. **Port forwards** displays forwards opened by the session's agents and keeps the existing visibility
+and close permissions in their details.
+
+**All things** at the bottom of Session Settings uses the workspace face's list and make offers, including kinds
+contributed by plugins. The list omits kinds and interfaces with dedicated Settings screens. **Backup**, **Vault**,
+and the Radius account belong in Global Settings. A thing's detail, **Disabled here**, and **New here** have their
+own addresses under the list. **Share** and **Manage session** use the
+same permissions and changes as the workspace face. **Manage session** offers its name, **Inherit things**, and **Opens with**.
+
+In the coding app the rail foot's gear (named Settings) opens Global Settings in the main area. **Settings** shows
+the defaults and resources available to new sessions, **Shelf** shows Global's content, **Share** has its access
+controls, and **This Pi** holds the owner's settings and Opens with. The title bar's account menu opens **Profile**
+and **Preferences**. **All things**, just above **New here** in **Settings**, shows things and plugin settings alongside the
+overview's dedicated screens, with duplicate things omitted from the list. The overview stays beside the addressed
+detail on a desktop. At phone widths the detail takes the main area and has a Back control. The gear closes Global
+Settings back to the view where the reader entered it, including
+a session's selected tab. With no previous view, Close goes to the target's ordinary view or the app's start.
+A project's or a thing's Settings are its rail
 row's ⋯ Settings, and ⌘K's Open settings for the place or thing shown; the title bar has no gear. The face names its
 target in its own head (the kind's icon, the name renamed in place) with its way up, "‹ <parent> Settings"; Back undoes
 one move. A thing's Settings has Rename in its Manage, which starts the head's name's edit in place, and Move… and

@@ -5,8 +5,8 @@
 // "Not available" (D2: it drew nothing). In the coding app's world (`coding-stand-ins.tsx`; moved from the browser's
 // `coding-app.test.ts`, ERNDL-1768): the start screen draws nothing above its composer, and the title bar holds no app
 // item but ☰ on a phone; a thing with no view shows its Settings face in the app, also by `~settings`, with its own head
-// and its way up; a session's Settings face (its rail row's ⋯) draws its own head with "‹ p3 Settings", which goes to
-// p3's (desktop); Global settings' ⚙ returns to the session when it changed the rail's root; a fresh Pi and the places below draw in the coding app with no `?app=` asked; named
+// and its way up; a session's rail menu opens the Settings pane; Global settings' ⚙ returns to the session when it
+// changed the rail's root; a fresh Pi and the places below draw in the coding app with no `?app=` asked; named
 // by `?app=` at home it roots its rail at Pi and hosts a thing's own view; a place opening with a view is drawn by that
 // view in the app's main area; a thing made in Settings opens its Settings face, Back returning; + New here starts a
 // session on the start screen there; the first-login ask once a send finds no model (the message kept), gone live once
@@ -69,7 +69,7 @@ describe("the coding app's address", () => {
 		page = await pageStandIns(
 			{
 				tree: TREE,
-				builtIns: ["chrome", "coding", "preferences", "things"],
+				builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 				address: stray,
 				viewport: DESKTOP,
 				allowWarnings: "the project's own view and the rail hold what this case doesn't look at",
@@ -89,7 +89,7 @@ describe("the coding app's address", () => {
 		page = await pageStandIns(
 			{
 				tree: { ...TREE, ticks: "none" },
-				builtIns: ["chrome", "coding", "preferences", "things"],
+				builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 				address: homePath([], CodingApp),
 				viewport: DESKTOP,
 				allowWarnings: "the chrome holds what this case doesn't look at",
@@ -169,7 +169,7 @@ describe("the coding app's focus", () => {
 		page = await pageStandIns(
 			{
 				tree: TREE,
-				builtIns: ["chrome", "coding", "preferences", "things"],
+				builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 				address: targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP),
 				viewport: DESKTOP,
 			},
@@ -205,22 +205,15 @@ describe("the coding app's main area on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("a session's Settings face draws its own head, its way up going to the parent's Settings (desktop)", async () => {
+	it("opens the session's Settings pane from its rail row's ⋯ (desktop)", async () => {
 		const session = at([PI, P3, DEPLOY_FIX]);
 		page = await codingStandIns({ address: session, viewport: DESKTOP }, context);
 		// The session's Settings from its rail row's ⋯.
 		await page.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
 		await page.user.click(await present('[data-coding-action="pi.coding.settings"]'));
-		const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${DEPLOY_FIX}"]`;
-		await waitFor(() =>
-			assert.ok(
-				document.querySelector(`${face} [data-things-head]`)?.textContent?.includes("Deploy fix") === true,
-				"the face's own head names the session",
-			),
-		);
-		await page.user.click(await present(`${face} [data-things-settings-up="${P3}"]`));
-		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${P3}"]`);
-		await waitFor(() => assert.equal(page!.history.url, pathTo([PI, P3], `/-/~settings?app=${CodingApp}`)));
+		await present(`[data-coding-session="${DEPLOY_FIX}"] [data-coding-loadout="overview"]`);
+		const settings = pathTo([PI, P3, DEPLOY_FIX], `/-/~side/pi.coding.loadout?app=${CodingApp}`);
+		await waitFor(() => assert.equal(page!.history.url, settings));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -232,7 +225,7 @@ describe("the coding app's main area on stand-ins", () => {
 		);
 		await present(`[data-coding-rail="${P3}"]`);
 		await page.user.click(await present('[data-coding-pi-settings][aria-label="Settings"][aria-pressed="false"]'));
-		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${PI}"]`);
+		await present(`[data-global-settings][data-coding-place-settings="${PI}"]`);
 		await page.user.click(await present('[data-coding-pi-settings][aria-pressed="true"]'));
 		await waitFor(() => assert.equal(page!.history.url, session));
 		await present("[data-coding-session]");

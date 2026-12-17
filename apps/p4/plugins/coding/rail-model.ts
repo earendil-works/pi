@@ -33,7 +33,14 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
+import { codingRoute } from "./app-route.ts";
+import {
+	type CodingRailRow,
+	type CodingRailSection,
+	type RailAction,
+	type RailRow,
+	SessionSettingsPart,
+} from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
@@ -478,6 +485,13 @@ export function railModelOf(inputs: RailInputs): RailModel {
 /** A Settings face as a link or a move names it: the drawing app's Settings piece (the coding app's `~settings`). */
 const SETTINGS_FACE: Destination = { kind: "settings" };
 
+/** A session's Settings overview, in its own frame. */
+const SESSION_SETTINGS: Destination = {
+	kind: "app",
+	app: CodingApp,
+	piece: codingRoute.format({ kind: "side", part: SessionSettingsPart.part, conversation: null }),
+};
+
 /** A present place's row (not a session): its own workspace is held while it shows, and it folds. */
 function holdsOwn(row: RailRow): boolean {
 	return row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name;
@@ -864,7 +878,8 @@ function workspaceItems(
 				dialog: { kind: "new", workspace: row.workspace },
 			},
 		});
-	items.push(settingsItem(inputs.links.href(target, SETTINGS_FACE), "settings"));
+	const settings = row.workspaceKind === SessionWorkspace.name ? SESSION_SETTINGS : SETTINGS_FACE;
+	items.push(settingsItem(inputs.links.href(target, settings), "settings"));
 	const rename = own.may.rename;
 	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 	if (rename !== undefined && row.workspaceKind !== Pi.name)
@@ -999,7 +1014,7 @@ function pinItem(row: RailRow & { readonly kind: "workspace" }, pin: PinCall): S
 	};
 }
 
-/** Settings: a link to the row's Settings face in the app, titled `title`. */
+/** Settings: a link to the row's settings in the app, titled `title`. */
 function settingsItem(href: string, title: "settings" | "openSettings"): Slotted {
 	return {
 		order: SLOT.settings,

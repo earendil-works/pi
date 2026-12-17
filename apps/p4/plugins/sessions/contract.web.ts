@@ -102,9 +102,9 @@ export type LocationPickerProps = LocationPickerValue & {
 	 * `data-sessions-location-joiner` for the placing view's own rules (the start composer's quiet words), read-only the
 	 * same words with the same path; a settings row's value ("~ · This device ›"); a session header's line ("slayer · ~/code/pi": the line under its
 	 * title); or a toolbar's ghost computer icon whose tooltip says where ("slayer · ~/code/pi": a session composer's
-	 * footer).
+	 * footer); or a short settings summary with the folder name and, off This device, the machine.
 	 */
-	readonly look: "pill" | "phrase" | "row" | "line" | "icon";
+	readonly look: "pill" | "phrase" | "row" | "line" | "icon" | "summary";
 };
 
 /**

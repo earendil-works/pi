@@ -2,13 +2,14 @@
 // The MCP server has no view of its own.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { DataObjectIcon, PlugConnectIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, DataObjectIcon, PlugConnectIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { McpServerKind } from "./contract.ts";
+import { McpToolList } from "./contract.web.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { McpFilesMake, McpFilesSettings } from "./files-settings.tsx";
 import { messages } from "./messages.ts";
 import { McpServerMake } from "./server-make.tsx";
-import { McpServerSettings, McpServerStatus } from "./server-settings.tsx";
+import { McpServerSettings, McpServerStatus, ToolList } from "./server-settings.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, McpServerKind, {
@@ -29,5 +30,6 @@ export default defineFacet((_host, self) => {
 		settings: { component: McpFilesSettings },
 		hiddenLine: messages.message("filesHidden"),
 	});
+	self.contribute(Components, [componentOf(McpToolList, ToolList)]);
 	self.contribute(Translations, messages.translations);
 });

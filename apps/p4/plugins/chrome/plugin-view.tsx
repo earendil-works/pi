@@ -35,7 +35,6 @@ import {
 	RowHeading,
 	RowList,
 	useAction,
-	useLinkHref,
 	useMessages,
 	ValueRow,
 	type ViewRoute,
@@ -46,7 +45,7 @@ import { type ChromeWords, messages } from "./messages.ts";
 import { PluginSwitchFacts } from "./plugin-switch.tsx";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
-import { holdsName, idOfRow, type PluginId, type PluginsRoute, pluginsPath, rowOf } from "./plugins-route.ts";
+import { holdsName, idOfRow, type PluginId, type PluginsRoute, rowOf, usePluginsHref } from "./plugins-route.ts";
 import { PluginSource } from "./source-section.tsx";
 import { StateWord } from "./state-word.tsx";
 
@@ -87,7 +86,7 @@ function FoundPlugin({
 	readonly route: ViewRoute<PluginsRoute>;
 }) {
 	const { t } = useMessages(messages);
-	const href = useLinkHref();
+	const href = usePluginsHref();
 	const { plugins } = held.data;
 	const more = useAction(held);
 	const row = useMemo(() => rowOf(plugins.rows, id), [plugins.rows, id]);
@@ -128,7 +127,7 @@ function FoundPlugin({
 		return (
 			<div className={styles.page} data-chrome-plugin-gone="">
 				<Text>{t("pluginGone")}</Text>
-				<Link href={href(pluginsPath(LIST))}>{t("allPlugins")}</Link>
+				<Link href={href(LIST)}>{t("allPlugins")}</Link>
 			</div>
 		);
 	}
@@ -176,7 +175,7 @@ type Docs = {
 /** A plugin's view: its facts, then its README, Changelog and topics. */
 function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: PluginEntry }) {
 	const { t } = useMessages(messages);
-	const href = useLinkHref();
+	const href = usePluginsHref();
 	const { title, description } = rowWords(row, usePluginWords());
 	const Icon = pluginIcon(row.manifest?.icon ?? null);
 	const read = useRead(held, row, undefined, readDocs);
@@ -195,7 +194,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 	const id = idOfRow(row);
 	return (
 		<div className={styles.page} data-chrome-plugin-view={row.plugin} data-chrome-plugin-root={row.root}>
-			<Up href={href(pluginsPath(LIST))} label={t("plugins")} />
+			<Up href={href(LIST)} label={t("plugins")} />
 			<div className={styles.head}>
 				<span className={styles.icon}>
 					<Icon />
@@ -246,7 +245,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 								{topics.map((each) => (
 									<ValueRow
 										data={{ "data-chrome-plugin-topic": each.topic }}
-										href={href(pluginsPath({ kind: "topic", id, topic: each.topic }))}
+										href={href({ kind: "topic", id, topic: each.topic })}
 										key={each.topic}
 										label={inWords(each.topic)}
 										value={each.unshown === null ? undefined : unshownWords(each.unshown, each.bytes, t)}
@@ -322,12 +321,12 @@ function TopicBody({
 	readonly row: PluginEntry;
 	readonly topic: string;
 }) {
-	const href = useLinkHref();
+	const href = usePluginsHref();
 	const { title } = rowWords(row, usePluginWords());
 	const read = useRead(held, row, topic, readTopic);
 	return (
 		<div className={styles.page} data-chrome-plugin-topic-view={topic}>
-			<Up href={href(pluginsPath({ kind: "view", id: idOfRow(row) }))} label={title} />
+			<Up href={href({ kind: "view", id: idOfRow(row) })} label={title} />
 			<div className={styles.head}>
 				<Heading className={styles.title} level={2}>
 					{inWords(topic)}
@@ -409,7 +408,7 @@ export function Up({ href, label }: { readonly href: string; readonly label: str
 /** Why the plugin is refused, or what shadows it, and a link to the copy that does where it is a row. */
 function Standing({ row }: { readonly row: PluginEntry }) {
 	const { t } = useMessages(messages);
-	const href = useLinkHref();
+	const href = usePluginsHref();
 	const { state } = row;
 	switch (state.kind) {
 		case "refused":
@@ -428,7 +427,7 @@ function Standing({ row }: { readonly row: PluginEntry }) {
 			// one.
 			return (
 				<Text data-chrome-plugin-shadowed="">
-					<Link href={href(pluginsPath({ kind: "view", id: { kind: "folder", path: by.plugin } }))}>
+					<Link href={href({ kind: "view", id: { kind: "folder", path: by.plugin } })}>
 						{t("shadowedBy", folder)}
 					</Link>
 				</Text>

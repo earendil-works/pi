@@ -73,45 +73,54 @@ export function ConfiguredModelsRow({
 	inspect,
 	change,
 	compatible,
+	inPage = false,
 }: {
 	readonly models: readonly ModelInfo[];
 	readonly providerName: string;
 	readonly inspect: ModelInspect;
 	readonly change: ModelChange | undefined;
 	readonly compatible: boolean;
+	readonly inPage?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const [chosen, setChosen] = useState<ModelId | undefined>(undefined);
+	const list = (
+		<Stack gap="small">
+			<ModelList
+				models={models}
+				onChoose={(model) => {
+					setChosen(model);
+					sheet.open(MODEL_SHEET);
+				}}
+				providerName={providerName}
+			/>
+			{change === undefined ? null : (
+				<RowList>
+					<ActionRow
+						data={{ "data-providers-add-model": "" }}
+						label={t("addModel")}
+						onChoose={() => sheet.open(ADD_SHEET)}
+					/>
+				</RowList>
+			)}
+		</Stack>
+	);
 	return (
 		<>
-			<ValueRow
-				data={{ "data-providers-models-open": "" }}
-				label={t("models")}
-				onChoose={() => sheet.open(MODELS_SHEET)}
-				value={String(models.length)}
-			/>
+			{inPage ? (
+				list
+			) : (
+				<ValueRow
+					data={{ "data-providers-models-open": "" }}
+					label={t("models")}
+					onChoose={() => sheet.open(MODELS_SHEET)}
+					value={String(models.length)}
+				/>
+			)}
 			{sheet.isOpen(MODELS_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("models")}>
-					<Stack gap="small">
-						<ModelList
-							models={models}
-							onChoose={(model) => {
-								setChosen(model);
-								sheet.open(MODEL_SHEET);
-							}}
-							providerName={providerName}
-						/>
-						{change === undefined ? null : (
-							<RowList>
-								<ActionRow
-									data={{ "data-providers-add-model": "" }}
-									label={t("addModel")}
-									onChoose={() => sheet.open(ADD_SHEET)}
-								/>
-							</RowList>
-						)}
-					</Stack>
+					{list}
 				</SheetFrame>
 			) : null}
 			{sheet.isOpen(MODEL_SHEET) && chosen !== undefined ? (

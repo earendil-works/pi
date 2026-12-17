@@ -9,9 +9,11 @@ import {
 	ModelChoices,
 	ModelCommands,
 	ModelPicker,
+	ModelProviderPane,
 	ModelsRefreshedRow,
 	ModelsRow,
 	PromptCacheSettings,
+	ProviderModelsList,
 } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
@@ -19,6 +21,7 @@ import { ModelChoicesView, ModelCommandsView, modelCommands } from "./model-comm
 import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
 import {
+	ModelProviderPaneView,
 	ModelProviderStatus,
 	ModelsRefreshedRowView,
 	ModelsRowView,
@@ -26,6 +29,7 @@ import {
 	SETTINGS_READ,
 	STATUS_READ,
 } from "./model-provider-settings.tsx";
+import { ModelList } from "./model-sheet.tsx";
 import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
 import { signInMake } from "./sign-in-make.tsx";
 
@@ -63,6 +67,8 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [
 		componentOf(ModelPicker, ModelPickerView),
+		componentOf(ModelProviderPane, ModelProviderPaneView),
+		componentOf(ProviderModelsList, ModelList),
 		componentOf(ModelsRow, ModelsRowView),
 		componentOf(ModelsRefreshedRow, ModelsRefreshedRowView),
 		componentOf(ModelCommands, ModelCommandsView),
