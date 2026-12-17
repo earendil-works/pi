@@ -6,10 +6,12 @@
 // identities, and a request not relayed, keep every token. Signing out through the relay names where the page leaves.
 // An invite redeemed on a relayed request is for the identity the relay names: a joiner becomes a newcomer with its
 // identity (asked a name first), a joining identity someone has joins as that person (the relay told before the
-// answer), and the owner or no identity is refused. An admission (an identity that lasts as long as its sign-ins) is signed in again by the route only while one
+// answer), and the owner or no identity is refused. Its page draws its words centred in the page's colours before
+// any stylesheet arrives (an inline style its CSP allows by hash). An admission (an identity that lasts as long as its sign-ins) is signed in again by the route only while one
 // of its sign-ins lives.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, describe, it } from "node:test";
@@ -139,6 +141,21 @@ describe("the relay's sign-in route", () => {
 			assert.equal((await call("GET", ROUTE_PATH, via)).status, 403, `GET ${JSON.stringify(via)}`);
 			assert.equal((await signIn(via)).status, 403, `POST ${JSON.stringify(via)}`);
 		}
+	});
+
+	it("draws its words centred in the page's colours before any stylesheet: its inline style, allowed by its hash", async () => {
+		const response = await call("GET", ROUTE_PATH, AS_OWNER);
+		const html = await response.text();
+		const style = /<style>([^<]*)<\/style>/.exec(html)?.[1];
+		assert.ok(style !== undefined, "an inline stylesheet");
+		assert.ok(html.indexOf("<style>") < html.indexOf("<p id=status>"), "before the words");
+		assert.ok(html.indexOf("<p id=status>") < html.indexOf('<link rel="stylesheet"'), "the words before the links");
+		assert.match(style, /place-items:center/);
+		assert.match(style, /prefers-color-scheme:dark/);
+		assert.match(html, /<meta name="color-scheme" content="light dark">/);
+		const hash = `'sha256-${createHash("sha256").update(style).digest("base64")}'`;
+		const styles = /style-src ([^;]*)/.exec(response.headers.get("content-security-policy") ?? "")?.[1] ?? "";
+		assert.ok(styles.split(" ").includes(hash), `the CSP allows it (${styles})`);
 	});
 
 	it("signs the owner in as the machine's owner", async () => {
