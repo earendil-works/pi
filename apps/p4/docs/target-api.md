@@ -8939,7 +8939,8 @@ start's record changes and sweeps every copy no link points at; old copies stay 
 and sweep are done), `request(text)`, `stage(request)` (the inert preview: fetched and checked, nothing run, no
 dependency installed), `submit(changes)` (`add`, `update`, `remove`, `follow`: dependencies installed, then at its turn
 each change checked again, also its plugins with the plugins found now by the selection's rules (a change whose plugin
-wouldn't be chosen is refused), the passing ones committed in one transaction and their links flipped; only a changed
+wouldn't be chosen is refused, the rest judged again without it; a batch such as Update all is judged whole, so a name
+one change gives up may be taken by another: a listed source's staging is judged only there), the passing ones committed in one transaction and their links flipped; only a changed
 link is rolled out), `discard` and `check` (an update check: reads only).
 
 The control plugin's `pi.control.sources` (`plugins/control/sources-object.ts`, live from the start) is the owner's way

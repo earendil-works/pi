@@ -548,9 +548,12 @@ export class SourcesBase implements PluginSources {
 			);
 			result = { kind: "failed", why: `${label}: staging it failed` };
 		}
-		// The candidate check the turn makes again, made inert before a preview is offered: a plugin named as one
-		// installed, a broken requirement, refused now rather than after the confirm.
-		if (result.kind === "staged" && this.#binding !== undefined) {
+		// A preview (a source not listed yet: a lookup, an add) gets the candidate check the turn makes again before it is
+		// offered: a plugin named as one installed, a broken requirement, refused now rather than after the confirm. A
+		// listed source's staging (an update, a follow) is judged at its turn with the batch it goes with: alone, against
+		// the names the batch's other changes give up, it could be refused for a batch that holds.
+		const listed = this.#list.sources.some((each) => each.source === source);
+		if (result.kind === "staged" && !listed && this.#binding !== undefined) {
 			const why = judgeCandidates(
 				[{ link: result.link, origin: "installed", plugins: result.plugins }],
 				this.#binding.candidates(),
