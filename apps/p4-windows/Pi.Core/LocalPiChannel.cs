@@ -51,7 +51,7 @@ public sealed class LocalPiException(LocalPiFailure failure, string message) : E
 /// </summary>
 public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChannel
 {
-	/// <summary>How long one question may take, connecting included: as long as <c>p4</c> gives its server.</summary>
+	/// <summary>How long one question may take, connecting included: as long as <c>pi-roam</c> gives its server.</summary>
 	public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
 	/// <inheritdoc/>

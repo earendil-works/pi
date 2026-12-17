@@ -18,8 +18,8 @@
 // tree; README.md, "Known limits"); the keyboard goes back to the page once it is inert no more, so the page's window
 // `focus` comes when it can take the focus.
 //
-// A command line p4 would refuse (PiChoice in Pi.Core) starts no page: the window shows only its cover, without the
-// progress ring and the state, and over it a dialog saying why (`choice-refused`), as Restart to Update says its
+// A command line pi-roam would refuse (PiChoice in Pi.Core) starts no page: the window shows only its cover, without
+// the progress ring and the state, and over it a dialog saying why (`choice-refused`), as Restart to Update says its
 // failure; closing the dialog closes the window, and with it the app.
 using System.Runtime.InteropServices;
 using Microsoft.UI;
@@ -210,7 +210,7 @@ public sealed partial class PiWindow : Window
 
 	/// <summary>
 	/// The channel to the Pi: the Pi <paramref name="choice"/> names (<c>--pi</c> or <c>--dir</c>, PiChoice in
-	/// Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
+	/// Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>pi-roam</c> started it once:
 	/// <c>%LOCALAPPDATA%\Pi\pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
 	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
 	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
