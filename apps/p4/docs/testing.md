@@ -50,12 +50,15 @@ file except for slow cases and grouped stand-ins. What it does:
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
   are asked for; without, they run with the rest and their browser cases skip.
 - **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
-  stand-in runs, but of the browser files only those the change needs. All of them when it changes the base (`src/`,
-  `/v1*` and its testing helpers), Chord, Durable, p4's shared test code (`test/` but its test files, `test/plugins/`)
-  or p4's dependencies (`package.json`, the lockfile); else each changed plugin's own browser files
-  (`plugins/<p>/test/`), every browser file that imports that plugin's code (through a relative path or
-  `@earendil-works/p4/v1/<p>`, followed through the helpers it imports: the import graph, not names), and a browser
-  file the change edits itself. **Exception:** the three hot-swap lanes run together only for changes to plugin
+  stand-in runs, but of the browser files only those the change needs. All ordinary browser files run for a change
+  to the base (`src/` except the page stand-ins in `src/api/v1/testing/page/`), Chord, Durable, the browser harness
+  (`test/browser*.ts`), the runner (`scripts/test.ts`, `test-plan.ts`, `test-changes.ts`, `test-temp.ts`) or p4's
+  dependencies (`package.json`, the lockfile). Otherwise: each changed browser file, each changed plugin's own browser
+  files (`plugins/<p>/test/`) and those importing a changed plugin or test helper, directly or through other files
+  (relative imports and `/v1` package paths). For the shared test code (`test/` and the page stand-ins), the graph
+  also follows test plugins loaded by literal folder (`test/plugins/<name>`). A change to `test/coding-stand-ins.tsx`
+  alone picks no browser files: only stand-ins import it.
+  **Exception:** the three hot-swap lanes run together only for changes to plugin
   loading, facet builds or applies in the base or Chord, the runner plugin, the probe, its test plugins or the lanes
   themselves ("Hot swap"). The controls follow the ordinary rules. A browser file left out still runs its other cases.
   The change is `--range <a..b>`, else the merge base with origin/main to the working tree; the run prints which

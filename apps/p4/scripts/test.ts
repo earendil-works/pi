@@ -23,8 +23,9 @@
 // - --concurrency (or P4_TEST_CONCURRENCY), --browser-concurrency, --heavy-concurrency, --groups: override the counts
 //   `concurrencyFor` picks from this machine's CPUs (as this process may use them) and memory.
 // - --changed (with browser tests asked for): run the browser files the change needs (`test-changes.ts`): every one
-//   when it changes the base, Chord, Durable, shared test code or p4's dependencies, else those of the plugins it
-//   changes and their importers. The three hot-swap lanes run only for a change to hot swap. A browser file left out
+//   for the base (except the page stand-ins), Chord, Durable, browser harness, runner or p4's dependencies, else
+//   changed files, a changed plugin's own files and those importing a changed plugin or test helper.
+//   The three hot-swap lanes run only for a change to hot swap. A browser file left out
 //   still runs its other cases. The change: --range <a..b>, else the merge base with origin/main to the working tree.
 //   It prints which browser files run and why.
 // - --record: write this run's timings of the files that passed back into the timings file (`npm run test:timings`

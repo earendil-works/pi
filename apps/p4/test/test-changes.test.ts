@@ -1,37 +1,50 @@
-// What a change needs tested (`scripts/test-changes.ts`): every browser file for a change of the base, Chord, Durable,
-// shared test code or p4's dependencies; else a changed plugin's own browser files and their importers, found through
-// the import graph; the three hot-swap lanes only for changes to hot swap itself; and whether Chord's suite runs.
+// What a change needs tested (`scripts/test-changes.ts`): ordinary browser files by plugin, helper and test plugin
+// through the import graph, all of them for the base, browser harness, runner or dependencies, the three hot-swap
+// lanes only for changes to hot swap itself; and whether Chord's suite runs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { browserSelection, chordSuite, importsOf } from "../scripts/test-changes.ts";
 
+const CONTROLS = "test/hot-swap-controls.test.ts";
+
 /** A small p4: the files' sources by path. */
 const SOURCES: Readonly<Record<string, string>> = {
-	"plugins/markdown-documents/test/view.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
+	"plugins/markdown-documents/test/view.test.ts": 'import { openPage } from "@earendil-works/p4/v1/testing";',
 	"plugins/things/test/list.test.ts":
 		'import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";\nimport { at } from "../../../test/page-tools.ts";',
 	"plugins/chrome/test/menu.test.ts": 'import { helper } from "./helper.ts";',
-	"plugins/chrome/test/helper.ts": 'import { Frame } from "@earendil-works/p4/v1/web/layout";',
+	"plugins/chrome/test/helper.ts":
+		'import { Frame } from "@earendil-works/p4/v1/web/layout";\nimport "../../../test/menu.ts";',
+	"test/menu.ts": 'export const page = "test/plugins/menu-probe";',
+	"test/plugins/menu-probe/web.tsx": 'import "../shared.ts";\nimport "@earendil-works/p4/v1/transcript";',
+	"plugins/coding/test/rail.test.tsx": 'import "../../../test/coding-stand-ins.tsx";',
+	"test/coding-stand-ins.tsx": 'import "@earendil-works/p4/v1/testing/page";',
+	"src/api/v1/testing-page.ts": 'export { pageStandIns } from "./testing/page/page-stand-ins.ts";',
 	"plugins/files/test/drop.test.ts": 'import { until } from "../../../test/until.ts";',
 	"test/page-tools.ts":
 		'import { thing } from "../plugins/things/contract.ts";\nimport { x } from "../src/api/v1/index.ts";',
 	"test/until.ts": "export const until = 1;",
+	[CONTROLS]: 'const sample = testPlugin("hot-swap-sample");',
 };
-const CONTROLS = "test/hot-swap-controls.test.ts";
-const ORDINARY = [...Object.keys(SOURCES).filter((file) => file.endsWith(".test.ts")), CONTROLS];
+const ORDINARY = Object.keys(SOURCES).filter((file) => file.endsWith(".test.ts"));
 const LANES = ["test/hot-swap-together.test.ts", "test/hot-swap-idle.test.ts", "test/hot-swap-alone.test.ts"];
 const BROWSER = [...ORDINARY, ...LANES];
 const source = (path: string): string | undefined => SOURCES[path];
 
 describe("the browser files a change runs", () => {
-	it("include every ordinary file, controls too, for base, Chord, Durable, shared test code or dependency changes", () => {
+	it("include every ordinary file, controls too, for base, browser harness, runner or dependency changes", () => {
 		for (const changed of [
 			"apps/p4/src/api/v1/web.ts",
 			"packages/chord/src/host/list.ts",
 			"packages/durable/src/index.ts",
-			"apps/p4/test/until.ts",
-			"apps/p4/test/plugins/probe/web.tsx",
+			"apps/p4/src/api/v1/testing/browser.ts",
+			"apps/p4/src/api/v1/testing/open-page.ts",
+			"apps/p4/test/browser.test.ts",
+			"apps/p4/scripts/test.ts",
+			"apps/p4/scripts/test-changes.ts",
+			"apps/p4/scripts/test-plan.ts",
+			"apps/p4/scripts/test-temp.ts",
 			"apps/p4/package.json",
 			"package-lock.json",
 		]) {
@@ -39,6 +52,57 @@ describe("the browser files a change runs", () => {
 			assert.equal(selection.allExceptLanes, `${changed} changed`);
 			assert.deepEqual([...selection.files.keys()], ORDINARY, changed);
 		}
+	});
+
+	it("are none for a helper or a jsdom module only page stand-ins import", () => {
+		for (const path of ["test/coding-stand-ins.tsx", "src/api/v1/testing/page/page-stand-ins.ts"]) {
+			assert.equal(browserSelection([`apps/p4/${path}`], BROWSER, source).files.size, 0, path);
+		}
+	});
+
+	it("include only the browser files importing a changed helper, directly or through another helper", () => {
+		for (const [helper, browser] of [
+			["test/until.ts", "plugins/files/test/drop.test.ts"],
+			["test/menu.ts", "plugins/chrome/test/menu.test.ts"],
+			["test/plugins/shared.ts", "plugins/chrome/test/menu.test.ts"],
+		]) {
+			const { files } = browserSelection([`apps/p4/${helper}`], BROWSER, source);
+			assert.deepEqual([...files], [[browser, `imports ${helper} (changed)`]]);
+		}
+	});
+
+	it("follow imports into jsdom helpers by file or through the page entry point", () => {
+		const helper = "src/api/v1/testing/page/page-stand-ins.ts";
+		for (const path of [`../${helper}`, "@earendil-works/p4/v1/testing/page"]) {
+			const { files } = browserSelection([`apps/p4/${helper}`], BROWSER, (file) =>
+				file === "test/menu.ts" ? `import "${path}";` : source(file),
+			);
+			assert.deepEqual([...files.keys()], ["plugins/chrome/test/menu.test.ts"], path);
+		}
+	});
+
+	it("take a test plugin's users by literal folder or URL, not a similarly named plugin's", () => {
+		const changed = "test/plugins/menu-probe/plugin.json";
+		const { files } = browserSelection([`apps/p4/${changed}`], BROWSER, (file) => {
+			if (file === "test/until.ts") return 'new URL("./plugins/menu-probe/", import.meta.url);';
+			if (file === "test/page-tools.ts") return 'const other = "test/plugins/menu-probe-second";';
+			return source(file);
+		});
+		const reason = `loads test/plugins/menu-probe/ (${changed} changed)`;
+		assert.deepEqual(Object.fromEntries(files), {
+			"plugins/chrome/test/menu.test.ts": reason,
+			"plugins/files/test/drop.test.ts": reason,
+		});
+	});
+
+	it("do not count every built-in used by a helper's optional test plugins as a browser file's import", () => {
+		const { files } = browserSelection(["apps/p4/plugins/transcript/web.tsx"], BROWSER, source);
+		assert.equal(files.size, 0);
+	});
+
+	it("take the hot-swap controls with the three lanes for a test plugin the controls load by name", () => {
+		const { files } = browserSelection(["apps/p4/test/plugins/hot-swap-sample/web.tsx"], BROWSER, source);
+		assert.deepEqual([...files.keys()], [CONTROLS, ...LANES]);
 	});
 
 	it("are a changed plugin's own, those importing its code (also through a package name or a helper), and a changed one", () => {
