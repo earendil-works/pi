@@ -1,6 +1,6 @@
 // The Radius plugin on the server: the Pi's sign-in to Radius, its models, machines and MCP server, and remote access.
 // It syncs the connected organization's people and groups (`roster-sync.ts`) and carries the sign-in over a restore
-// (`restore-carry-over.ts`).
+// (`restore-carry-over.ts`), and tells each person whether they are linked to Radius (`my-link.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import type { Connection } from "@earendil-works/p4/v1/server";
@@ -19,6 +19,7 @@ import { RadiusChannels, serveChannels } from "./machine-channels.ts";
 import { serveMachineForwards } from "./machine-forwards.ts";
 import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
+import { serveMyLink } from "./my-link.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
@@ -58,6 +59,7 @@ export default defineFacet((host, self) => {
 	serveRemote(host);
 	serveReportedAccess(host);
 	serveRosterSync(host);
+	serveMyLink(host);
 	host.serve(RadiusAccess, {
 		compose: ([first, ...others], { report }) => {
 			for (const other of others)

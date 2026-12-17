@@ -1,4 +1,5 @@
-// Serves the registries of personal preferences' controls and of the sections plugins add to the person's settings,
+// Serves the registries of personal preferences' controls, of the sections plugins add to the person's settings and of
+// the rows they add to their profile,
 // and implements the choice control they draw (`PreferenceChoice`).
 
 import {
@@ -16,6 +17,8 @@ import {
 	PreferenceSections,
 	type PreferenceView,
 	PreferenceViews,
+	type ProfileRow,
+	ProfileRows,
 } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
@@ -29,6 +32,10 @@ export default defineFacet((host, self) => {
 	host.serve(
 		PreferenceSections,
 		onePerKey<PreferenceSection>(({ name }) => name),
+	);
+	host.serve(
+		ProfileRows,
+		onePerKey<ProfileRow>(({ name }) => name),
 	);
 });
 

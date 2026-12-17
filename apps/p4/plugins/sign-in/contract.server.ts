@@ -137,13 +137,18 @@ const Completed = union([
  * `revokeIdentity` ends every sign-in of an identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`.
-	version: 3,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`. 4:
+	// `identities.ofPerson`.
+	version: 4,
 	params: {},
 	members: {
-		/** The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key). */
+		/**
+		 * The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key);
+		 * `ofPerson`, one person's, by provider, then subject (index `by_person`).
+		 */
 		identities: queries(obj({ provider: str(), subject: str(), person: PersonId }), {
 			ofProvider: obj({ provider: str() }),
+			ofPerson: obj({ person: PersonId }),
 		}),
 		complete: method(
 			obj({

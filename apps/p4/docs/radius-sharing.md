@@ -193,7 +193,10 @@ their account and, the first time they enter `users`, emails them (Radius does; 
 All people and a person's sheet show how each person comes in: Radius account, link without an account, or local.
 
 **A person with a Radius identity.** "Shared with you" in their Radius account lists the Pi by its name and its
-owner, online or offline, from any organization they are in. An address of a session or thing opens directly.
+owner, online or offline, from any organization they are in. An address of a session or thing opens directly. Their own
+profile in the Pi (the person's own modal route) has a Radius row while one of their identities is a Radius account at
+the Pi's gateway (theirs, or the owner's through Radius), its end a link to that account's settings at Radius
+(`<shell>/account`; `MyRadiusLink`, `my-link.ts`).
 
 **A person following a link.** Radius's page names the choice once: their Radius account, or none. Without one:
 give a name, land where the link points, come back by bookmark or history. With one: land where the link points, and

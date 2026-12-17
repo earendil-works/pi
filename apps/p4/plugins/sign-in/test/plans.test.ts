@@ -1,7 +1,7 @@
 // The plans of the sign-in plugin's reads (testing.md rule 6), as SQLite runs them: the start reads the earliest
 // sign-in by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one read, a search
 // of the key; `rows.ofPersonByLastUse` searches `by_person_last_used` (backwards: the latest used first),
-// `rows.ofIdentity` `by_identity`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes
+// `rows.ofIdentity` `by_identity`, `identities.ofPerson` `by_person`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes
 // that look rows up (a revoke, a person's revokes, a completion's identity) search the key or an index. Only `rows.all`
 // reads the sign-ins whole (nothing of the table is kept in memory, things-decisions 178).
 import assert from "node:assert/strict";
@@ -26,6 +26,9 @@ import { SignInFlow, SignIns } from "../contract.server.ts";
 import { runtime, SIGN_IN } from "./support.ts";
 
 const S = "pi.sign-in.sign-ins:pi.sign-in.sign-ins";
+
+/** The identities' table, as SQLite names it. */
+const F = "pi.sign-in.flow:pi.sign-in.identities";
 
 /** Whether plan step `step` reads the sign-ins whole: a walk of the table not in an index's order. */
 const whole = (step: string) => /^SCAN t( |$)/.test(step) && !step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);
@@ -102,6 +105,9 @@ describe("the plans of the sign-in plugin's reads", () => {
 				keyed.length === 1 && keyed[0]!.startsWith(`SEARCH ${S} USING PRIMARY KEY `),
 				`a token's check: ${keyed.join(" | ")}`,
 			);
+			// Two identities of Ann's, so her identities' read has a second page.
+			await flow.identify({ provider: "test", subject: "ann-1", person: ann }, context);
+			await flow.identify({ provider: "test", subject: "ann-2", person: ann }, context);
 			await assertPlans(recording, [
 				[
 					"rows.ofPersonByLastUse",
@@ -109,6 +115,7 @@ describe("the plans of the sign-in plugin's reads", () => {
 					`${S}:by_person_last_used`,
 				],
 				["rows.ofIdentity", pages(signIns.rows.ofIdentity, { provider: "test", subject: ann }), `${S}:by_identity`],
+				["identities.ofPerson", pages(flow.identities.ofPerson, { person: ann }), `${F}:by_person`],
 			]);
 			// Every sign-in, in the key's order: a walk of the key from the bookmark on, never a sort.
 			const readWhole = new Set<string>();

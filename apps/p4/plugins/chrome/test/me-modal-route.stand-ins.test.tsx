@@ -8,7 +8,7 @@
 // replace, no step); a piece no section has (an old preference's) goes back to the start in place, a plugin's section
 // no plugin adds is "Not available"; a plugin's section gets its own segments and changes them in place. The profile as
 // the modal route's rows (name, role: Owner or Person, groups, "None" for none), each row's end named by its label
-// (`aria-labelledby`); the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
+// (`aria-labelledby`), then a plugin's row (`profileRow`), none for a plugin with nothing to say; the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
 // empty one not (the field showing the name again), a refusal said under it with what was typed kept; Escape in it
 // taking back the edit alone, the next closing the modal route. The preferences as every preference's row under its
 // group's heading (the chrome's and the case's sharing Appearance, one of no group last), a line under its title
@@ -56,8 +56,10 @@ import { type OnPiece, SettingsIcon } from "@earendil-works/p4/v1/web";
 import {
 	type PreferenceControlProps,
 	type PreferenceSectionProps,
+	ProfileValueRow,
 	preferenceSection,
 	preferenceView,
+	profileRow,
 } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import { SIGN_OUT_FAILED } from "./chrome-page.ts";
@@ -154,6 +156,22 @@ function ProbeSection({ piece, onPiece }: PreferenceSectionProps) {
 	);
 }
 
+/** A plugin's row of the profile: a linked account's, its end a link. */
+function ProbeAccountRow() {
+	return (
+		<ProfileValueRow
+			data={{ "data-probe-account": "" }}
+			label="Probe account"
+			value={<a href="https://account.test/">Settings</a>}
+		/>
+	);
+}
+
+/** A plugin's row of the profile with nothing to say of the person: no row. */
+function ProbeNothingRow() {
+	return null;
+}
+
 /** Asks for the section's piece `deeper`, as a step. */
 function deeper(onPiece: OnPiece): void {
 	onPiece(["deeper"], "push");
@@ -175,6 +193,8 @@ const preferences: PluginFacet<P4Principal> = {
 			title: words.message("sound"),
 			component: ProbeControl,
 		});
+		profileRow(self, { name: "probe-account", component: ProbeAccountRow });
+		profileRow(self, { name: "probe-nothing", component: ProbeNothingRow });
 		preferenceSection(self, {
 			name: "probe",
 			title: words.message("section"),
@@ -219,12 +239,13 @@ const texts = (selector: string) => [...document.querySelectorAll(selector)].map
 const nameField = () => present("[data-me-name] input") as Promise<HTMLInputElement>;
 
 /**
- * Tab from the name, the modal's last field, wraps to Profile through a focus guard. Wait for that move: otherwise
- * it can take the focus back just as the next edit starts, sending another rename on blur.
+ * Tab from the name moves the focus on: to the case's profile row's link (else, as the modal's last field, through a
+ * focus guard to Profile). Wait for that move: otherwise it can take the focus back just as the next edit starts,
+ * sending another rename on blur.
  */
 async function leaveName(page: PageStandIns): Promise<void> {
 	await page.user.tab();
-	await waitFor(() => assert.equal(document.activeElement?.getAttribute("data-me-section"), "profile"));
+	await waitFor(() => assert.ok(document.activeElement?.closest("[data-me-name]") === null, "the name left"));
 }
 
 /** The section the modal route shows (`data-me-shown`), once one is. */
@@ -459,6 +480,19 @@ describe("the person's own modal route on a desktop", () => {
 		const label = document.getElementById(String(field.getAttribute("aria-labelledby")));
 		assert.equal(label?.textContent, "Name", "the field named by its row's label");
 		assert.ok(label?.closest("[data-me-name]") === field.closest("[data-me-name]"), "the label its row's own");
+	});
+
+	it("draws a plugin's row after the groups, and none for a plugin with nothing to say", async () => {
+		await opened(at("profile"), DESKTOP, true);
+		const row = await present("[data-probe-account]");
+		assert.equal(row.textContent, "Probe accountSettings");
+		const rows = [...row.parentElement!.children];
+		assert.equal(
+			rows.indexOf(row),
+			rows.indexOf(document.querySelector("[data-me-groups]")!) + 1,
+			"after the groups",
+		);
+		assert.equal(rows.at(-1), row, "the last: the plugin with nothing to say drew none");
 	});
 
 	it("says None for no group, and Person for a member's role", async () => {

@@ -8399,7 +8399,9 @@ export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `
   sheet), its piece kept, what it drew inside (an open sheet, its scroll) lost.
 - **The person's own modal route** (`MeModalRoute`, `/v1/web/chrome`): its head is the person (their initial, their name
   as the dialog's title); its sections, in groups under small headings: You (`profile`: their name, typed in place in a
-  field of its row, their role and their groups), Your preferences (`preferences`: every `preferenceView`'s row, by its
+  field of its row, their role and their groups, then each plugin's `profileRow` (`ProfileRows`: a row it draws with
+  `ProfileValueRow` where it has something to say of the person, the Radius plugin's while they are linked to Radius,
+  its end a link to their account's settings there)), Your preferences (`preferences`: every `preferenceView`'s row, by its
   group, with Start app under This Pi for its owners, then each plugin's `preferenceSection`, the keys editor's
   Keyboard shortcuts among them, section 16) and
   Sign-ins and security (`sign-ins`), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and

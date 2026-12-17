@@ -7,6 +7,7 @@ import {
 	and,
 	type Ctx,
 	eq,
+	evolveTable,
 	type FacetHost,
 	inArray,
 	type P4Principal,
@@ -21,14 +22,21 @@ import { SignInFlow, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**
- * One row per identity: the provider, the subject it proved, the person it is. One whose person a removal took counts
- * as unknown at its next completion (its row replaced).
+ * Version 1 of the identities: one row per identity, the provider, the subject it proved, the person it is. Kept for
+ * the history.
  */
-export const Identities = signInPlugin.table("identities", {
+export const IdentitiesV1 = signInPlugin.table("identities", {
 	version: 1,
 	columns: { provider: str(), subject: str(), person: PersonId },
 	key: ["provider", "subject"],
 });
+
+/**
+ * One row per identity: the provider, the subject it proved, the person it is, and a person's identities by
+ * `by_person` (version 2). One whose person a removal took counts as unknown at its next completion (its row
+ * replaced).
+ */
+export const Identities = evolveTable(IdentitiesV1, (t) => t.index("by_person", ["person", "provider", "subject"]));
 
 /** How many sign-ins one read of an identity's takes; read whole, page after page. */
 const PAGE = 100;
@@ -73,6 +81,12 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 					ofProvider: ({ provider }: { provider: string }) =>
 						query(Identities)
 							.where((r) => eq(r.provider, provider))
+							.orderBy((r) => r.subject, "asc"),
+					// `by_person`, one person's range.
+					ofPerson: ({ person }: { person: PersonId }) =>
+						query(Identities)
+							.where((r) => eq(r.person, person))
+							.orderBy((r) => r.provider, "asc")
 							.orderBy((r) => r.subject, "asc"),
 				},
 			),
