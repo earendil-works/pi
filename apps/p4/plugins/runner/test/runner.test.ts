@@ -1321,7 +1321,7 @@ describe("the local runner with the real worker", () => {
 	it("an end during a reload's Durable close waits for its join past the forced exit and the idle time (slow)", async () => {
 		const own = await rig(WORKER, IDLE_MS);
 		try {
-			const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);
+			const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context, "earendil");
 			const fixtures = await workerScripts(WORKERS, context);
 			const plugins = [
 				...only(built, "runner"),

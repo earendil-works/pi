@@ -33,7 +33,7 @@ import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-wo
 import { INSTALLED_BASES } from "../src/base-code.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import { AGENTS_PROBE, ANN, letIn, onlyBuiltIns, PROBE } from "./support.ts";
+import { AGENTS_PROBE, ANN, letIn, manifestOf, onlyBuiltIns, PROBE } from "./support.ts";
 import { collected } from "./until.ts";
 import { warmWorkers } from "./worker-cache.ts";
 
@@ -399,7 +399,9 @@ describe("workerScripts", () => {
 		after(() => rm(root, { recursive: true, force: true }));
 		await mkdir(join(root, "dir"));
 		for (const [name, text] of Object.entries(PLUGIN)) await writeFile(join(root, "dir", name), text);
-		await writeFile(join(root, "broken.worker.ts"), 'import "./missing.ts";\n');
+		await mkdir(join(root, "broken"));
+		await writeFile(join(root, "broken", "plugin.json"), manifestOf("broken"));
+		await writeFile(join(root, "broken", "worker.ts"), 'import "./missing.ts";\n');
 		const scripts = await workerScripts(root, context);
 		assert.deepEqual(
 			scripts.map(({ plugin, built }) => [plugin.name, built.kind]),
@@ -408,6 +410,15 @@ describe("workerScripts", () => {
 				["dir", "script"],
 			],
 		);
+	});
+
+	// Astra, final review of ERNDL-1838: a folder without a manifest was built here as a Pi never would.
+	it("judges its root as a test server's tested root: a folder the manifest's rules refuse rejects, naming it", async () => {
+		const root = await mkdtemp(join(tmpdir(), "p4-worker-scripts-refused-"));
+		after(() => rm(root, { recursive: true, force: true }));
+		await mkdir(join(root, "broken"));
+		await writeFile(join(root, "broken", "worker.ts"), "export default {};\n");
+		await assert.rejects(workerScripts(root, context), /broken .*plugin\.json/);
 	});
 
 	it("rejects a root discovery refuses, naming the problem", async () => {

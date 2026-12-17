@@ -590,17 +590,24 @@ function unshownWords(
 	bytes: number | null,
 	t: ChromeWords,
 ): string {
-	const said =
-		why === "too_large"
-			? t("unshownTooLarge")
-			: why === "not_utf8"
-				? t("unshownNotText")
-				: why === "not_a_file"
-					? t("unshownNotAFile")
-					: why === "outside"
-						? t("unshownOutside")
-						: t("unshownUnreadable");
+	const said = unshownWhy(why, t);
 	return bytes === null ? said : t("unshownSized", said, formatBytes(bytes));
+}
+
+/** Why a text isn't shown, in a few words. */
+function unshownWhy(why: Extract<PluginText, { kind: "unshown" }>["why"], t: ChromeWords): string {
+	switch (why) {
+		case "too_large":
+			return t("unshownTooLarge");
+		case "not_utf8":
+			return t("unshownNotText");
+		case "not_a_file":
+			return t("unshownNotAFile");
+		case "outside":
+			return t("unshownOutside");
+		case "unreadable":
+			return t("unshownUnreadable");
+	}
 }
 
 /** Where a plugin comes from, in words. */

@@ -31,6 +31,7 @@ import {
 	forbidden,
 	LocaleChoice,
 	type PluginName,
+	type PluginOrigin,
 	Server,
 	Session,
 	type SessionId,
@@ -47,6 +48,8 @@ import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, version, WORKER } from "../../../install.ts";
 import { PluginFailures } from "../../../plugin-failures.ts";
 import { pluginPolicyOf } from "../../../plugin-policy.ts";
+import { PluginSelection } from "../../../plugin-selection.ts";
+import { SelectionHook, type SelectionInputs } from "../../../selection-hook.ts";
 import {
 	admitRoute,
 	IDLE_MS,
@@ -302,15 +305,30 @@ function workerStubs(
 
 /**
  * The worker scripts of the plugins in `root` (a directory of plugins, as a Pi's roots are), built as a Pi builds them:
- * what a runner's start and reload ship, for a runner's or a wrap's tests without a server. A root that does not exist
+ * what a runner's start and reload ship, for a runner's or a wrap's tests without a server. The root is judged as a
+ * test server's tested root is (required as a whole, `origin` its plugins' origin: `"earendil"` for p4's own): a folder
+ * the manifest's rules refuse (no `plugin.json`, a name it may not take) rejects, naming it. A root that does not exist
  * or holds a plugin discovery refuses rejects, naming the problems; a plugin whose build fails is in the set as its
  * failed build, as a Pi ships it.
  */
-export async function workerScripts(root: string, context: Context): Promise<readonly PluginScript[]> {
+export async function workerScripts(
+	root: string,
+	context: Context,
+	origin: PluginOrigin = "yours",
+): Promise<readonly PluginScript[]> {
+	// A root that doesn't exist yet stays as given: the discovery's problem names it.
+	const path = await realpath(root).catch(() => root);
+	const selection = new PluginSelection(
+		[{ path, origin, required: true, layer: undefined, installed: false }],
+		() => origin,
+		"test",
+	);
+	const hook = new SelectionHook(selection, NO_SWITCHES);
 	// One build, closed at once: the watcher it starts has nothing to report before then.
 	const plugins = createPlugins(
 		{
 			roots: [{ path: root, required: true }],
+			select: hook.select,
 			api: PLUGIN_API,
 			kinds: KINDS,
 			...(FACET_CACHE === undefined ? {} : { cache: FACET_CACHE }),
@@ -329,6 +347,13 @@ export async function workerScripts(root: string, context: Context): Promise<rea
 		plugins.close();
 	}
 }
+
+/** No switch set anywhere: what a root judged alone selects by (each plugin's manifest default). */
+const NO_SWITCHES: SelectionInputs = {
+	denied: new Map(),
+	file: { off: new Map(), on: new Map() },
+	switches: new Map(),
+};
 
 /** The base's own test plugins, named `pi.*`: loaded from the shipped test root wherever `plugins` names them. */
 const BASE_TEST_PLUGINS = [TEST_MODEL_PROVIDER, TEST_PLACES];

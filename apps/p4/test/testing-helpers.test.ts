@@ -13,6 +13,7 @@ import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/p4/v
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { builtInPlugin, kindServer, pluginFacet, thingsStore, workerScripts } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../src/things/contract.server.ts";
+import { manifestOf } from "./support.ts";
 import { world } from "./things/world.ts";
 
 it("thingsStore binds the things store once per host, however often a test asks", async () => {
@@ -37,6 +38,8 @@ it("pluginFacet names and builds a plugin as its root does: a scoped repository'
 		await mkdir(join(suite, "stats"));
 		await writeFile(join(suite, "package.json"), JSON.stringify({ chord: { plugins: ["polls", "stats"] } }));
 		await writeFile(join(suite, "shared.ts"), `export { defineFacet } from "@earendil-works/p4/v1";\n`);
+		for (const name of ["polls", "stats"])
+			await writeFile(join(suite, name, "plugin.json"), manifestOf(`acme.${name}`));
 		await writeFile(
 			join(suite, "polls/worker.ts"),
 			`import { defineFacet } from "../shared.ts";\nexport default defineFacet(() => {});\n`,

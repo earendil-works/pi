@@ -331,6 +331,7 @@ describe("the entry points", () => {
 			"segmentsPath",
 			"selectBinding",
 			"sessionOf",
+			"shadowedInStack",
 			"shownVersion",
 			"sourceKey",
 			"stepText",

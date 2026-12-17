@@ -20,6 +20,7 @@ import type {
 	PluginVerdict,
 	UnshownWhy,
 } from "@earendil-works/p4/v1";
+import { shadowedInStack } from "./api/v1/shared/plugin-state.ts";
 import { type PluginLocation, pluginLocation, readPluginFile, statPluginFile } from "./plugin-files.ts";
 import {
 	type MakerName,
@@ -393,7 +394,7 @@ function shadowedVerdict(candidate: CandidateRead, by: string, candidates: reado
  */
 export function shadowedByChord(row: Pick<PluginRow, "plugin" | "verdict">): boolean {
 	const { verdict } = row;
-	return verdict.kind === "shadowed" && (verdict.by.kind === "problem" || verdict.by.plugin === row.plugin);
+	return verdict.kind === "shadowed" && shadowedInStack(row.plugin, verdict.by);
 }
 
 /** Chosen: one value. */

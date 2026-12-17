@@ -170,6 +170,15 @@ export const ShadowedBy = union([
 export type ShadowedBy = Static<typeof ShadowedBy>;
 
 /**
+ * Whether folder `plugin` (a Chord name), shadowed `by`, is shadowed by Chord's stack (the same Chord name in the more
+ * specific root: a row of that name, or a broken folder that is no row), not by a copy of its manifest's name in a
+ * folder of another name (the manifest's rule): the one reading of a `ShadowedBy`'s cause.
+ */
+export function shadowedInStack(plugin: PluginPath, by: ShadowedBy): boolean {
+	return by.kind === "problem" || by.plugin === plugin;
+}
+
+/**
  * The selection's verdict on a folder's files: chosen; shadowed by the Pi's own copy of its name (a copy in the shared
  * plugin folder: no problem); or refused (why). On and off are the switch's.
  */

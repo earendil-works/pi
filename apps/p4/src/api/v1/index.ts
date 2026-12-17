@@ -843,6 +843,7 @@ export {
 	SwitchLock,
 	SwitchRefusal,
 	SwitchRequest,
+	shadowedInStack,
 	shownVersion,
 	UpdateCheck,
 } from "./shared/plugin-state.ts";

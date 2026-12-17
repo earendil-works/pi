@@ -366,7 +366,6 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"search",
 	"settings_ethernet",
 	"settings",
-	"settings_ethernet",
 	"shapes",
 	"smart_toy",
 	"steps",

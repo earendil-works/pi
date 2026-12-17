@@ -501,7 +501,8 @@ Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SE
 Test what a plugin contributes to the base at the lowest tier that runs it: a command from its registry, as
 `plugins/sign-in/test/owner.test.ts` does
 (`(await t.host.registry(ServerCommands, ctx)).value.get("owner-link")!.run(ctx)`); a wrap with `workerScripts`
-(`plugins/runner/test/runner.test.ts`).
+(`plugins/runner/test/runner.test.ts`), whose root is judged as a test server's tested root (each folder with its
+`plugin.json`; `origin` `"earendil"` for p4's own plugins, which take `pi.*` names).
 
 ## Rules
 
