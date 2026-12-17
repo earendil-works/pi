@@ -3,7 +3,10 @@
 The harness is a session's agents' runtime on the session's worker: it runs their conversations, installs the tools,
 prompt sections and hooks every kind gives them, and offers most tools through code mode. It also gives the agents
 their things tools (`pi__things__workspace`): find things and places, show a thing to people, rename, move, archive or
-remove one, and ask people questions.
+remove one, and ask people questions; each given through the places and things tools thing in effect (`pi.harness.places`,
+one of the agent tools: a switch per tool). It declares the agent tools interface (Settings groups every tools kind
+under "Agent tools") and the building blocks of a kind that switches a plugin's tools (`toolSwitches`,
+`serveToolSwitches`, `switchedTools`, `switchesTools`, `switchesPage`; docs/harness.md, "Agent tools").
 
 ## What it adds
 

@@ -272,8 +272,9 @@ await host.root(async (root) =>
   `pi__markdown_documents__document__edit`; scripts may also write `tools.pi.markdown_documents.document.edit(...)`).
   A part's own tools behind code mode carry their full name under the form
   (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
-  `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
-  `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
+  `<noun>__<verb>` ([names.md](names.md)). The exception: a part's tool in a namespace of its own (Durable's
+  `ToolRegistration.namespace`) is named under that namespace: a switched tool keeps the name it had when always
+  installed (`docs__list` in `docs`, "Agent tools" below), and the MCP server kind's
   servers' tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>` (the kind's own tools are
   `pi__mcp__server__<verb>`), as are those of the servers of `mcp.json` files the mcp plugin runs where the agents work
   (the things' first, names.md). A name that fails the
@@ -417,11 +418,53 @@ plugin asks people and delivers the answer (Durable's `harness.signal()` with th
 - A throwing `beforeTool` blocks the call silently; any other throwing hook is reported and skipped.
 - Never `terminate` as a gate: it ends a run only when every call of the round asks for it.
 
-Hooks in every conversation come from an always-installed extension: `self.contribute(HarnessPlugins,
-[defineExtension({ name, hooks, tools })])`. Its tools follow the same install rules. `HarnessSettings` gives Durable's
+Hooks and sections in every conversation come from an always-installed extension: `self.contribute(HarnessPlugins,
+[defineExtension({ name, hooks, sections })])`. No tools there: a place couldn't switch them off; tools come through an
+agent tools kind ("Agent tools" above). `HarnessSettings` gives Durable's
 run settings (`retry`, `compaction`, ...): each top-level field has one owner, a second is reported. A field no plugin
 sets is Pi Roam's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next
 step together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
+
+### Agent tools: every tool set switchable
+
+Every set of tools the agents get is given by a thing, so a place can switch each tool off: no tool set is always
+installed. A kind that gives tools implements the agent tools interface (`AgentToolsV1` from `/v1/harness`, no members):
+a place's Settings shows all of them under one heading, "Agent tools", as it shows model providers under theirs. Each
+is an `override` kind seeded in Pi: the nearest held with Use decides, a place overrides Pi's (Override here) or hides
+it (none of its tools there), and a quiet place holds none.
+
+A plugin whose tools only switch on and off takes the harness's building blocks, one call per facet:
+
+```ts
+// contract.ts: one switch per tool, each the last part of its tool's name (`docs__list` → `list`)
+export const DOCS_SWITCHES = ["list", "read"] as const;
+export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Docs")); // `/v1/harness`
+
+// server.ts: the switches, in the harness's store (one row per thing, a flip one switch in its commit)
+serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES); // `/v1/server/harness`
+
+// worker.ts: the tools, under the names and namespace they had, each while its switch is on; the kind's own tools
+switchedTools(self, DocsToolsKind, { name: "docs", description, instructions }, [listTool(), readTool()]);
+switchesTools(self, DocsToolsKind, { description: "Docs tools: ...", names: DOCS_SWITCHES, seed: "Docs" });
+
+// web.tsx: its Settings part and make form, one switch row per tool
+switchesPage(self, DocsToolsKind, { title: messages.message("kindTitle"), icon: DescriptionIcon, tools: [DOCS_LIST, DOCS_READ] });
+```
+
+`switchedTools` follows the switches, not only the grant: a flip gives the part again, so the next request lacks the
+tool, and a call is checked again (its thing still the nearest, Use held, its switch on now). A section that must stay
+whatever the switches (docs' `identity`, the things tools' `where`) stays in an always-installed extension. The kind's
+own tools are always `make`, `config` (read its switches and values), `switch` (one tool on or off) and, for a kind with
+values, `configure` (the values given); made and switched by people at Editor and agents at Admin, so a session's own
+agents use the tools but don't switch them. A kind with values of its own (coding tools' output limits, code mode's
+budget, context tools' search hits) declares them beside `disabled` and serves its own part (`plugins/tools`,
+`plugins/context`). Off, a tool is gone with no trace for the agents but the kind's own tools; with the places and things
+tools or code mode off, an agent can't switch them back on: only a person can, in Settings.
+
+The kinds: coding tools (`pi.tools.coding`), model tools (`pi.model-tools.tools`), subagents (`pi.subagents.tools`),
+code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, read, handoff), places and things
+(`pi.harness.places`: `pi__things__workspace`), docs (`pi.docs.tools`), terminal tools (`pi.terminals.tools`), review
+tools (`pi.vcs.tools`), plugin tools (`pi.control.tools`: `pi__control__plugins`).
 
 ### Handing off to fresh context
 

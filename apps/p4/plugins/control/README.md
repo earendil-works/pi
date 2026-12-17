@@ -2,7 +2,9 @@
 
 The owner's view of plugins: their state, Apply and restart, for people and agents; and the plugin sources (npm, git, a
 folder): looked up, installed, updated, removed and retried, their updates checked (`pi.control.sources`). This doc
-says what the owner, `pi-roam` and a session's agents can do with the Pi's plugins, and who may.
+says what the owner, `pi-roam` and a session's agents can do with the Pi's plugins, and who may. The agents' tools
+(`pi__control__plugins`) come through the plugin tools thing in effect (`pi.control.tools`, one of the agent tools: a
+switch per tool), and each call still needs Work on This device.
 
 ## What it adds
 

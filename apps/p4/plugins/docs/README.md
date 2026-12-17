@@ -9,8 +9,9 @@ outline).
 - **The `identity` section**: one short, fixed section in every request of every conversation: what the agent is, where
   it runs, and that the docs answer questions about Pi Roam (start with `pi:pi-roam`). The rest costs nothing until it
   is read.
-- **The docs tools** (namespace `docs`, behind code mode): an always-installed extension in every conversation. Code
-  mode lists the namespace in one line; `api("docs")` explains it.
+- **The docs tools** (namespace `docs`, behind code mode): given through the docs tools thing in effect (`pi.docs.tools`,
+  one of the agent tools, seeded in Pi), one switch per tool. Code mode lists the namespace in one line; `api("docs")`
+  explains it.
 - **The docs object** (`pi.docs.docs`, on the server): what the tools read, for sessions' agents only.
 
 ## For agents

@@ -2,7 +2,8 @@
 
 A session's changes as a review, like a pull request: the revisions from the base branch to the working copy, the
 diff of one of them or of a span, and comments on lines that people send to the session's agent and that the agent
-leaves for people. The repository's own commands come from a backend plugin (`pi.git`).
+leaves for people (the `review` tools, given through the review tools thing in effect, `pi.vcs.tools`, one of the agent
+tools: a switch per tool). The repository's own commands come from a backend plugin (`pi.git`).
 
 ## What it adds
 

@@ -1,7 +1,8 @@
 # Terminals
 
 A session's terminals: shells on the machines it works on, which people watch and type into in the Terminals pane
-and the agents drive with their `terminal` tools. Each terminal is kept by its machine's pi-env daemon, so its program
+and the agents drive with their `terminal` tools (given through the terminal tools thing in effect, `pi.terminals.tools`,
+one of the agent tools: a switch per tool). Each terminal is kept by its machine's pi-env daemon, so its program
 outlives the page, a plugin apply, a server restart and a dropped connection.
 
 ## What it adds
