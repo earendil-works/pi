@@ -80,7 +80,7 @@ async function opened(
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree,
 			workspaceKinds: [Place, SessionWorkspace],
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "preferences"],
 			facets: [{ name: "move-probe", facet: moveProbe }],
 			serve: [PREVIEW],
 			answers: ({ method }) => (method === "moveWorkspace" ? { roles: 0, invites: 0 } : undefined),
@@ -180,7 +180,7 @@ describe("MoveDialog on stand-ins", () => {
 		// The container a way in (no hold either); no leaf listed: a workspace never goes into one.
 		await present(`[data-things-move-into="${box}"]`);
 		for (const leaf of leaves)
-			assert.equal(document.querySelector(`[data-things-move-destination="${leaf}"]`), null, "no leaf listed");
+			assert.ok(document.querySelector(`[data-things-move-destination="${leaf}"]`) === null, "no leaf listed");
 		const leafHolds = page!.frames
 			.holds()
 			.filter(
