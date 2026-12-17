@@ -22,7 +22,7 @@ import {
 import type { JsonValue } from "@earendil-works/chord/json";
 import { Server } from "../api/v1/index.ts";
 import { described } from "../api/v1/shared/described.ts";
-import { EpochMs, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
+import { EpochMs, KindName, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
 import { Source } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { RequestRuleData } from "./request-rules.ts";
@@ -169,8 +169,18 @@ export const Request = thingsPlugin.remote("request", {
 	ticks: { view: { gives: ["read"] }, respond: { gives: ["answer", "decline"] }, ask: { gives: ["withdraw"] } },
 });
 
+/** The stored target of an internal Make request; registry changes cannot switch its category. */
+export const ThingRequestTarget = obj({ kind: KindName, category: oneOf("kind", "interface") });
+export type ThingRequestTarget = Static<typeof ThingRequestTarget>;
+
 /** The immutable fields needed to decide the members of a Request hold. */
-export const RequestHead = obj({ workspace: WorkspaceId, byKey: SourceKey, atLeast: Rung });
+export const RequestHead = obj({
+	workspace: WorkspaceId,
+	byKey: SourceKey,
+	atLeast: Rung,
+	make: opt(ThingRequestTarget),
+});
+export type RequestHead = Static<typeof RequestHead>;
 
 /** The store's view before checking transcript access. */
 export const StoredRequestView = obj({ ...RequestViewFields, askingSession: opt(SessionId) });

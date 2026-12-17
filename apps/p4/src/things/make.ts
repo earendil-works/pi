@@ -161,10 +161,7 @@ export async function make<O extends "thing" | "workspace">(
 	store: MakeStore,
 	request: MakeRequest<O>,
 	ctx: Ctx<P4Principal>,
-	write: MakeWrite = {
-		commit: (tx, made, target) => committed(store.tree, tx, made, target),
-		structure: (reads, made, target) => refusalOf(store, reads, made, target),
-	},
+	write: MakeWrite = treeMakeWrite(store),
 ): Promise<MadeId<O>> {
 	// Nothing of a make runs while a restore is under way (its `making`, its pending job); the commit checks again.
 	store.refuseWrite();
@@ -599,6 +596,14 @@ function offered(request: MakeRequest, caller: Caller): Permission {
 			return mayMake(makes, { name: request.kind });
 		},
 		refusal: () => mayNotMake(request),
+	};
+}
+
+/** The ordinary tree write and its structural checks, also used when a Make settles a request. */
+export function treeMakeWrite(store: MakeStore): MakeWrite {
+	return {
+		commit: (tx, made, target) => committed(store.tree, tx, made, target),
+		structure: (reads, made, target) => refusalOf(store, reads, made, target),
 	};
 }
 

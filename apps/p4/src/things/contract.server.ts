@@ -119,6 +119,7 @@ import {
 	StoredRequestPage,
 	StoredRequestView,
 } from "./request-contract.ts";
+import { RaiseThingRequest } from "./request-thing.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
@@ -490,7 +491,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
 	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
 	// 26: the actionable Inbox page. 27: the worker's request reads and writes. 28: the internal role raise.
-	version: 28,
+	// 29: the internal Make request raise and the Make target in request heads.
+	version: 29,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -838,6 +840,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		requestRecipients: queries(bool(), { one: obj({ request: RequestId, person: PersonId }) }),
 		requestHeads: queries(RequestHead, { one: obj({ request: RequestId }) }),
 		raise: method(obj({ ...ServerRequestFields, caller: opt(Caller) }), RaisedRequest),
+		raiseThingRequest: method(RaiseThingRequest, RaisedRequest),
 		readRequest: method(obj({ request: RequestId, person: PersonId }), StoredRequestView),
 		answerRequest: method(
 			obj({ request: RequestId, person: PersonId, answer: RequestValue }),
@@ -1168,8 +1171,8 @@ export function abortWhenLost<R extends { readonly state: NativeWatchable<RefSta
  */
 export type AccessHandle = {
 	readonly open: boolean;
-	/** Whether an eligible person's current rung still permits a response. Changes follow `requestAccessRevision`. */
-	mayRespondToRequest(workspace: WorkspaceId, atLeast: Static<typeof Rung>, person: PersonId): boolean;
+	/** Whether a frozen recipient still has authority to respond. Changes follow `requestAccessRevision`. */
+	mayRespondToRequest(head: RequestHead, person: PersonId): boolean;
 	attach(
 		workspace: WorkspaceId,
 		asker: Asker,
@@ -1315,7 +1318,7 @@ export type AccessHandle = {
  * reloaded store's index replaces the old one and nothing is module state. Composed: the one contribution, the things
  * store's (server code is trusted: no other plugin contributes a handle).
  */
-export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 2 });
+export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 3 });
 
 /**
  * The installed policy snapshot (target §4, "Policy"): the things store's, a changing native value, read-only (no write

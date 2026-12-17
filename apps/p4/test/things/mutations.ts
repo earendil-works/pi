@@ -8442,6 +8442,56 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: 'assert.ok(lost.status === "rejected")',
 	},
 	{
+		rule: "A Make answer must match the requested kind or interface",
+		file: "src/things/request-store.ts",
+		find: "!this.#thingKinds.matches(thingTargetOf(row), kind)",
+		replace: "false",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "an exact kind request does not accept a sibling kind",
+	},
+	{
+		rule: "A Make answer rechecks the selected kind's live Make at commit",
+		file: "src/things/make.ts",
+		find: "return mayMake(makes, { name: request.kind });",
+		replace: "return true;",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "A Make answer past its deadline at commit makes nothing",
+		file: "src/things/request-store.ts",
+		find: `if (row.expiresAt <= epochNow()) throw expiredRequest();
+			this.#checkThingChoice(row, choice.kind);`,
+		replace: "this.#checkThingChoice(row, choice.kind);",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "a request past due at commit cannot make a thing",
+	},
+	{
+		rule: "Make requests keep the original target category after a reload",
+		file: "src/things/request-thing.ts",
+		find: 'if (target.category === "kind") {',
+		replace: 'if (target.category === "kind" && registered.has(target.kind)) {',
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "the former concrete kind is gone",
+	},
+	{
+		rule: "A Make response hold requires current Make authority",
+		file: "src/things/request-objects.ts",
+		find: "eligible && handle?.mayRespondToRequest(row, person)",
+		replace: "eligible && (row.make !== undefined || handle?.mayRespondToRequest(row, person))",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "losing Make revokes the response tick",
+	},
+	{
+		rule: "Make declines recheck expiry at commit",
+		file: "src/things/request-store.ts",
+		find: `if (row.expiresAt <= epochNow()) throw expiredRequest();
+				if (!this.mayRespond(head, person)) throw requestNotGiven();`,
+		replace: "if (!this.mayRespond(head, person)) throw requestNotGiven();",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "decline past due at commit is refused",
+	},
+	{
 		rule: "Requests close on ancestor archive",
 		file: "src/things/store.ts",
 		find: "if (workspaces.length > 0) await requests.departing(tx, new Set(workspaces), []);",
@@ -8542,8 +8592,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Role approval rechecks the deadline at commit",
 		file: "src/things/request-store.ts",
-		find: "if (row.expiresAt <= epochNow()) throw expiredRequest();",
-		replace: "",
+		find: `if (row.expiresAt <= epochNow()) throw expiredRequest();
+				if (grant === undefined) return;`,
+		replace: "if (grant === undefined) return;",
 		tests: ["test/things/request-role.test.ts"],
 		fails: "an answer expiring at commit is refused",
 	},

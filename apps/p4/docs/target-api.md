@@ -4989,6 +4989,15 @@ raise method creates these requests. Joining conversations to one request and
 sending each a status-only settlement are separate from the grant: the current delivery state tracks only one
 conversation per request.
 
+**Internal Make settlement.** The Things store can exercise `pi.things.thing` without activating it. It freezes the people who could Make
+at the requested place, records whether the target names an exact kind or an interface, and runs Make as the person
+who answered. All response paths require current Make authority; an answer also checks the chosen kind at commit.
+The thing and the settlement commit together; if the commit loses or fails, Make retires its
+preparation. The request keeps the chosen kind and name, not the Make input. Nothing in production raises this type:
+public raises and worker tools stay unchanged. The existing generic response path exercises the store behavior for
+internally raised requests; it does not publish a Make token or a completion payload for plugins. Activating a
+person-facing form or delivering a reply to the asking conversation waits for the UI and the public API decision.
+
 ---
 
 ## 14. Lists: finding things

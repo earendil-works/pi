@@ -154,8 +154,9 @@ import { runRequestDeadlines } from "./request-deadlines.ts";
 import { serveRequestDeliveries } from "./request-delivery.ts";
 import { AskRole } from "./request-role.ts";
 import { RequestTypes } from "./request-server.ts";
-import { mayAnswer, RequestStore, requestFormAllows } from "./request-store.ts";
+import { RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
+import { makeFromRequest, ThingRequest, thingRequestKinds } from "./request-thing.ts";
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
@@ -603,8 +604,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			get open() {
 				return world?.open === true;
 			},
-			mayRespondToRequest: (workspace, atLeast, person) =>
-				world !== undefined && mayAnswer(world.listReads(), { workspace, atLeast }, person),
+			mayRespondToRequest: (head, person) => world !== undefined && requests.mayRespond(head, person),
 			attach: async (workspace, caller, observer) => world?.attach(workspace, caller, observer),
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
@@ -875,6 +875,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			() => requestTypes.value,
 			deliveries,
 			{ checks, roles },
+			thingRequestKinds(
+				() => kinds.value,
+				() => interfaces.value,
+			),
 		);
 		const runsFacts = new RunsFacts(t, caches, () => kinds.value);
 		const runsPass = new RunsPass({
@@ -938,6 +942,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			lookup = undefined;
 			world?.kindsChanged();
 			applyPolicy(policy.resolveAgain());
+			requestAccess.set(uuidv7());
 			return true;
 		};
 		// The kinds' seeded things made (a kind loaded may bring one; a restore's end: those it refused), then what things
@@ -968,7 +973,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await self.tx(async (tx) => {
 				for (const { value: type } of requestTypes.value.values()) {
 					// The internal declaration's raise, not the plugin registry, owns its recorded form.
-					if (type.name === AskRole.name) continue;
+					if (type.name === AskRole.name || type.name === ThingRequest.name) continue;
 					const recorded = await tx.get(requestForms, { type: type.name });
 					if (recorded === undefined || type.version > recorded.version) {
 						tx.put(requestForms, { type: type.name, version: type.version, fingerprint: type.fingerprint });
@@ -1057,11 +1062,28 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const permission = permitted(caller, (person) => tickCheck(args.workspace, "request", person));
 				return writeRequest((tx) => requests.raise(tx, args), ctx, permission);
 			},
+			raiseThingRequest: (args, ctx) => writeRequest((tx) => requests.raiseThing(tx, args), ctx),
 			readRequest: ({ request, person }, ctx) => self.tx((tx) => requests.read(tx, request, person), ctx),
-			answerRequest: ({ request, ...args }, ctx) =>
-				writeRequest((tx) => requests.respond(tx, request, { kind: "answer", ...args }), ctx),
-			declineRequest: ({ request, ...args }, ctx) =>
-				writeRequest((tx) => requests.respond(tx, request, { kind: "decline", ...args }), ctx),
+			answerRequest: async ({ request, person, answer }, ctx) => {
+				const turn = await write((tx) => requests.answer(tx, request, person, answer), ctx);
+				if (turn.kind === "recorded") {
+					requestWritten();
+					return turn.outcome;
+				}
+				// Make prepares outside the Things transaction. Its final write rechecks and settles the same request.
+				return afterRequestWrite(
+					makeFromRequest(
+						makeStore,
+						turn.workspace,
+						person,
+						turn.answer,
+						(tx, thing) => requests.completeThing(tx, request, person, turn.answer, thing),
+						ctx,
+					),
+				);
+			},
+			declineRequest: ({ request, person, why }, ctx) =>
+				writeRequest((tx) => requests.decline(tx, request, person, why), ctx),
 			withdrawRequest: ({ request, person }, ctx) =>
 				writeRequest((tx) => requests.withdraw(tx, request, person), ctx),
 			markRuns: ({ thing }, ctx) => write((tx) => runsFacts.mark(tx, thing), ctx),

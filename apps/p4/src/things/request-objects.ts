@@ -63,7 +63,7 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 					const eligible = member.rows[0];
 					if (row === undefined || eligible === undefined) return DENIED;
 					const granted: TickName<typeof Request>[] = ["view"];
-					if (eligible && handle?.mayRespondToRequest(row.workspace, row.atLeast, person)) granted.push("respond");
+					if (eligible && handle?.mayRespondToRequest(row, person)) granted.push("respond");
 					if (row.byKey === asker) granted.push("ask");
 					return allow({ granted });
 				});

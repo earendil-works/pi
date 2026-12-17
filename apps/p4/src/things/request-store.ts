@@ -14,6 +14,7 @@ import {
 	inArray,
 	invalid,
 	isNull,
+	type KindName,
 	lt,
 	NO_TIME,
 	not,
@@ -29,6 +30,7 @@ import {
 	type StoreSelf,
 	type Table,
 	type TableItem,
+	type ThingId,
 	type Tx,
 	uuidv7,
 	type WorkspaceId,
@@ -36,7 +38,7 @@ import {
 import type { Asks } from "./access-rules.ts";
 import { MANUAL } from "./callers.ts";
 import { type Checks, offerCheck, shareCheck } from "./checks.ts";
-import type { RoleRequestRaise } from "./contract.server.ts";
+import type { RegisteredKind, RoleRequestRaise } from "./contract.server.ts";
 import { NO_PERSON, NO_WORKSPACE, type Party, partyKey, sourceKey } from "./contract.ts";
 import type { ListReads } from "./list-rows.ts";
 import { messages } from "./messages.ts";
@@ -45,6 +47,7 @@ import {
 	QuestionAnswer,
 	type RaisedRequest,
 	type RequestAnswer,
+	type RequestHead,
 	type RequestId,
 	RequestInboxFields,
 	type RequestOrigin,
@@ -59,6 +62,7 @@ import {
 	type SessionRequestRow,
 	type StoredRequestPage,
 	type StoredRequestView,
+	type ThingRequestTarget,
 } from "./request-contract.ts";
 import { REQUEST_RETENTION_MS, type RequestDeadline } from "./request-deadlines.ts";
 import type { RequestDeliveries } from "./request-delivery.ts";
@@ -72,6 +76,7 @@ import {
 } from "./request-role.ts";
 import type { RequestDecision, RequestResponse, RequestTally } from "./request-rules.ts";
 import { RequestAddressees, type RequestForms, Requests } from "./request-tables.ts";
+import { type RaiseThingRequest, ThingRequest, ThingRequestAnswer, type thingRequestKinds } from "./request-thing.ts";
 import type { RequestType } from "./request-type.ts";
 import { roleAt, type WalkStep } from "./role-at.ts";
 import type { RoleWrites } from "./role-rows.ts";
@@ -88,6 +93,9 @@ type InterpretedRequest = {
 const InboxArgs = obj(RequestInboxFields);
 type InboxArgs = Static<typeof InboxArgs>;
 type InboxCursor = Omit<InboxArgs, "closed">;
+type AnswerTurn =
+	| { readonly kind: "recorded"; readonly outcome: RequestOutcome | null }
+	| { readonly kind: "make"; readonly workspace: WorkspaceId; readonly answer: ThingRequestAnswer };
 const RaiseArgs = obj(ServerRequestFields);
 type RaiseArgs = Static<typeof RaiseArgs>;
 
@@ -100,6 +108,7 @@ export class RequestStore {
 	readonly #types;
 	readonly #deliveries;
 	readonly #roleRequests;
+	readonly #thingKinds;
 
 	constructor(
 		self: StoreSelf<P4Principal>,
@@ -108,6 +117,7 @@ export class RequestStore {
 		types: () => ReadonlyMap<string, TableItem<RequestType>>,
 		deliveries: RequestDeliveries,
 		roleRequests: { readonly checks: Checks; readonly roles: RoleWrites },
+		thingKinds: ReturnType<typeof thingRequestKinds>,
 	) {
 		this.#rows = self.table(Requests);
 		this.#addressees = self.table(RequestAddressees);
@@ -116,11 +126,13 @@ export class RequestStore {
 		this.#types = types;
 		this.#deliveries = deliveries;
 		this.#roleRequests = roleRequests;
+		this.#thingKinds = thingKinds;
 	}
 
-	/** Raises a registered request. Only the internal worker path can raise the built-in role request. */
+	/** Raises a registered request; each internal type has a separate raise path. */
 	async raise(tx: Tx, args: RaiseArgs, origin?: RequestOrigin): Promise<RaisedRequest> {
 		if (args.type === AskRole.name) throw requestNotGiven();
+		if (args.type === ThingRequest.name) throw unavailableType();
 		return this.#raise(tx, args, origin);
 	}
 
@@ -133,6 +145,14 @@ export class RequestStore {
 		this.#roleRequests.checks.put(tx, { structure: check });
 		const { request } = await this.#raise(tx, { workspace, by, type: AskRole.name, input: { role }, key: role, why });
 		return { request, status: "open" };
+	}
+
+	/** Raises a Make request only through the trusted local store, with no worker tool or card. */
+	async raiseThing(tx: Tx, args: RaiseThingRequest): Promise<RaisedRequest> {
+		const { kind } = args.input;
+		const target = this.#thingKinds.target(kind);
+		if (target === undefined) throw invalid("args", `things: no thing kind or interface ${kind}`);
+		return this.#raise(tx, { ...args, type: ThingRequest.name, input: target });
 	}
 
 	/** Freezes recipients and any worker origin in the same commit. */
@@ -191,7 +211,9 @@ export class RequestStore {
 		}
 		const input = type.inputAt(args.input);
 		const rule = type.ruleFor(input);
-		const recipients = recipientsOf(reads, workspace, path, type.atLeast, args.to);
+		// The built-in declaration checked the target above.
+		const electorate = type === ThingRequest ? this.#thingKinds.choices(input as ThingRequestTarget) : undefined;
+		const recipients = recipientsOf(reads, workspace, path, type.atLeast, args.to, electorate);
 		if (recipients.length === 0)
 			throw invalid("args", "Nobody may answer this request.", { message: messages.message("requestNobody") });
 		if (rule.kind === "quorum" && rule.needs > recipients.length)
@@ -290,10 +312,7 @@ export class RequestStore {
 			),
 			requestHeads: self.queries(
 				this.#rows,
-				{
-					map: ({ workspace, byKey, atLeast }) => ({ workspace, byKey, atLeast }),
-					reads: ["workspace", "byKey", "atLeast"],
-				},
+				{ map: requestHeadOf, reads: ["workspace", "byKey", "atLeast", "type", "input", "version"] },
 				{ one: ({ request }: { request: RequestId }) => query(Requests).where((r) => eq(r.request, request)) },
 			),
 		};
@@ -331,17 +350,91 @@ export class RequestStore {
 		return { rows: items.map(sessionRequestStatus), ...(next === undefined ? {} : { next }) };
 	}
 
-	/** Replaces an eligible person's response and applies the frozen rule in the same commit. */
-	async respond(tx: Tx, request: RequestId, response: RequestResponse<unknown>): Promise<RequestOutcome | null> {
-		const { person } = response;
+	/** Records an ordinary answer, or validates a Make answer before any kind hooks prepare it. */
+	async answer(tx: Tx, request: RequestId, person: PersonId, answer: unknown): Promise<AnswerTurn> {
+		const { row, at } = await this.#openForResponse(tx, request, person);
+		if (row.type !== ThingRequest.name)
+			return { kind: "recorded", outcome: await this.#respond(tx, row, at, { kind: "answer", person, answer }) };
+		const problem = checkValue(ThingRequestAnswer, answer);
+		if (problem !== undefined) throw invalid("args", `things: invalid Make answer at ${problem}`);
+		// This branch has checked the internal Make answer against its wire schema.
+		const choice = answer as ThingRequestAnswer;
+		this.#checkThingChoice(row, choice.kind);
+		return { kind: "make", workspace: row.workspace, answer: choice };
+	}
+
+	/** Settles only in the same transaction that writes the new thing. A losing Make throws and retires its preparation. */
+	async completeThing(tx: Tx, request: RequestId, person: PersonId, choice: ThingRequestAnswer, thing: ThingId) {
+		const { row, at } = await this.#openForResponse(tx, request, person);
+		this.#checkThingChoice(row, choice.kind);
+		const members = await this.#members(tx, request);
+		tx.check(() => {
+			// The kind registry and the clock can change while the write is still being staged.
+			if (row.expiresAt <= epochNow()) throw expiredRequest();
+			this.#checkThingChoice(row, choice.kind);
+		});
+		const value = { kind: choice.kind, name: choice.name };
+		const name = this.#reads().c.persons.get({ person })?.name ?? "Person";
+		const outcome = {
+			request,
+			at,
+			kind: "resolved",
+			result: { thing },
+			answers: [{ person, name, at, answer: value }],
+		} satisfies Extract<RequestOutcome, { kind: "resolved" }>;
+		tx.update(
+			this.#addressees,
+			{ request, person },
+			{ reply: { kind: "answer", value, version: ThingRequest.version }, respondedAt: at },
+		);
+		this.#record(tx, row, members, outcome);
+		return outcome;
+	}
+
+	/** Replaces an eligible person's decline and applies the frozen rule in the same commit. */
+	async decline(tx: Tx, request: RequestId, person: PersonId, why?: string): Promise<RequestOutcome | null> {
+		const { row, at } = await this.#openForResponse(tx, request, person);
+		if (row.type === ThingRequest.name) {
+			const head = requestHeadOf(row);
+			tx.check(() => {
+				if (row.expiresAt <= epochNow()) throw expiredRequest();
+				if (!this.mayRespond(head, person)) throw requestNotGiven();
+			});
+		}
+		return this.#respond(tx, row, at, { kind: "decline", person, ...(why === undefined ? {} : { why }) });
+	}
+
+	async #openForResponse(tx: Tx, request: RequestId, person: PersonId) {
 		const row = await tx.get(this.#rows, { request });
 		const member = await tx.get(this.#addressees, { request, person });
-		if (row === undefined || member?.eligible !== true || !mayAnswer(this.#reads(), row, person))
+		if (row === undefined || member?.eligible !== true || !this.mayRespond(requestHeadOf(row), person))
 			throw requestNotGiven();
 		const at = epochNow();
 		if (row.outcome !== null)
 			throw invalid("args", "This request is already settled.", { message: messages.message("requestSettled") });
 		if (row.expiresAt <= at) throw expiredRequest();
+		return { row, at };
+	}
+
+	#checkThingChoice(row: RequestRow, kind: KindName): void {
+		if (row.type !== ThingRequest.name || !this.#thingKinds.matches(thingTargetOf(row), kind))
+			throw invalid("args", `things: ${kind} does not match the requested thing kind or interface`);
+	}
+
+	/** Applies the live authority rule shared by admission, Inbox and response writes. */
+	mayRespond(head: RequestHead, person: PersonId, reads = this.#reads()): boolean {
+		if (head.make === undefined) return mayAnswer(reads, head, person);
+		return canMakeAny(reads, head.workspace, person, this.#thingKinds.choices(head.make));
+	}
+
+	async #respond(
+		tx: Tx,
+		row: RequestRow,
+		at: EpochMs,
+		response: RequestResponse<unknown>,
+	): Promise<RequestOutcome | null> {
+		const { request } = row;
+		const { person } = response;
 		const type = await this.#type(tx, row.type);
 		if (type === undefined) throw unavailableType();
 		const input = type.inputAt(row.input, row.version);
@@ -626,7 +719,7 @@ export class RequestStore {
 			row === undefined ||
 			row.outcome !== null ||
 			row.expiresAt <= now ||
-			!mayAnswer(this.#reads(), row, member.person)
+			!this.mayRespond(requestHeadOf(row), member.person)
 		)
 			return undefined;
 		const type = await this.#type(tx, row.type);
@@ -644,7 +737,9 @@ export class RequestStore {
 	}
 
 	#declaration(name: string): RequestType | undefined {
-		return name === AskRole.name ? AskRole : this.#types().get(name)?.value;
+		if (name === AskRole.name) return AskRole;
+		if (name === ThingRequest.name) return ThingRequest;
+		return this.#types().get(name)?.value;
 	}
 
 	async #type(tx: Tx, name: string): Promise<RequestType | undefined> {
@@ -745,7 +840,7 @@ export class RequestStore {
 			eligible: members.length + (row.removed ?? 0),
 			answered: members.filter(({ reply }) => reply?.kind === "answer").length,
 			declined: members.filter(({ reply }) => reply?.kind === "decline").length,
-			canAnswer: member.eligible && available && open && mayAnswer(reads, row, person),
+			canAnswer: member.eligible && available && open && this.mayRespond(requestHeadOf(row), person, reads),
 			canWithdraw: requester && open,
 			outcome,
 			...(row.delivery === undefined ? {} : { delivery: row.delivery }),
@@ -871,6 +966,7 @@ function recipientsOf(
 	path: readonly WalkStep[],
 	atLeast: Rung,
 	to: readonly PersonId[] | undefined,
+	choices?: readonly RegisteredKind[],
 ): PersonId[] {
 	const candidates = new Set(to);
 	if (to === undefined) {
@@ -893,16 +989,53 @@ function recipientsOf(
 	const fallback: PersonId[] = [];
 	for (const person of candidates) {
 		const known = reads.c.persons.get({ person });
-		if (known === undefined || !mayAnswer(reads, { workspace, atLeast }, person)) {
+		if (
+			known === undefined ||
+			!(choices === undefined
+				? mayAnswer(reads, { workspace, atLeast }, person)
+				: canMakeAny(reads, workspace, person, choices))
+		) {
 			if (to !== undefined) throw refusedRecipients();
 			continue;
 		}
 		const ownerFallback =
-			known.owner === 1 && !ordinaryOwner(reads, path, person, to === undefined ? atLeast : undefined);
+			known.owner === 1 && !ordinaryRecipientOwner(reads, workspace, path, person, to, atLeast, choices);
 		(ownerFallback ? fallback : ordinary).push(person);
 	}
 	if (ordinary.length > 0 && fallback.length > 0 && to !== undefined) throw refusedRecipients();
 	return ordinary.length > 0 ? ordinary : fallback;
+}
+
+function ordinaryRecipientOwner(
+	reads: ListReads,
+	workspace: WorkspaceId,
+	path: readonly WalkStep[],
+	person: PersonId,
+	to: readonly PersonId[] | undefined,
+	atLeast: Rung,
+	choices: readonly RegisteredKind[] | undefined,
+): boolean {
+	if (choices === undefined || to !== undefined)
+		return ordinaryOwner(reads, path, person, to === undefined ? atLeast : undefined);
+	const { rules } = reads;
+	const who = rules.who({ kind: "person", person });
+	return choices.some(
+		({ name, make }) =>
+			make !== undefined &&
+			rules.makeRefusal(workspace, who, name) === undefined &&
+			ordinaryOwner(reads, path, person, make.atLeast.people),
+	);
+}
+
+function canMakeAny(
+	reads: ListReads,
+	workspace: WorkspaceId,
+	person: PersonId,
+	choices: readonly RegisteredKind[],
+): boolean {
+	const { rules } = reads;
+	const who = rules.who({ kind: "person", person });
+	return choices.some(({ name }) => rules.makeRefusal(workspace, who, name) === undefined);
 }
 
 /** Whether to include an owner on their own or group's role rows, rather than as an owner fallback. */
@@ -934,6 +1067,18 @@ function refusedRecipients() {
 	return invalid("args", "One or more recipients may not answer this request.", {
 		message: messages.message("requestRecipients"),
 	});
+}
+
+function requestHeadOf(
+	row: Pick<RequestRow, "workspace" | "byKey" | "atLeast" | "type" | "input" | "version">,
+): RequestHead {
+	const { workspace, byKey, atLeast } = row;
+	return { workspace, byKey, atLeast, ...(row.type === ThingRequest.name ? { make: thingTargetOf(row) } : {}) };
+}
+
+function thingTargetOf(row: Pick<RequestRow, "input" | "version">): ThingRequestTarget {
+	// The built-in schema checks the stored request at its version.
+	return ThingRequest.inputAt(row.input, row.version) as ThingRequestTarget;
 }
 
 function requestNotGiven() {
