@@ -1739,7 +1739,9 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   (`retry` installs and rolls out code). Their text is `sourceAnswer`'s lines (as `p4 plugin` prints them); a refusal,
   a failure, a pending outcome, an owed rollout, a failing host or an install's switch turning its requirements on
   refused or owed is an error result with the answer as its value.
-  Cards: "Installed a plugin" or "Install failed", and alike; the four changes are `standalone`.
+  Cards: "Installing npm:@acme/polls", "Installed npm:@acme/polls", "Removed …", "Updated …", "Retried …" (the source
+  as the call's arguments give it: a card is drawn from its call, not its answer, so it names no plugin or version;
+  "Updated plugins" for Update all), or "Install failed", and alike; the four changes are `standalone`.
 - **Who may:** the session's agents while they hold Work on This device (the machine rule, section 14: their answer on
   the one This device thing at their session), asked at each call, so a role taken back or This device hidden in the
   session refuses the next call: "control: applying, restarting, switching plugins and changing plugin sources need

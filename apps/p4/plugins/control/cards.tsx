@@ -1,7 +1,7 @@
 // The cards of the control plugin's agent tools (target §18, "Tool cards").
-// Apply's, restart's, switch's, the plugin source changes' and the new plugin's `standalone`: each is something people should see without
-// opening the script that made it; reading the configuration, the plugins' list or the sources, and a check, change
-// nothing.
+// Apply's, restart's, switch's, the plugin source changes' and the new plugin's `standalone`: each is something people
+// should see without opening the script that made it; reading the configuration, the plugins' list or the sources, and
+// a check, change nothing. A source change given one source names it, as the call's arguments give it.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -80,24 +80,46 @@ function listWords(call: CardCall): MessageData {
 	return messages.message(failed(call) ? "cardListFailed" : call.status === "done" ? "cardListed" : "cardListing");
 }
 
-/** A plugin source tool's three words (running, done, failed) and its summary. */
+/**
+ * A plugin source tool's three words (running, done, failed) and its summary; `named`, for a tool given one source, the
+ * running and done words naming it.
+ */
 type SourceWords = {
 	readonly running: MessageData;
 	readonly done: MessageData;
 	readonly failed: MessageData;
+	readonly named?: { running(source: string): MessageData; done(source: string): MessageData };
 	summary(count: number): MessageData;
 };
 
 /** A plugin source tool's card; `standalone` for one that changes what runs. */
 function sourceCard(words: SourceWords, standalone: boolean): ToolCard {
-	const said = (call: CardCall) => (failed(call) ? words.failed : call.status === "done" ? words.done : words.running);
+	const { named } = words;
+	const running = (call: CardCall) => {
+		const source = sourceOf(call);
+		return named === undefined || source === undefined ? words.running : named.running(source);
+	};
+	const said = (call: CardCall) => {
+		if (failed(call)) return words.failed;
+		if (call.status !== "done") return running(call);
+		const source = sourceOf(call);
+		return named === undefined || source === undefined ? words.done : named.done(source);
+	};
 	return {
 		describe: (call) => ({ kind: "tool", verb: said(call) }),
-		running: () => ({ kind: "tool", verb: words.running }),
+		running: (call) => ({ kind: "tool", verb: running(call) }),
 		summary: (count) => ({ message: words.summary(count), count }),
 		callDetail: ({ call }) => <Said call={call} words={said(call)} />,
 		...(standalone ? { standalone: true } : {}),
 	};
+}
+
+/** The source a call names, as its whole arguments give it; `undefined` from cut ones or none (Update all). */
+function sourceOf(call: CardCall): string | undefined {
+	if (call.args.kind !== "object") return undefined;
+	const { source } = call.args.value;
+	// The arguments as the transcript keeps them: the model's request, which the tool checks, not the card.
+	return typeof source === "string" && source !== "" ? source : undefined;
 }
 
 /** The sources' list: reading, read, or failed. */
@@ -127,6 +149,10 @@ export const INSTALL_CARD = sourceCard(
 	{
 		running: messages.message("cardInstalling"),
 		done: messages.message("cardInstalled"),
+		named: {
+			running: (source) => messages.message("cardInstallingSource", source),
+			done: (source) => messages.message("cardInstalledSource", source),
+		},
 		failed: messages.message("cardInstallFailed"),
 		summary: (count) => messages.message("cardInstalls", count),
 	},
@@ -138,6 +164,10 @@ export const REMOVE_CARD = sourceCard(
 	{
 		running: messages.message("cardRemoving"),
 		done: messages.message("cardRemoved"),
+		named: {
+			running: (source) => messages.message("cardRemovingSource", source),
+			done: (source) => messages.message("cardRemovedSource", source),
+		},
 		failed: messages.message("cardRemoveFailed"),
 		summary: (count) => messages.message("cardRemovals", count),
 	},
@@ -149,6 +179,10 @@ export const UPDATE_CARD = sourceCard(
 	{
 		running: messages.message("cardUpdating"),
 		done: messages.message("cardUpdated"),
+		named: {
+			running: (source) => messages.message("cardUpdatingSource", source),
+			done: (source) => messages.message("cardUpdatedSource", source),
+		},
 		failed: messages.message("cardUpdateFailed"),
 		summary: (count) => messages.message("cardUpdates", count),
 	},
@@ -160,6 +194,10 @@ export const RETRY_CARD = sourceCard(
 	{
 		running: messages.message("cardRetrying"),
 		done: messages.message("cardRetried"),
+		named: {
+			running: (source) => messages.message("cardRetryingSource", source),
+			done: (source) => messages.message("cardRetriedSource", source),
+		},
 		failed: messages.message("cardRetryFailed"),
 		summary: (count) => messages.message("cardRetries", count),
 	},
