@@ -22,7 +22,7 @@ Or `make run`: it builds the app, starts the default Pi from this checkout unles
 foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
 stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
 `~/Library/Application Support/Pi/pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no variable
-moves it); the window's switcher, File › New Window for Pi and the Dock's menu list this Mac's other Pis, as
+moves it); the window's switcher and the Dock's menu list this Mac's other Pis, as
 `p4 list --json` gives them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To
 show the Pis of another home, launch the app with `CFFIXED_USER_HOME=<home>`: every p4 the app runs gets its home folder
 as `HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
@@ -63,9 +63,8 @@ other test runs, `pkill -KILL -x testmanagerd`; launchd starts a fresh one.
 
 Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
 whole UI suite in a complete review (owner, 2026-12-04). The tests take the screen while they run, and need an unlocked
-Mac in automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They set the
-full-screen bar's mode at launch (`-fullScreenBar`, in the arguments domain), so the dev app's user defaults keep what a
-person chose. The page's side of the bridge is tested in Pi Roam's browser tests (`apps/p4/plugins/host-bridge/test/`).
+Mac in automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. The page's side
+of the bridge is tested in Pi Roam's browser tests (`apps/p4/plugins/host-bridge/test/`).
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed (its header says why). `scripts/test-scripts.sh` runs the release scripts' tests,
@@ -515,9 +514,9 @@ Each window shows one Pi and can be switched to another in place:
   Radius does not offer Pi to the account or the default Pi has no Radius commands; a Pi the app cannot show disabled,
   with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window
   buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the region `pi-switcher`, its
-  titlebar area after it), in File › New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's
-  Pi) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else
-  opens one). ⌥ held as a Pi is picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`).
+  titlebar area after it) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings forward a window
+  showing the Pi, else opens one). ⌥ held as a Pi is picked opens it in a new window, read from the pick's own event
+  (`NSApp.currentEvent`). File › New Window ⌘N (`PiCommands.swift`) opens a window on the front window's Pi.
   A Pi's dot (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then
   pulsing in the switcher, steady with Reduce Motion on and in the menus), amber while it does not answer, grey while it
   is stopped or unknown; VoiceOver says its state's words, which tell starting from running.
@@ -658,7 +657,7 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   the page gets no context menu there.
 - A navigation the page starts right after a download's click (a second download among them) replaces the download
   if WebKit has not decided it yet, as it replaces any navigation's: a page saves one file per click.
-- In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
+- In full screen, the bar's window lies over the page's top bar: the app passes its presses
   and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
   window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures
   (a pinch, a rotation, a swipe), which AppKit makes for no window of the app's choosing.
@@ -691,7 +690,6 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   and runs no UI tests. Its build settings are all in `Config/*.xcconfig`, its folders are synchronized with the disk,
   so adding a file never changes the project file.
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
-- **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
-  the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
-  passes the clicks and scrolls there on to the page; hiding the bar's background is the one use of a macOS internal, a
-  view's class name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).
+- Over a full-screen window the bar with the window buttons stays see-through: the page keeps its top bar in the bar's
+  row, the app passes the clicks and scrolls there on to the page (`FullScreenClickForwarder.swift`); hiding the bar's
+  background is the one use of a macOS internal, a view's class name (`FullScreenBackground.swift`).

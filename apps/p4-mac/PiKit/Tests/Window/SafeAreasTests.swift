@@ -1,13 +1,13 @@
-// The safe areas (SafeAreas.swift) and how a window's frames become them (`SafeAreas.measured`, `underOpaqueBar`): the
-// JSON has the bridge's shape (`apps/p4/plugins/host-bridge/spec/schemas.ts`); windowed, the titlebar area starts after
-// the window buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; under an
-// opaque full-screen bar the page keeps out of its row; a bar sliding in from above the viewport gives no negative
-// lengths; as the buttons fade in, the titlebar area makes room for them in step, on their side, also on the right (a
-// right-to-left layout); a titlebar area of no height is quarter-rounded too. With the Pi switcher: both regions, the
-// titlebar area after the switcher, also while the buttons fade, under the opaque full-screen bar too, and on the left
-// in a right-to-left layout, also a switcher reaching past the middle of the bar. With Back and Forward before the
-// switcher: each a region in the bar's order, the titlebar area after the last, mirrored too. With Downloads at the
-// trailing edge: its region last, the titlebar area ending before it (its inset from the right edge), mirrored too.
+// The safe areas (SafeAreas.swift) and how a window's frames become them (`SafeAreas.measured`): the JSON has the
+// bridge's shape (`apps/p4/plugins/host-bridge/spec/schemas.ts`); windowed, the titlebar area starts after the window
+// buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; in full screen, the
+// bar slid down under the menu bar, the page keeps its top bar in the bar's row; a bar sliding in from above the
+// viewport gives no negative lengths; as the buttons fade in, the titlebar area makes room for them in step, on their
+// side, also on the right (a right-to-left layout); a titlebar area of no height is quarter-rounded too. With the Pi
+// switcher: both regions, the titlebar area after the switcher, also while the buttons fade, and on the left in a
+// right-to-left layout, also a switcher reaching past the middle of the bar. With Back and Forward before the switcher:
+// each a region in the bar's order, the titlebar area after the last, mirrored too. With Downloads at the trailing
+// edge: its region last, the titlebar area ending before it (its inset from the right edge), mirrored too.
 
 import CoreGraphics
 import Foundation
@@ -52,24 +52,15 @@ import Testing
 		#expect(areas.regions.isEmpty)
 	}
 
-	@Test func underAnOpaqueBarThePageKeepsOutOfItsRow() {
+	@Test func inFullScreenThePageKeepsItsTopBarInTheBarsRow() {
 		// Full screen on a display without a notch: the bar slid down under the menu bar (24 pt).
-		let bar = CGRect(x: 0, y: 24, width: 1470, height: 32)
 		let buttons = CGRect(x: 9, y: 33, width: 54, height: 14)
-		let viewport = CGSize(width: 1470, height: 956)
-		let transparent = SafeAreas.measured(
-			viewport: viewport, bar: bar, buttons: buttons, shown: 1, controls: [], trailing: [], leading: .left)
-		#expect(transparent.insets.top == 56)
-		#expect(transparent.titlebarArea == CGRect(x: 71, y: 24, width: 1399, height: 32))
-		let opaque = transparent.underOpaqueBar(width: 1470)
-		#expect(opaque.insets.top == 56)
-		#expect(opaque.titlebarArea == CGRect(x: 0, y: 56, width: 1470, height: 0))
-		#expect(opaque.titlebarAreaInsetRight == 0)
-		#expect(opaque.regions == transparent.regions)
-		// With no bar on screen there is no row to keep out of.
-		let away = SafeAreas.measured(
-			viewport: viewport, bar: nil, buttons: nil, shown: 0, controls: [], trailing: [], leading: .left)
-		#expect(away.underOpaqueBar(width: 1470) == away)
+		let areas = SafeAreas.measured(
+			viewport: CGSize(width: 1470, height: 956), bar: CGRect(x: 0, y: 24, width: 1470, height: 32),
+			buttons: buttons, shown: 1, controls: [], trailing: [], leading: .left)
+		#expect(areas.insets.top == 56)
+		#expect(areas.titlebarArea == CGRect(x: 71, y: 24, width: 1399, height: 32))
+		#expect(areas.regions == [.init(id: "window-controls", rect: buttons)])
 	}
 
 	@Test func aBarSlidingInFromAboveGivesNoNegativeLengths() {
@@ -119,18 +110,13 @@ import Testing
 	}
 
 	@Test func fullWidthTitlebarAreasAreQuarterRoundedToo() {
-		// Astra, review round 29: with no bar and under the opaque bar the width went out as measured (ERNDL-1474,
-		// section 3).
+		// Astra, review round 29: with no bar the width went out as measured (ERNDL-1474, section 3).
 		let viewport = CGSize(width: 900.2, height: 720)
 		#expect(
 			SafeAreas.measured(
 				viewport: viewport, bar: nil, buttons: nil, shown: 0, controls: [], trailing: [], leading: .left
 			)
 			.titlebarArea.width == 900.25)
-		let shown = SafeAreas.measured(
-			viewport: viewport, bar: CGRect(x: 0, y: 24, width: 900.2, height: 52), buttons: nil, shown: 1,
-			controls: [], trailing: [], leading: .left)
-		#expect(shown.underOpaqueBar(width: viewport.width).titlebarArea.width == 900.25)
 	}
 
 	/// A windowed bar 52 points tall with the buttons and the switcher after them, as AppKit lays them out.
@@ -190,20 +176,6 @@ import Testing
 			viewport: viewport, bar: bar, buttons: late, shown: 1, controls: [.init(id: "pi-switcher", rect: switcher)],
 			trailing: [], leading: .left)
 		#expect(areas.titlebarArea.minX == 260)
-	}
-
-	@Test func underTheOpaqueBarTheSwitchersRegionStays() {
-		let bar = CGRect(x: 0, y: 24, width: 1470, height: 52)
-		let viewport = CGSize(width: 1470, height: 956)
-		let inBar = switcher.offsetBy(dx: 0, dy: 24)
-		let opaque = SafeAreas.measured(
-			viewport: viewport, bar: bar, buttons: buttons.offsetBy(dx: 0, dy: 24), shown: 1,
-			controls: [.init(id: "pi-switcher", rect: inBar)],
-			trailing: [], leading: .left
-		).underOpaqueBar(width: 1470)
-		#expect(opaque.titlebarArea == CGRect(x: 0, y: 76, width: 1470, height: 0))
-		#expect(opaque.regions.map(\.id) == ["window-controls", "pi-switcher"])
-		#expect(opaque.regions.last?.rect == inBar)
 	}
 
 	@Test func rightToLeftTheSwitcherLeftOfTheButtonsLeavesTheLeftToThePage() {

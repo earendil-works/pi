@@ -2,12 +2,12 @@
 // (being ordered in sends no resize); a full-screen transition belongs to the window it began in, so a window the
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
 // under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
-// once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
-// no resize measure the window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a
-// change of its frame alone (its width follows the Pi's name) measures the window again. The window's bar has Back and
-// Forward first, after the window buttons, then Home, then the switcher: each a region in that order, the titlebar
-// area after the switcher. Downloads comes at the bar's trailing end once the app has a download: a region last, the
-// titlebar area ending before it, the window measured again as it comes and as it goes.
+// once, a window followed again after `detach` from anew; a change of the content's layout with no resize measures the
+// window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a change of its frame alone
+// (its width follows the Pi's name) measures the window again. The window's bar has Back and Forward first, after the
+// window buttons, then Home, then the switcher: each a region in that order, the titlebar area after the switcher.
+// Downloads comes at the bar's trailing end once the app has a download: a region last, the titlebar area ending before
+// it, the window measured again as it comes and as it goes.
 
 import AppKit
 import QuartzCore
@@ -170,23 +170,6 @@ extension OnScreen {
 			tracker.attach(window)
 			#expect(reported().count == 2)
 			#expect(reported().first == reported().last)
-		}
-
-		@Test func `a defaults change measures the window again`() async throws {
-			// The Debug menu's full-screen bar is a default; any default changing measures anew, here a key of the
-			// test's own, so the value changes whatever the domain held.
-			let window = windowWithButtons()
-			let (tracker, reported) = following(window)
-			defer { tracker.detach() }
-			// The buttons drawn half opaque: nothing tells of it.
-			try #require(window.standardWindowButton(.closeButton)?.superview).alphaValue = 0.5
-			try #require(reported().count == 1)
-			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-			UserDefaults.standard.setVolatileDomain(
-				defaults.merging(["ChromeTrackerTests-\(UUID())": true]) { $1 },
-				forName: UserDefaults.argumentDomain)
-			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
-			try await until("measured again") { reported().count == 2 }
 		}
 
 		@Test func `a change of the content's layout with no resize measures the window again`() throws {

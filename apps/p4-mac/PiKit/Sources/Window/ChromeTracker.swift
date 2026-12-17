@@ -9,12 +9,12 @@
 // drawn this frame, so the page's top bar makes room for them as they fade in and takes it back as they fade out
 // (`SafeAreas.measured`).
 //
-// Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, the Debug menu's
-// mode as a defaults change, a toolbar control's own frame (the switcher's width follows the Pi's name) as its toolbar
-// item view's frame changes, a control that comes or goes (Downloads) as the toolbar adds or removes an item. Nothing
-// announces the menu bar sliding in over a full-screen window, nor the end of a fade, so while in full screen (or on
-// the way), and while the window buttons fade, a display link reads the frames on every frame and the page follows the
-// system's own animation. A change is reported once.
+// Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, a toolbar
+// control's own frame (the switcher's width follows the Pi's name) as its toolbar item view's frame changes, a control
+// that comes or goes (Downloads) as the toolbar adds or removes an item. Nothing announces the menu bar sliding in over
+// a full-screen window, nor the end of a fade, so while in full screen (or on the way), and while the window buttons
+// fade, a display link reads the frames on every frame and the page follows the system's own animation. A change is
+// reported once.
 
 import AppKit
 import QuartzCore
@@ -25,7 +25,6 @@ final class ChromeTracker: NSObject {
 	private lazy var observers = Observers(self)
 	private var displayLink: CADisplayLink?
 	private var transitioning = false
-	private let background = FullScreenBackground()
 	/// The toolbar controls' item views whose frame changes are followed, each replaced with a new one.
 	private var followed: [ToolbarControl: Followed] = [:]
 	/// The toolbar controls the window's toolbar had no item for, until an item comes or goes.
@@ -46,8 +45,6 @@ final class ChromeTracker: NSObject {
 		for notification in [WindowNotification.didEnterFullScreen, .didExitFullScreen] {
 			observers.observe(notification, of: window) { $0.transition(started: false) }
 		}
-		// The Debug menu's full-screen bar.
-		observers.observe(UserDefaults.didChangeNotification, object: nil) { $0.update() }
 		// The title bar's height changes without a resize (a toolbar added, full screen).
 		observers.observe(\.contentLayoutRect, of: window) { $0.update() }
 		// A toolbar control came or went (Downloads), which changes no frame the tracker follows: the toolbar tells it
@@ -96,10 +93,9 @@ final class ChromeTracker: NSObject {
 	func update() {
 		guard let window, let content = window.contentView else { return }
 		let fullScreen = window.styleMask.contains(.fullScreen)
-		let mode = FullScreenBar.current
 		// In full screen the window buttons live in the bar's own window.
 		if fullScreen, let bar = window.standardWindowButton(.closeButton)?.window, bar !== window {
-			background.follow(mode, bar: bar)
+			FullScreenBackground.hide(in: bar)
 		}
 		let buttonViews = window.windowButtons
 		let buttons = buttonViews.compactMap { local($0, in: window, content: content) }.reduce(CGRect.null) {
@@ -117,12 +113,11 @@ final class ChromeTracker: NSObject {
 		// A fade under way is followed to its end, also after the last event, which may come mid-fade (opus, review
 		// round 6).
 		followFrames(transitioning || fullScreen || buttonViews.first?.isFading == true)
-		let measured = SafeAreas.measured(
+		let areas = SafeAreas.measured(
 			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown,
 			controls: regions.filter { !$0.0.isTrailing }.map(\.1),
 			trailing: regions.filter { $0.0.isTrailing }.map(\.1),
 			leading: window.windowTitlebarLayoutDirection == .rightToLeft ? .right : .left)
-		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
 		guard areas != current else { return }
 		current = areas
 		onChange?(areas)

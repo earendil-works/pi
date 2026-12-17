@@ -1,16 +1,16 @@
-// The content of every menu of Pis: the switcher's (PiSwitcher.swift), File › New Window for Pi (PiCommands.swift) and
-// the Dock's (PiAppDelegate.swift, through `NSHostingMenu`). One SwiftUI view: a section per source, in the directory's
-// order, titled as the source, with a line while it has no answer yet or its last refresh failed (its Pis then the ones
-// it had), and each Pi by its state dot and name. A source of an account that is signed out offers its sign-in instead
-// ("Sign In to Radius…": in the person's browser, BrowserSignIn.swift, no window of the app's); one whose account is
-// not offered Pis, or that
-// cannot list where it asks (an older default Pi), is left out. The Pis are the directory's of the source (`PiDirectory.pis(of:)`: a Radius Pi This Mac lists is This Mac's). A
-// Pi the app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line saying so. SwiftUI keeps the
-// menu AppKit draws in step with the directory, also while it is open: when it opens, the directory refreshes by itself
-// (any menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in place.
+// The content of every menu of Pis: the switcher's (PiSwitcher.swift) and the Dock's (PiAppDelegate.swift, through
+// `NSHostingMenu`). One SwiftUI view: a section per source, in the directory's order, titled as the source, with a line
+// while it has no answer yet or its last refresh failed (its Pis then the ones it had), and each Pi by its state dot
+// and name. A source of an account that is signed out offers its sign-in instead ("Sign In to Radius…": in the person's
+// browser, BrowserSignIn.swift, no window of the app's); one whose account is not offered Pis, or that cannot list
+// where it asks (an older default Pi), is left out. The Pis are the directory's of the source (`PiDirectory.pis(of:)`:
+// a Radius Pi This Mac lists is This Mac's). A Pi the app cannot show (a p2 Pi of the Radius account) is listed,
+// disabled, with a line saying so. SwiftUI keeps the menu AppKit draws in step with the directory, also while it is
+// open: when it opens, the directory refreshes by itself (any menu's tracking, PiDirectory.swift), and an answer that
+// comes meanwhile shows in place.
 //
 // A pick either sets the window's Pi, through toggles that check the window's Pi (the switcher), or opens a Pi in a
-// window (File, the Dock). ⌥ held as an item is picked opens a new window instead: read from the pick's own event
+// window (the Dock). ⌥ held as an item is picked opens a new window instead: read from the pick's own event
 // (`NSApp.currentEvent`), as an item's action runs once the menu closed, when the keys may be released already
 // (`NSEvent.modifierFlags` misses a quick ⌥). No alternate items: the item stays as it is while ⌥ is held.
 

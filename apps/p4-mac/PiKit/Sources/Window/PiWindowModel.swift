@@ -121,8 +121,7 @@ final class PiWindowModel {
 		window.tabbingMode = .disallowed
 		window.appearance = Self.look(of: appearance)
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
-		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
-		// window until the page is ready.
+		// opaque over a full-screen window (measured, 2026-11-28). The cover hides the window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window, pointer: pointer)
 		// The page's web view by its data store, the Pi's own.

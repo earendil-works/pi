@@ -125,16 +125,6 @@ struct SafeAreas: Equatable, Encodable {
 		}
 		return areas
 	}
-
-	/// These safe areas of a viewport `width` wide under an opaque bar, which takes its row's clicks: the page keeps
-	/// out of the row, its titlebar area the bar's bottom edge, full width, with no height.
-	func underOpaqueBar(width: CGFloat) -> SafeAreas {
-		guard titlebarArea.height > 0 else { return self }
-		var areas = self
-		areas.titlebarArea = CGRect(x: 0, y: titlebarArea.maxY, width: width, height: 0).quantized
-		areas.titlebarAreaInsetRight = 0
-		return areas
-	}
 }
 
 /// A rectangle's keys in the bridge, and a region's id beside them.

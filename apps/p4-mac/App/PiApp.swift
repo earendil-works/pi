@@ -37,12 +37,11 @@ struct PiApp: App {
 		.defaultSize(width: 1100, height: 720)
 		.windowToolbarStyle(.unified)
 		.commands {
-			PiCommands(directory: delegate.directory, windows: delegate.windows)
+			PiCommands(windows: delegate.windows)
 			UpdateCommands(updater: delegate.updater)
 			ReloadCommands()
 			DownloadsCommands(downloads: delegate.downloads)
 			HistoryCommands()
-			DebugCommands()
 		}
 	}
 }

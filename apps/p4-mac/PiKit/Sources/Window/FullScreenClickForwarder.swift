@@ -1,15 +1,15 @@
-// Clicks and scrolls on the page's part of the full-screen bar's row, passed on to the page in the transparent mode
-// (FullScreenBar.swift), with public API only. While the bar is on screen, its window takes every mouse event in its
-// row; the app looks at its mouse events first (EventMonitor): a press of any button or a scroll for the bar's window
-// (the window holding our window buttons while in full screen, found without its class name) at a point of the titlebar
-// area is made again for the page's window at the same screen point and sent there instead, its button and movement or
-// its scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may
-// be pressed too; none is followed past the window's full screen. A press on a window button is AppKit's, also while
-// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). The mouse's side
-// buttons are not passed on: they go through the page's history (SideButtons.swift). Neither the pointer's moves
-// nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
-// (Opus, review round 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no
-// hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
+// Clicks and scrolls on the page's part of the full-screen bar's row, passed on to the page (FullScreenBackground.swift
+// says why), with public API only. While the bar is on screen, its window takes every mouse event in its row; the app
+// looks at its mouse events first (EventMonitor): a press of any button or a scroll for the bar's window (the window
+// holding our window buttons while in full screen, found without its class name) at a point of the titlebar area is
+// made again for the page's window at the same screen point and sent there instead, its button and movement or its
+// scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may be
+// pressed too; none is followed past the window's full screen. A press on a window button is AppKit's, also while the
+// page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). The mouse's side buttons
+// are not passed on: they go through the page's history (SideButtons.swift). Neither the pointer's moves nor gestures
+// are passed on: WebKit drops a move made for its window while another window is under the pointer (Opus, review round
+// 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no hover, tooltip or
+// cursor of its own in the bar's row (README, "Known limits").
 
 import AppKit
 
@@ -82,12 +82,10 @@ final class FullScreenClickForwarder {
 		return nil
 	}
 
-	/// Whether a press or a scroll at `point` (in the coordinates of `window`) is the page's: in the transparent mode,
-	/// in the titlebar area, on none of the window's buttons (AppKit's, also while they fade).
+	/// Whether a press or a scroll at `point` (in the coordinates of `window`) is the page's: in the titlebar area, on
+	/// none of the window's buttons (AppKit's, also while they fade).
 	private func isPage(_ point: NSPoint, of window: NSWindow) -> Bool {
-		guard FullScreenBar.current == .transparent, let point = window.pagePoint(point), area.contains(point) else {
-			return false
-		}
+		guard let point = window.pagePoint(point), area.contains(point) else { return false }
 		return !window.windowButton(at: point)
 	}
 }

@@ -1,17 +1,15 @@
 // The app as a person uses it, against a p4 from this checkout the tests start for this class (`Support/P4.swift`),
 // through XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's.
 // The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
-// `ready` is pinned by PageModelTests, when the page says it by
-// `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
-// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one
-// in the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away);
-// the empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is
-// there; File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no
-// Pi the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and
-// its covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and
-// with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that starts it and Copy. Run
-// with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in
-// automation mode).
+// `ready` is pinned by PageModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/signed-in.test.ts`);
+// clicks on the page's controls in the top row reach the page, windowed and in full screen (in the bar's row, also
+// while the menu bar is shown); the empty part of the top bar drags the window, a drag from the page's control there
+// does not; the Edit menu is there; File > New Window opens another window showing the Pi, a window of its own also
+// with tabs preferred; with no Pi the window shows the cover, says it waits for one and, a Debug build carrying no
+// runtime, how to start one, and its covered page is out of the accessibility tree; the Pi switcher switches the window
+// to the home's other Pi, and with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command
+// that starts it and Copy. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the screen; the
+// Mac must be unlocked and in automation mode).
 
 import XCTest
 
@@ -282,35 +280,16 @@ final class PiUITests: XCTestCase {
 		XCTAssertEqual(app.windows.count, 2)
 	}
 
-	func testFullScreenTransparentBarPassesClicksInItsRowToThePage() throws {
-		app.terminate()
-		launch(["-fullScreenBar", "transparent"])
+	func testFullScreenBarPassesClicksInItsRowToThePage() throws {
 		pageShown()
 		fullScreen { menu, barHeight in
 			XCTAssertLessThan(menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is in the bar's row")
 		} revealed: { menu, barTop, barHeight in
-			// The transparent bar's row is the page's: a click there reaches the page's control under it.
+			// The bar's row is the page's: a click there reaches the page's control under it.
 			XCTAssertGreaterThan(
 				menu.frame.maxY - window.frame.minY, barTop + barHeight / 2, "the page's control is in the bar's row")
 			click(menu, atWindowY: barTop + barHeight / 2)
 			XCTAssertTrue(settingsOpened(), "a click in the bar's row reaches the page")
-		}
-	}
-
-	func testFullScreenOpaqueBarLeavesClicksBelowItToThePage() throws {
-		app.terminate()
-		launch(["-fullScreenBar", "opaque"])
-		pageShown()
-		fullScreen { menu, barHeight in
-			// The bar stays with the menu bar away (astra, review round 6: it once showed only with the menu bar).
-			XCTAssertGreaterThanOrEqual(
-				menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is below the bar")
-		} revealed: { menu, barTop, barHeight in
-			// p4's top bar lays itself out below the opaque bar (ERNDL-1209), and its controls get their clicks there.
-			XCTAssertGreaterThanOrEqual(
-				menu.frame.minY - window.frame.minY, barTop + barHeight, "the page's top bar is below the bar")
-			click(menu, atWindowY: menu.frame.midY - window.frame.minY)
-			XCTAssertTrue(settingsOpened(), "a click below the opaque bar reaches the page")
 		}
 	}
 
@@ -344,7 +323,7 @@ final class PiUITests: XCTestCase {
 		showBar(appMenu)
 		addScreenshot("full-screen-bar-shown")
 		revealed(account(), app.menuBars.firstMatch.frame.maxY - window.frame.minY, bar)
-		// `revealed` may have moved the pointer away (a click below the bar): the menu bar is hidden again.
+		// `revealed` may have moved the pointer away (its click): the menu bar may be hidden again.
 		showBar(appMenu)
 		app.menuBars.menuItems["Exit Full Screen"].click()
 		// The window is briefly out of the accessibility tree while it leaves full screen.
