@@ -27,7 +27,7 @@ const drawn = () => document.querySelector("[data-teams]")?.textContent ?? "";
 
 let page: PageStandIns;
 beforeEach(async () => {
-	page = await pageStandIns({ builtIns: ["things"] }, context);
+	page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 });
 afterEach(() => page.close(context));
 

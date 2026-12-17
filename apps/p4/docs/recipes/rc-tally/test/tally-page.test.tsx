@@ -32,7 +32,7 @@ async function opened(
 	let goals = 0;
 	page = await pageStandIns(
 		{
-			builtIns: ["things"],
+			builtIns: ["things", "transcript", "mentions", "preferences"],
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),

@@ -1,5 +1,5 @@
-// The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), the colours, the
-// pen's widths, then who is here (another's chip follows their view), Send to the agent, undo and redo, and Clear for
+// The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), undo and redo, the
+// colours, the pen's widths, then who is here (another's chip follows their view), Send to the agent, and Clear for
 // an Admin. One row, scrolling sideways where the view is too narrow for it (a phone). Elanor's buttons, pressed or
 // not; it holds no state: the view owns what is picked.
 
@@ -64,6 +64,8 @@ export function Bar(props: {
 							<ToolItem key={each} onTool={props.onTool} pressed={tool === each} tool={each} />
 						))}
 					</fieldset>
+					<span className={styles.divider} />
+					<History onRedo={props.onRedo} onUndo={props.onUndo} />
 					<span className={styles.divider} />
 					<fieldset aria-label={t("colour")} className={styles.group}>
 						{COLORS.map((color) => (
@@ -140,7 +142,6 @@ export function Bar(props: {
 				})}
 			</ul>
 			{props.send}
-			{props.drawing ? <History onRedo={props.onRedo} onUndo={props.onUndo} /> : null}
 			{props.onClear === undefined ? null : (
 				<Button
 					data-canvas-clear=""

@@ -18,6 +18,7 @@ import {
 import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./board.module.css";
 import { BoardCamera, type Camera, fitted, ZOOM_MAX, ZOOM_MIN, zoomedAt } from "./camera.ts";
+import { boardPointOf } from "./caret.ts";
 import {
 	FitCommand,
 	RedoCommand,
@@ -223,6 +224,17 @@ function Board(props: {
 	// The shared editor's item as the board has it now; gone (erased by someone), the editor closes.
 	const sharedItem = sharing === undefined ? undefined : items.find(({ id }) => id === sharing);
 	const closeSharing = useCallback(() => setSharing(undefined), []);
+	// The caret of the text being written, as the person's cursor: the others see it at the character typed at.
+	const onCaret = useCallback(
+		(at: { readonly x: number; readonly y: number }) => {
+			const paper = element.current?.getBoundingClientRect();
+			if (paper === undefined) return;
+			const point = boardPointOf(at, paper, latestCamera.current);
+			pointer.current = point;
+			live.pointAt(point);
+		},
+		[live.pointAt],
+	);
 	const panning = useSpaceHeld();
 	const { state, handlers, onWheel } = useGestures({
 		tool,
@@ -373,13 +385,20 @@ function Board(props: {
 						board={board}
 						camera={camera}
 						item={sharedItem}
+						onCaret={onCaret}
 						onClose={closeSharing}
 						workspace={props.workspace}
 						writable={draw !== undefined}
 					/>
 				)}
 				{editing === undefined ? null : (
-					<TextEditor camera={camera} color={editing.color} editing={editing} onDone={onWritten} />
+					<TextEditor
+						camera={camera}
+						color={editing.color}
+						editing={editing}
+						onCaret={onCaret}
+						onDone={onWritten}
+					/>
 				)}
 				{rows.length === 0 && adding.length === 0 ? (
 					<p className={styles.note}>{draw === undefined ? t("viewOnly") : t("empty")}</p>
