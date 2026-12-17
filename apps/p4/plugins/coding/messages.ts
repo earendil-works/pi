@@ -187,6 +187,15 @@ export const messages = codingPlugin.messages({
 		unseen: "New",
 		// The "+" adding a view to a session's area (`add-view.tsx`).
 		addView: "Add a view",
+		loadoutCanUse: "Can use",
+		loadoutHere: "Here",
+		loadoutFrom: (place: string) => `From ${place}`,
+		loadoutEnabledCount: (enabled: number, total: number) => `${enabled} of ${total} enabled`,
+		loadoutInherited: "Inherited",
+		loadoutNoTools: "No coding tools apply here.",
+		loadoutUseInherited: "Use inherited settings",
+		loadoutUseInheritedTitle: "Use inherited Coding tools?",
+		loadoutUseInheritedNote: "This removes the Coding tools override for this session.",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",

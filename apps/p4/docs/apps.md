@@ -249,6 +249,12 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 ### Settings screens
 
+In a session, **Add a view → Settings** opens a pane beside Chat on desktop and a chip in the session strip on phone.
+Its Coding tools row summarizes the tools in effect. The detail names the source the session inherits from and lists
+the effective switches. Changing an inherited switch creates a session override. The heading keeps the inherited source,
+and a tool turned off by the session says "Disabled here" where it would be on in that source. **Use inherited settings**
+asks before clearing the session's override and restoring inheritance.
+
 In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
 leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
 it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view

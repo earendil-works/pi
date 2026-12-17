@@ -96,7 +96,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(ticks),
 			// The coding app registered, so it draws the address: ⚙ opens Settings as the page's view host does in it.
-			builtIns: ["chrome", "coding", "preferences", "things"],
+			builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 			address: START,
 			viewport,
 		},

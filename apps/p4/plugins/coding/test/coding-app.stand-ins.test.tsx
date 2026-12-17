@@ -69,7 +69,7 @@ describe("the coding app's address", () => {
 		page = await pageStandIns(
 			{
 				tree: TREE,
-				builtIns: ["chrome", "coding", "preferences", "things"],
+				builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 				address: stray,
 				viewport: DESKTOP,
 				allowWarnings: "the project's own view and the rail hold what this case doesn't look at",
@@ -89,7 +89,7 @@ describe("the coding app's address", () => {
 		page = await pageStandIns(
 			{
 				tree: { ...TREE, ticks: "none" },
-				builtIns: ["chrome", "coding", "preferences", "things"],
+				builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 				address: homePath([], CodingApp),
 				viewport: DESKTOP,
 				allowWarnings: "the chrome holds what this case doesn't look at",
@@ -169,7 +169,7 @@ describe("the coding app's focus", () => {
 		page = await pageStandIns(
 			{
 				tree: TREE,
-				builtIns: ["chrome", "coding", "preferences", "things"],
+				builtIns: ["chrome", "coding", "preferences", "things", "transcript"],
 				address: targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP),
 				viewport: DESKTOP,
 			},
