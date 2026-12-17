@@ -256,14 +256,15 @@ describe("the agents' apply, restart and config", () => {
 			const again = await tools.pi__control__plugins__new({ folder: "~/code/made", name: "ana.again", description: "D." }).then(() => "made", (e) => e.message);
 			const taken = await tools.pi__control__plugins__new({ folder: "~/code/other", name: "ana.made", description: "D." }).then(() => "made", (e) => e.message);
 			const root = await tools.pi__control__plugins__new({ folder: ${JSON.stringify(join(t.userRoot, "inner", "x"))}, name: "ana.inner", description: "D." }).then(() => "made", (e) => e.message);
+			const spaced = await tools.pi__control__plugins__new({ folder: "~/code/made ", name: "ana.spaced", description: "D." }).then(() => "made", (e) => e.message);
 			return {
 				kind: made.kind, folder: made.folder, files: made.files.length, install: made.install.kind,
 				rollout: made.install.rollout?.kind, failed: made.failed,
-				loaded: listed.plugins.some((plugin) => plugin.name === "ana.made"), again, taken, root,
+				loaded: listed.plugins.some((plugin) => plugin.name === "ana.made"), again, taken, root, spaced,
 			};
 		`)) as Record<string, unknown>;
 		assert.deepEqual(
-			{ ...made, again: undefined, taken: undefined, root: undefined },
+			{ ...made, again: undefined, taken: undefined, root: undefined, spaced: undefined },
 			{
 				kind: "made",
 				folder: join(t.home, "code", "made"),
@@ -275,6 +276,7 @@ describe("the agents' apply, restart and config", () => {
 				again: undefined,
 				taken: undefined,
 				root: undefined,
+				spaced: undefined,
 			},
 		);
 		assert.equal((await lastCall("pi__control__plugins__new"))?.status, "error", "the last call, refused");
@@ -282,8 +284,10 @@ describe("the agents' apply, restart and config", () => {
 		assert.match(String(made.taken), /ana\.made is a plugin of this Pi already/);
 		assert.match(
 			String(made.root),
-			/is in the plugin root .*: new makes a plugin as a source in a folder of its own/,
+			/is in or holds the plugin root .*: new makes a plugin as a source in a folder of its own/,
 		);
+		// A trailing space would be trimmed from the source's text, naming the folder made before (Astra, must 3).
+		assert.match(String(made.spaced), /no space at the start or end of its last name/);
 	});
 
 	it("refuses a restart in a subagent's conversation: the main agent's only (scope main)", async () => {

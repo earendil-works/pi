@@ -76,18 +76,25 @@ p4's folder, the scaffold's output, checked and tested on every change of p4.
 
 ## 5. Configuration and policy in your plugin
 
-The rules in order; the first that fits wins. `defineConfigFile` and `configFile` ([ERNDL-1840 Config
-files](https://linear.app/earendil/issue/ERNDL-1840)) and `keepThingsFrom` ([ERNDL-1841 Things kept from
-files](https://linear.app/earendil/issue/ERNDL-1841)) are built; planned: `policy.value` [ERNDL-1844 Policy: values and
-locks](https://linear.app/earendil/issue/ERNDL-1844), `policy.restrict` [ERNDL-1845 Policy:
-restrictions](https://linear.app/earendil/issue/ERNDL-1845).
+The rules in order; the first that fits wins. Every hook below is in a server facet, from `/v1/server`:
+
+```ts
+import { ConfigFiles, configFile, defineConfigFile, keepThingsFrom, thingServer } from "@earendil-works/p4/v1/server";
+```
+
+`thingServer`'s `policy.value` ([ERNDL-1844 Policy: values and locks](https://linear.app/earendil/issue/ERNDL-1844)),
+`defineConfigFile` with `ConfigFiles` and `configFile` ([ERNDL-1840 Config
+files](https://linear.app/earendil/issue/ERNDL-1840)), `keepThingsFrom` ([ERNDL-1841 Things kept from
+files](https://linear.app/earendil/issue/ERNDL-1841)) and `thingServer`'s `policy.restrict` ([ERNDL-1845 Policy:
+restrictions](https://linear.app/earendil/issue/ERNDL-1845); the recipe "I want my kind to be restrictable by an
+admin" shows it whole).
 
 | When | Do | Example |
 | --- | --- | --- |
 | **Default** | Settings live in the app: your kind's own fields, edited on its Settings face. Add nothing. | a poll's question and options: state and methods of `acme.polls.poll` |
 | **A seeded switch or default kind** (one per Pi, `seed`) | Declare the value hook in `thingServer`'s `policy: { value: { fields, file, convert, read, apply } }`, so `pi.json`'s `kinds.<kind>.value` sets it and an admin's `lock` fixes it; add `lock: { withholds: ["edit"] }` where Edit holds only setters (a lock then withholds Edit). | a Pi-wide "post to the team channel" switch: `kinds["acme.notify.settings"].value: { "channel": "ops" }` in `pi.json` |
 | **Things people want to declare in a file** (Nix, dotfiles, an admin provisioning machines, a team sharing setup in git) | Your own file through `defineConfigFile` and `configFile(self, file)`: named `<plugin>.json` (`acme.dashboards.json`), every generation reported (`file.report(...)`), parts you don't check shown by presence only; and the `keepThingsFrom(self, file, spec)` keeper, one kept thing per entry, as `mcp.json` and `machines.json` ([ERNDL-1848](https://linear.app/earendil/issue/ERNDL-1848)) do. A secret only as a reference, `"$NAME"` or `"!command"`, never its value. | `acme.dashboards.json`: `{ "dashboards": { "ops": { "url": "https://grafana.acme/ops", "token": "!cat /run/agenix/grafana" } } }`, each entry a kept `acme.dashboards.dashboard` thing |
-| **A kind that connects somewhere or runs a program** (an admin may want to restrict it) | Declare `policy: { restrict: { runs: { prepared, prepare, runsOf, recover } } }`, so the admin's `allow` / `deny` and `make` bind your kind; a kind implementing a restricted interface (a model provider, a machine) is bound anyway. | a webhook kind: `runsOf` answers `{ url: thing.url }`, so `"acme.hooks.webhook": { "allow": [{ "url": "https://hooks.acme.internal/" }] }` limits where it posts |
+| **A kind that connects somewhere or runs a program** (an admin may want to restrict it) | Declare `policy: { restrict: { runs: { prepared, prepare, runsOf, recover } } }`, so the admin's `allow` / `deny` and `make` bind your kind; a kind implementing a restricted interface (a model provider, a machine) is bound anyway. | a webhook kind: `runsOf` answers `{ kind: "url", url: thing.url }`, so `"acme.hooks.webhook": { "allow": [{ "url": "https://hooks.acme.internal/" }] }` limits where it posts |
 | **Keep in the app, never a file or policy** | personal preferences, interactive sign-ins (OAuth, device codes), secrets' values, and data people make | a person's dashboard order; a Grafana OAuth sign-in |
 
 ## 6. Tests
@@ -126,8 +133,11 @@ Until `@earendil-works/p4` is published, `npm install` can't resolve it. Make a 
 scaffold with it; the release's own command writes its version and tarballs:
 
 ```sh
-# once, in the checkout: every system's pi-env daemon in packages/env/bin/ (the published pi-env's bin/ at the
-# version p4 pins)
+# once, in the checkout: every system's pi-env daemon in packages/env/bin/, from the published pi-env at the version
+# p4 pins (apps/p4/package.json's "@earendil-works/pi-env"), which the release refuses to build without
+pin=$(node -p 'require("./apps/p4/package.json").dependencies["@earendil-works/pi-env"]')
+(cd /tmp && npm pack "@earendil-works/pi-env@$pin" && tar -xzf "earendil-works-pi-env-$pin.tgz")
+cp -a /tmp/package/bin/. packages/env/bin/
 npm run release:p4:local -- --out ~/p4-release --skip-test
 ~/p4-release/p4 plugin new ~/code/reading-list --name acme.reading-list --description "…" --p4 ~/p4-release
 ```

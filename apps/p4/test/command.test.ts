@@ -781,7 +781,10 @@ export default defineFacet((host) => {
 			await mkdir(root, { recursive: true });
 			const refused = await p4("plugin", "new", join(root, "inside"), "--name", "ana.inside", "--description", "D.");
 			assert.equal(refused.code, 1, refused.out);
-			assert.match(refused.out, /is in the plugin root .*: new makes a plugin as a source in a folder of its own/);
+			assert.match(
+				refused.out,
+				/is in or holds the plugin root .*: new makes a plugin as a source in a folder of its own/,
+			);
 			assert.deepEqual(await readdir(root), []);
 		}
 		const started = await p4("--port", "0");

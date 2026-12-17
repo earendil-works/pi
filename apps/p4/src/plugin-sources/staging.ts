@@ -15,6 +15,7 @@ import {
 	type PluginSourceKey,
 	uuidv7,
 } from "@earendil-works/p4/v1";
+import { hostDependencyIn } from "../host-packages.ts";
 import { readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
@@ -610,12 +611,8 @@ async function refuseNpmrc(tops: ReadonlySet<string>): Promise<void> {
 
 /** Refuses a package (`fields`, its `package.json`: a trust boundary) naming p4 or a host package as a dependency. */
 function hostDependency(fields: Record<string, unknown>, name: string, at: Staging): void {
-	for (const field of ["dependencies", "optionalDependencies"]) {
-		const deps = fields[field];
-		if (typeof deps !== "object" || deps === null) continue;
-		const host = Object.keys(deps).find((each) => each === P4_PACKAGE || at.pi.hostPackages.has(each));
-		if (host !== undefined) throw new Refusal(`${name} lists ${host} in its ${field}: the host gives it`);
-	}
+	const host = hostDependencyIn(fields, at.pi.hostPackages);
+	if (host !== undefined) throw new Refusal(`${name} lists ${host.name} in its ${host.field}: the host gives it`);
 }
 
 /**

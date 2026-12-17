@@ -4,17 +4,18 @@
 // come from) and every plugin is judged. An error is a definite violation, with its fix; what the check can't decide
 // is a warning.
 
-import { readdir, readFile } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
 import { changelogSince, dashedNameWarning } from "@earendil-works/p4/v1";
 import { KINDS } from "../app.ts";
+import { HOST_PACKAGES, hostDependencyIn } from "../host-packages.ts";
 import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-manifest.ts";
 import { P4_PACKAGE, p4PeerRange, peerRangeFits } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
-import { exposedFiles } from "./exports.ts";
+import { exposedFiles, type PackageFiles } from "./exports.ts";
 
 /** One finding: how bad, where (relative to the repository, `/`-separated), what and the fix. */
 export type CheckFinding = { readonly level: "error" | "warning"; readonly path: string; readonly text: string };
@@ -39,7 +40,8 @@ export async function checkPluginRepository(
 	const manifests = new Map<Plugin, { readonly version: string }>();
 	const locations = new Map<Plugin, PluginLocation>();
 	for (const plugin of discovery.plugins) {
-		const location = await locationOf(plugin);
+		// Read as a folder's whatever its layout: its folder's top, or `src/` for the maker.
+		const location: PluginLocation = { ...(await pluginLocation(plugin)), layout: "directory" };
 		locations.set(plugin, location);
 		const manifest = await checkPlugin(plugin, location, version, findings, context);
 		if (manifest !== undefined) {
@@ -56,7 +58,8 @@ export async function checkPluginRepository(
 				findings.error(join(dir, "plugin.json"), `${name} is named by ${dirs.length} plugins: one each`);
 	for (const [dir, plugins] of packages) {
 		const versions = plugins.map((plugin) => manifests.get(plugin)?.version);
-		await checkPackage(dir, plugins, locations, versions.length === 1 ? versions[0] : undefined, version, findings);
+		const manifestVersion = versions.length === 1 ? versions[0] : undefined;
+		await checkPackage(dir, plugins, locations, manifestVersion, version, findings, context);
 	}
 	return findings.sorted();
 }
@@ -135,16 +138,14 @@ async function checkPlugin(
 	return { name, version: read.manifest.version };
 }
 
-/** Where `plugin`'s files are (its folder's top or `src/` for the maker), read as a folder's whatever its layout. */
-async function locationOf(plugin: Plugin): Promise<PluginLocation> {
-	return { ...(await pluginLocation(plugin)), layout: "directory" };
-}
-
 /** `plugin.ts` beside the facets declares the manifest's name, by A's one reader. */
 async function checkMaker(location: PluginLocation, name: string, findings: Findings, context: Context): Promise<void> {
 	const path = join(location.makerDir, "plugin.ts");
 	const maker = await readPluginFile(location, { kind: "maker" }, context);
-	if (maker.kind === "none") return;
+	if (maker.kind === "none") {
+		findings.warning(path, `missing: export const <name>Plugin = plugin("${name}") makes the plugin's names`);
+		return;
+	}
 	if (maker.kind === "unshown") {
 		findings.error(path, unread("plugin.ts", maker));
 		return;
@@ -173,13 +174,16 @@ async function checkReadme(
 	}
 	const [first = "", ...rest] = readme.text.split(/\r?\n/);
 	const paragraph = rest.find((line) => line.trim() !== "");
-	if (!first.startsWith("# ") || paragraph === undefined || paragraph.startsWith("#")) {
+	if (!first.startsWith("# ") || paragraph === undefined || HEADING.test(paragraph)) {
 		findings.error(path, `start it with "# ${title}" and a paragraph saying what the plugin does`);
 		return;
 	}
 	if (first.slice(2).trim() !== title)
 		findings.warning(path, `its heading "${first.slice(2).trim()}" is not plugin.json's title "${title}"`);
 }
+
+/** A Markdown ATX heading line: up to three spaces, one to six `#`, then a space or the line's end. */
+const HEADING = /^ {0,3}#{1,6}(?:\s|$)/;
 
 /** Why a plugin file isn't text: missing, too large, not UTF-8, outside the plugin, unreadable. */
 function unread(
@@ -190,21 +194,11 @@ function unread(
 	return text.why === "too_large" ? `${file} is larger than 16 KiB` : `${file} can't be read (${text.why})`;
 }
 
-/** The host packages by package name (`@base-ui/react/button` is `@base-ui/react`): the Pi's, never a dependency. */
-const HOST_PACKAGES: ReadonlySet<string> = new Set(
-	Object.values(KINDS).flatMap((kind) => kind.hostPackages.map(packageName)),
-);
-
-/** The package `specifier` names: its scope and name, without a subpath. */
-function packageName(specifier: string): string {
-	const parts = specifier.split("/");
-	return parts.slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
-}
-
 /**
  * One effective package (`dir`, holding `plugins`): `package.json` (a trust boundary) parses and is `type: module`;
- * p4 a fitting peer and a dev dependency, no host package a dependency; its `exports` name files, expose no `own*.ts`
- * and each plugin's contracts; a one-plugin package's version is its manifest's; its tsconfig extends p4's base.
+ * p4 a fitting peer and a dev dependency, no host package installed (there and at a workspace's install top); its
+ * `exports` name files, expose no `own*.ts` and each plugin's contracts; a one-plugin package's version is its
+ * manifest's; its tsconfig extends p4's base.
  */
 async function checkPackage(
 	dir: string,
@@ -213,30 +207,24 @@ async function checkPackage(
 	manifestVersion: string | undefined,
 	version: string,
 	findings: Findings,
+	context: Context,
 ): Promise<void> {
 	const path = join(dir, "package.json");
-	let pkg: Record<string, unknown>;
-	try {
-		const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("no object");
-		pkg = parsed as Record<string, unknown>;
-	} catch (error) {
-		findings.error(path, `can't be read: ${(error as Error).message}`);
-		return;
-	}
+	const pkg = await packageJson(path, findings);
+	if (pkg === undefined) return;
 	if (pkg.type !== "module") findings.error(path, '"type": "module" is missing: plugins ship as ES modules');
 	const range = p4PeerRange(pkg);
 	if (range === undefined) findings.error(path, `peerDependencies needs "${P4_PACKAGE}": "^${version}"`);
 	else if (typeof range !== "string") findings.error(path, range.why);
 	else if (!peerRangeFits(range, version))
 		findings.error(path, `the ${P4_PACKAGE} peer range ${range} doesn't admit p4 ${version}: "^${version}"`);
-	const dependencies = Object.keys(record(pkg.dependencies));
-	for (const name of dependencies)
-		if (name === P4_PACKAGE || HOST_PACKAGES.has(name))
-			findings.error(
-				path,
-				`${name} is the Pi's, never a dependency: make it a peer (p4) or drop it (a host package)`,
-			);
+	hostDependencies(path, pkg, findings);
+	// A workspace's install top installs its own dependencies too: no host package there either.
+	const top = plugins[0]!.package!.top;
+	if (top !== dir) {
+		const topPkg = await packageJson(join(top, "package.json"), findings);
+		if (topPkg !== undefined) hostDependencies(join(top, "package.json"), topPkg, findings);
+	}
 	if (!(P4_PACKAGE in record(pkg.devDependencies)))
 		findings.warning(path, `devDependencies has no ${P4_PACKAGE}: its types and tests come from it`);
 	if (plugins.length === 1 && manifestVersion !== undefined && pkg.version !== manifestVersion)
@@ -244,8 +232,30 @@ async function checkPackage(
 			path,
 			`version ${JSON.stringify(pkg.version)} is not plugin.json's ${manifestVersion}: make them one`,
 		);
-	await checkExports(dir, pkg.exports, plugins, locations, findings);
+	await checkExports(dir, pkg.exports, plugins, locations, findings, context);
 	await checkTsconfig(dir, findings);
+}
+
+/** `path`'s `package.json` (a trust boundary) as an object; an error found and none when it isn't one. */
+async function packageJson(path: string, findings: Findings): Promise<Record<string, unknown> | undefined> {
+	try {
+		const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("no object");
+		return parsed as Record<string, unknown>;
+	} catch (error) {
+		findings.error(path, `can't be read: ${(error as Error).message}`);
+		return undefined;
+	}
+}
+
+/** An error when `pkg` (at `path`) installs p4 or a host package, as the sources' install refuses it. */
+function hostDependencies(path: string, pkg: Record<string, unknown>, findings: Findings): void {
+	const host = hostDependencyIn(pkg, HOST_PACKAGES);
+	if (host !== undefined)
+		findings.error(
+			path,
+			`${host.name} in ${host.field} is the Pi's, never installed by a plugin: make it a peer (p4) or drop it (a host package)`,
+		);
 }
 
 /** A parsed field as a record: an object's entries, else none. */
@@ -255,47 +265,68 @@ function record(value: unknown): Record<string, unknown> {
 		: {};
 }
 
-/** The package's `exports`: each literal target a file, no `own*.ts` exposed, each plugin's contract files exposed. */
+/** The package's `exports`: each exact target a file, no `own*.ts` exposed, each plugin's contract files exposed. */
 async function checkExports(
 	dir: string,
 	exports: unknown,
 	plugins: readonly Plugin[],
 	locations: ReadonlyMap<Plugin, PluginLocation>,
 	findings: Findings,
+	context: Context,
 ): Promise<void> {
 	const path = join(dir, "package.json");
-	const files = await packageFiles(dir);
-	const exposed = exposedFiles(exports, files);
+	const exposed = await exposedFiles(exports, packageFiles(dir, context)).catch((error: NodeJS.ErrnoException) => {
+		findings.warning(path, `exports can't be judged: ${error.code ?? error.message} reading the package's files`);
+		return undefined;
+	});
+	if (exposed === undefined) return;
 	for (const target of exposed.missing) findings.error(path, `exports ${target} names no file`);
 	for (const target of exposed.unresolved) findings.warning(path, `exports ${target} can't be resolved by the check`);
 	for (const file of exposed.files)
 		if (/(^|\/)own(\.[a-z]+)?\.ts$/.test(file))
 			findings.error(path, `exports expose ${file}: own files are the plugin's alone, export its contracts only`);
-	for (const plugin of plugins) {
-		// The facet files' folder as Chord found it and its real path, the location's: the package's files are listed
-		// without following links, so a `src/` linking to another folder of the package lists them under that folder,
-		// and a package rooted at `src/` under the folder as found.
-		const facet = Object.values(plugin.facets)[0];
-		const facetDirs = new Set([facet === undefined ? plugin.dir : dirname(facet), locations.get(plugin)!.makerDir]);
-		for (const file of files) {
-			const absolute = join(dir, file);
-			if (!facetDirs.has(dirname(absolute)) || !/^contract(\.[a-z]+)?\.ts$/.test(file.split("/").at(-1)!)) continue;
+	// The facet files' real folders, the locations' (a `src/` linking elsewhere in the package is its target), each
+	// listed once.
+	const facetDirs = new Set(plugins.map((plugin) => locations.get(plugin)!.makerDir));
+	for (const facetDir of facetDirs) {
+		const shown = relative(dir, facetDir);
+		if (shown.startsWith("..")) continue;
+		for (const entry of await readdir(facetDir, { withFileTypes: true })) {
+			if (!entry.isFile() || !/^contract(\.[a-z]+)?\.ts$/.test(entry.name)) continue;
+			const file = [...shown.split(sep).filter((part) => part !== ""), entry.name].join("/");
 			if (!exposed.files.has(file))
-				findings.warning(absolute, `not in package.json's exports: other plugins can't import it ("./${file}")`);
+				findings.warning(
+					join(facetDir, entry.name),
+					`not in package.json's exports: other plugins can't import it ("./${file}")`,
+				);
 		}
 	}
 }
 
-/** The package's files, relative with `/`; `node_modules` and dot folders are never entered. */
-async function packageFiles(dir: string, below = ""): Promise<Set<string>> {
-	const files = new Set<string>();
-	for (const entry of await readdir(join(dir, below), { withFileTypes: true })) {
-		const file = below === "" ? entry.name : `${below}/${entry.name}`;
-		if (entry.isFile()) files.add(file);
-		else if (entry.isDirectory() && entry.name !== "node_modules" && !entry.name.startsWith("."))
-			for (const inner of await packageFiles(dir, file)) files.add(inner);
-	}
-	return files;
+/** The package `dir`'s files as `exposedFiles` reads them: one stat per exact target, a listing per pattern's folder. */
+function packageFiles(dir: string, context: Context): PackageFiles {
+	const below = async (folder: string): Promise<string[]> => {
+		context.abortSignal?.throwIfAborted();
+		const files: string[] = [];
+		const entries = await readdir(join(dir, folder), { withFileTypes: true }).catch(
+			(error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+				throw error;
+			},
+		);
+		for (const entry of entries) {
+			// machine-paths: a path inside the package as its `exports` spell it (`/` on every system), never a machine's.
+			const file = folder === "" ? entry.name : `${folder}/${entry.name}`;
+			if (entry.isFile()) files.push(file);
+			else if (entry.isDirectory() && entry.name !== "node_modules" && !entry.name.startsWith("."))
+				files.push(...(await below(file)));
+		}
+		return files;
+	};
+	return {
+		isFile: async (path) => (await stat(join(dir, path)).catch(() => undefined))?.isFile() === true,
+		below,
+	};
 }
 
 /** p4's tsconfig base, as a repository's `tsconfig.json` extends it. */

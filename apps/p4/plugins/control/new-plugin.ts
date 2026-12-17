@@ -36,7 +36,8 @@ export async function makeAndInstall(
 ): Promise<NewPluginAnswer> {
 	const made = await runtime.newPlugin(args, context);
 	const install: NewPluginAnswer["install"] = await sources
-		.add({ source: made.folder, turnOn: [] }, context)
+		// `dir:` and the made folder's real path, which the scaffold checked a source's text names exactly.
+		.add({ source: `dir:${made.folder}`, turnOn: [] }, context)
 		.catch((error: unknown) => ({
 			kind: "not_known" as const,
 			why: error instanceof Error ? error.message : String(error),

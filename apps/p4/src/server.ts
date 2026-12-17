@@ -115,6 +115,7 @@ import {
 	sourceDirs,
 	takeStaged,
 } from "./files.ts";
+import { HOST_PACKAGES } from "./host-packages.ts";
 import { CHECKOUT, PLUGIN_API, ROOT, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
@@ -272,22 +273,6 @@ export type RunningServer = {
 	/** Closes everything it opened, the data directory's socket last; a second call waits for the first. */
 	close(context: Context): Promise<void>;
 };
-
-/**
- * The packages the hosts give a plugin (p4's entry points, React, Elanor, ...), by package name: a plugin source naming
- * one in its dependencies is refused (the host's copy is the one its code must use).
- */
-const HOST_PACKAGES: ReadonlySet<string> = new Set([
-	"@earendil-works/p4",
-	...Object.values(KINDS).flatMap(({ hostPackages }) =>
-		hostPackages.map((name) =>
-			name
-				.split("/")
-				.slice(0, name.startsWith("@") ? 2 : 1)
-				.join("/"),
-		),
-	),
-]);
 
 /** How long a worker idles before it stops itself, by default. */
 export const IDLE_MS = 5 * 60_000;

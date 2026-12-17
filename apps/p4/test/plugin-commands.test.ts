@@ -50,6 +50,9 @@ describe("p4 plugin check", () => {
 			output: `p4: ${join(dir, "gone")} is no folder\n`,
 			code: 1,
 		});
+		assert.deepEqual(JSON.parse((await pluginCheckCommand(join(dir, "gone"), true, version(), context)).output), [
+			{ level: "error", path: join(dir, "gone"), text: `${join(dir, "gone")} is no folder` },
+		]);
 	});
 });
 
@@ -173,8 +176,8 @@ describe("p4 plugin new", () => {
 		assert.match(await refused("gone/polls"), /does not exist/);
 		// The selected Pi's own root and sources root, not made: a folder in them is still refused once their parent is.
 		await mkdir(join(dir, "pi"), { recursive: true });
-		assert.match(await refused(join(dir, "pi", "plugins")), /is in the plugin root/);
-		assert.match(await refused(join(dir, "pi", "plugin-sources")), /is in the plugin root/);
+		assert.match(await refused(join(dir, "pi", "plugins")), /is in or holds the plugin root/);
+		assert.match(await refused(join(dir, "pi", "plugin-sources")), /is in or holds the plugin root/);
 		assert.match(
 			(await pluginNewCommand({ folder: "polls", name: "pi.polls", description: "P." }, pi, context)).output,
 			/Pi's own plugins/,

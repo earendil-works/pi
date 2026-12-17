@@ -7,7 +7,14 @@
 import { readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
-import { appendedPath, checkValue, dashedNameWarning, type JsonValue, NewPluginArgs } from "@earendil-works/p4/v1";
+import {
+	appendedPath,
+	checkValue,
+	dashedNameWarning,
+	isChordError,
+	type JsonValue,
+	NewPluginArgs,
+} from "@earendil-works/p4/v1";
 import type { PiDirs } from "../files.ts";
 import type { Reply, ServerAnswer, ServerRequest } from "../local-socket.ts";
 import type { PluginPolicy } from "../plugin-policy.ts";
@@ -31,7 +38,13 @@ export async function pluginCheckCommand(
 	context: Context,
 ): Promise<CommandRun> {
 	const real = await realpath(resolve(folder)).catch(() => undefined);
-	if (real === undefined) return { output: `p4: ${folder} is no folder\n`, code: 1 };
+	if (real === undefined) {
+		const text = `${folder} is no folder`;
+		return {
+			output: json ? `${JSON.stringify([{ level: "error", path: folder, text }])}\n` : `p4: ${text}\n`,
+			code: 1,
+		};
+	}
 	const findings = await checkPluginRepository(real, version, context);
 	const code = findings.some((finding) => finding.level === "error") ? 1 : 0;
 	if (json) return { output: `${JSON.stringify(findings)}\n`, code };
@@ -108,7 +121,8 @@ export async function pluginNewCommand(args: NewCommandArgs, pi: NewCommandPi, c
 	if (refusal !== undefined) return failed(refusal);
 	if (args.p4 !== undefined) return offline(checked, await releaseSource(args.p4, pi), avoid, pi, context);
 	const running = pi.dataDir === undefined ? NOT_RUNNING : await pi.ask(pi.dataDir, { kind: "status" }, STATUS_MS);
-	if (running.kind === "none") return offline(checked, published(pi), avoid, pi, context);
+	if (running.kind === "none")
+		return offline(checked, { kind: "published", root: pi.root, version: pi.version }, avoid, pi, context);
 	if (running.kind !== "answered" || running.answer.kind !== "running")
 		return failed(
 			`the Pi isn't ready (${running.kind === "answered" ? running.answer.kind : running.kind}): try again`,
@@ -142,7 +156,12 @@ async function offline(
 	pi: NewCommandPi,
 	context: Context,
 ): Promise<CommandRun> {
-	const made = await scaffoldPlugin(request, pi.home, p4, avoid, context);
+	// A refusal the scaffold meets itself (a race lost to another maker of the folder): a refusal's line, as before it.
+	const made = await scaffoldPlugin(request, pi.home, p4, avoid, context).catch((error: unknown) => {
+		if (isChordError(error, "invalid")) return error.message;
+		throw error;
+	});
+	if (typeof made === "string") return failed(made);
 	const dashed = dashedNameWarning(request.name);
 	const lines = [
 		`made ${made.folder}`,
@@ -150,11 +169,6 @@ async function offline(
 		`start the Pi, then: p4 plugin install ${made.folder}`,
 	];
 	return { output: lines.map((line) => `${line}\n`).join(""), code: 0 };
-}
-
-/** p4 as published: this command's own files and version. */
-function published(pi: NewCommandPi): P4Source {
-	return { kind: "published", root: pi.root, version: pi.version };
 }
 
 /**
