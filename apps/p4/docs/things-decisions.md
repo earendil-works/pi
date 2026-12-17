@@ -3578,6 +3578,14 @@ builds it.
      - **Stored:** `pi.things.things` version 2 adds `keptBy` (`""`: nobody), `keptLayer`, `keptFile` and index
        `by_keeper` (keeper, file, thing), no data step; `ThingsStore` 19, `Things` 8, the lists 3, `Locate` and its
        source 5.
+     - **The keeper's loop** (`keepThingsFrom`): every verdict of a pass (keep, hold, refuse, wait, off, remove) is
+       decided from one read of the file's state and the keeper's rows before anything is written, so a pass never
+       acts on half a file; a key no layer names is removed only when every layer was read whole or is absent. Its
+       declarations (what policy judges) are withdrawn per id the moment a state no longer lets that entry win as
+       prepared, never per file, so an unrelated edit withdraws nothing; only a pass's new preparation brings one back.
+       The make commits the value the keeper prepared (placed once). A pass wakes on the file's generation, its kinds'
+       registrations (a hot reload's too), a restore's end, device policy's part for its kinds, and the keeper's own
+       dependencies.
 
 ## Device policy's restrictions in the things layer (ERNDL-1845, 2026-12-16)
 

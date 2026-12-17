@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
+	KeptDeclarations,
 	type KeptEntry,
 	keepThingsFrom,
 	keptEntry,
@@ -97,7 +98,7 @@ export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
 					: `${notApplied.join(" and ")} ${notApplied.length === 1 ? "isn't" : "aren't"} applied to this Pi's servers`;
 			return { kind: "entry", entry: kept, ...(note === undefined ? {} : { note }) };
 		};
-		keepThingsFrom(self, McpFile, {
+		const kept = keepThingsFrom(self, McpFile, {
 			keeper: mcpPlugin.name,
 			reporter: mcpPlugin.id("keeper"),
 			kinds: [McpServerKind.name],
@@ -117,6 +118,8 @@ export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
 				return entries;
 			},
 		});
+		// Policy judges kept makes by the keeper's declarations (`make: "listed"`: the administrator's own entries).
+		self.contribute(KeptDeclarations, kept.declarations);
 	});
 }
 

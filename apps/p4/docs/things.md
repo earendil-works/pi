@@ -87,9 +87,12 @@ refuses a kept thing to people and agents (`keptStays`, after `notHere`), `moveR
 `bareAt` offers no Move on one. A kept thing is no different from any other thing to the rules: rename, roles,
 switches and marks work as usual.
 
-**The keeper's loop** (`keep-from-file.ts`, `keepThingsFrom`): one routine on a JSON wake (the file's generation, the
-kinds' registration, `Things.restoring`, a counter raised when device policy's part for one of its kinds changes
-(`policySlice`, compared by identity: another kind's change raises nothing), the keeper's dependencies). A pass reads the state once, asks the maker
+**The keeper's loop** (`keep-from-file.ts`, `keepThingsFrom`): one routine on a JSON wake (the file's generation, a
+counter raised when one of its kinds' registrations changes (its `KindHooks` entry by identity: a hot reload replaces
+it with the kind still registered), `Things.restoring`, a counter raised when device policy's part for one of its kinds
+changes (`policySlice`, compared by identity: another kind's change raises nothing), the keeper's dependencies). A pass
+that a newer state ends early still drops the records of the keeps that failed in it; a kept make passes the value its
+keeper prepared (`prepared`), so the kind prepares (places) nothing again. A pass reads the state once, asks the maker
 (`spec.by`), reads the keeper's rows (`readAll` over `kept.ofKeeper`), prepares each read layer's entries
 (`spec.entries`), decides a verdict per key and row before any write (`decide`, `decideKey`), publishes its
 preparation only while its generation is current, then writes in order and reports once. A second routine on the same

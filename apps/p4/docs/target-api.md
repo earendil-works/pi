@@ -727,8 +727,10 @@ thingServer(host, NotesKind, {
   - What people and agents may do with it: section 8, "Kept things".
   - **The keeper's loop:** `keepThingsFrom(self, File, spec)` (`/v1/server`), in a local object's factory, keeps one
     kept thing per entry of a config file (`defineConfigFile`, section 28) in step with it: `spec` names the keeper
-    (`keeper`, `reporter`), the kinds it keeps (their registration wakes it, and so does a change of device policy's
-    part for one of them: an entry the policy refused is made once it relaxes), its other `dependencies` (JSON
+    (`keeper`, `reporter`), the kinds it keeps (their registration wakes it, a hot reload's replacement too, and so
+    does a change of device policy's part for one of them: an entry the policy refused is made once it relaxes; the
+    plugin contributes the answer's `declarations` to `KeptDeclarations`, which policy judges its makes by, `make:
+    "listed"` included), its other `dependencies` (JSON
     watchables: This device's id for the mcp plugin), who makes (`by(ctx, context)`), where a key's entry is
     (`pointer(key)`: every record's pointer), each read layer's raw entries by file key (`rawEntries`, pure) and their
     checked preparation (`entries(read, ctx, context)`: per key an `entry` built by `keptEntry(Kind, ...)` with its

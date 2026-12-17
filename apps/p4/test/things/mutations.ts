@@ -4077,6 +4077,7 @@ const KEPT: readonly Mutation[] = [
 		find: 'if (running !== undefined && !sameWake(running.wake, value)) running.cancel(new Error("superseded"));',
 		replace: "",
 		tests: [KEEP_FROM_FILE],
+		fails: '{"newestPrepared":false}',
 	},
 	{
 		rule: "the same wake never cancels its own pass",
@@ -4084,6 +4085,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (running !== undefined && !sameWake(running.wake, value))",
 		replace: "if (running !== undefined)",
 		tests: [KEEP_FROM_FILE],
+		fails: '{"generation":1,"report":null}',
 	},
 	{
 		rule: "a superseded pass ends quietly",
@@ -4091,6 +4093,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (!(cancelled(context) && !cancelled(ctx))) throw error;",
 		replace: "throw error;",
 		tests: [KEEP_FROM_FILE],
+		fails: "no routine failed",
 	},
 	{
 		rule: "a preparation a newer state overtook is never published",
@@ -4098,6 +4101,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (cancelled(context) || !config.current(s.generation)) return;",
 		replace: "",
 		tests: [KEEP_FROM_FILE],
+		fails: "the stale preparation was never published",
 	},
 	{
 		rule: "`applied` is pruned with each preparation",
@@ -4105,6 +4109,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (carried !== applied.value) applied.set(carried);",
 		replace: "",
 		tests: [KEEP_FROM_FILE],
+		fails: "a changed entry waits for its update",
 	},
 	{
 		rule: "an inherited key is no entry of a stronger layer",
@@ -4112,6 +4117,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (own !== undefined && Object.hasOwn(own, entry.key)) return false;",
 		replace: "if (own !== undefined && entry.key in own) return false;",
 		tests: [KEEP_FROM_FILE],
+		fails: "never withdrawn",
 	},
 	{
 		rule: "a stronger layer turning unreadable withdraws a weaker entry",
@@ -4119,6 +4125,7 @@ const KEPT: readonly Mutation[] = [
 		find: '\t\tif (s.layers[layer].kind === "unreadable") return false;\n',
 		replace: "",
 		tests: [KEEP_FROM_FILE],
+		fails: "withdrawn while uncertain",
 	},
 	{
 		rule: "a kind that left meanwhile makes its entry wait",
@@ -4126,6 +4133,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (!kinds.value.has(entry.thingKind))",
 		replace: "if (false)",
 		tests: [KEEP_FROM_FILE],
+		fails: "a kind not registered waits",
 	},
 	{
 		rule: "a restore's refusal mid-pass holds the rest",
@@ -4133,6 +4141,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (isRestoreRefusal(error)) {",
 		replace: "if (false) {",
 		tests: [KEEP_FROM_FILE],
+		fails: "held from the refused write on",
 	},
 	{
 		rule: "an unreadable stronger layer holds a key",
@@ -4156,6 +4165,7 @@ const KEPT: readonly Mutation[] = [
 		find: "const others = unreadable === undefined ? othersOfKey : [];",
 		replace: "const others = othersOfKey;",
 		tests: [KEEP_FROM_FILE],
+		fails: "an unreadable layer is no proof of removal",
 	},
 	{
 		rule: "a live thing's entry goes through its kind's update",
