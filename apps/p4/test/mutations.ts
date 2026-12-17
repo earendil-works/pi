@@ -3469,6 +3469,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "masked",
 	},
 	{
+		rule: "ERNDL-1842: every runtime import out of a base plugin is a requirement or a classified soft edge",
+		file: "plugins/chrome/plugin.json",
+		find: '"requires": ["pi.sign-in", "pi.control", "pi.things"]',
+		replace: '"requires": ["pi.sign-in", "pi.things"]',
+		tests: ["test/required-plugins.test.ts"],
+		fails: "every edge out of a base plugin is in its requires or in SOFT",
+	},
+	{
 		rule: "ERNDL-1842: a required plugin's requirements are required too",
 		file: "src/required-plugins.ts",
 		find: 'visit(requirement, { kind: "required_by", parent: name, seed });',

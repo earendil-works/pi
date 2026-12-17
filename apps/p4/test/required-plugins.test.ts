@@ -5,16 +5,18 @@
 // promotion over a switch, a denied requirement, a missing name (a refused holder's reason), the shipped root listing
 // none of Pi's plugins, a base job's missing facet, `omitted`, and a targeted apply changing requiredness outside what
 // it takes (also one removed inside its scope). A shadowed copy never holds a name (the selection's rule): only the chosen
-// one counts. The base's six stay closed: the checkout's built-ins with their jobs' facets, requiring only each other.
+// one counts. The base's six stay closed: the checkout's built-ins with their jobs' facets, requiring only each other;
+// every runtime import of another built-in by one of them is a hard edge (its `requires`) or a soft one (`SOFT`, why).
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { existsSync, globSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 import type { PluginManifest, PluginName, PluginVerdict, RequiredWhy } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { build } from "esbuild";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
 import { PLUGINS } from "../src/install.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
@@ -408,5 +410,91 @@ describe("the base's required set, closed", () => {
 				assert.ok(BASE_REQUIRED.has(requirement), `${manifest.name} requires only base plugins: ${requirement}`);
 		}
 		assert.deepEqual(names.toSorted(), [...BASE_REQUIRED.keys()].toSorted(), "the test's folders are the six");
+	});
+});
+
+/**
+ * The edges from a base plugin to another built-in that its base job doesn't need, each with why: what is left is a
+ * hard edge, its manifest's `requires`. A pair is one line; one not here and not in `requires` fails "the derived set".
+ */
+const SOFT: ReadonlyMap<string, string> = new Map([
+	["pi.chrome -> pi.preferences", "theme, text size, language: a preference's default while nobody serves it"],
+	[
+		"pi.chrome -> pi.commands",
+		"the command menu's app and target pages: component tokens and a hook, nothing drawn without it",
+	],
+	["pi.chrome -> pi.mentions", "rankLabel, a pure helper bundled into the chrome"],
+	[
+		"pi.control -> pi.environments",
+		"the agents' apply and restart on This device; the owner's object and commands need only the base",
+	],
+	["pi.control -> pi.harness", "the agents' plugin tools on the worker"],
+	["pi.control -> pi.transcript", "the agents' tools' cards on the page"],
+	["pi.host-bridge -> pi.preferences", "the theme after the first frame: the bridge starts with the remembered one"],
+	["pi.host-bridge -> pi.mentions", "a drag's mention files, read by an object of their own (none without Mentions)"],
+	["pi.sign-in -> pi.backup", "the owner's sign-ins carried over a restore: a contribution and bundled helpers"],
+	["pi.things -> pi.environments", "MachineV1's name, data bundled into the invite dialog"],
+	[
+		"pi.things -> pi.commands",
+		"the command menu's target pages: component tokens and a hook, nothing drawn without it",
+	],
+	["pi.things -> pi.mentions", "rankLabel, a pure helper bundled into the things plugin"],
+]);
+
+describe("the derived set", () => {
+	it("classifies every runtime import of another built-in by a base plugin: its requires (hard) or SOFT (with why)", async () => {
+		// The built-ins by folder, and each one's manifest.
+		const manifests = new Map<string, { readonly name: PluginName; readonly requires?: readonly PluginName[] }>();
+		for (const entry of await readdir(PLUGINS, { withFileTypes: true })) {
+			const text = await readFile(join(PLUGINS, entry.name, "plugin.json"), "utf8").catch(() => undefined);
+			if (entry.isDirectory() && text !== undefined) manifests.set(entry.name, JSON.parse(text));
+		}
+		// Every production file of the six (no tests, specs or fixtures). esbuild drops type-only and unused imports, as
+		// at run time: an import left is an edge the code takes when it runs.
+		const entries = REQUIRED_BUILT_INS.flatMap((folder) =>
+			globSync("**/*.{ts,tsx}", { cwd: join(PLUGINS, folder) })
+				.filter((file) => !/(^|\/)(test|spec|fixtures)\//.test(file) && !/\.(test|d)\.tsx?$/.test(file))
+				.map((file) => join(PLUGINS, folder, file)),
+		);
+		const built = await build({
+			entryPoints: entries,
+			bundle: true,
+			write: false,
+			metafile: true,
+			outdir: "/derived",
+			logLevel: "silent",
+			platform: "neutral",
+			// Every import kept as written: the entries' own imports are what the metafile lists.
+			plugins: [
+				{
+					name: "external",
+					setup: (b) =>
+						b.onResolve({ filter: /.*/ }, (args) =>
+							args.kind === "entry-point" ? undefined : { path: args.path, external: true },
+						),
+				},
+			],
+		});
+		const unclassified: string[] = [];
+		const used = new Set<string>();
+		for (const [file, input] of Object.entries(built.metafile.inputs)) {
+			const from = REQUIRED_BUILT_INS.find((folder) => resolve(file).startsWith(join(PLUGINS, folder) + sep));
+			if (from === undefined) continue;
+			const source = manifests.get(from)!;
+			for (const { path } of input.imports) {
+				const to = /^@earendil-works\/p4\/v1\/(?:(?:server|worker|web)\/)?([\w-]+)$/.exec(path)?.[1];
+				const target = to === undefined || to === from ? undefined : manifests.get(to);
+				if (target === undefined || source.requires?.includes(target.name)) continue;
+				const pair = `${source.name} -> ${target.name}`;
+				used.add(pair);
+				if (!SOFT.has(pair)) unclassified.push(`${pair} (${file})`);
+			}
+		}
+		assert.deepEqual([...new Set(unclassified)], [], "every edge out of a base plugin is in its requires or in SOFT");
+		assert.deepEqual(
+			[...SOFT.keys()].filter((pair) => !used.has(pair)),
+			[],
+			"SOFT names only edges the code has",
+		);
 	});
 });
