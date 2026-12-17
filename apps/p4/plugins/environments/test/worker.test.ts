@@ -14,7 +14,8 @@
 // (`MachineFetches`) sends a request from where such an environment runs, under the same rules. This device's modes on
 // the worker: Node without a daemon (no `listFiles`, programs on Node), Node with the daemon's `listFiles`, and wholly
 // the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon,
-// programs start through it, and every mode's programs end with the worker.
+// programs start through it, and every mode's programs end with the worker. On Windows This device never runs on Node
+// (a start without a daemon is refused, `local-mode.ts`), so the cases of the mode without one run elsewhere.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -504,6 +505,9 @@ describe("where tools run", () => {
 });
 
 describe("This device's modes on the worker", () => {
+	/** Whether this machine runs Windows, where This device never runs on Node (the file's head). */
+	const WINDOWS = process.platform === "win32";
+
 	/** The parent process of a shell `env` runs a command in: this process (Node), or the worker's daemon. */
 	async function parentOf(env: ExecutionEnv, ctx: Ctx<P4Principal>): Promise<number> {
 		const output: string[] = [];
@@ -547,21 +551,25 @@ describe("This device's modes on the worker", () => {
 		empty = undefined;
 	});
 
-	it("is Node without a daemon (PI_ROAM_PI_ENV_DAEMONS on a directory without one): no listFiles, programs on Node", async () => {
-		empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
-		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
-		delete process.env.PI_ROAM_LOCAL_PI_ENV;
-		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
-			const env = await part.env!(at(device, "/tmp"), ctx);
-			assert.equal(env?.listFiles, undefined, "no listFiles on the worker without a daemon");
-			assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node on the worker");
-			assert.equal(await parentOf(env, ctx), process.pid);
-			assert.equal(await programParent(built, env, ctx), process.pid, "a program starts on Node");
-		});
-	});
+	it(
+		"is Node without a daemon (PI_ROAM_PI_ENV_DAEMONS on a directory without one): no listFiles, programs on Node",
+		{ skip: WINDOWS },
+		async () => {
+			empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
+			process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
+			delete process.env.PI_ROAM_LOCAL_PI_ENV;
+			const built = await worker();
+			await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
+				const env = await part.env!(at(device, "/tmp"), ctx);
+				assert.equal(env?.listFiles, undefined, "no listFiles on the worker without a daemon");
+				assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node on the worker");
+				assert.equal(await parentOf(env, ctx), process.pid);
+				assert.equal(await programParent(built, env, ctx), process.pid, "a program starts on Node");
+			});
+		},
+	);
 
-	it("ends the programs started on Node with the worker", async () => {
+	it("ends the programs started on Node with the worker", { skip: WINDOWS }, async () => {
 		empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
 		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
