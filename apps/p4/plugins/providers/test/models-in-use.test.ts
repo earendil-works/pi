@@ -5,8 +5,11 @@
 // a request takes its auth from the thing's `authorize` (the agent's), runs on the kind's request code (loaded once,
 // at the first request) with pi-ai's provider id restored, and a model dropped since is refused, never sent; a
 // configuration that changes a definition no row shows (a new composition) fetches it again, and a request binds to
-// the new one. Run with
-// the server's objects on the test host, the held model provider a real reference held as the session's worker.
+// the new one. Design §5's worker cases: a failing key command shows its problem, the provider still available, and
+// a repair's next request clears it; a definition change its summary doesn't show goes out with its auth; a route
+// change or a model removed while the key's command runs stops the command (sent once more to the new address, or
+// ended); Use taken back stops it and sends nothing. Run with the server's objects on the test host, the held model
+// provider a real reference held as the session's worker.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -23,6 +26,7 @@ import {
 	type P4Principal,
 	PluginError,
 	type Provider,
+	type Reference,
 	type SessionId,
 	until,
 	withCancel,
@@ -30,6 +34,7 @@ import {
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import {
+	type AssistantMessage,
 	createModels,
 	createRegistry,
 	defineExtension,
@@ -134,6 +139,8 @@ const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
 function recordingCode() {
 	const faux = fauxProvider({ provider: "anthropic" });
 	const seen: { provider: string; apiKey: string | undefined }[] = [];
+	/** Each request's model as the transport got it. */
+	const sent: Model<Api>[] = [];
 	let loads = 0;
 	const provider: Provider = {
 		...faux.provider,
@@ -141,12 +148,14 @@ function recordingCode() {
 		chatApis: ["anthropic-messages"],
 		streamSimple: (model, transcript, options) => {
 			seen.push({ provider: model.provider, apiKey: options?.apiKey });
+			sent.push(model);
 			faux.setResponses([fauxAssistantMessage("hi")]);
 			return faux.provider.streamSimple(model, transcript, options);
 		},
 	};
 	return {
 		seen,
+		sent,
 		loads: () => loads,
 		entry: {
 			kind: Anthropic.name,
@@ -874,3 +883,238 @@ describe("a request whose configuration moves while its key resolves", () => {
 		});
 	});
 });
+
+/** What a worker-level case gets: its session's held provider, the store, a folder of its own and its requests. */
+type Requests = {
+	readonly session: SessionId;
+	readonly held: InterfaceHeld<typeof ModelProviderV4>;
+	readonly store: Reference<typeof ModelProviderStore>;
+	readonly account: Reference<typeof ModelProviderAccount>;
+	readonly code: ReturnType<typeof recordingCode>;
+	readonly inUse: ModelsInUse;
+	readonly dir: string;
+	/** Sends one request of `model` through the worker's providers, as the harness does. */
+	ask(model: ModelId): Promise<AssistantMessage>;
+	/** Waits until the key's command wrote `name` into the case's folder. */
+	wrote(name: string): Promise<void>;
+};
+
+/**
+ * Runs `fn` with the session's providers on its worker (the real server's objects, the session's own principal): the
+ * models in use following `chosen` (the model the settings name), request code recording what it was sent.
+ */
+async function requesting(chosen: (models: readonly ModelId[]) => ModelId, fn: (r: Requests) => Promise<void>) {
+	await withSession(async ({ session, held, models }) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-worker-requests-"));
+		const { context: give, cancel } = withCancel(context);
+		try {
+			const store = await s.host.get(ModelProviderStore, {}, context);
+			const account = await s.host.get(
+				ModelProviderAccount,
+				{ provider: held.thing, providerType: own.providerType("anthropic") },
+				context,
+			);
+			const code = recordingCode();
+			let model = chosen(models);
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, model),
+				() => code.entry,
+				UNWARMED,
+			);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			const registry = createModels();
+			registry.setProvider(inUse.provider(held));
+			const ask = async (asked: ModelId) => {
+				model = asked;
+				inUse.sync();
+				await eventually(
+					async () => registry.getModel(held.thing, asked),
+					(found) => found !== undefined,
+				);
+				return registry.completeSimple(registry.getModel(held.thing, asked)!, {
+					messages: [{ role: "user", content: "hi", timestamp: 0 }],
+				});
+			};
+			const wrote = (name: string) =>
+				eventually(
+					() =>
+						readFile(join(dir, name)).then(
+							() => true,
+							() => false,
+						),
+					(seen) => seen,
+				).then(() => {});
+			await fn({ session, held, store, account, code, inUse, dir, ask, wrote });
+		} finally {
+			cancel();
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+}
+
+/** A key command that writes its pid into `dir`/started, waits for `dir`/ready, then prints `key`. */
+const slowKey = (dir: string, key: string) =>
+	`!echo $$ > '${dir}/started'; while ! test -f '${dir}/ready'; do sleep 0.02; done; rm -f '${dir}/started'; echo ${key}`;
+
+describe("the worker's requests across changes (design §5's harness and availability cases)", () => {
+	it("a failing key command: its problem shown, the provider still available, the next request after a repair works and clears it", async () => {
+		await requesting(
+			(models) => models[0]!,
+			async ({ held, store, code, inUse, ask }) => {
+				const model = (await held.ref.models.watch(context)).value.rows[0]!.model;
+				const failed = await store.setKeyValue(
+					{ provider: held.thing, keyValue: "!exit 3", revision: NO_CONFIG },
+					context,
+				);
+				const first = await ask(model);
+				assert.equal(first.stopReason, "error");
+				const problem = await until(
+					store.problems,
+					(now) => Object.hasOwn(now, held.thing),
+					within("the provider's problem", context),
+				);
+				assert.equal(problem[held.thing]?.problem.kind, "failed");
+				// Availability is the plain status: no call, no command, the provider still offered.
+				const auth = await inUse.provider(held).auth.apiKey!.check!({
+					ctx: { env: async () => undefined, fileExists: async () => false },
+					signal: new AbortController().signal,
+				});
+				assert.deepEqual(auth, { type: "api_key" });
+				await store.setKeyValue(
+					{ provider: held.thing, keyValue: "!echo fixed", revision: failed.revision },
+					context,
+				);
+				const second = await ask(model);
+				assert.equal(second.stopReason, "stop", second.errorMessage);
+				assert.equal(code.seen.at(-1)?.apiKey, "fixed");
+				assert.equal(Object.hasOwn(store.problems.value, held.thing), false, "its problem cleared");
+			},
+		);
+	});
+
+	it("a change of a definition its summary doesn't show: the next request goes with the new definition and its auth", async () => {
+		await requesting(
+			(models) => models[0]!,
+			async ({ held, store, code, ask }) => {
+				const model = (await held.ref.models.watch(context)).value.rows[0]!.model;
+				await store.setKeyValue({ provider: held.thing, keyValue: "!echo k1", revision: NO_CONFIG }, context);
+				assert.equal((await ask(model)).stopReason, "stop");
+				const config = await store.configs.one.page({ provider: held.thing }, 1, context);
+				await store.setOverride({ provider: held.thing, owner: true, model, patch: { maxTokens: 1234 } }, context);
+				assert.notEqual(config.items[0]?.revision, undefined);
+				const answer = await ask(model);
+				assert.equal(answer.stopReason, "stop", answer.errorMessage);
+				assert.equal(code.sent.at(-1)?.maxTokens, 1234, "the new definition");
+				assert.equal(code.seen.at(-1)?.apiKey, "k1", "with its auth");
+			},
+		);
+	});
+
+	it("a route change while its key's command runs: the command stopped, the request sent once more to the new address", async () => {
+		await requesting(
+			(models) => models[0]!,
+			async ({ held, store, code, dir, ask, wrote }) => {
+				const model = (await held.ref.models.watch(context)).value.rows[0]!.model;
+				await store.setKeyValue(
+					{ provider: held.thing, keyValue: slowKey(dir, "k"), revision: NO_CONFIG },
+					context,
+				);
+				const pending = ask(model);
+				await wrote("started");
+				const pid = Number(await readFile(join(dir, "started"), "utf8"));
+				await store.setConnection(
+					{ provider: held.thing, owner: true, patch: { baseUrl: "https://proxy.example/v1" } },
+					context,
+				);
+				await eventually(
+					async () => alive(pid),
+					(running) => !running,
+				);
+				await writeFile(join(dir, "ready"), "");
+				const answer = await pending;
+				assert.equal(answer.stopReason, "stop", answer.errorMessage);
+				assert.equal(code.sent.at(-1)?.baseUrl, "https://proxy.example/v1");
+				assert.equal(code.seen.at(-1)?.apiKey, "k");
+			},
+		);
+	});
+
+	it("a model removed while its key's command runs: the request ends, nothing sent", async () => {
+		await requesting(
+			() => own.model("mine"),
+			async ({ held, store, code, dir, ask, wrote }) => {
+				await store.setModel(
+					{ provider: held.thing, owner: true, model: own.model("mine"), definition: { id: "mine" } },
+					context,
+				);
+				await store.setKeyValue(
+					{ provider: held.thing, keyValue: slowKey(dir, "k"), revision: await revisionOf(held.thing) },
+					context,
+				);
+				const pending = ask(own.model("mine"));
+				await wrote("started");
+				await store.setModel(
+					{ provider: held.thing, owner: true, model: own.model("mine"), definition: null },
+					context,
+				);
+				await writeFile(join(dir, "ready"), "");
+				const answer = await pending;
+				assert.equal(answer.stopReason, "error");
+				assert.equal(code.sent.length, 0, "nothing sent");
+			},
+		);
+	});
+
+	it("Use taken back while its key's command runs: no auth, the command stopped", async () => {
+		await requesting(
+			(models) => models[0]!,
+			async ({ session, held, store, code, dir, ask, wrote }) => {
+				const model = (await held.ref.models.watch(context)).value.rows[0]!.model;
+				await store.setKeyValue(
+					{ provider: held.thing, keyValue: slowKey(dir, "k"), revision: NO_CONFIG },
+					context,
+				);
+				const pending = ask(model);
+				await wrote("started");
+				const pid = Number(await readFile(join(dir, "started"), "utf8"));
+				await s.things.setRole(
+					{
+						workspace: session,
+						thing: held.thing,
+						party: { kind: "agent", session },
+						role: "none",
+						source: BY,
+						by: BY,
+					},
+					context,
+				);
+				const answer = await pending;
+				assert.equal(answer.stopReason, "error");
+				await eventually(
+					async () => alive(pid),
+					(running) => !running,
+				);
+				assert.equal(code.sent.length, 0, "nothing sent");
+			},
+		);
+	});
+});
+
+/** Model provider `provider`'s configuration revision now (none: `NO_CONFIG`). */
+async function revisionOf(provider: ProviderId) {
+	const store = await s.host.get(ModelProviderStore, {}, context);
+	return (await store.configs.one.page({ provider }, 1, context)).items[0]?.revision ?? NO_CONFIG;
+}
+
+/** Whether process `pid` still runs. */
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Who writes the cases' roles. */
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
