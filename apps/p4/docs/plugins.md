@@ -268,7 +268,7 @@ const DocumentKind = markdownDocumentsPlugin.thing("document", {
 | `override` | where things of the kind are, and which apply (the default, left out, is additive). **Additive** (documents, instructions, logins): any number per place, every one from Pi down applies (a session's agents get every instructions thing on the path, each place's by name, the nearest place last); a place below hides one it doesn't want with Disable here (`hideThing`, Hide's tick: that one is gone there and below, the rest stay; a session keeps only some of its project's rules), a quiet place hides them all. **`override: true`** (coding tools, AGENTS.md files, skills, templates, session defaults: one setting a place may change): one per place (a second make or a move into a place with one is refused, "This place already has one: edit it", and "+ New" offers none there), and the nearest one shown applies; "different here" is Override here (a nearer one, its form starting from the one in effect); Disable here on one from above hides every one of the kind from above there and below (no fallback to one further up: the kind's "nothing", worded by `thingPage`'s `hiddenLine`), showing one again brings it back |
 | `appliesOnlyBelow` | `true` only when its things shape nothing but workspaces made below their place (session defaults: read when a session is made below): none lives where no workspaces are held (a leaf, a session), so `makes` offers none there (no "+ New" row, no Override here), and a make there, a workspace made with one there and a move there are refused (`appliesOnlyBelow`, "This only applies to workspaces made below it, and this place holds none."); one from above still shows there, read only, and can be disabled |
 | `input` | what a make hands over, checked on the server; never a secret |
-| `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }` |
+| `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }`; its fields may take values (and a lock) from the config files through `thingServer`'s `policy.value` (§3, "A seeded kind's values from the files") |
 
 - **One tick lets a party in;** a member no tick gives is there for everyone let in. Put every member under a tick or
   say in a comment why it is plain.
@@ -431,6 +431,28 @@ thingServer(host, DocumentKind, {
 | `made` | after the commit | retried until it succeeds: idempotent; writes rows keyed by its thing, per-workspace rows only as updates of rows still there |
 | `deleted` | after the thing went, or a refused make | retried, safe to repeat; runs again after the calls on the thing that ran beside it (target §22) |
 | `workspaceGone` | a workspace is gone | clears per-workspace data; retried, and runs again after the calls on things held in the workspace that ran beside it |
+
+**A seeded kind's values from the files.** A seeded kind may take its fields' values from `pi.json`'s
+`kinds["<kind>"].value`, and a layer may lock them: `thingServer`'s `policy: { value: { fields, file?, convert?, read,
+apply }, lock?: { withholds } }` (target-api §4, "Device policy: a seeded kind's values and locks"; the recipe "I want my
+seeded kind to take values from pi.json"). `fields` are the stored form, `file` the file's form where it differs (a
+thing named by key, a folder as typed); `convert` resolves a field to its stored form, per field (`converted`,
+`leftOut` with a value-free reason, or `waiting` on a seeded thing not made yet), `read` answers the seed's fields as
+stored, `apply` writes the fields given through the kind's own store writes and answers each (`written`, `overtaken`,
+`failed` with whether a retry helps), never waiting on an effect the same lock gates. The things layer pushes a field
+when the file's value changes (a person's later change stands), and while a lock is requested or in force it refuses
+a divergent write at its commit: **every store write of a value field calls `checkLocks` in `tx.check`**, with the
+field's value before and after, through `policySnapshot(self)` declared in the store's factory:
+
+```ts
+// tools/server.ts (shortened): the factory declares the handle; the write reads `from` in its transaction
+const policy = policySnapshot(self);
+tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]));
+```
+
+An effect acting on the stored values (an upload, a sync, a link) follows `effectsOpen(self, kind)`: it runs only while
+it is open (no lock being applied or held closed) and stops when it closes. A field a lock fixes is read only on the
+kind's own Settings part (`useLockedFields(kind, thing)`), with the lock's words.
 
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.

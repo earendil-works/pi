@@ -672,6 +672,60 @@ Test: `test/things/policy-answers.test.ts` (a blocked thing, a registration chan
 
 See: target [§4](target-api.md), "Device policy: a kind an admin may restrict".
 
+### I want my seeded kind to take values from pi.json
+
+A seeded kind's thing (one per Pi, `seed`) may take its fields' values from the config files, `pi.json`'s
+`kinds["<kind>"].value`, and a layer may lock them (`"lock": true`). The kind says which fields, their stored form,
+how to read and write them; the things layer pushes each field when the file's value changes (a person's later change
+stands until then) and keeps a lock (target §4, "Device policy: a seeded kind's values and locks"):
+
+```jsonc
+// ~/.config/pi/server/default/pi.json
+{ "kinds": { "pi.tools.coding": { "value": { "disabled": ["bash"] }, "lock": true } } }
+```
+
+```ts
+// tools/server.ts (shortened)
+thingServer(host, CodingToolsKind, {
+  implement: ...,
+  policy: {
+    value: {
+      fields: { disabled: Disabled },                            // the stored form
+      // file: { … }                                             // the file's form where it differs (a thing by key)
+      convert: async (_thing, { disabled }) => {                 // per field: converted, leftOut (why) or waiting
+        if (disabled === undefined) return {};
+        if (disabled.kind === "invalid") return { disabled: { kind: "leftOut", why: disabled.why } };
+        return { disabled: { kind: "converted", value: inKindOrder(disabled.value as CodingTool[]) } };
+      },
+      read: async (thing, ctx) => ({ disabled: await storedDisabled(thing, ctx) }),
+      apply: async (thing, { disabled }, ctx) => {               // through the kind's own store writes
+        if (disabled === undefined) return {};
+        await (await ctx.get(CodingToolsStore, {})).set({ codingTools: thing, disabled: [...disabled] }, ctx);
+        return { disabled: { kind: "written" } };
+      },
+    },
+    lock: { withholds: ["edit"] },                               // ticks taken out of every rung while in force
+  },
+});
+```
+
+- **Every store write of a value field checks the lock in its commit**, with the field's value before and after:
+  `tx.check(() => checkLocks(policy, Kind.name, thing, [{ field, from, to }]))`, `policy = policySnapshot(self)`
+  declared in the store's factory. A document write moves to `self.tx` + `tx.draft` to read `from`.
+- **`apply` never waits on an effect the same lock gates** (a pass, an upload): it writes the switch and answers.
+- **Effects follow the lock:** an effect acting on the stored values runs only while `effectsOpen(self, Kind.name)` is
+  open and stops when it closes (backup's uploads, Radius's sync and link).
+- **The page:** a field a lock fixes is read only on the kind's Settings part, `useLockedFields(Kind.name, thing)`,
+  with the lock's words (`thingsMessages`' `policyLocked`); the things plugin draws the 🔒 line on the seed itself.
+- `lock.withholds` non-empty is a whole-switch lock (every field fixed); empty, only the fields the files set. A kind
+  that takes values but no lock (session defaults) leaves `lock` out.
+
+Test: `test/things/policy-push.test.ts` (pushes, locks, records and removals through a real config reader), your
+kind's `policy.value` hooks through `valueHooksOf` (`test/things/kind-server.ts`), and a lock through the real file
+(`lockedOn`, `heldClosedOn`).
+
+See: target [§4](target-api.md), "Device policy: a seeded kind's values and locks"; [plugins.md](plugins.md) §3.
+
 ### I want to tell holders something happened: events
 
 An event is a fire-and-forget member: nothing is stored, a holder not listening misses it. Every caller's object hands

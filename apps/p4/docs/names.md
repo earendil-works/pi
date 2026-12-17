@@ -52,6 +52,10 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | device policy | the admin's `pi.json` (the strongest config layer); what restricts kinds, with the organization's later | admin config |
 | restriction | a device policy's `make`, `allow` or `deny` for a kind or an interface (`policy.restrict`) | rule, ban |
 | blocked | a thing the installed policy holds back (`Block`): no answer, a manager's bare row with the reason | disabled, forbidden |
+| value from a file | a seeded kind's field a config layer's `kinds` entry sets (`kinds["<kind>"].value`), pushed to Pi's seed when the file's value changes | setting from a file, override |
+| lock | a config layer's `lock: true` on a seeded kind: its fields fixed, a divergent write refused at the commit, the withheld ticks out while it is in force; released (the Pi's own) or held closed (device policy's) when it can't apply | pin, freeze |
+| being applied | a lock requested and not in force yet: the seed held back from everyone but server code until the store reads the locked values ("Being applied") | pending, syncing |
+| default from pi.json | a value from a file without a lock: the Settings face says "Default from pi.json: <fields>", and a person's later change stands until the file's value changes | preset |
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
 | mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
