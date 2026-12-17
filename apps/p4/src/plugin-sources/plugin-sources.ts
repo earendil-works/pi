@@ -520,7 +520,7 @@ export class SourcesBase implements PluginSources {
 		// A link something else occupies wasn't made: nothing of its source runs, and no pending target is promoted.
 		const blocked = new Set<PluginSourceKey>();
 		for (const name of converged.occupied) {
-			this.#log(`plugin sources: ${join(root, name)} is no link of p4's: its source isn't linked`);
+			this.#log(`plugin sources: ${join(root, name)} is no link of Pi Roam's: its source isn't linked`);
 			const view = this.#list.byLink(name);
 			if (view !== undefined) blocked.add(view.source);
 		}
