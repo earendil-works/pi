@@ -1,0 +1,266 @@
+// The agents' `move` and `preview-move` tools (`move-tool.ts`) on a real session's worker with a faux model, called
+// from scripts: a place (the places test plugin's workspace) moved from one place where the agents are Editors into
+// another, its report read first and answered again by the move (a document and a person that came only from the old
+// place); the agents' own session moved into a place, their work going on after it; a document a person made in their
+// session moved into a place. Each call's details carry the name read before the move. Refused: no Move in `to` (for a
+// workspace and a thing), no Move where it is, a `to` or a workspace they have no role in (one refusal, existing or
+// not), a thing they can't reach (one refusal), a move into itself (the move's own check, through the report), and a
+// call naming neither or both of `workspace` and `thing`. Mutation rules: `test/things/mutations.ts` (`MOVE`).
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	Place,
+	person,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	type TestHarness,
+	type TestServer,
+	type TestThings,
+	testHarness,
+	testServer,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
+import { MOVE_TOOL } from "../move-card.ts";
+import { thingsExtension } from "./world.ts";
+
+/** The markdown documents plugin's folder: the documents a move takes or carries. */
+const DOCUMENTS = fileURLToPath(new URL("../../markdown-documents/", import.meta.url));
+
+let t: TestServer;
+let h: TestHarness;
+let owner: Awaited<ReturnType<typeof machineOwner>>;
+let pi: WorkspaceId;
+let store: TestThings;
+
+before(async () => {
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
+	owner = await machineOwner(t, context);
+	h = await testHarness(t, { plugins: [DOCUMENTS, TEST_PLACES] }, context);
+	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	store = await thingsStore(t.host, context);
+});
+
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+const by = () => ({ kind: "person", person: owner.person }) as const;
+
+/** Harness `harness`'s session's agents as a party. */
+const agentsOf = (harness: TestHarness) => ({ kind: "agent", session: sessionOf(harness.workspace) }) as const;
+
+/** A place named `name` right below `parent`, made by the owner. */
+const place = (parent: WorkspaceId, name: string) =>
+	t.host.root(
+		async (ctx) =>
+			(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: parent, name, input: {}, by: by() }, ctx))
+				.workspace,
+		context,
+	);
+
+/** Gives harness `harness`'s agents role `role` at `workspace`. */
+const give = (workspace: WorkspaceId, role: "editor" | "viewer", harness: TestHarness = h) =>
+	store.setRole({ workspace, party: agentsOf(harness), role, source: by(), by: by() }, context);
+
+/** A place right below Pi where the session's agents have role `role`. */
+async function placeWithAgents(name: string, role: "editor" | "viewer"): Promise<WorkspaceId> {
+	const made = await place(pi, name);
+	await give(made, role);
+	return made;
+}
+
+/** A document named `name` made by the owner in `workspace`. */
+const ownersDocument = (workspace: WorkspaceId, name: string) =>
+	t.host.root(
+		async (ctx) =>
+			(await makeThing(await ctx.get(Things, {}), DocumentKind, { workspace, name, input: {}, by: by() }, ctx))
+				.thing,
+		context,
+	);
+
+/** The workspace `workspace` lives right below now. */
+const parentOf = async (workspace: WorkspaceId) => (await store.workspace(workspace, context))?.parent;
+
+/** The workspace thing `thing` lives in now. */
+const homeOf = async (thing: ThingId) => (await store.placeOf(thing, context))?.workspace;
+
+/** Runs `code` as a script of `harness`'s agents' next turn: its result's JSON value. */
+async function script(code: string, harness: TestHarness = h): Promise<Record<string, unknown>> {
+	harness.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await harness.ask("go", context)).status, "done");
+	const { isError, text } = harness
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!;
+	assert.equal(isError, false, text);
+	return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+}
+
+describe("move from a script", () => {
+	it("moves a place into another, reading first what it takes, and answers what it took", async () => {
+		const from = await placeWithAgents("From", "editor");
+		const into = await placeWithAgents("Into", "editor");
+		const moved = await place(from, "Moved");
+		await ownersDocument(from, "Lost");
+		const bob = await person(t, { name: "Bob", in: [from] }, context);
+		const answers = await script(`
+			const preview = await tools.pi__things__workspace__preview_move({ workspace: "${moved}", to: "${into}" });
+			const move = await tools.pi__things__workspace__move({ workspace: "${moved}", to: "${into}" });
+			return { preview, move };
+		`);
+		const preview = answers.preview as Record<string, unknown>;
+		const lost = preview.things as { readonly name: string; readonly kind: string }[];
+		const parties = preview.parties as { readonly name: string }[];
+		assert.deepEqual(
+			lost.map(({ name, kind }) => ({ name, kind })),
+			[{ name: "Lost", kind: "pi__markdown_documents__document" }],
+			"the document at From is lost",
+		);
+		assert.equal(
+			parties.length + (preview.unseenParties as number),
+			1,
+			`${bob.name}, present only through From, loses it`,
+		);
+		assert.deepEqual(
+			answers.move,
+			{ moved: true, report: preview, groupUses: { roles: 0, invites: 0 } },
+			"the move answers the report it read",
+		);
+		assert.equal(await parentOf(moved), into);
+	});
+
+	it("moves its own session into a place, and its work goes on", async () => {
+		const own = await testHarness(t, { plugins: [TEST_PLACES] }, context);
+		try {
+			const project = await place(pi, "Project");
+			// Move at the session's parent (Pi) and in the place, as an Admin's agents would have.
+			await give(pi, "editor", own);
+			await give(project, "editor", own);
+			const moved = await script(
+				`return await tools.pi__things__workspace__move({ workspace: "${own.workspace}", to: "${project}" });`,
+				own,
+			);
+			assert.equal(moved.moved, true);
+			assert.equal(await parentOf(own.workspace), project);
+			const after = await script(
+				`return { rows: (await tools.pi__things__workspace__workspaces({})).length };`,
+				own,
+			);
+			assert.ok((after.rows as number) > 0, "the agents work on after the move");
+		} finally {
+			await own.close(context);
+		}
+	});
+
+	it("moves a document a person made in the session into a place", async () => {
+		const shelf = await placeWithAgents("Shelf", "editor");
+		const plan = await ownersDocument(h.workspace, "Plan");
+		const answer = await script(
+			`return await tools.pi__things__workspace__move({ thing: "${plan}", to: "${shelf}" });`,
+		);
+		assert.deepEqual(answer, { moved: true });
+		assert.equal(await homeOf(plan), shelf);
+	});
+
+	it("writes the moved thing's and place's names, read before, as the calls' details", async () => {
+		const shelf = await placeWithAgents("Cupboard", "editor");
+		const crate = await place(shelf, "Crate");
+		const box = await placeWithAgents("Box", "editor");
+		const note = await ownersDocument(h.workspace, "Note");
+		const extension = await thingsExtension(h.host, context);
+		const tool = extension.tools!.find(({ name }) => name === MOVE_TOOL)!;
+		const written: unknown[] = [];
+		// The one part of a tool call's api `move` uses: its details.
+		const api = {
+			details: async (value: unknown) => {
+				written.push(value);
+			},
+		};
+		const run = (args: Record<string, unknown>) =>
+			tool.execute(args as never, api as never, withChordHost(h.host, context));
+		await run({ thing: note, to: shelf });
+		await run({ workspace: crate, to: box });
+		assert.deepEqual(written, [
+			{ name: "Note", moved: "thing" },
+			{ name: "Crate", moved: "workspace" },
+		]);
+	});
+
+	it("refuses no Move in `to` or where it is, what it can't reach, a move into itself, and a call not naming one", async () => {
+		const outer = await placeWithAgents("Outer", "editor");
+		const mine = await place(outer, "Mine");
+		const inner = await place(mine, "Inner");
+		const viewed = await placeWithAgents("Viewed", "viewer");
+		const below = await place(viewed, "Below");
+		const there = await ownersDocument(viewed, "There");
+		const unseen = await place(pi, "Unseen");
+		const elsewhere = await ownersDocument(unseen, "Elsewhere");
+		const doc = await ownersDocument(h.workspace, "Doc");
+		const why = await script(`
+			const why = (call) => call.then(() => "moved", (e) => e.message);
+			const move = tools.pi__things__workspace__move;
+			return {
+				placeNoMoveTo: await why(move({ workspace: "${inner}", to: "${viewed}" })),
+				previewNoMoveTo: await why(tools.pi__things__workspace__preview_move({ workspace: "${inner}", to: "${viewed}" })),
+				thingNoMoveTo: await why(move({ thing: "${doc}", to: "${viewed}" })),
+				placeNoMove: await why(move({ workspace: "${below}", to: "${mine}" })),
+				thingNoMove: await why(move({ thing: "${there}", to: "${mine}" })),
+				toAway: await why(move({ workspace: "${inner}", to: "${unseen}" })),
+				toGone: await why(move({ workspace: "${inner}", to: "w_nothing" })),
+				placeAway: await why(move({ workspace: "${unseen}", to: "${mine}" })),
+				thingAway: await why(move({ thing: "${elsewhere}", to: "${mine}" })),
+				thingGone: await why(move({ thing: "t_nothing", to: "${mine}" })),
+				intoItself: await why(move({ workspace: "${mine}", to: "${inner}" })),
+				neither: await why(move({ to: "${mine}" })),
+				both: await why(move({ workspace: "${inner}", thing: "${doc}", to: "${mine}" })),
+			};
+		`);
+		const noMoveTo = (target: string) =>
+			`you may not move ${target} into ${viewed}: your role there gives no Move (ask a person)`;
+		assert.deepEqual(
+			[why.placeNoMoveTo, why.previewNoMoveTo, why.thingNoMoveTo],
+			[noMoveTo(inner), noMoveTo(inner), noMoveTo(doc)],
+			"no Move in `to` refused",
+		);
+		assert.match(
+			String(why.placeNoMove),
+			new RegExp(`^you may not move ${below}: your role where it lives gives no Move`),
+		);
+		assert.match(
+			String(why.thingNoMove),
+			new RegExp(`^you may not move ${there}: your role where it lives gives no Move`),
+		);
+		const noPlace = (workspace: string) =>
+			`${workspace} is no place you have a role in (pi__things__workspace__workspaces lists them)`;
+		assert.deepEqual(
+			[why.toAway, why.toGone, why.placeAway],
+			[noPlace(unseen), noPlace("w_nothing"), noPlace(unseen)],
+			"a place without a role is one refusal",
+		);
+		assert.match(String(why.thingAway), new RegExp(`^${elsewhere} is no thing living at a place that you can reach`));
+		assert.equal(why.thingGone, String(why.thingAway).replace(elsewhere, "t_nothing"));
+		assert.match(String(why.intoItself), /can't move into itself or below it/);
+		assert.deepEqual(
+			[why.neither, why.both].map((text) => /exactly one of `workspace`/.test(String(text))),
+			[true, true],
+		);
+		assert.deepEqual(
+			[await parentOf(inner), await parentOf(below), await parentOf(mine), await homeOf(doc), await homeOf(there)],
+			[mine, viewed, outer, h.workspace, viewed],
+		);
+	});
+});

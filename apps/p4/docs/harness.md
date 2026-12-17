@@ -19,9 +19,8 @@ In `plugins/harness/`: `contract.ts` (`ConversationKey`, `Location`, `ModelChoic
 `SessionHarness`; `SessionSettings.main`, the main conversation A names, target §9 "Who is main"; and what a kind gives
 the agent, from `harness-part.ts` (what a part and a tool are made of): `thingHarness` and its parts' registries (`thing-harness.ts`), `thingTools` and
 `KindTools` (`thing-tools.ts`), `SessionObjects`, `defineTool`, `getThing`, `makeAsAgents`), the agents' things tools
-(`agent-tools.ts`, `open-tool.ts`, `rename-tool.ts`, `remove-tool.ts`, `archive-tool.ts` (`parent-move.ts`: a
-workspace's parent with Move): the extension `pi.harness.things`, its cards in
-`web.tsx`), `shown-things.ts` (what the agents show the people viewing the session: the worker's `Shows`, which `open`
+(`agent-tools.ts`, `open-tool.ts`, `rename-tool.ts`, `remove-tool.ts`, `archive-tool.ts`, `move-tool.ts`
+(`parent-move.ts`: a workspace's parent with Move): the extension `pi.harness.things`, its cards in `web.tsx`), `shown-things.ts` (what the agents show the people viewing the session: the worker's `Shows`, which `open`
 emits on and any part may, re-exposed as `ShownThings { session }`'s event, which the coding app's session frame
 holds and opens in its area), `tool-allowlist.ts`
 (a subagent's tools allowlist as its Durable tools filter), `runtime.ts` (open, ready, resume, submit, end), `agent-parts.ts` and `installs.ts` (calling parts,
@@ -155,10 +154,12 @@ function edit() {
   interface (`toolsIn`): any such tool the kind's extension or its interface's installs makes it one, `thingTools`'
   verbs and a part's own `tools` alike (the model providers' `models` comes from the interface-wide part, so every
   provider row has `toolsIn: "pi__providers__model_provider"`).
-- **No rename, remove or archive tool per kind:** the harness's things tools' `pi__things__workspace__rename({ name,
-  workspace?, thing? })` and `__remove({ thing?, workspace? })` rename and delete the session (rename only), a place, or
-  a thing living at a place, for every kind, and `__archive({ workspace })` and `__restore({ workspace })` archive a
-  place and bring it back by its id alone (target §6); a kind's tools leave them to it.
+- **No rename, remove, archive or move tool per kind:** the harness's things tools' `pi__things__workspace__rename({
+  name, workspace?, thing? })` and `__remove({ thing?, workspace? })` rename and delete the session (rename only), a
+  place, or a thing living at a place, for every kind, `__archive({ workspace })` and `__restore({ workspace })` archive
+  a place and bring it back by its id alone, and `__move({ to, workspace?, thing? })` moves a place (the session or one
+  above it too) or a thing living at a place into `to`, its report read first with `__preview_move({ workspace, to })`
+  (target §6); a kind's tools leave them to it.
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
   | Parameter | Source |

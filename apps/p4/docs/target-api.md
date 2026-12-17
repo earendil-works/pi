@@ -1672,6 +1672,25 @@ or a thing; removing a place or a thing."):
   is live, inside an archived one (its archive brings it back), gone or never theirs. Answer `{ archived: true }` and
   `{ restored: true }`; the name, read before the write, is the call's details (`{ name }`). Their cards are the
   transcript's normal ones: "Archived a place", "Restored a place".
+- **`pi__things__workspace__move({ to, workspace?, thing? })`** and **`__preview_move({ workspace, to })`**: move, as
+  the agents, a workspace with everything in it (`workspace`) through its parent's `Workspace.moveWorkspace`, or a
+  thing living at a place (`thing`; where it lives found by `ThingPlace`) through `to`'s `Workspace.moveThing`, into
+  `to` (section 8, "Moving a workspace"), as a person does with the Move dialog; exactly one of `workspace` and `thing`,
+  else the call is invalid. Their role decides: the Move tick where it is (a workspace's parent) and in `to`. Unlike
+  removing and archiving, a move may take the agents' own session or a place on its path: the subtree keeps its ids,
+  transcripts and the role rows written in it, so their work goes on, and what they lose from above is what the report
+  says. A workspace or a `to` they aren't present at is one refusal ("… is no place you have a role in"), a thing they
+  can't reach where it lives another, each naming no place beyond the id given; Pi has no parent; no Move where it is
+  ("you may not move …: your role where it lives gives no Move") or in `to` ("you may not move … into …: your role
+  there gives no Move") is refused as such; the rest the move's own check refuses (a leaf, itself or below it). For a
+  workspace, `MovePreview`'s report is read first (refused exactly as the move would be) and given in the agents'
+  words: lost things with their kinds' agent forms, lost parties as `{ party, name, role }`, each choice's `what` as
+  `<namespace>:<key>` of its message (the worker has no other plugin's catalog). `__preview_move` (a read) answers
+  that report alone, moving nothing; `move` answers `{ moved: true, report, groupUses }` (`groupUses` the commit's
+  count), a thing's `{ moved: true }`. The description has the agent read the preview first and, when it takes
+  anything, tell the person and ask before moving. The kinds' move options (`moveOption`, the dialog's) are not run: a
+  moved session keeps its location and model. The name, read before the move, is the call's details (`{ name, moved:
+  "thing" | "workspace" }`). Its card is the transcript's normal one: "Moved a thing" or "Moved a place".
 - **Every field is described where the model reads it:** both tools' parameters and rows carry a description per
   field in their schemas (`described(schema, text)`, `/v1`), which code mode renders beside each field's type in the
   declaration `api()` shows (`role: … /* Your effective role at this workspace */`).

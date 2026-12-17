@@ -1,7 +1,9 @@
-// A workspace's parent with Move, as the agents: what the `remove` and `archive` tools act through
-// (`Workspace.removeWorkspace`, `Workspace.archiveWorkspace`). Never the agents' own session or a place on its path; a
-// workspace they aren't present at is no place for them (one refusal, existing or not), and the parent's Move is
-// theirs or the act is refused, naming the fix.
+// A workspace's parent with Move, as the agents: what the `remove`, `archive` and `move` tools act through
+// (`Workspace.removeWorkspace`, `Workspace.archiveWorkspace`, `Workspace.moveWorkspace`). Removing and archiving never
+// take the agents' own session or a place on its path (`parentMove`: their work would end); a move may (`parentWithMove`:
+// the subtree keeps its ids and the rows written in it, so their work goes on). A workspace they aren't present at is no
+// place for them (one refusal, existing or not), Pi has no parent, and the parent's Move is theirs or the act is
+// refused, naming the fix.
 
 import {
 	type Ctx,
@@ -20,10 +22,17 @@ import { noPlace } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 
 /** What the agents do to a workspace through its parent, as the refusals name it. */
-export type ParentAct = "remove" | "archive" | "restore";
+export type ParentAct = "remove" | "archive" | "restore" | "move";
 
-/** A workspace's parent's `Workspace` with Move, and the workspace's name (read before the act, for its card). */
-export type ParentMove = { readonly move: WithTicks<typeof Workspace, ["move"]>; readonly name: string };
+/**
+ * A workspace's parent's `Workspace` with Move, the parent's id, and the workspace's name (read before the act, for its
+ * card).
+ */
+export type ParentMove = {
+	readonly move: WithTicks<typeof Workspace, ["move"]>;
+	readonly parent: WorkspaceId;
+	readonly name: string;
+};
 
 /**
  * Workspace `workspace`'s parent with Move, as the agents, to `act` on it; never `session` or a place on its path, nor a
@@ -37,11 +46,23 @@ export async function parentMove(
 ): Promise<ParentMove> {
 	const own = await located(session, undefined, ctx);
 	if (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath(act);
+	return parentWithMove(workspace, act, ctx);
+}
+
+/**
+ * Workspace `workspace`'s parent with Move, as the agents, to `act` on it, on their own session's path too; never a
+ * workspace they aren't present at, nor Pi.
+ */
+export async function parentWithMove(
+	workspace: WorkspaceId,
+	act: ParentAct,
+	ctx: Ctx<P4Principal>,
+): Promise<ParentMove> {
 	const answer = await located(workspace, undefined, ctx);
 	if (answer?.kind !== "ready" || answer.placement !== "workspace" || !answer.row.present) throw noPlace(workspace);
-	// Pi has no parent: it is on every session's path, refused above.
-	const parent = answer.path.at(-2)!;
-	return { move: await moveAt(parent.workspace, workspace, act, ctx), name: answer.row.name };
+	const parent = answer.path.at(-2)?.workspace;
+	if (parent === undefined) throw topless(act);
+	return { move: await moveAt(parent, workspace, act, ctx), parent, name: answer.row.name };
 }
 
 /** Workspace `parent`'s `Workspace` with Move, as the agents, to `act` on `target` there; else the refusal. */
@@ -69,6 +90,11 @@ export async function located(
 /** The refusal of `act` where the agents' role gives no Move. */
 export function mayNot(act: ParentAct, target: string): Error {
 	return forbidden(`you may not ${act} ${target}: your role where it lives gives no Move (ask a person)`);
+}
+
+/** The refusal of `act` on Pi, which lives in no place. */
+function topless(act: ParentAct): Error {
+	return forbidden(`you can't ${act} Pi: it is the top of every place`);
 }
 
 /** The refusal of `act` on the agents' own session or a place on its path. */

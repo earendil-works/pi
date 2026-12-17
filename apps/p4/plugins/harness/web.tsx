@@ -5,6 +5,7 @@ import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ARCHIVE_CARD, ARCHIVE_TOOL, RESTORE_CARD, RESTORE_TOOL } from "./archive-card.ts";
 import { HANDOFF_CARD } from "./handoff-card.ts";
 import { messages } from "./messages.ts";
+import { MOVE_CARD, MOVE_TOOL } from "./move-card.ts";
 import { OPEN_CARD } from "./open-card.tsx";
 import { OPEN_TOOL } from "./open-shown.ts";
 import { HISTORY_HANDOFF_TOOL } from "./own.ts";
@@ -19,4 +20,5 @@ export default defineFacet((_host, self) => {
 	toolCard(self, REMOVE_TOOL, REMOVE_CARD);
 	toolCard(self, ARCHIVE_TOOL, ARCHIVE_CARD);
 	toolCard(self, RESTORE_TOOL, RESTORE_CARD);
+	toolCard(self, MOVE_TOOL, MOVE_CARD);
 });

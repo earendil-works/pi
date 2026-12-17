@@ -8,6 +8,8 @@
 // where they have none, inert (named, nothing else); `open` shows a thing to the people viewing the session
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
 // or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
+// `move` moves a workspace or a thing to another place, `preview-move` reads what a workspace's move would take
+// (`move-tool.ts`);
 // `ask`, `requests` and `withdraw` handle this session's questions for people (`request-tools.ts`);
 // the section `where` says where the session is and what the agents may make there
 // with a make tool the model can use. Every field of an answer is described in its schema
@@ -76,6 +78,7 @@ import { archiveTool, restoreTool } from "./archive-tool.ts";
 import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
+import { moveTool, previewMoveTool } from "./move-tool.ts";
 import { openTool } from "./open-tool.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
@@ -208,7 +211,8 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					description:
 						"What you can reach: things here and from above, and the workspaces you have a role in; " +
 						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-						"place or a thing; archiving and restoring a place; asking people questions in this session and checking their status.",
+						"place or a thing; archiving and restoring a place; moving a place or a thing to another place; asking " +
+						"people questions in this session and checking their status.",
 				},
 				tools: [
 					things(session),
@@ -218,6 +222,8 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					removeTool(session),
 					archiveTool(session),
 					restoreTool(),
+					moveTool(),
+					previewMoveTool(),
 					...requestTools(session),
 				],
 				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none

@@ -3528,6 +3528,36 @@ const ARCHIVE: readonly Mutation[] = [
 	},
 ];
 
+/** The agents' `move` and `preview-move` tools (`move-tool.ts`, `parent-move.ts`). */
+const MOVE_TOOL = "plugins/harness/test/move-tool.test.ts";
+
+const MOVE: readonly Mutation[] = [
+	{
+		rule: "move needs Move in `to`",
+		file: "plugins/harness/move-tool.ts",
+		find: "\tif (move === undefined) {\n",
+		replace: "\tif (move === null) {\n",
+		tests: [MOVE_TOOL],
+		fails: "no Move in `to` refused",
+	},
+	{
+		rule: "move needs Move where the thing lives",
+		file: "plugins/harness/move-tool.ts",
+		find: '\tawait moveAt(from, thing, "move", ctx);\n',
+		replace: "",
+		tests: [MOVE_TOOL],
+	},
+	{
+		rule: "move and preview-move read the move's report under its own check",
+		file: "plugins/harness/move-tool.ts",
+		find: "\tconst preview = await ctx.get(MovePreview, { parent: parent.parent, workspace, to });\n\treturn { ...parent, report: taken(preview.report.value) };",
+		replace:
+			"\treturn { ...parent, report: taken({ things: [], unseenThings: 0, parties: [], unseenParties: 0, groupUses: { roles: 0, invites: 0 }, choices: [], archivedLeftOut: false }) };",
+		tests: [MOVE_TOOL],
+		fails: "the document at From is lost",
+	},
+];
+
 /** `RolePlaces` with `activity`: each row's made, touched and attention, live (`role-places.ts`). */
 const ROLE_PLACES_ACTIVITY: readonly Mutation[] = [
 	{
@@ -7900,6 +7930,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...RENAME,
 	...REMOVE,
 	...ARCHIVE,
+	...MOVE,
 	...ROLE_PLACES_ACTIVITY,
 	...KEPT,
 	...PEOPLE,
