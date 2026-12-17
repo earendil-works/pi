@@ -244,6 +244,10 @@ served, a start that dies before it serves is started again, the same command li
 disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1); starting it
 again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones (`FAILED_STARTS`,
 `ServerRuntime.failedStarts`): `p4 status`' "failed starts" row and the agents' restart answer say them, with the log.
+A plugin that isn't required and fails at the start (on the server, or in the page's first build) is left out and
+told once to the log (`plugin_failed`: `p4: plugin_failed: pi.ssh on the server: <lines>`, by its manifest's name);
+the status's `failing` names the plugins failing now on the server and in the page, and `p4 start`, `p4 restart` and
+`p4 status` print it with the log's path (`failing: pi.ssh (the Plugins page, or …/server.log)`) while it isn't empty.
 
 **The start result** (`src/start-result.ts`). A server tells its supervisor over IPC `{ kind: "listening", port }` once
 it listens (the picked port kept first: only that message counts as served) or `{ kind: "start-failed", failure }`

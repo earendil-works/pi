@@ -70,6 +70,8 @@ export type ServerStatus =
 			readonly applying: { readonly on: string; readonly since: EpochMs } | null;
 			/** The starts that died before this one served (`ServerRuntime.failedStarts`). */
 			readonly failedStarts: readonly FailedStart[];
+			/** The plugins failing now on the server and in the page, by manifest name (a folder without one by its path). */
+			readonly failing: readonly string[];
 	  };
 
 /** What the server answers a `command`, or a request it does not know. */
@@ -661,7 +663,9 @@ function isServerAnswer(value: unknown): value is ServerAnswer {
 				(answer.port as number) > 0 &&
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
-				typeof answer.startedAt === "number"
+				typeof answer.startedAt === "number" &&
+				Array.isArray(answer.failing) &&
+				answer.failing.every((name: unknown) => typeof name === "string")
 			);
 		case "answer":
 			return Object.hasOwn(answer, "value");

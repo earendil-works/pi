@@ -608,6 +608,29 @@ export default defineFacet((host) => {
 		assert.deepEqual(after, { kind: "answered", answer: { kind: "answer", value: "family" } });
 	});
 
+	it("starts with a plugin of its own that fails, saying it fails by its manifest's name with the log, in status too, and no more once fixed and applied", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const own = join(piDirsIn(home).config, "plugins");
+		// Its folder's name unlike its manifest's: the line names the manifest's.
+		await written(join(own, "broken-folder", "plugin.json"), manifestOf("p4-test-broken"));
+		const facet = join(own, "broken-folder", "server.ts");
+		await written(facet, 'throw new Error("broken at evaluation");\nexport default {};\n');
+		const line = `failing: p4-test-broken (the Plugins page, or ${serverLog(piDirsIn(home).state)})`;
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		assert.ok(started.out.includes(line), started.out);
+		const status = await p4("status");
+		assert.match(status.out, /^\s+failing\s+p4-test-broken \(the Plugins page, or /m, status.out);
+		await written(
+			facet,
+			'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+		);
+		const applied = await p4("apply");
+		assert.equal(applied.code, 0, applied.out);
+		const fixed = await p4("status");
+		assert.ok(!fixed.out.includes("failing"), fixed.out);
+	});
+
 	// Astra, review of the config paths: under umask 000 the server made the shared plugin root 0777, and every other
 	// Pi's start then refused it.
 	it("makes a missing plugin root private under the user's own folder, whatever the umask", async (t) => {

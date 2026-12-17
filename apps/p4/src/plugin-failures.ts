@@ -34,13 +34,17 @@ import { FollowedValue } from "./followed-value.ts";
 type SessionEntry = { readonly incarnation: WorkerIncarnation; readonly shown: HostFailures };
 
 /** A base host: the server or its page. */
-type BaseHost = "server" | "web";
+export type BaseHost = "server" | "web";
+
+/** Told each base host's start failures once: the server's load, the page's first set of builds. */
+export type StartFailureReport = (host: BaseHost, failed: FailedPlugin) => void;
 
 /** The base hosts' identities, as `failures` shows them. */
 const BASE: Readonly<Record<BaseHost, RunningHost>> = { server: { kind: "server" }, web: { kind: "web" } };
 
 /** Each running host's current failures. */
 export class PluginFailures {
+	readonly #report: StartFailureReport;
 	readonly #base = new Map<BaseHost, HostFailures>();
 	/** The sessions' workers by session id, in the order they started. */
 	readonly #sessions = new Map<string, SessionEntry>();
@@ -57,9 +61,27 @@ export class PluginFailures {
 	/** The plugins the owner's pages reported failing to load, by plugin, in the order first reported. */
 	readonly #webLoads = new Map<string, FailedPlugin>();
 
-	/** The server's load report: the plugins it left out. */
+	/** `report`: told each base host's start failures once (the server's log); none by default. */
+	constructor(report: StartFailureReport = () => {}) {
+		this.#report = report;
+	}
+
+	/** The server's load report: the plugins it left out, each told once. */
 	serverStarted(report: LoadReport): void {
-		this.serverReported(failedPlugins(report.failed));
+		const failed = failedPlugins(report.failed);
+		for (const each of failed) this.#report("server", each);
+		this.serverReported(failed);
+	}
+
+	/**
+	 * The plugins failing now on the server and in the page (its builds, and its loads the owner's pages reported), each
+	 * once, server first: what the status's `failing` names.
+	 */
+	failingNow(): readonly string[] {
+		const failing = new Set<string>();
+		for (const host of ["server", "web"] as const)
+			for (const { plugin } of this.#base.get(host)?.failed ?? []) failing.add(plugin);
+		return [...failing];
 	}
 
 	/** The server's complete list of failing plugins (its own array): its entry from now on, if it changed. */
@@ -74,6 +96,7 @@ export class PluginFailures {
 	webStarted(served: readonly string[], failed: FailedPlugin[]): void {
 		if (this.#web !== undefined) return;
 		this.#web = { builds: failed, served: new Set(served) };
+		for (const each of failed) this.#report("web", each);
 		for (const plugin of this.#webLoads.keys()) if (!this.#web.served.has(plugin)) this.#webLoads.delete(plugin);
 		this.#showWeb();
 	}

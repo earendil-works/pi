@@ -19,6 +19,7 @@ describe("an apply that gave no answer", () => {
 			startedAt: epochOf(0),
 			applying: { on: "rollout: workers", since: epochOf(SINCE) },
 			failedStarts: [],
+			failing: [],
 		} as const;
 		assert.equal(
 			applyNotDone("/data", 5 * 60_000, status),

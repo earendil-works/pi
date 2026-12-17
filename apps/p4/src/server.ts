@@ -20,7 +20,6 @@ import {
 	type HostError,
 	invalid,
 	keyedEntries,
-	type PluginFailure,
 	type RegistryTable,
 	type RegistryValue,
 	type Watchable,
@@ -122,7 +121,7 @@ import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSo
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { type FileTurn, PluginChanges } from "./plugin-changes.ts";
-import { PluginFailures } from "./plugin-failures.ts";
+import { type BaseHost, PluginFailures } from "./plugin-failures.ts";
 import { pluginRootsToAvoid } from "./plugin-kit/roots.ts";
 import { scaffoldPlugin } from "./plugin-kit/scaffold.ts";
 import type { PluginPolicy } from "./plugin-policy.ts";
@@ -235,8 +234,18 @@ export type ServerError =
 	| { readonly kind: "host"; readonly error: HostError }
 	| { readonly kind: "http"; readonly error: HttpError }
 	| { readonly kind: "plugins"; readonly error: PluginsError }
-	/** A plugin of a root that is not required failed at the start (its build, evaluation or setup): left out. */
-	| { readonly kind: "plugin_failed"; readonly error: PluginFailure }
+	/**
+	 * A plugin that isn't required failed at the start on the server (its build, evaluation or setup) or in the page's
+	 * first build: left out, told once. `plugin`: its manifest's name (none for a folder without an accepted manifest);
+	 * `path`: its Chord name.
+	 */
+	| {
+			readonly kind: "plugin_failed";
+			readonly host: BaseHost;
+			readonly plugin: PluginName | undefined;
+			readonly path: PluginPath;
+			readonly lines: readonly string[];
+	  }
 	/** A plugin's web facet failed to load in an owner's page (its script threw there): once per new failure. */
 	| { readonly kind: "web_plugin_failed"; readonly error: FailedPlugin }
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
@@ -291,6 +300,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	const { reader } = options.config;
 	const answering: Answering = {
 		status: { kind: "starting" },
+		failing: () => [],
 		host: undefined,
 		runner: undefined,
 		applying: undefined,
@@ -475,7 +485,12 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// Closed before the host: it drains the requests the host's close would seal.
 		closers.push((ctx) => http.close(ctx));
 		// Each running host's current failures, and the last apply's record (read now: the next one's number follows it).
-		const failures = new PluginFailures();
+		// The plugins' rows once they exist: a failure is named by its manifest.
+		let nameOf = (_path: PluginPath): PluginName | undefined => undefined;
+		const failures = new PluginFailures((host, { plugin: path, lines }) =>
+			options.onError({ kind: "plugin_failed", host, plugin: nameOf(path), path, lines }),
+		);
+		answering.failing = () => failures.failingNow().map((path) => nameOf(path as PluginPath) ?? path);
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
 		// Which plugins load: judged at each discovery before Chord installs it. The switches as the start read them: the
@@ -522,6 +537,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		);
 		closers.push(() => plugins.close());
 		excluded = () => new Set(excludedNames(plugins.rows().all));
+		nameOf = (path) => plugins.rows().byPath(path)?.manifest?.name;
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
 		const own = withCancel(withoutAbortSignal(context));
 		closers.push(() => own.cancel(new Error("p4: the server closed")));
@@ -778,7 +794,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const piFile = await reader.attach(PiConfigFile)({ advance: queueFileTurn, end: () => {} }, own.context);
 		closers.push(() => piFile?.detach());
 		queueFileTurn();
-		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);
 		await policyView.start(own.context);
@@ -982,6 +997,8 @@ type Answering = {
 				readonly startedAt: EpochMs;
 				readonly failedStarts: readonly FailedStart[];
 		  };
+	/** The plugins failing now on the server and in the page, by manifest name (a folder without one by its path). */
+	failing: () => readonly string[];
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 	/** The apply path, once made: a status says what an apply in flight waits on. */
@@ -1001,7 +1018,12 @@ async function answer(request: unknown, answering: Answering, context: Context):
 		const own = { pid: process.pid, workers: (await answering.runner?.last(context))?.pids() ?? [] };
 		return answering.status.kind === "starting"
 			? { ...answering.status, ...own }
-			: { ...answering.status, ...own, applying: answering.applying?.waiting ?? null };
+			: {
+					...answering.status,
+					...own,
+					applying: answering.applying?.waiting ?? null,
+					failing: answering.failing(),
+				};
 	};
 	if (kind === "status") return status();
 	if (kind !== "command" || typeof name !== "string") return { kind: "invalid" };

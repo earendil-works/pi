@@ -95,6 +95,7 @@ const RUNNING: Reply<ServerAnswer> = {
 		startedAt: 0 as never,
 		applying: null,
 		failedStarts: [],
+		failing: [],
 	},
 };
 

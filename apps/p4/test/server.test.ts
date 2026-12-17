@@ -353,8 +353,14 @@ describe("the server", () => {
 			"syntax/plugin.json": manifestOf("syntax"),
 			"syntax/server.ts": "export default ((\n",
 		});
-		const failed = errors.flatMap((error) => (error.kind === "plugin_failed" ? [error.error.plugin] : []));
-		assert.deepEqual(failed.sort(), ["broken", "syntax"]);
+		const failed = errors.flatMap((error) =>
+			error.kind === "plugin_failed" ? [[error.host, error.plugin, error.path]] : [],
+		);
+		// Each told once, on the server, by its manifest's name and its Chord name.
+		assert.deepEqual(failed.sort(), [
+			["server", "broken", "broken"],
+			["server", "syntax", "syntax"],
+		]);
 	});
 });
 
@@ -858,8 +864,8 @@ describe("the runner the server uses", () => {
 		const second = defineFacet((_host, self) => self.contribute(WorkerRunners, refusing));
 		const { running, errors } = await workerServer(t, [{ name: "test.runner", facet: second }]);
 		await startOne(running);
-		const conflicts = errors.flatMap(({ kind, error }) =>
-			kind === "host" && error.kind === "registry_conflict" ? [error] : [],
+		const conflicts = errors.flatMap((each) =>
+			each.kind === "host" && each.error.kind === "registry_conflict" ? [each.error] : [],
 		);
 		assert.equal(conflicts.length, 1);
 		assert.equal(conflicts[0]?.registry, WorkerRunners.name);

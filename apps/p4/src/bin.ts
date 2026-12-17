@@ -469,7 +469,14 @@ async function startedServer(
 			supervised,
 			failedStarts: failedStarts(),
 			modelCatalogOrigin: configuredCatalog(),
-			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
+			onError: (error) =>
+				error.kind === "plugin_failed"
+					? reportError(
+							`p4: plugin_failed: ${error.plugin ?? error.path} on the ${error.host === "web" ? "page" : "server"}`,
+							error.lines.join("\n"),
+							context,
+						)
+					: reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
 	);
@@ -581,6 +588,13 @@ function exitCodeOf(end: ServerEnd): number {
 async function start(resolved: PiDirs, port: number | undefined): Promise<void> {
 	const { dataDir, running } = await startedOn(resolved, port);
 	console.log(`p4 on ${dataDir}, port ${running.port}${await opening(dataDir)}`);
+	failingLine(running, resolved.state);
+}
+
+/** Prints which plugins fail now on `running`'s server or page, and where to see why; nothing while none does. */
+function failingLine(running: Running, stateDir: string): void {
+	if (running.failing.length === 0) return;
+	console.log(`failing: ${running.failing.join(", ")} (the Plugins page, or ${serverLog(stateDir)})`);
 }
 
 /** The server of the Pi with the directories `resolved`, started in the background under its supervisor unless it runs. */
@@ -767,6 +781,9 @@ async function status(dirs: PiDirs): Promise<void> {
 		["version", server.version],
 		["started", new Date(server.startedAt).toISOString()],
 		...(server.failedStarts.length === 0 ? [] : [["failed starts", failedText(server.failedStarts)]]),
+		...(server.failing.length === 0
+			? []
+			: [["failing", `${server.failing.join(", ")} (the Plugins page, or ${serverLog(dirs.state)})`]]),
 	];
 	console.log(["running", ...rows.map(([name, value]) => `  ${String(name).padEnd(16)}${value}`)].join("\n"));
 }
@@ -1124,6 +1141,7 @@ async function restore(
 	}
 	const restarted = await untilRestarted({ ...resolved, data: dataDir }, running.startedAt);
 	console.log(`p4 on ${dataDir}, port ${restarted.port}${await opening(dataDir)}`);
+	failingLine(restarted, resolved.state);
 }
 
 /** Where the backup is, as the person answers: a folder on this computer, the owner's Radius account, or a machine. */
