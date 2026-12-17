@@ -9,6 +9,7 @@
 - Added decision and image models to `models.json`: entries declare them with `"type": "classifier"` or `"type": "image"` and their own `api`, on any provider. Every built-in decision and image API serves providers without an implementation of their own, as the chat APIs do; a provider's own implementation still wins. An entry on a built-in API of another model type is rejected instead of becoming a broken model. Older pi versions ignore `type` and add such an entry as a chat model ([#12140](https://github.com/earendil-works/pi/issues/12140))
 - Added `imageModelOverrides` and `classifierModelOverrides` to `models.json` providers: the `modelOverrides` of image and decision models ([#11223](https://github.com/earendil-works/pi/issues/11223))
 - Added `ToolDefinition.directCallError(name, loadout)`: while the tool is active, it gives the error text of the model's direct call of a tool the turn does not have, instead of `Tool <name> not found`
+- When you use the Radius provider, the footer shows `(sub)` for membership credits or `(payg)` for pay-as-you-go credits next to the estimated session cost. The label appears only if the last successful request used the selected model
 
 ### Changed
 

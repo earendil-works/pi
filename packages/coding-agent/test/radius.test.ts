@@ -6,7 +6,9 @@ import { DEFAULT_RADIUS_GATEWAY, getRadiusAllModelsFromConfig } from "@earendil-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
-import { RADIUS_PROVIDER_ID } from "../src/core/radius.ts";
+import { getRadiusCreditPool, RADIUS_PROVIDER_ID } from "../src/core/radius.ts";
+import { createAgentSession } from "../src/core/sdk.ts";
+import { SessionManager } from "../src/core/session-manager.ts";
 import { allowNetwork } from "./test-network-env.ts";
 
 function radiusOAuthCredential(gatewayBaseUrl: string) {
@@ -187,6 +189,23 @@ describe("Radius provider", () => {
 			baseUrl: "http://localhost:8788/v1",
 		});
 		expect(runtime.getProvider("radius-dev")?.name).toBe("Radius (dev)");
+
+		const model = runtime.getModel("radius-dev", "auto")!;
+		const { session } = await createAgentSession({
+			cwd: tempDir,
+			agentDir: tempDir,
+			modelRuntime: runtime,
+			model,
+			sessionManager: SessionManager.inMemory(tempDir),
+		});
+		try {
+			const response = { status: 200, headers: { "x-radius-credit-pool": "payg" } };
+			await session.agent.onResponse!(response, model);
+			expect(getRadiusCreditPool(session, model)).toBe("payg");
+			expect(getRadiusCreditPool(session, { ...model, provider: RADIUS_PROVIDER_ID })).toBeUndefined();
+		} finally {
+			session.dispose();
+		}
 	});
 
 	it("requires baseUrl for custom Radius gateways", async () => {
