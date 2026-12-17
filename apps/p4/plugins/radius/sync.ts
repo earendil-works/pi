@@ -156,9 +156,10 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			}
 			seen = { access: value };
 		});
-		// A lock's push landed (or the lock went): Pi follows the listing now.
+		// A lock's push landed (or the lock went): a fresh pass follows the listing now, while the sync is on (a pass the
+		// closing stopped never resumes).
 		self.on(sync.open, ({ value }) => {
-			if (value) void sync.wake().catch(() => {});
+			if (value && synced.value.on) void sync.wake().catch(() => {});
 		});
 		return {
 			on: self.derive([synced], ([{ on }]) => on),
@@ -229,6 +230,9 @@ const FAILED = messages.message("radiusFailed");
 /** Deleted by hand. */
 const DELETED: Static<typeof Place> = { kind: "deleted" };
 
+/** A make nothing stops (an owner's add). */
+const ALWAYS = () => true;
+
 /** The sync's moves, one object per `RadiusSync` object: see the file's head. */
 export class MachineSync {
 	readonly #parts: SyncParts;
@@ -295,7 +299,8 @@ export class MachineSync {
 			const entry = this.#entryOf(server);
 			if (entry !== undefined && entry.place.kind !== "deleted") return;
 			await this.write(server, undefined, context);
-			await this.#makeInPi({ server, organization: now.organization, name: nameAt(machine) }, context);
+			// An owner's add: no switch or lock of the sync's stops it.
+			await this.#makeInPi({ server, organization: now.organization, name: nameAt(machine) }, ALWAYS, context);
 		});
 	}
 
@@ -334,8 +339,7 @@ export class MachineSync {
 			const now = this.#parts.access.value;
 			if (now === undefined) return this.#parts.listing.set(NOT_LISTED);
 			const machines = await this.#list(now, context);
-			if (machines !== undefined && this.#parts.synced.value.on && this.#parts.open.value)
-				await this.#follow(machines, now.organization, context);
+			if (machines !== undefined && this.#following()) await this.#follow(machines, now.organization, context);
 		});
 	}
 
@@ -359,9 +363,9 @@ export class MachineSync {
 		const listed = new Set<string>();
 		for (const machine of machines) {
 			listed.add(machine.server);
-			// A lock on the account closed the effects meanwhile (a make or rename awaited): the pass stops here; the
-			// effects opening again starts a fresh one.
-			if (!this.#parts.open.value) return;
+			// The sync turned off, or a lock on the account closed the effects, meanwhile: the pass stops here (a fresh
+			// one follows once they open, the sync on).
+			if (!this.#following()) return;
 			const entry = this.#entryOf(machine.server);
 			const name = nameAt(machine);
 			if (entry === undefined) {
@@ -372,17 +376,25 @@ export class MachineSync {
 		}
 		for (const [server, entry] of Object.entries(this.#parts.synced.value.machines)) {
 			if (entry.organization !== organization || listed.has(server)) continue;
-			if (!this.#parts.open.value) return;
+			if (!this.#following()) return;
 			// Gone from Radius: the memory of a hand delete goes with it; a thing goes (its `deleted` forgets it).
 			if (entry.place.kind === "deleted") await this.write(server, undefined, context);
 			else await this.#remove(server, entry, entry.place.thing, context);
 		}
 	}
 
+	/**
+	 * Whether a pass may change Pi now: the sync on and its effects open (no lock on the account being applied or held
+	 * closed). Read again after every wait, right before each change.
+	 */
+	#following(): boolean {
+		return this.#parts.synced.value.on && this.#parts.open.value;
+	}
+
 	/** Makes machine `input` in Pi, keeping its entry; a failure is reported, the next pass tries again. */
 	async #make(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
 		try {
-			await this.#makeInPi(input, context);
+			await this.#makeInPi(input, () => this.#following(), context);
 		} catch (error) {
 			reportError(`radius: machine ${input.server} was not made in Pi`, error, context);
 		}
@@ -394,12 +406,18 @@ export class MachineSync {
 	 * committed make writes it, so a failed or cancelled one leaves none and the next pass makes it again (a failed
 	 * make's undo runs `deleted`, which finds no entry to mark; a retry's make waits for that retirement). A make whose
 	 * answer never came back (a crash right after its commit) gets its entry from the kind's `made`, rerun at the start.
+	 * Nothing is made when `may` says no after the reads before the make (a pass the sync's switch or lock stopped).
 	 */
-	async #makeInPi(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
+	async #makeInPi(
+		input: Static<typeof RadiusMachineInput>,
+		may: () => boolean,
+		context: Ctx<P4Principal>,
+	): Promise<void> {
 		const { things } = this.#parts;
 		const { server, organization, name } = input;
 		const pi = await things.pi({}, context);
 		const by = { kind: "person", person: await things.owner({}, context) } as const;
+		if (!may()) return;
 		const made = { workspace: pi, name, input, by, key: server };
 		const { thing } = await makeThing(things, RadiusMachine, made, context);
 		await this.write(server, { organization, name, place: { kind: "made", thing } }, context);
@@ -418,15 +436,19 @@ export class MachineSync {
 	): Promise<void> {
 		const { things } = this.#parts;
 		const now = await things.nameOf({ thing }, context);
-		// Deleted meanwhile: its `deleted` says how; effects closed meanwhile: the next open pass follows it.
-		if (now === null || !this.#parts.open.value) return;
+		// Deleted meanwhile: its `deleted` says how; stopped meanwhile: a later pass follows it.
+		if (now === null || !this.#following()) return;
 		if (now === entry.name) await things.rename({ thing, name }, context);
 		await this.write(server, { ...entry, name }, context);
 	}
 
-	/** Deletes thing `thing` of machine `server`, gone from Radius. */
+	/**
+	 * Deletes thing `thing` of machine `server`, gone from Radius; stopped while its going was written (see
+	 * `#following`), its entry is put back as it was, and a later pass deletes it.
+	 */
 	async #remove(server: string, entry: Entry, thing: RadiusMachineId, context: Ctx<P4Principal>): Promise<void> {
 		await this.write(server, { ...entry, place: { kind: "going", thing } }, context);
+		if (!this.#following()) return this.write(server, entry, context);
 		await this.#parts.things.remove({ thing }, context);
 	}
 

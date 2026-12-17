@@ -9,7 +9,8 @@
 // sooner, making a machine added at Radius meanwhile (the server's is `PASS_MS`; the case hands in a short one).
 // The switch's store-only write (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits
 // for it. While a lock on the account can't be applied (held closed) Pi follows no listing; once it is in force the sync
-// makes what is listed; a pass under way when the effects close stops before its next make.
+// makes what is listed; a pass under way when the effects close (or the sync turns off) stops before its next change,
+// after any wait (a removal's entry put back), and never resumes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -346,59 +347,95 @@ describe("a lock on the Radius account", () => {
 });
 
 describe("a pass a lock closes the effects of", () => {
-	it("stops: no further machine is made once the effects closed during the pass", async () => {
-		const open = { value: true };
-		const made: string[] = [];
-		const first = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const ended = new AbortController();
-		const value = { on: true, machines: {} };
-		// Stand-ins for just the members a pass uses: two machines listed, the first make's check held.
-		const parts = {
-			open,
-			passMs: 60_000,
-			access: { value: { organization: "org-1" } },
-			api: {
-				list: async () =>
-					["First", "Second"].map((name, i) => ({
-						name,
-						server: `00000000-0000-4000-8000-00000000000${i + 1}`,
-						status: "online",
-						lastSeenAt: "",
-					})),
-			},
-			listing: { set() {} },
-			synced: { value, change: async (change: (draft: typeof value) => void) => change(value) },
-			things: {
-				pi: async () => ids.workspace("pi"),
-				owner: async () => ids.person("owner"),
-				make: async ({ name }: { name: string }) => {
-					made.push(name);
-					return { thing: ids.thing(name, RadiusMachine) };
+	// Where a case holds the pass: a read before the second make, the removal's going, the first make's check.
+	for (const pause of [
+		"the second make's owner",
+		"the removal's going",
+		"the first make's check, reopened off",
+	] as const) {
+		it(`stops at ${pause}: no change after the effects closed, none resumed once they open with the sync off`, async () => {
+			const open = { value: true };
+			const changed: string[] = [];
+			const arrived = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const ended = new AbortController();
+			const old = "00000000-0000-4000-8000-000000000003";
+			const removing = pause === "the removal's going";
+			const existing = {
+				organization: "org-1",
+				name: "Old",
+				place: { kind: "made" as const, thing: ids.thing("old", RadiusMachine) },
+			};
+			const value: { on: boolean; machines: Record<string, typeof existing | { place: { kind: string } }> } = {
+				on: true,
+				machines: removing ? { [old]: existing } : {},
+			};
+			const hold = async () => {
+				arrived.resolve();
+				await release.promise;
+			};
+			let owners = 0;
+			// Stand-ins for just the members a pass uses.
+			const parts = {
+				open,
+				passMs: 60_000,
+				access: { value: { organization: "org-1" } },
+				api: {
+					list: async () =>
+						(removing ? ["First"] : ["First", "Second"]).map((name, i) => ({
+							name,
+							server: `00000000-0000-4000-8000-00000000000${i + 1}`,
+							status: "online",
+							lastSeenAt: "",
+						})),
 				},
-				nameOf: async () => {
-					first.resolve();
-					await release.promise;
-					return "machine";
+				listing: { set() {} },
+				synced: {
+					value,
+					change: async (change: (draft: typeof value) => void) => {
+						change(value);
+						if (removing && value.machines[old]?.place.kind === "going") await hold();
+					},
 				},
-			},
-		} as unknown as SyncParts;
-		const sync = new MachineSync(parts);
-		// The sync reads only the context's abort signal and hands it to its parts.
-		const running = sync.run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
-		try {
-			await first.promise;
-			open.value = false;
-			const done = sync.wake();
-			release.resolve();
-			await done;
-			assert.deepEqual(made, ["First"], "nothing made after the effects closed");
-		} finally {
-			release.resolve();
-			ended.abort();
-			await running.catch(() => {});
-		}
-	});
+				things: {
+					pi: async () => ids.workspace("pi"),
+					owner: async () => {
+						if (pause === "the second make's owner" && ++owners === 2) await hold();
+						return ids.person("owner");
+					},
+					make: async ({ name }: { name: string }) => {
+						changed.push(`make ${name}`);
+						return { thing: ids.thing(name, RadiusMachine) };
+					},
+					remove: async () => void changed.push("remove Old"),
+					nameOf: async () => {
+						if (pause === "the first make's check, reopened off") await hold();
+						return "machine";
+					},
+				},
+			} as unknown as SyncParts;
+			const sync = new MachineSync(parts);
+			// The sync reads only the context's abort signal and hands it to its parts.
+			const running = sync.run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+			try {
+				await arrived.promise;
+				open.value = false;
+				if (pause === "the first make's check, reopened off") {
+					value.on = false;
+					open.value = true;
+				}
+				const done = sync.wake();
+				release.resolve();
+				await done;
+				assert.deepEqual(changed, ["make First"], "nothing changed after the effects closed");
+				if (removing) assert.equal(value.machines[old]?.place.kind, "made", "the removal's entry put back");
+			} finally {
+				release.resolve();
+				ended.abort();
+				await running.catch(() => {});
+			}
+		});
+	}
 });
 
 describe("the wait between passes", () => {
