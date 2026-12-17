@@ -59,7 +59,7 @@ export const SquareGroup = homeWeb.component<SquareGroupProps>("square-group");
 /** The act: the panel beside the map (a sheet on a phone), its head the thing's mini square, title and place. */
 export const Act = homeWeb.component<ActProps>("act");
 
-/** The act head's mini square: the slot's coral or a thing's information blue, with an icon. */
+/** The act head's mini square: the slot's primary blue or a thing's information blue, with an icon. */
 export const Mini = homeWeb.component<MiniProps>("mini");
 
 /**

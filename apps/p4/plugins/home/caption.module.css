@@ -1,6 +1,6 @@
 /* The lines under the floor (caption.tsx): each a swatch in a narrow column beside its words. The names in the second
  * line read as things' names at rest (the primary text, a step heavier, a dotted underline that says they point
- * somewhere) and turn the logo's blue while marked, quick as hover (150 ms). Elanor's tokens, the logo's among them. */
+ * somewhere) and turn the logo's calamine blue while marked, quick as hover (150 ms). Elanor's tokens, the logo's among them. */
 
 .caption {
 	position: relative;
@@ -52,8 +52,8 @@
 }
 
 .slotKey {
-	border: 1.5px dashed var(--semantic-color-logo-symbol-2);
-	background: color-mix(in oklch, var(--semantic-color-logo-symbol-2) 14%, transparent);
+	border: 1.5px dashed var(--semantic-color-text-link);
+	background: color-mix(in oklch, var(--semantic-color-text-link) 14%, transparent);
 }
 
 .markKey {
@@ -90,6 +90,6 @@
 }
 
 .named[data-hot] {
-	background: color-mix(in oklab, var(--semantic-color-logo-symbol-1) 16%, transparent);
-	text-decoration-color: var(--semantic-color-logo-symbol-1);
+	background: color-mix(in oklab, var(--semantic-color-logo-symbol-4) 16%, transparent);
+	text-decoration-color: var(--semantic-color-logo-symbol-4);
 }

@@ -1,6 +1,6 @@
 /* The first run's lines (wires.tsx): an SVG over the whole of its box, behind the parts it joins (the tiles and squares
- * sit above it), never taking a pointer. The ask is the slot's coral, dashed; the live wire the logo's colours; the
- * link grey and dashed to the slot, solid information blue to a thing. Elanor's tokens, the logo's among them. */
+ * sit above it), never taking a pointer. The ask and the link to the slot are the slot's primary blue, dashed; the
+ * live wire the logo's colours; the link to a thing solid information blue. Elanor's tokens, the logo's among them. */
 
 .wires {
 	position: absolute;
@@ -24,12 +24,12 @@
 }
 
 .ask {
-	stroke: var(--semantic-color-logo-symbol-2);
+	stroke: var(--semantic-color-text-link);
 	stroke-dasharray: 3 5;
 }
 
 .link {
-	stroke: var(--semantic-color-border-primary);
+	stroke: var(--semantic-color-text-link);
 	stroke-dasharray: 2 4;
 }
 
