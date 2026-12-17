@@ -8,7 +8,6 @@ import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { ErrorLine, RowList, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
-import { firstOffered } from "@earendil-works/p4/v1/web/home";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import type { ReactNode } from "react";
@@ -117,4 +116,16 @@ export function modelName(rows: readonly ProviderRows[] | undefined, choice: Mod
 		.find((row) => row.provider === choice.provider)
 		?.models.find((each) => each.model === choice.model);
 	return info?.name ?? choice.model;
+}
+
+/**
+ * The model a new session uses while none is chosen: the first one offered, at the medium level (Home's and the coding
+ * app's start rule, the same).
+ */
+function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | null {
+	const row = rows?.findLast((each) => each.models.length > 0);
+	const info = row?.models[0];
+	return row === undefined || info === undefined
+		? null
+		: { provider: row.provider, model: info.model, thinking: "medium" };
 }

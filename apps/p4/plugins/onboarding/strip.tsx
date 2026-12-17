@@ -15,17 +15,16 @@ import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type GlobalThing,
-	markTypeOf,
 	ProviderSquare,
 	SlotSquare,
 	SquareGroup,
 	type SquareSize,
 	ThingSquare,
-	useGlobalThings,
 } from "@earendil-works/p4/v1/web/home";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useMemo } from "react";
 import { type Landing, useGlobalStage } from "./global-stage.tsx";
+import { markTypeOf } from "./mark-type.ts";
 import { messages } from "./messages.ts";
 import type { MapProps } from "./step-props.ts";
 import { modelName } from "./steps/defaults.tsx";
@@ -33,7 +32,7 @@ import { useGlobalThing } from "./steps/global-thing.tsx";
 import { TOUR_STEPS, type TourStep, type Track } from "./steps.ts";
 import styles from "./strip.module.css";
 
-/** The box's squares' size, the reference's blocks (the flight's target lands at it: `landingBox`). */
+/** The box's squares' size, the reference's blocks (the flight's target lands at it: `MarkFlight`'s `size`). */
 export const BOX_SQUARE: SquareSize = "large";
 
 /** What the box takes: the map's props, and what it frames below Global's things (the session and its project). */
@@ -43,7 +42,7 @@ export type GlobalBoxProps = MapProps & { readonly children: ReactNode };
 export function GlobalBox({ pi, step, track, placed, children }: GlobalBoxProps) {
 	const { t } = useMessages(messages);
 	const { landing, slot, built } = useGlobalStage();
-	const box = useBox(pi, step, track);
+	const box = useBox(step, track);
 	const providers = box.filter((each) => each.own === "provider");
 	const defaultsLine = useDefaultsLine(pi);
 	// The reference's block: what the thing is, then its name (Session defaults: its model).
@@ -137,8 +136,8 @@ const ORDER: readonly Own[] = ["provider", "machine", "defaults", "tools", "agen
  * The person's own things in Global the walk reached at `step` in `track`, in the box's order (see `useBox`): what the
  * session's copies are made of. Inside `GlobalStage`.
  */
-export function useBoxThings(pi: WorkspaceId, step: TourStep, track: Track): readonly GlobalThing[] {
-	const box = useBox(pi, step, track);
+export function useBoxThings(step: TourStep, track: Track): readonly GlobalThing[] {
+	const box = useBox(step, track);
 	return useMemo(() => box.map((each) => each.thing), [box]);
 }
 
@@ -150,9 +149,8 @@ type BoxThing = { readonly own: Own; readonly thing: GlobalThing };
  * `step` and its thing placed; a provider also once it landed in the slot. Empty while Global's things are read (or
  * can't be).
  */
-function useBox(pi: WorkspaceId, step: TourStep, track: Track): readonly BoxThing[] {
-	const global = useGlobalThings(pi);
-	const { placedAt, landing } = useGlobalStage();
+function useBox(step: TourStep, track: Track): readonly BoxThing[] {
+	const { global, placedAt, landing } = useGlobalStage();
 	const landed = landing.kind === "landed" ? landing.thing : undefined;
 	return useMemo(() => {
 		if (global.kind !== "ready") return NONE;

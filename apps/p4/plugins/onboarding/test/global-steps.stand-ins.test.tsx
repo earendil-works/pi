@@ -57,6 +57,7 @@ import { AgentsStep, SkillsStep, ToolsStep } from "../steps/switches.tsx";
 import type { StepState, TourStep, Track } from "../steps.ts";
 import { GlobalBox } from "../strip.tsx";
 import type { TourFacts } from "../tour-facts.ts";
+import { GLOBAL_THINGS } from "./global-things-stand-in.tsx";
 
 const pi = ids.workspace("pi");
 const anna = ids.person("anna");
@@ -231,7 +232,7 @@ function Staged({
 	readonly moved: Moved;
 }) {
 	return (
-		<GlobalStage>
+		<GlobalStage pi={pi}>
 			<Stepped moved={moved} shown={shown} View={View} />
 		</GlobalStage>
 	);
@@ -314,6 +315,7 @@ describe("the Global steps", () => {
 					componentOf(ProviderMark, MarkStandIn),
 					componentOf(ModelPicker, PickerStandIn),
 					componentOf(LocationPicker, LocationStandIn),
+					GLOBAL_THINGS,
 				],
 			},
 			context,

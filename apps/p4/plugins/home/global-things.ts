@@ -1,4 +1,5 @@
-// Global's things as Home draws them (`useGlobalThings`): the things living in Pi the reader is let in on, each with its
+// Global's things as Home draws them (`useGlobalThings`; `GlobalThingsOf`, the token's component, hands them to another
+// plugin's page): the things living in Pi the reader is let in on, each with its
 // kind's icon and whether it is in effect, and apart from them the model providers (the floor's slot, the strip's new
 // square). In effect is decided per kind Home knows: the Radius thing while the Pi is signed in to Radius (then with a
 // tick), the backup while it is on and has a target; every other thing is in effect.
@@ -9,7 +10,7 @@ import { ModelProviderV5 } from "@earendil-works/p4/v1/providers";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { useKindIcon, useMessages, useThing, useThings } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useMemo } from "react";
+import { type ComponentType, type ReactNode, useMemo } from "react";
 import { messages } from "./messages.ts";
 
 /** Whether a thing is in effect, and if not why (its square muted, the reason in its name). */
@@ -42,6 +43,17 @@ export type GlobalThings =
 			/** The Radius thing (none without the Radius plugin). */
 			readonly radius: IdOf<typeof RadiusAccount> | undefined;
 	  };
+
+/** What `GlobalThingsOf` takes: Pi, and what to draw with its things as they stand. */
+export type GlobalThingsOfProps = {
+	readonly pi: WorkspaceId;
+	readonly children: (things: GlobalThings) => ReactNode;
+};
+
+/** Draws `children` with Global's things at `pi` (see `useGlobalThings`). */
+export function GlobalThingsOf({ pi, children }: GlobalThingsOfProps): ReactNode {
+	return children(useGlobalThings(pi));
+}
 
 /** What Home reads of the Radius thing: the sign-in. */
 const ACCOUNT = ["account"] as const;

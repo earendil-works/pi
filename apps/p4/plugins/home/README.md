@@ -18,9 +18,10 @@ app, Global's things and the Pi's models. It is the Pi's default app until an ow
   six), Global's things as a strip (each opening its own act), and Models: the providers with Disconnect, Session
   defaults, Sign in, and Radius's rows (open this Pi from anywhere, backups, machines).
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
-  the act and its mini square, the hero, the building logo and the provider choice as component tokens; Global's
-  things (`useGlobalThings`), the motion values, the mark's flight and Craft an app's path as code. The onboarding
-  draws Home's look through it.
+  the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
+  (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides
+  them only their props' types and Craft an app's address (`CRAFT_PATH`), no code to copy. The onboarding draws Home's
+  look through it.
 - **Its parts for other plugins** (`HomeParts`, `homePart` in the same contract): a chip under the returning Home's
   welcome (`welcome`), and where Craft an app's next tap goes (`craft`: drawing nothing, it tells Home a path; a first
   run's tap it sends elsewhere goes there without asking for a provider). Home names no plugin that contributes one;

@@ -3,7 +3,8 @@
 // things (one ringed, one muted with its reason), the slot, a provider's square with its mark, and a place's copies
 // (one inherited, one disabled there, their names saying so), a morph naming a square's face for a view transition; the act draws its head with the mini square and closes
 // on Escape; the hero draws its lockup on the unit it is given; the building logo shows built at once given `built` or
-// with reduced motion, else plays (`pace` times as slow), calling `onBuilt` once either way.
+// with reduced motion, else plays (`pace` times as slow), calling `onBuilt` once either way; a provider's mark lands at
+// its sized square's mark size, and its flight flies once, lands once and takes its copy away once unmounted.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,13 +19,14 @@ import {
 	BuildingLogo,
 	type GlobalThing,
 	Hero,
-	landingBox,
+	MarkFlight,
 	Mini,
 	ProviderSquare,
 	SlotSquare,
 	SquareGroup,
 	ThingSquare,
 } from "../contract.web.ts";
+import { landingBox } from "../flight.ts";
 import { HOME_COMPONENTS } from "../home-components.ts";
 import { animationsDoneAtOnce } from "./animations.ts";
 
@@ -46,6 +48,21 @@ const BACKUP = thing("t-backup", "pi.backup.backup", "Backup", "Not set up");
 const TOOLS = thing("t-tools", "pi.tools.coding-tools", "Coding tools");
 const SKILLS = thing("t-skills", "pi.prompt.skills", "Skills");
 const OPENROUTER = thing("t-openrouter", "pi.providers.model-provider", "OpenRouter");
+
+/** A mark's flight from `source` into `slot` through the token, counting its landings. */
+function Flying({
+	source,
+	slot,
+	count,
+}: {
+	readonly source: HTMLElement;
+	readonly slot: Element;
+	readonly count: { n: number };
+}) {
+	const Fly = useComponent(MarkFlight);
+	if (Fly === undefined) return null;
+	return <Fly mark="radius" onLanded={() => count.n++} size="large" slot={slot} source={source} />;
+}
 
 /** Global's things as a group, drawn through the tokens. */
 function Group() {
@@ -267,6 +284,23 @@ describe("Home's page contract", () => {
 		assert.equal(landingBox(slot, "radius", "small").width, rem);
 		assert.equal(landingBox(slot, "radius").width, 1.75 * rem, "unsized: the mark's own");
 		assert.equal(landingBox(slot, "openrouter", "large").height, 2 * rem * (730 / 1024));
+	});
+
+	it("flies a mark once into its slot, calls onLanded once, and takes its copy away once unmounted", async () => {
+		await open(null);
+		const source = document.createElement("span");
+		source.dataset.mark = "";
+		const slot = document.createElement("li");
+		document.body.append(source, slot);
+		const count = { n: 0 };
+		page?.render(<Flying count={count} slot={slot} source={source} />);
+		await waitFor(() => assert.equal(count.n, 1, "landed"));
+		assert.equal(source.style.visibility, "hidden", "the source hidden as it left");
+		// One copy, also under StrictMode's replayed mount.
+		assert.equal(document.querySelectorAll("[data-mark]").length, 2, "the source and one copy");
+		page?.render(null);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-mark]").length, 1, "the copy gone"));
+		assert.equal(count.n, 1, "landed once");
 	});
 
 	it("draws the act with its mini square and title, closing on Escape", async () => {

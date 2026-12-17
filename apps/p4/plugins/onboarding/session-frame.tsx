@@ -18,7 +18,6 @@ import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { ErrorLine, useKindIcon, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import {
 	type GlobalThing,
-	M,
 	SquareGroup,
 	type SquareLight,
 	type SquareTone,
@@ -26,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1/web/home";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import { messages } from "./messages.ts";
+import { RING_SETTLE_MS } from "./motion.ts";
 import styles from "./session-frame.module.css";
 import type { TextKey } from "./step-copy.ts";
 import type { MapProps } from "./step-props.ts";
@@ -54,7 +54,7 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 	const { t } = useMessages(messages);
 	const labelId = useId();
 	const iconOf = useKindIcon();
-	const box = useBoxThings(pi, step, track);
+	const box = useBoxThings(step, track);
 	const listed = useThings(session);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	// `placed` is true on every step without a thing: only the agent step's says the agent is placed.
@@ -213,7 +213,7 @@ function useArrivals(squares: readonly SessionSquare[] | undefined, stagger: boo
 						squares.map(({ thing }, index): [ThingId, SquareLight] => [
 							thing.thing,
 							stagger
-								? { kind: "arriving", delay: FIRST_COPY + index * COPY_STAGGER, duration: M.ringSettle }
+								? { kind: "arriving", delay: FIRST_COPY + index * COPY_STAGGER, duration: RING_SETTLE_MS }
 								: LIT,
 						]),
 					)),
@@ -226,7 +226,7 @@ function useArrivals(squares: readonly SessionSquare[] | undefined, stagger: boo
 }
 
 const LIT: SquareLight = { kind: "lit" };
-const ARRIVING: SquareLight = { kind: "arriving", delay: 0, duration: M.ringSettle };
+const ARRIVING: SquareLight = { kind: "arriving", delay: 0, duration: RING_SETTLE_MS };
 
 /** Whether `square` is the one the step is about: the agent, the coding tools' copy, the widget, the instructions. */
 function activeIn(step: TourStep, { place, thing }: SessionSquare): boolean {

@@ -1,15 +1,16 @@
 // The home plugin's page contract (`@earendil-works/p4/v1/web/home`): Home's look for other plugins' pages (the tour),
-// so they draw Global's things, the act, the lockup (still or building) and the provider choice as Home does instead of
-// copying them; and what other plugins add to Home (`HomeParts`), so Home names none of them.
+// so they draw Global's things, the act, the lockup (still or building), the provider choice and the mark's flight as
+// Home does instead of copying them; and what other plugins add to Home (`HomeParts`), so Home names none of them.
 // Components are tokens, drawn by Home's web facet (one identity on the page, a live apply changes them everywhere);
-// the hook, the motion values, the flight and the paths are code, copied into the importer as any contract's code is.
-
+// besides them only types, the parts' registry and Craft an app's address, no code of Home's to copy.
 import { collect, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
 import type { ActProps } from "./act.tsx";
 import type { MiniProps } from "./act-mini.tsx";
 import type { BuildingLogoProps } from "./building-logo.tsx";
+import type { GlobalThingsOfProps } from "./global-things.ts";
 import type { HeroProps } from "./hero.tsx";
+import type { MarkFlightProps } from "./mark-flight.ts";
 import { homePlugin } from "./plugin.ts";
 import type { ProviderChoiceProps } from "./provider-choice.tsx";
 import type { SquareGroupProps } from "./square-group.tsx";
@@ -21,23 +22,16 @@ export type { MiniKind, MiniProps } from "./act-mini.tsx";
 export type { BuildingLogoProps } from "./building-logo.tsx";
 /** Craft an app's destination (a placeholder: the coding app until the app builder exists). */
 export { CRAFT_PATH } from "./destinations.ts";
-/** The model a new session uses while Session defaults name none. */
-export { firstOffered } from "./first-offered.ts";
-/** A provider's mark flown into its square, and where it lands in a slot. */
-export { type Box, boxOf, flyMark, landingBox } from "./flight.ts";
-export {
-	type GlobalThing,
-	type GlobalThings,
-	type ThingBadge,
-	type ThingEffect,
-	useGlobalThings,
+export type {
+	GlobalThing,
+	GlobalThings,
+	GlobalThingsOfProps,
+	ThingBadge,
+	ThingEffect,
 } from "./global-things.ts";
 export type { HeroProps } from "./hero.tsx";
-/** Home's timings and curves, and its calm arrival and quieter exit. */
-export { EASE_IN, EASE_IN_OUT, EASE_OUT, M, reducedMotion, rise, sink } from "./motion.ts";
+export type { MarkFlightProps } from "./mark-flight.ts";
 export type { ProviderChoiceProps, SignedIn } from "./provider-choice.tsx";
-/** A provider thing's provider type, which its square's mark takes. */
-export { markTypeOf } from "./provider-mark.tsx";
 export type { SquareGroupProps } from "./square-group.tsx";
 export type {
 	ProviderArrival,
@@ -79,6 +73,18 @@ export const Hero = homeWeb.component<HeroProps>("hero");
 
 /** The model provider choice: Radius, OpenRouter, the common providers and All model providers, signing in in place. */
 export const ProviderChoice = homeWeb.component<ProviderChoiceProps>("provider-choice");
+
+/**
+ * Global's things as Home draws them, handed to `children` as a list's hold: the things the reader is let in on (each
+ * with its kind's icon and whether it is in effect, in Home's order), the model providers apart, the Radius thing.
+ */
+export const GlobalThingsOf = homeWeb.component<GlobalThingsOfProps>("global-things-of");
+
+/**
+ * A provider's mark flying from its card (`source`) into a slot, as on Home's first run: once mounted; `onLanded` once
+ * landed, the copy staying in place until it unmounts (then gone two frames later, under the square drawn for it).
+ */
+export const MarkFlight = homeWeb.component<MarkFlightProps>("mark-flight");
 
 /** What a `craft` part takes: where Craft an app's next tap goes now, told at each change (`null`: Craft an app itself). */
 export type CraftWayProps = { readonly onPath: (path: string | null) => void };

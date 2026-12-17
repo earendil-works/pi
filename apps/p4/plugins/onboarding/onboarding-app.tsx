@@ -153,7 +153,7 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 	const shown = useMorphed(target);
 	if (correction !== undefined || (piece.kind === "walk" && piece.step === undefined)) return null;
 	return (
-		<GlobalStage>
+		<GlobalStage pi={pi}>
 			<TourBar onStartOver={() => setAsking(true)} />
 			<TourPage
 				back={backOf(shown, route)}

@@ -14,7 +14,10 @@ forgets its progress; everything added to Global stays.
 ## How it plugs into Home
 
 It builds on Home and Home names none of it: it draws Home's look through Home's component tokens
-(`@earendil-works/p4/v1/web/home`), and adds to Home through `HomeParts`: Show me around under the returning Home's
+(`@earendil-works/p4/v1/web/home`: the squares, the hero and building logo, the provider choice, Global's things through
+`GlobalThingsOf` and the mark's flight through `MarkFlight`), keeping its own the few rules it shares with Home (the
+timings it moves to, `motion.ts`; a provider kind's mark, `mark-type.ts`; the model a new session takes while none is
+chosen, `steps/defaults.tsx`), and adds to Home through `HomeParts`: Show me around under the returning Home's
 welcome (a `welcome` part) and the craft track as Craft an app's first tap on a new Pi (a `craft` part, `craft-way.tsx`,
 while the owner's onboarding lists no craft track). Its own page contract (`@earendil-works/p4/v1/web/onboarding`) is
 the `ShowAround` chip; its contract (`@earendil-works/p4/v1/onboarding`) the app, the tracks and steps, the owner's

@@ -67,6 +67,7 @@ import { ShareStep } from "../steps/share.tsx";
 import type { StepState, TourStep, Track } from "../steps.ts";
 import { promptOf, TourChat } from "../tour-chat.tsx";
 import type { ProjectFact, SessionFact, TourFacts } from "../tour-facts.ts";
+import { GLOBAL_THINGS } from "./global-things-stand-in.tsx";
 
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
@@ -304,7 +305,7 @@ function InBox({
 	readonly placed?: boolean;
 }) {
 	return (
-		<GlobalStage>
+		<GlobalStage pi={pi}>
 			<SessionMap facts={facts} pi={pi} placed={placed} step={step} track="coding" />
 		</GlobalStage>
 	);
@@ -375,6 +376,7 @@ describe("the session steps", () => {
 					componentOf(SessionComposer, ComposerStandIn),
 					componentOf(AttachDrop, Around),
 					componentOf(TranscriptDock, Around),
+					GLOBAL_THINGS,
 				],
 			},
 			context,

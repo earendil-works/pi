@@ -3,9 +3,9 @@
 // reference's step changes and thing placings do. With reduced motion, or in a browser without view transitions, the
 // change is made plainly.
 
-import { reducedMotion } from "@earendil-works/p4/v1/web/home";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { reducedMotion } from "./motion.ts";
 
 /** Runs `change` (React state setters) as a view transition, or plainly where there is none or motion is reduced. */
 export function morph(change: () => void): void {

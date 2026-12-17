@@ -1,6 +1,5 @@
-// The model a new session uses while Session defaults name none (`firstOffered`): Home's Session defaults act shows it,
-// and other plugins' pages (the onboarding) take it from Home's page contract. A file of its own so the contract's copy
-// in an importer brings this rule alone, not the act's components and styles.
+// The model a new session uses while Session defaults name none (`firstOffered`): Home's Session defaults act and the
+// returning Home's Models show it.
 
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";

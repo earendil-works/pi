@@ -13,27 +13,25 @@ import {
 	NotAvailable,
 	RowList,
 	ThingPart,
+	useComponent,
 	useMessages,
 	useNarrowViewport,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import {
-	flyMark,
 	type GlobalThing,
-	landingBox,
-	M,
-	markTypeOf,
+	MarkFlight,
 	ProviderChoice,
 	type ProviderChoiceProps,
-	reducedMotion,
 	type SignedIn,
-	useGlobalThings,
 } from "@earendil-works/p4/v1/web/home";
 import { ProviderMark, useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bolded } from "../bolded.tsx";
-import { type Landing, NO_LANDING, type Stage, useGlobalStage } from "../global-stage.tsx";
+import { type Flight, type Landing, NO_LANDING, type Stage, useGlobalStage } from "../global-stage.tsx";
+import { markTypeOf } from "../mark-type.ts";
 import { messages } from "../messages.ts";
+import { FADE_MS, reducedMotion, SIGNED_HOLD_MS } from "../motion.ts";
 import type { StepProps } from "../step-props.ts";
 import type { Track } from "../steps.ts";
 import { BOX_SQUARE } from "../strip.tsx";
@@ -42,7 +40,7 @@ import styles from "./global-steps.module.css";
 
 /** The provider step's control (see the file's head): Global's things' hold, then the choice or who is connected. */
 export function ProviderStep(props: StepProps) {
-	const things = useGlobalThings(props.pi);
+	const things = useGlobalStage().global;
 	switch (things.kind) {
 		case "loading":
 			return null;
@@ -79,6 +77,9 @@ function Provider({ pi, track, state, placed, providers, radius }: ProviderProps
 	if (placed || arrivedWith) return <Connected models={models} pi={pi} providers={providers} track={track} />;
 	return (
 		<div className={styles.stack} data-tour-providers="">
+			{stage.landing.kind === "flying" && stage.landing.flight !== null && providers[0] !== undefined ? (
+				<MarkLanding flight={stage.landing.flight} provider={providers[0]} setLanding={setLanding} />
+			) : null}
 			<ProviderChoice
 				models={models === undefined ? undefined : countOf(models)}
 				onSignedIn={(signedIn: SignedIn) => setLanding((was) => (was.kind === "none" ? signedOf(signedIn) : was))}
@@ -116,7 +117,7 @@ function useLanding(stage: Stage, first: GlobalThing | undefined): void {
 	}, [landing, first, narrow, slot, setLanding]);
 }
 
-const FLYING: Landing = { kind: "flying", receiving: false };
+const FLYING: Landing = { kind: "flying", receiving: false, flight: null };
 
 /**
  * Places the provider step's thing (`stage.place`): at once when a provider was there on arrival, else once the one
@@ -142,26 +143,61 @@ const GRACE = 1500;
 /** When the slot turns to take the mark, from the flight's start. */
 const RECEIVING_AT = 300;
 
-/** The landing of `provider` (see `useLanding`): flown from `source` into `target`, else appearing in place. */
+/**
+ * The landing of `provider` (see `useLanding`): after the beat, its flight from `source` into `target` (`MarkLanding`
+ * flies it), else it appears in place.
+ */
 async function land(
 	provider: GlobalThing,
 	source: HTMLElement | null,
 	target: HTMLLIElement | null,
 	setLanding: Stage["setLanding"],
 ): Promise<void> {
-	const still = (next: Landing) => setLanding((was) => (was.kind === "flying" ? next : was));
-	await new Promise((resolve) => setTimeout(resolve, source === null ? M.fade : M.signedHold));
-	if (source === null || target === null) {
-		still({ kind: "landed", thing: provider.thing, arrival: "appear" });
-		return;
-	}
-	const receiving = setTimeout(() => still({ kind: "flying", receiving: true }), RECEIVING_AT);
-	const ghost = await flyMark(source, landingBox(target, markTypeOf(provider.kind), BOX_SQUARE)).finally(() =>
-		clearTimeout(receiving),
+	await new Promise((resolve) => setTimeout(resolve, source === null ? FADE_MS : SIGNED_HOLD_MS));
+	setLanding((was) => {
+		if (was.kind !== "flying") return was;
+		if (source === null || target === null) return { kind: "landed", thing: provider.thing, arrival: "appear" };
+		return { kind: "flying", receiving: false, flight: { source, slot: target } };
+	});
+}
+
+/**
+ * A flight under way (Home's `MarkFlight`): the slot turns to take the mark at `RECEIVING_AT`, the provider lands once
+ * it is in; without Home's flight it appears in place. Each change is made only while the landing is still this one's.
+ */
+function MarkLanding({
+	provider,
+	flight,
+	setLanding,
+}: {
+	readonly provider: GlobalThing;
+	readonly flight: Flight;
+	readonly setLanding: Stage["setLanding"];
+}) {
+	const Fly = useComponent(MarkFlight);
+	const still = useCallback(
+		(next: (was: Extract<Landing, { kind: "flying" }>) => Landing) =>
+			setLanding((was) => (was.kind === "flying" && was.flight === flight ? next(was) : was)),
+		[setLanding, flight],
 	);
-	still({ kind: "landed", thing: provider.thing, arrival: "flight" });
-	// The copy goes once the square's own mark is drawn under it.
-	requestAnimationFrame(() => requestAnimationFrame(() => ghost.remove()));
+	useEffect(() => {
+		if (Fly === undefined) {
+			still(() => ({ kind: "landed", thing: provider.thing, arrival: "appear" }));
+			return;
+		}
+		const receiving = setTimeout(() => still((was) => ({ ...was, receiving: true })), RECEIVING_AT);
+		return () => clearTimeout(receiving);
+	}, [Fly, still, provider.thing]);
+	if (Fly === undefined) return null;
+	return (
+		<Fly
+			mark={markTypeOf(provider.kind)}
+			onLanded={() => still(() => ({ kind: "landed", thing: provider.thing, arrival: "flight" }))}
+			size={BOX_SQUARE}
+			slot={flight.slot}
+			source={flight.source}
+		/>
+	);
 }
 
 /**
