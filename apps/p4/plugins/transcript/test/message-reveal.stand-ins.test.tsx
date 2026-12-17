@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SystemEntry } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, deny, Request, SystemEntry } from "@earendil-works/p4/v1";
 import { AgentConversation, type EntriesQuery } from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { navigate } from "@earendil-works/p4/v1/web";
@@ -33,6 +33,14 @@ async function fixture(gate?: (query: EntriesQuery) => Promise<void>) {
 			sessions: [{ session: SESSION, name: "Synthetic session", ticks: ["read"] }],
 			query: "",
 			builtIns: ["things"],
+			serve: [
+				{
+					serve: (host) =>
+						host.serve(Request, () => assert.fail("the request was purged"), {
+							admit: () => constant(deny("the request was purged")),
+						}),
+				},
+			],
 			answers: async (call) => {
 				if (call.contract !== AgentConversation.name || call.method !== "entries") return undefined;
 				const query = call.args as EntriesQuery;
@@ -68,6 +76,14 @@ async function fixture(gate?: (query: EntriesQuery) => Promise<void>) {
 	const first = await newest();
 	await writes.step({ text: "The destination note.", tool: "read" }, context);
 	const second = await newest();
+	await conversation.submit(
+		{
+			type: "write",
+			entry: { kind: "pi.things.request", data: { request: "purged-request", toolCall: "earlier-call" } },
+		},
+		context,
+	);
+	const ask = await newest();
 	const gap = (from: number, to: number) =>
 		harness.commit(async (tx) => {
 			for (let i = from; i < to; i++) {
@@ -88,6 +104,7 @@ async function fixture(gate?: (query: EntriesQuery) => Promise<void>) {
 		...world,
 		first,
 		second,
+		ask,
 		invisible,
 		middle,
 		tail,
@@ -97,6 +114,26 @@ async function fixture(gate?: (query: EntriesQuery) => Promise<void>) {
 			world.page.render(<Transcript session={SESSION} conversation={ROOT_CONVERSATION} revealEntry={entry} />),
 	};
 }
+
+it("reveals an stored request at its committed ID without paging from the tail", async () => {
+	const w = await fixture();
+	try {
+		w.showMessage(w.ask);
+		await w.page.screen.findByText("Agent sent a request");
+		const card = `[data-reveal-entry="${w.ask}"] [data-transcript-entry="pi.things.request"]`;
+		assert.ok(document.querySelector(card));
+		assert.equal(w.requests.length, 2);
+		assert.deepEqual(
+			w.requests.map((query) => query.minEntry ?? query.maxEntry),
+			[w.ask, w.ask],
+		);
+		await w.page.user.click(await w.page.screen.findByRole("button", { name: "Load more" }));
+		await waitFor(() => assert.equal(w.requests.length, 3));
+		assert.equal(document.querySelectorAll(card).length, 1);
+	} finally {
+		await w.close(context);
+	}
+});
 
 it("replaces an outstanding reveal without paging an intervening gap", async () => {
 	const old = Promise.withResolvers<void>();

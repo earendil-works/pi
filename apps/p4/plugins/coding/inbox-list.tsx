@@ -1,9 +1,9 @@
 // The Inbox's list and cursor. A new read generation replaces the page and its outstanding cursor.
 
 import { Button, Chip, Heading } from "@earendil-works/elanor-react";
-import type { RequestId, RequestInboxPage, Static } from "@earendil-works/p4/v1";
+import type { RequestId, RequestInboxPage, RequestView, Static } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import { InboxAsker, InboxEmpty, InboxError, InboxIcon, inboxPlaceLabel, RequestAge } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
@@ -17,6 +17,7 @@ type PageRead =
 
 export function InboxList({
 	load,
+	renderDescription,
 	select,
 	count,
 	countFailed,
@@ -24,6 +25,7 @@ export function InboxList({
 	focusHeading,
 }: {
 	readonly load: (after?: RequestId) => Promise<InboxPage | undefined>;
+	readonly renderDescription: (row: RequestView) => ReactNode;
 	readonly select: (request: RequestId) => void;
 	readonly count: number | undefined;
 	readonly countFailed: boolean;
@@ -120,7 +122,7 @@ export function InboxList({
 										onClick={() => select(row.request)}
 										type="button"
 									>
-										<InboxAsker request={row} summary={row.description}>
+										<InboxAsker request={row} summary={renderDescription(row)}>
 											{row.why === "" ? null : <span className={styles.preview}>{row.why}</span>}
 										</InboxAsker>
 										<RequestAge at={row.raisedAt} className={styles.age} />

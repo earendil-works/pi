@@ -148,7 +148,7 @@ export function toolCallOf(
  * A settled script's calls as code mode's result lists them (`details.calls`, its schema); none for a call that isn't
  * a settled script (another tool's details are its own) or a list without them.
  */
-function listedCalls(call: CallRef): readonly ListedCall[] | undefined {
+export function listedCalls(call: CallRef): readonly ListedCall[] | undefined {
 	if (call.name !== CODEMODE_TOOL || call.result === undefined) return undefined;
 	const details = (call.result.model?.[0] as unknown as ResultMessage | undefined)?.details;
 	return (details as { calls?: readonly ListedCall[] } | undefined)?.calls;

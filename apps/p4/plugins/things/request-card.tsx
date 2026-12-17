@@ -1,0 +1,195 @@
+// The same live request and form in an entry and its full answering sheet.
+
+import { Button, Card, Chip, Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	type ChoiceFormProps,
+	type RequestCard,
+	RequestSheet,
+	SheetFrame,
+	useMessages,
+	useMessageText,
+	useRequest,
+	useSheet,
+} from "@earendil-works/p4/v1/web";
+import type { ComponentProps, ReactNode } from "react";
+import { page } from "./page-messages.ts";
+import styles from "./request-entries.module.css";
+
+const statusMessage = {
+	open: "requestOpen",
+	resolved: "requestResolved",
+	declined: "requestDeclined",
+	expired: "requestExpired",
+	closed: "requestClosed",
+	answered: "requestAnswered",
+	settled: "requestSettled",
+	readOnly: "requestReadOnly",
+} as const;
+
+// Request.read can send the default wording as plain text. Keep its translation in the reader's language.
+const defaultWaiting = page.in(undefined)("requestOpen");
+
+function StatusChip({
+	status,
+	waiting,
+	render,
+}: {
+	readonly status: keyof typeof statusMessage;
+	readonly waiting: string | undefined;
+	readonly render?: ComponentProps<typeof Chip.Root>["render"];
+}) {
+	const { t } = useMessages(page);
+	const label = status === "open" ? waiting?.trim() : undefined;
+	return (
+		<Chip.Root
+			density="compact"
+			render={render}
+			semantic={
+				status === "open" ? "warning" : status === "resolved" || status === "answered" ? "positive" : "neutral"
+			}
+			variant="soft"
+		>
+			<Chip.Label>{label && label !== defaultWaiting ? label : t(statusMessage[status])}</Chip.Label>
+		</Chip.Root>
+	);
+}
+
+export function RequestCardView({ request, at }: ComponentProps<typeof RequestCard>) {
+	const { t } = useMessages(page);
+	const state = useRequest(request, { at });
+	const sheet = useSheet();
+	const { view, title, icon: Icon } = state;
+	const text = useMessageText();
+	const label = title === undefined ? t("requestTitle") : typeof title === "string" ? title : text(title);
+	const shown = view?.available ? view : undefined;
+	const status = shown?.outcome?.kind ?? "open";
+	return (
+		<Card className={styles.card}>
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
+				<Stack align="center" direction="row" gap="small">
+					{shown && Icon && (
+						<span aria-hidden="true" className={styles.icon}>
+							<Icon />
+						</span>
+					)}
+					<Text className={styles.label} render={<span />}>
+						{shown ? label : t("requestAsked")}
+						{shown && shown.workspace !== at.session && ` · ${shown.place.replace(/^Root › /, "")}`}
+					</Text>
+				</Stack>
+				{shown && <StatusChip status={status} waiting={shown.waiting} />}
+			</Stack>
+			{shown && (
+				<>
+					<Heading className={styles.words} level={3} size={5}>
+						{state.renderDescription(shown)}
+					</Heading>
+					{shown.why === "" ? null : <Text className={styles.reason}>{shown.why}</Text>}
+				</>
+			)}
+			{state.renderForm(() => sheet.open("request"))}
+			{sheet.isOpen("request") ? (
+				<SheetFrame title={label} onClose={sheet.close}>
+					<Stack align="stretch">
+						<RequestSheet state={state} />
+					</Stack>
+				</SheetFrame>
+			) : null}
+		</Card>
+	);
+}
+
+export function RequestSheetView({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
+	const { t } = useMessages(page);
+	const { view, canAnswer } = state;
+	const status =
+		view?.outcome?.kind === "expired"
+			? "expired"
+			: view?.youAnswered
+				? "answered"
+				: view !== undefined && view.outcome !== null
+					? "settled"
+					: canAnswer
+						? "open"
+						: "readOnly";
+
+	return (
+		<>
+			{view === undefined ? (
+				<output>{t(state.failed || state.unavailable ? "notAvailable" : "requestLoading")}</output>
+			) : (
+				<header className={styles.detailHeader}>
+					<div className={styles.detailTitle}>
+						<Heading level={2} size={4}>
+							{state.renderDescription(view)}
+						</Heading>
+						<StatusChip status={status} waiting={view.waiting} render={<output />} />
+					</div>
+
+					{requester ?? (
+						<Text className={styles.reason}>
+							{view.conversation ? t("requestAgent") : view.asker} · {view.place.replace(/^Root › /, "")}
+						</Text>
+					)}
+					{view.why === "" ? null : <Text className={styles.words}>{view.why}</Text>}
+					{navigation}
+				</header>
+			)}
+			{view?.available && !state.supported && <Text>{t("requestOtherType")}</Text>}
+			{state.renderForm()}
+		</>
+	);
+}
+
+export function RequestActions({
+	pending,
+	decline,
+	children,
+}: {
+	readonly pending: boolean;
+	readonly decline: () => Promise<void>;
+	readonly children: ReactNode;
+}) {
+	const { t } = useMessages(page);
+	return (
+		<Stack align="end">
+			<Stack align="center" direction="row" gap="small" wrap="wrap">
+				<Button type="button" disabled={pending} hierarchy="tertiary" onClick={() => void decline()}>
+					{t("requestDecline")}
+				</Button>
+				{children}
+			</Stack>
+		</Stack>
+	);
+}
+
+export function ResponseError({ children }: { readonly children?: ReactNode }) {
+	const { t } = useMessages(page);
+	return (
+		<Notice.Root live={false} semantic="negative">
+			<Notice.Icon />
+			<Notice.Title role="alert">{children ?? t("requestSendFailed")}</Notice.Title>
+		</Notice.Root>
+	);
+}
+
+export function ChoiceFormView({ choices, pending, canAnswer, answer, decline, failed }: ChoiceFormProps) {
+	const { t } = useMessages(page);
+	if (!canAnswer) return null;
+	return (
+		<>
+			{failed && <ResponseError />}
+			<RequestActions pending={pending} decline={decline}>
+				{choices.map(({ label, value }) => (
+					<Button key={JSON.stringify(value)} disabled={pending} onClick={() => void answer(value)}>
+						{label === undefined
+							? t("requestAllow")
+							: typeof label === "boolean"
+								? t(label ? "requestYes" : "requestNo")
+								: label}
+					</Button>
+				))}
+			</RequestActions>
+		</>
+	);
+}

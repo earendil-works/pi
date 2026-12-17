@@ -37,7 +37,7 @@ export function InboxAsker({
 	children,
 }: {
 	readonly request: Pick<RequestView, "asker" | "conversation">;
-	readonly summary?: string;
+	readonly summary?: ReactNode;
 	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(transcriptMessages);
@@ -57,7 +57,7 @@ export function InboxAsker({
 			<span className={styles.askerCopy}>
 				<span>
 					<strong>{agent ? t("anAgent") : asker}</strong>
-					{summary === undefined ? null : ` · ${summary}`}
+					{summary === undefined ? null : <> · {summary}</>}
 				</span>
 				{children}
 			</span>

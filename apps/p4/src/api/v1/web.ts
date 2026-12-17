@@ -311,3 +311,14 @@ export type WebPlugin<P extends string> = Plugin<P> & {
 	 */
 	pageSlot<T extends SlotValue>(short: string, options: { readonly initial: T; readonly stored?: never }): PageSlot<T>;
 };
+
+// A request type's one form in the transcript and in the answering sheet.
+export {
+	ChoiceForm,
+	type ChoiceFormProps,
+	RequestCard,
+	type RequestFormProps,
+	RequestSheet,
+	requestForm,
+} from "../../things/request-forms.ts";
+export { useRequest } from "../../things/use-request.ts";

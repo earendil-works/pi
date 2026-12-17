@@ -1,42 +1,13 @@
 // The internal request to make a thing, including its compatible choices and the Make commit handoff.
 
-import {
-	type Ctx,
-	KindName,
-	obj,
-	type P4Principal,
-	type PersonId,
-	type Static,
-	str,
-	type TableItem,
-	type ThingId,
-	type Tx,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import type { Ctx, KindName, P4Principal, PersonId, TableItem, ThingId, Tx, WorkspaceId } from "@earendil-works/p4/v1";
 import type { InterfaceEntry, RegisteredKind } from "./contract.server.ts";
 import { implementedName } from "./interface.ts";
 import { type MakeStore, make, treeMakeWrite } from "./make.ts";
-import { thingsPlugin } from "./plugin.ts";
-import { type RequestOutcome, RequestValue, ThingRequestTarget } from "./request-contract.ts";
-import { THING_REQUEST_SHORT } from "./request-thing-input.ts";
-import { viewer } from "./rungs.ts";
-import { NAME_MAX } from "./workspace.ts";
+import type { ThingRequestAnswer } from "./request-builtins.ts";
+import type { RequestOutcome, ThingRequestTarget } from "./request-contract.ts";
 
-const Choice = { kind: KindName, name: str({ min: 1, max: NAME_MAX }) };
-
-/** A completion carries Make input, but the request only records the choice, not potentially secret input. */
-export const ThingRequestAnswer = obj({ ...Choice, input: RequestValue });
-export type ThingRequestAnswer = Static<typeof ThingRequestAnswer>;
-
-/** Stored form for a worker's Make request, with the exact kind or interface category frozen by the store. */
-export const ThingRequestForm = thingsPlugin.request(THING_REQUEST_SHORT, {
-	version: 1,
-	input: ThingRequestTarget,
-	answer: obj(Choice),
-	workerRaise: true,
-	// The fixed electorate and the current right to answer both come from Make, not a single rung.
-	answeredBy: { atLeast: viewer },
-});
+export { ThingRequestAnswer, ThingRequestForm } from "./request-builtins.ts";
 
 /** The choices for a concrete kind or interface name, using the same matching as ordinary Make offers. */
 export function thingRequestKinds(

@@ -2,11 +2,11 @@
 
 import { Heading } from "@earendil-works/elanor-react";
 import type { RequestId } from "@earendil-works/p4/v1";
-import { SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useMessages, useRequest } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useEffect, useRef } from "react";
 import styles from "./inbox.module.css";
 import type { useInbox } from "./inbox-data.ts";
-import { InboxDetail, useAnswerVisit } from "./inbox-detail.tsx";
+import { InboxDetail } from "./inbox-detail.tsx";
 import { InboxList } from "./inbox-list.tsx";
 import { InboxEmpty, InboxError, InboxIcon } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
@@ -29,23 +29,13 @@ export function InboxView({
 	const { t } = useMessages(messages);
 	const title = useRef<HTMLHeadingElement>(null);
 	const route = closeSheet === undefined;
-	const answer = useAnswerVisit(request);
+	const state = useRequest(request, { onRefresh: () => inbox.refresh(inbox.serverRevision) });
 	useEffect(() => {
 		if (route && request === undefined) title.current?.focus();
 	}, [route, request]);
 	let content: ReactNode;
 	if (request !== undefined) {
-		content = (
-			<InboxDetail
-				answer={answer}
-				connected={inbox.connected}
-				key={request}
-				onBack={back}
-				onRefresh={inbox.refresh}
-				request={request}
-				revision={inbox.serverRevision}
-			/>
-		);
+		content = <InboxDetail key={request} request={request} state={state} onBack={back} />;
 	} else if (inbox.hold.kind === "unavailable") {
 		content = <InboxEmpty icon={<InboxIcon />}>{t("inboxUnavailable")}</InboxEmpty>;
 	} else if (inbox.hold.kind === "loading" || !inbox.connected) {
@@ -59,6 +49,7 @@ export function InboxView({
 				countFailed={inbox.countFailed}
 				focusHeading={!route}
 				load={inbox.load}
+				renderDescription={state.renderDescription}
 				retryCount={inbox.retryCount}
 				select={select}
 			/>

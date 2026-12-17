@@ -5033,18 +5033,50 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   turn. Archiving a subagent withdraws its unplaced replies, and an `asker-gone` closure skips reply delivery. Agent
   receipts and history contain only status and identifiers or dates.
 
-Coding's Inbox shows **Waiting for me** and lets the signed-in person answer the built-in Question. The rail badge
-follows `count`. The desktop opens a sheet and the phone opens a Coding route from the rail drawer. The server
-decides whether the question is open. The device deadline prompts a fresh read, and a text draft
-stays editable while the same admission refreshes. Other actionable types are readable from this Inbox. Parked
-approvals and requests that complete a Make flow are later work in [ERNDL-1280](https://linear.app/earendil/issue/ERNDL-1280).
-A Make request must bind completion to the stored workspace and type, check Make authority again at the committing
-turn, and allow only one completion.
+**Forms on the page.** A web facet registers the request declaration once with `requestForm` from `/v1/web`.
+The same component receives `compact: true` in the transcript's `RequestCard` and `compact: false` in
+`RequestSheet`. The Inbox opens the sheet directly. An inline form can call `openSheet()` to show the full form.
+When the description needs a name known only to the page, pass `{ description: Description }` as the fourth
+argument to `requestForm`. The component receives the checked `input` and returns inline text for the Inbox row,
+card and sheet. By default all three use the server's description.
+
+```tsx
+// In the plugin's web facet, for a type with input { file: string } and answer { allow: boolean }.
+requestForm(self, Review, ({ input, compact, openSheet, canAnswer, pending, answer, decline }) =>
+  compact
+    ? <Button disabled={!canAnswer || pending} onClick={openSheet}>Review {input.file}…</Button>
+    : <Stack direction="row">
+        <Button disabled={!canAnswer || pending} onClick={() => void decline()}>Decline</Button>
+        <Button disabled={!canAnswer || pending} onClick={() => void answer({ allow: true })}>Allow</Button>
+      </Stack>);
+```
+
+`RequestFormProps<I, A>` provides the checked input, request id, reason (`why`), asker, progress, and the person's
+own answer (`mine`, null for a decline). `answer(value, ctx?)` and `decline(why?, ctx?)` use the held request.
+The form can read `pending` and `failed`. `useRequest` follows the Inbox revision and checks permission on a fresh
+read before allowing either action. The device deadline prompts a reread. The server decides expiry.
+The Question form keeps the person's own text field mounted during that check and hides the earlier prompt.
+
+For a simple type, `requestForm(self, Type)` makes its schemas available to the page. The default `ChoiceForm`
+offers Allow for `obj({})`, Yes and No for a single required boolean, or one button per `oneOf` value, plus
+Decline. The sheet stays read-only for a missing page registration or an unsupported shape without a form.
+
+**Inbox and transcript.** Coding's **Waiting for me** list follows `actionablePage` and its badge follows `count`.
+The desktop opens a sheet and the phone opens a Coding route. **Open conversation** needs transcript Read and
+a committed entry in the current projection. The Things entry renderer draws one card for `pi.things.request`.
+The asking tool has a call summary only. An inline response requires the exact session, conversation and
+entry in the server projection. A refused or missing read leaves a neutral card. Question accepts an exact choice
+or text in either view. Its delivered `pi.things.reply` shows the checked answer text or settlement status.
+
+Only the Question worker path currently writes these entries. The Role and Make forms can answer an existing
+request in the Inbox and open from an authorized stored card. Registering a form adds no tool or delivery path.
 
 **Internal Role settlement.** The target must be a live strict ancestor where the agents don't already hold the
 requested rung. The store uses the ordinary owner fallback when freezing the Admins. A new invocation after the
 deadline can close and replace the old request without waiting for the deadline loop.
-At approval it checks the responder's original eligibility, current authority at the asked place, and Share at
+The sheet defaults to the requested place and role. **Where** lists places above the session where the responder
+is an Admin. Without the session path, the list is limited to the requested place and its known ancestors.
+At approval the server checks the responder's original eligibility, current authority at the asked place, and Share at
 the chosen strict ancestor. `RoleWrites.put` records the grant as that person and makes the session Private in the
 same transaction that resolves the request. Declining or expiring grants nothing. An addressee without Share at the
 chosen place sees the settlement status, not the grant. The worker's history remains status-only. No tool creates
@@ -5056,8 +5088,10 @@ and the people and trusted server raises do not accept this type. All response p
 an answer also checks the chosen kind at commit. Make runs as the person who answered. The thing and the settlement
 commit together; if the commit loses or fails, Make retires its preparation. The request keeps the chosen kind and
 name, not the Make input. The generic response path does not publish a Make completion payload for plugins.
-Activating a person-facing form or delivering a reply to the asking conversation waits for the UI and the public API
-decision.
+The form reads the stored target category from `ThingRequestForm`. For an interface, the responder first chooses
+a matching implementation from the workspace's Make offers. The chosen kind's `KindMake` part supplies its
+input and readiness. Only the explicit Make action sends `Request.answer({ answer: { kind, name, input } })`.
+Sign-in retries and reply delivery for Make remain separate work.
 
 ---
 

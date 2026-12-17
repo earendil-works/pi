@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
+import { CODEMODE_TOOL } from "../cards.ts";
 import type { NestedCall } from "../contract.web.ts";
 import { Layout } from "../list/layout.ts";
 import { RowCache } from "../row-cache.ts";
@@ -82,6 +83,34 @@ const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
 describe("committed rows", () => {
+	it("keeps the same Question row as its issuing nested call pages into view at any detail", () => {
+		const script = assistant([call("script", CODEMODE_TOOL)], "toolUse");
+		const scriptResult = entry("pi.tool-result", {
+			toolCallId: "script",
+			details: {
+				calls: [
+					{ id: 1, name: "ask" },
+					{ id: 2, name: "other" },
+				],
+			},
+		});
+		const later = assistant([call("separate")], "toolUse");
+		const question = entry("pi.things.request", undefined, { request: "question", toolCall: "script/c1" });
+		const cache = new RowCache<Row>();
+		const calls = new CallCache();
+		const tail = committedRows([later, question], cache, calls, NONE, NO_RESULTS, 2);
+		assert.deepEqual(kinds(tail), ["edge", "activity", "entry"]);
+		const card = tail.at(-1)!;
+		const loaded = [script, scriptResult, later, question];
+		const collapsed = committedRows(loaded, cache, calls, NONE, NO_RESULTS, 2);
+		assert.deepEqual(kinds(collapsed), ["edge", "activity", "entry"]);
+		assert.equal(collapsed.at(-1), card);
+		const expanded = committedRows(loaded, cache, calls, NONE, NO_RESULTS, 4);
+		assert.deepEqual(kinds(expanded), ["edge", "step", "entry", "step"]);
+		assert.equal(expanded[2], card);
+		assert.equal(expanded[1]?.kind === "step" && expanded[1].call.toolCall, "script");
+	});
+
 	it("keeps a committed answer's scroll anchor when an older answer has the same timestamp", () => {
 		const answer = (text: string) =>
 			entry("pi.assistant", {

@@ -8,11 +8,11 @@ import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
 import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
-import { CODEMODE_TOOL } from "./cards.ts";
+import { listedCalls } from "./cards.ts";
 import { answerOf, contentOf, entryTime, textOf } from "./content.ts";
 import type { NestedCall } from "./contract.web.ts";
 import { type Detail, groupsNotes } from "./detail.ts";
-import type { LiveSlices } from "./live-store.ts";
+import { type LiveSlices, showsQueuedInput } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
 
 /**
@@ -282,6 +282,7 @@ export function committedRows(
 		}
 	}
 	const rows: Row[] = [];
+	let hasRequests = false;
 	const activity = new Activity(rows, cache, standalone, placement, detail);
 	rows.push(
 		cache.row("edge", [items[0]?.kind === "earlier"], () => ({
@@ -337,6 +338,7 @@ export function committedRows(
 			}
 			default: {
 				activity.flush();
+				if (entry.kind === "pi.things.request") hasRequests = true;
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "entry", key, entry })));
 			}
@@ -344,7 +346,45 @@ export function committedRows(
 	}
 	activity.flush();
 	cache.sweep();
-	return rows;
+	return hasRequests ? placeRequestRows(rows) : rows;
+}
+
+/** Place a request next to its loaded call, keeping the committed row as its anchor. */
+function placeRequestRows(rows: readonly Row[]): readonly Row[] {
+	const byCall = new Map<string, Row>();
+	const after = new Map<Row, Row[]>();
+	const moved = new Set<Row>();
+	const remember = (call: CallRef, row: Row) => {
+		if (call.kind !== "call") return;
+		byCall.set(call.toolCall, row);
+		for (const nested of listedCalls(call) ?? []) byCall.set(`${call.toolCall}/c${nested.id}`, row);
+	};
+	for (const row of rows) {
+		if (row.kind === "activity") {
+			for (const step of row.steps) if (step.kind === "call") remember(step.call, row);
+		} else if (row.kind === "step" || row.kind === "call") remember(row.call, row);
+		else if (row.kind === "nested") byCall.set(row.toolCall, row);
+		else if (
+			row.kind === "gap" ||
+			row.kind === "user" ||
+			row.kind === "marker" ||
+			(row.kind === "answer" && row.final)
+		)
+			// A gap or a later turn is a boundary. A delayed placement keeps its chronological position there.
+			byCall.clear();
+		else if (row.kind === "entry" && row.entry.kind === "pi.things.request") {
+			// Stored JSON: only the issuing id is read here. The renderer checks the rest of the payload.
+			const data = row.entry.data;
+			const toolCall = typeof data === "object" && data !== null && "toolCall" in data ? data.toolCall : undefined;
+			const source = typeof toolCall === "string" ? byCall.get(toolCall) : undefined;
+			if (source === undefined) continue;
+			const following = after.get(source);
+			if (following === undefined) after.set(source, [row]);
+			else following.push(row);
+			moved.add(row);
+		}
+	}
+	return moved.size === 0 ? rows : rows.flatMap((row) => (moved.has(row) ? [] : [row, ...(after.get(row) ?? [])]));
 }
 
 /**
@@ -475,10 +515,8 @@ class Activity {
 
 	/** The call ids of settled script `call`'s calls of `standalone` tools, in order (code mode's `details.calls`). */
 	#shownCalls(call: CallRef): readonly string[] {
-		if (call.name !== CODEMODE_TOOL || call.result === undefined || this.#standalone.size === 0) return [];
-		// Code mode's result lists a script's calls in `details.calls` (its schema).
-		const details = (call.result.model?.[0] as { details?: { calls?: readonly ListedName[] } } | undefined)?.details;
-		return (details?.calls ?? [])
+		if (this.#standalone.size === 0) return [];
+		return (listedCalls(call) ?? [])
 			.filter((listed) => this.#standalone.has(listed.name))
 			.map((listed) => `${call.toolCall}/c${listed.id}`);
 	}
@@ -548,9 +586,6 @@ class Activity {
 		);
 	}
 }
-
-/** A script's call as code mode's result lists it, as far as the rows read it. */
-type ListedName = { readonly id: number; readonly name: string };
 
 /**
  * Each call's `CallRef`, kept per tool-call part while its result stays the same (weak: parts leave with entries).
@@ -684,9 +719,8 @@ export function tailRows(
 	const after = answer === undefined ? undefined : afterKey("act", answerKey(answer));
 	if (slices.busy && words && (parts?.calls ?? 0) > 0 && after !== undefined && !committed.has(after))
 		rows.push({ kind: "working", key: after, after: true, state: "going" });
-	// Queued inputs show; a queued write is an entry waiting for a boundary, drawn once it is committed.
 	for (const input of slices.queued) {
-		if (input.mode !== "write") rows.push({ kind: "queued", key: `q:${input.id}`, item: input.id });
+		if (showsQueuedInput(input)) rows.push({ kind: "queued", key: `q:${input.id}`, item: input.id });
 	}
 	// A stopped run shows as the "Stopped" marker of its committed answer; any other failure as a notice here.
 	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy)

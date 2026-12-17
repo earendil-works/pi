@@ -379,6 +379,23 @@ On a phone a new destination takes the drawer's history entry, so Back returns i
 Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
 The transcript opens with ordinary Read admission and says when a message cannot be reached.
 
+### Opening the conversation from the Inbox
+
+A request with a committed card and transcript Read offers **Open conversation**. It follows the exact
+entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. From a desktop
+Inbox sheet, Back returns to the screen under the sheet. From the phone's Inbox route, Back returns to the selected
+request, then to the list. On a Question card, an eligible recipient can type a reply or select a choice and
+press **Submit**. **Decline** closes the question for everyone without
+sending an answer. A recipient without transcript Read can still answer in the Inbox.
+
+The [request form](target-api.md#13-requests-and-the-inbox) registered by the type's plugin appears in both
+places. The card and sheet use the type's `waiting` text for the open status chip, falling back to the
+translated default when the text is missing or blank. A card can open the full sheet for a decision that
+needs more information. **Give role…** opens the workspace and role choices. **Make…** opens the chosen
+kind's Make form. Its request title uses the kind's display name or the interface owner's heading. If neither
+is available, the title is **Make a thing**. Opening either sheet leaves the request pending. Only Question
+currently writes cards from a worker.
+
 ### The rail's extension points
 
 - **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin

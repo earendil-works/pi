@@ -1,27 +1,15 @@
-// The internal role request and the rules for granting only on a session's path.
+// The server checks for granting a role on the asking session's path.
 
-import { invalid, obj, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { invalid, str, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";
 import type { Party } from "./contract.ts";
-import { thingsPlugin } from "./plugin.ts";
-import { admin, Rung, reaches } from "./rungs.ts";
+import type { RoleRequestAnswer } from "./request-builtins.ts";
+import { reaches } from "./rungs.ts";
 import { isLive } from "./tree.ts";
 
-const Input = obj({ role: Rung });
-export const RoleRequestWhy = str({ min: 1, max: 500 });
-export const RoleRequestAnswer = obj({ workspace: WorkspaceId, role: Rung });
-export type RoleRequestAnswer = Static<typeof RoleRequestAnswer>;
+export { AskRole, RoleRequestAnswer } from "./request-builtins.ts";
 
-/** A role ask closes on the first answer or decline, with the ordinary seven-day lifetime. */
-export const AskRole = thingsPlugin.request("role", {
-	version: 1,
-	input: Input,
-	answer: RoleRequestAnswer,
-	answeredBy: { atLeast: admin },
-	raisedBy: "agents",
-	workerRaise: true,
-	describe: ({ role }) => `Role for an agent: ${role}`,
-});
+export const RoleRequestWhy = str({ min: 1, max: 500 });
 
 /** Refuses a target that is not a live strict ancestor of the asking session. */
 export function roleRequestPath(asks: Asks, agents: AgentParty, workspace: WorkspaceId): void {
