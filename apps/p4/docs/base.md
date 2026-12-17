@@ -463,7 +463,7 @@ Plugins page's source parts are the chrome's (target-api §21, "Plugin sources")
 | Entry point | For | Holds (target-api §2 lists every name) |
 | --- | --- | --- |
 | `@earendil-works/p4/v1` | every facet; browser-safe | `plugin` (every name a plugin declares, target §2 "Names"), Chord's root less its definers of names, pi-schema's root, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`, the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`); the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, selections, the lists and objects it serves) |
-| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `SignedOutPageScripts`, `ServerCommands`, `SessionAccess`, the base's plugin state (read only), control messages, `processLock`, token helpers, `piEnvDaemons` and pi-env's client, pi-mcp's client, Durable's and pi-ai's roots; the things layer's server side (`thingServer`, `Things`, `People`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, ...) |
+| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `PageHeadScripts`, `ServerCommands`, `SessionAccess`, the base's plugin state (read only), control messages, `processLock`, token helpers, `piEnvDaemons` and pi-env's client, pi-mcp's client, Durable's and pi-ai's roots; the things layer's server side (`thingServer`, `Things`, `People`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, ...) |
 | `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's roots with Durable's worker surface, `piEnvDaemons` and pi-env's client, `chord`, `hold`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageConnection`, component tokens, `namedContext`, the route, the link base (`LinkBase`, `useLinkHref`), sheets, popups, icons, the things layer's page side (`thingPage`, `appView`, the view host, its row components and hooks) |
 | `/v1/web/kit` | the base's component implementations and the page host (the things and chrome plugins, a token's replacement) | `PageRoot`, the page host's parts (`PageShown`, `usePageStep`, `useRoute`, ...), the registries of kinds' pages, faces and headings, the view order, the pickers' and owners' lists, the things plugin's own dialogs and moves, the tokens' props types |
@@ -523,10 +523,11 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 ## Rules
 
 1. **Build on the base's registries from a plugin:** an owner's command is a `ServerCommands` entry (the owner's OS
-   user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, script for a page with no
-   sign-in a `SignedOutPageScripts` entry (plain script, run with the page's nonce only when the page's head read no
-   sign-in, which the page's entry follows; a classic script sharing the page's globals, so wrapped as an IIFE: whoever
-   reaches the page runs it, so no data or secret goes there), work that keeps a worker alive a `WorkerBusy` count,
+   user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, script for the page's head a
+   `PageHeadScripts` entry (plain script, run with the page's nonce before the base's own scripts and the first paint:
+   `when: "always"` on every page (the chrome's theme as this browser last saw it), `"signedOut"` only when the page's
+   head read no sign-in, which the page's entry follows; a classic script sharing the page's globals, so wrapped as an
+   IIFE: whoever reaches the page runs it, so no data or secret goes there), work that keeps a worker alive a `WorkerBusy` count,
    what a worker's end owes an `atEnd` step (check `ending` first; register before acquiring what it closes).
 2. **One runner; wraps change how workers run.** A wrap running sessions elsewhere answers `pids()` and `state()` for
    its own plus `inner`'s, reports through `workerReported`, and keeps its state in its contributing object.

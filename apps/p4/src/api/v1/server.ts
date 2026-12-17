@@ -733,21 +733,21 @@ export type LinkOpenedHook = (request: HttpRequest, close: () => void) => (() =>
 export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("pi.link-opened", { version: 1 });
 
 /**
- * Plain script a page runs while it holds no sign-in, where no plugin runs (the host bridge's, so the page's host
- * learns it is signed out): the base puts each into every page, in its head before the base's own scripts, each as a
- * script element of its own, its source verbatim, run only when the head read no sign-in (the page then shows itself
- * signed out). Each is a classic script sharing the page's globals: wrap it (an IIFE), so its names meet no other's. It
- * runs for whoever reaches the page, with no principal and no link: no data or secret goes there.
+ * Plain script a page runs in its head, before the base's own scripts and before its first paint: `always`, on every
+ * page (the chrome's theme as this browser last saw it, so the first frame isn't the device's); `signedOut`, only while
+ * the page holds no sign-in, where no plugin runs (the host bridge's, so the page's host learns it is signed out; the
+ * page then shows itself signed out). The base puts each into every page as a script element of its own, its source
+ * verbatim, every `always` one first. Each is a classic script sharing the page's globals: wrap it (an IIFE), so its
+ * names meet no other's. It runs for whoever reaches the page, with no principal and no link: no data or secret goes
+ * there.
  */
-export type SignedOutPageScript = { readonly source: string };
+export type PageHeadScript = { readonly source: string; readonly when: "always" | "signedOut" };
 
 /**
- * The scripts of a page with no sign-in, in plugin order, composed into the body of the inline script the base puts
- * into every page's head (`src/server.ts`): once when the contributions change.
+ * The scripts of the page's head, in plugin order, composed into the body of the inline script the base puts into every
+ * page's head (`src/server.ts`): once when the contributions change.
  */
-export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>("pi.signed-out-page-scripts", {
-	version: 1,
-});
+export const PageHeadScripts = defineRegistry<PageHeadScript, string>("pi.page-head-scripts", { version: 1 });
 
 /**
  * A command the owner's `p4` runs on the server over the data directory's socket (`server.sock`: the control plugin's

@@ -4,7 +4,7 @@
 // on that socket (the control plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the
 // user's root reported, the runner it uses (the one runner, a second reported and not used, the wraps composed over it
 // once) and the route's start of a worker (while no runner is contributed; a refused start told on the runner's own
-// object). A page with no sign-in's scripts follow an apply (the rest: `test/signed-out-page-scripts.test.ts`).
+// object). A page with no sign-in's scripts follow an apply (the rest: `test/page-head-scripts.test.ts`).
 // Each case closes its server, changes its facets or applies. Keep just the plugins it exercises, except for the
 // check that none of the old routes is served. Runner cases use real worker processes with a shared compile cache.
 

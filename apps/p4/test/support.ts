@@ -413,12 +413,12 @@ export default defineFacet((host) => {
 `;
 }
 
-/** The plugin `name` of the user's root, which contributes `source` as a script of a page with no sign-in. */
-export function scriptPlugin(name: string, source: string): string {
+/** The plugin `name` of the user's root, which contributes `source` as a head script run `when` it says. */
+export function scriptPlugin(name: string, source: string, when: "always" | "signedOut" = "signedOut"): string {
 	return `import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
+import { PageHeadScripts } from "@earendil-works/p4/v1/server";
 export default defineFacet((host) => {
-	contribute(host, "${name}.script", (self) => self.contribute(SignedOutPageScripts, { source: ${JSON.stringify(source)} }));
+	contribute(host, "${name}.script", (self) => self.contribute(PageHeadScripts, { source: ${JSON.stringify(source)}, when: ${JSON.stringify(when)} }));
 });
 `;
 }

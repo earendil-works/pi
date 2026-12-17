@@ -73,11 +73,11 @@ import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
+	type PageHeadScript,
+	PageHeadScripts,
 	ServerCommands,
 	ServerRuntime,
 	SessionAccess,
-	type SignedOutPageScript,
-	SignedOutPageScripts,
 	type StartedWorker,
 	type WorkerRunner,
 	WorkerRunners,
@@ -327,9 +327,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	};
 	// The scripts of a page with no sign-in, read at each page request once the plugins loaded: a page asked for before
 	// waits (else it would go out without them, and a signed-out page would stay silent to its host).
-	const signedOutPageScripts = Promise.withResolvers<{ readonly value: string }>();
+	const pageHeadScripts = Promise.withResolvers<{ readonly value: string }>();
 	// No page may be waiting when a start fails: its rejection is then nobody's, and no unhandled one.
-	signedOutPageScripts.promise.catch(() => {});
+	pageHeadScripts.promise.catch(() => {});
 	try {
 		// Data staged to replace this Pi's (a restore's) is taken before anything opens it.
 		startStep("taking staged data");
@@ -541,8 +541,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				memo: options.memo,
 				entry: WEB_ENTRY,
 				paths: ["/", "/*"],
-				page: async (request, assets) =>
-					pageHtml(request.nonce, assets, (await signedOutPageScripts.promise).value),
+				page: async (request, assets) => pageHtml(request.nonce, assets, (await pageHeadScripts.promise).value),
 				// The page, its scripts and assets load signed out: a navigation or a `<script src>` carries no token.
 				// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.
 				public: true,
@@ -813,7 +812,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		});
 		closers.push(() => discovered.detach());
 		linkOpened = await host.registry(LinkOpened, context);
-		const signedOut = await host.registry(SignedOutPageScripts, context);
+		const head = await host.registry(PageHeadScripts, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);
 		answering.runner = used;
@@ -822,7 +821,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await options.keepPort?.(listening.port);
 		reader.listening(listening.port);
 		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
-		signedOutPageScripts.resolve(signedOut);
+		pageHeadScripts.resolve(head);
 		starting = false;
 		answering.status = {
 			kind: "running",
@@ -835,7 +834,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
 	} catch (error) {
 		// A page waiting for the plugins' scripts ends with the start.
-		signedOutPageScripts.reject(error);
+		pageHeadScripts.reject(error);
 		await close(context);
 		throw error;
 	}
@@ -1057,7 +1056,7 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
  * The base's facet: it serves `ServerRuntime` (the process values), `PluginStateStore` (the plugins' switches and
  * sources, `selection-store.ts`), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
- * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once),
+ * called, in plugin order), `PageHeadScripts` (in plugin order, composed into the page's inline script once),
  * `ConfigFiles` (every declaration of each name, the reader keeps the incumbent; a second declarer is reported) and
  * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
  */
@@ -1079,7 +1078,7 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 		});
 		host.serve(WorkerRunnerWraps, { compose: (table) => table.map(({ value }) => value) });
 		host.serve(LinkOpened, { compose: (table) => (request, close) => linkOpened(table, request, close) });
-		host.serve(SignedOutPageScripts, { compose: (table) => signedOutHead(table.map(({ value }) => value)) });
+		host.serve(PageHeadScripts, { compose: (table) => headScripts(table.map(({ value }) => value)) });
 		host.serve(ConfigFiles, { compose: configCandidates });
 		host.serve(ServerCommands, {
 			compose: (table, { report }) => {
@@ -1172,12 +1171,12 @@ export function admitRoute(principal: P4Principal, address: Address<typeof Sessi
 }
 
 /**
- * The page: the head's read of its sign-in, which runs the plugins' scripts for a page with no sign-in (`signedOut`,
- * the body `SignedOutPageScripts` composed, inline with the response's nonce; first, before any link), the installable
+ * The page: the plugins' head scripts and the head's read of its sign-in (`head`, the body `PageHeadScripts` composed,
+ * inline with the response's nonce; first, before any link), the installable
  * app's tags (its manifest, icons and colours: `installable.ts`), its fonts and the brand's tokens as stable files
  * (`pageAssets`), then the surface's bootstrap, stylesheets and scripts, and the root the page's entry renders into.
  */
-function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string {
+function pageHtml(nonce: string, assets: PageAssets, head: string): string {
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
@@ -1185,7 +1184,7 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string 
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
 		"<title>Pi Roam</title>",
-		`<script nonce="${nonce}">${signedOut}</script>`,
+		`<script nonce="${nonce}">${head}</script>`,
 		...INSTALLABLE_HEAD,
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
@@ -1196,27 +1195,36 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string 
 }
 
 /**
- * The body of the page's first inline script: it reads the page's sign-in once (`SIGN_IN_STORAGE`, what the page's
- * entry signs in with, `src/web/page.tsx`). With none, it marks `<html>` (`HEAD_SIGNED_OUT`), which the entry follows
- * (another tab may sign in or out before the entry runs), and runs `scripts` in order, each as a script element of its
- * own with the inline script's nonce (which the CSP allows), appended to the head the parser has read so far: so before
- * the base's own scripts, and none depends on another's element (one that throws or removes itself leaves the next).
- * Each source travels as a JavaScript string with every `<` escaped: the HTML parser, which reads the page before any
- * script runs, never sees a tag in it (a `</script>`, or a `<!--` with a `<script>`, would end or swallow the element),
- * and each keeps its own top-level code (`"use strict"`) and its exact text.
+ * The body of the page's first inline script: it runs `scripts` in order, the `always` ones first; then it reads the
+ * page's sign-in once (`SIGN_IN_STORAGE`, what the page's entry signs in with, `src/web/page.tsx`), and with none marks
+ * `<html>` (`HEAD_SIGNED_OUT`), which the entry follows (another tab may sign in or out before the entry runs), and runs
+ * the `signedOut` ones. Each runs as a script element of its own with the inline script's nonce (which the CSP allows),
+ * appended to the head the parser has read so far: so before the base's own scripts and the first paint, and none
+ * depends on another's element (one that throws or removes itself leaves the next). Each source travels as a JavaScript
+ * string with every `<` escaped: the HTML parser, which reads the page before any script runs, never sees a tag in it (a
+ * `</script>`, or a `<!--` with a `<script>`, would end or swallow the element), and each keeps its own top-level code
+ * (`"use strict"`) and its exact text.
  */
-function signedOutHead(scripts: readonly SignedOutPageScript[]): string {
-	const texts = scripts.map(({ source }) => JSON.stringify(source).replaceAll("<", "\\u003c"));
+function headScripts(scripts: readonly PageHeadScript[]): string {
+	const texts = (when: PageHeadScript["when"]) =>
+		scripts
+			.filter((script) => script.when === when)
+			.map(({ source }) => JSON.stringify(source).replaceAll("<", "\\u003c"))
+			.join(", ");
 	return [
-		`if (localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) === null) {`,
-		`document.documentElement.setAttribute(${JSON.stringify(HEAD_SIGNED_OUT)}, "");`,
 		"const nonce = document.currentScript.nonce;",
-		`for (const text of [${texts.join(", ")}]) {`,
+		"const run = (texts) => {",
+		"for (const text of texts) {",
 		'const script = document.createElement("script");',
 		"script.nonce = nonce;",
 		"script.text = text;",
 		"document.head.append(script);",
 		"}",
+		"};",
+		`run([${texts("always")}]);`,
+		`if (localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) === null) {`,
+		`document.documentElement.setAttribute(${JSON.stringify(HEAD_SIGNED_OUT)}, "");`,
+		`run([${texts("signedOut")}]);`,
 		"}",
 	].join("\n");
 }

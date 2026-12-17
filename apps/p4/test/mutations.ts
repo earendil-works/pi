@@ -730,7 +730,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/server.ts",
 		find: ") === null) {`,",
 		replace: ") === null || true) {`,",
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "none ran with a sign-in",
 	},
 	{
@@ -738,7 +738,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/server.ts",
 		find: 'JSON.stringify(source).replaceAll("<", "\\\\u003c")',
 		replace: "JSON.stringify(source)",
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "no tag of a source reaches the HTML",
 	},
 	{
@@ -754,7 +754,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/web/page.tsx",
 		find: "const signedOut = document.documentElement.hasAttribute(HEAD_SIGNED_OUT);",
 		replace: "const signedOut = localStorage.getItem(SIGN_IN_STORAGE) === null;",
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "signed out, as the head read",
 	},
 	{
@@ -768,26 +768,25 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1474: a page asked for while the server starts waits for the plugins' signed-out scripts",
 		file: "src/server.ts",
-		find: "(await signedOutPageScripts.promise).value",
-		replace: '(await Promise.race([signedOutPageScripts.promise, { value: "" }])).value',
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		find: "(await pageHeadScripts.promise).value",
+		replace: '(await Promise.race([pageHeadScripts.promise, { value: "" }])).value',
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "the page waited for the plugins' scripts",
 	},
 	{
 		rule: "ERNDL-1474: no page goes out from a start that fails after reading the signed-out scripts",
 		file: "src/server.ts",
-		find: "const signedOut = await host.registry(SignedOutPageScripts, context);",
-		replace:
-			"const signedOut = await host.registry(SignedOutPageScripts, context);\n\t\tsignedOutPageScripts.resolve(signedOut);",
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		find: "const head = await host.registry(PageHeadScripts, context);",
+		replace: "const head = await host.registry(PageHeadScripts, context);\n\t\tpageHeadScripts.resolve(head);",
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "the page ends with the failed start",
 	},
 	{
 		rule: "ERNDL-1474: a page waiting for the signed-out scripts ends with a start that fails",
 		file: "src/server.ts",
-		find: "signedOutPageScripts.reject(error);",
+		find: "pageHeadScripts.reject(error);",
 		replace: "",
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "the page ends with the failed start",
 	},
 	{
@@ -795,7 +794,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/server.ts",
 		find: '"document.head.append(script);",',
 		replace: '"(window.__last ?? document.currentScript).after(script);",\n\t\t"window.__last = script;",',
-		tests: ["test/signed-out-page-scripts.test.ts"],
+		tests: ["test/page-head-scripts.test.ts"],
 		fails: "b ran after a removed itself and threw",
 	},
 	{

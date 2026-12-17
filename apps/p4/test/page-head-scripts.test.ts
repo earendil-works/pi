@@ -1,6 +1,7 @@
-// The scripts of a page with no sign-in (`SignedOutPageScripts`, `src/server.ts`): in the page's head in plugin order,
-// before the base's own stylesheets and scripts, no tag of their sources in the HTML; in a browser, run only while the
-// head read no sign-in, each verbatim and strict as written, one that throws or removes its own element leaving the
+// The page's head scripts (`PageHeadScripts`, `src/server.ts`): in the page's head in plugin order, before the base's
+// own stylesheets and scripts, no tag of their sources in the HTML, an `always` one before the head's read of its
+// sign-in (it runs signed in or not), the `signedOut` ones after it; in a browser, those run only while the head read
+// no sign-in, each verbatim and strict as written, one that throws or removes its own element leaving the
 // next; the page's entry follows the head's read (a token turning up after it leaves the page signed out with its
 // scripts; a token gone after it loads the page again, signed out with its scripts); while the server starts, a page
 // asked for waits for them, and a start that fails after reading them leaves no page. That the next page follows an
@@ -36,15 +37,22 @@ throw new Error("a fails, b still runs");`;
 const B = `window.__ran = [...(window.__ran ?? []), "b"];
 if (window.__plant !== undefined) localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, window.__plant);`;
 
-/** A test server started with the plugins `a-script` (A) and `b-script` (B) in its user root; closed after `t`. */
+/** A script run on every page, signed in or not. */
+const C = `window.__always = true;`;
+
+/**
+ * A test server started with the plugins `a-script` (A) and `b-script` (B), run while signed out, and `c-script` (C),
+ * run always, in its user root; closed after `t`.
+ */
 async function withScripts(t: TestContext): Promise<TestServer> {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-signed-out-scripts-"));
-	for (const [name, source] of [
-		["a-script", A],
-		["b-script", B],
+	const dataDir = await mkdtemp(join(tmpdir(), "p4-head-scripts-"));
+	for (const [name, source, when] of [
+		["a-script", A, "signedOut"],
+		["b-script", B, "signedOut"],
+		["c-script", C, "always"],
 	] as const) {
 		await written(join(dataDir, "plugins", name, "plugin.json"), manifestOf(name));
-		await written(join(dataDir, "plugins", name, "server.ts"), scriptPlugin(name, source));
+		await written(join(dataDir, "plugins", name, "server.ts"), scriptPlugin(name, source, when));
 	}
 	const running = await testServer({ dataDir }, context);
 	t.after(() => running.close(context));
@@ -67,13 +75,21 @@ function signIn(browser: Browser, token: string): Promise<unknown> {
 	return browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 }
 
-describe("the scripts of a page with no sign-in in the page's HTML", () => {
+describe("the page's head scripts in the page's HTML", () => {
 	it("go into the head in plugin order, before the base's own stylesheets and scripts", async (t) => {
 		const page = await pageHtml((await withScripts(t)).port);
 		const a = page.indexOf('window.__ran = [...(window.__ran ?? []), \\"a\\"]');
 		const b = page.indexOf('window.__ran = [...(window.__ran ?? []), \\"b\\"]');
 		assert.ok(a > 0 && b > a, "a's before b's");
 		assert.ok(b < page.indexOf("<link"), "before the base's own stylesheets and scripts");
+	});
+
+	it("put an always one before the head's read of its sign-in, the signed-out ones after it", async (t) => {
+		const page = await pageHtml((await withScripts(t)).port);
+		const always = page.indexOf("window.__always = true;");
+		const read = page.indexOf(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+		const a = page.indexOf('window.__ran = [...(window.__ran ?? []), \\"a\\"]');
+		assert.ok(always > 0 && read > always && a > read, `always ${always}, the read ${read}, a ${a}`);
 	});
 
 	it("carry no tag of their sources into the HTML", async (t) => {
