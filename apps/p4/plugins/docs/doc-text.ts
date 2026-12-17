@@ -53,7 +53,8 @@ export function headOf(head: string, fallback: string): { readonly title: string
 	const lines = head.split(LINE_BREAK);
 	let at = 0;
 	while (at < lines.length && lines[at]!.trim() === "") at++;
-	const first = atxHeading(lines[at] ?? "", 0);
+	const line = lines[at] ?? "";
+	const first = columns(line) > 3 ? undefined : atxHeading(line.trimStart());
 	const title = first?.level === 1 && first.title !== "" ? first.title : undefined;
 	if (title !== undefined) at++;
 	while (at < lines.length && lines[at]!.trim() === "") at++;
@@ -70,13 +71,15 @@ const LINE_BREAK = /\r\n|\n|\r/;
 const BLOCK_START = /^\s*(#|[-*+]\s|\d+[.)]\s|\||>|```|~~~|<)|^ {4}/;
 
 /**
- * `text` split into its headings, in order: ATX `#` lines outside fenced code, as CommonMark reads them. A fence opens
- * on a line of three or more backticks or tildes indented at most three columns past its container (the top level, or
- * the content of the list item holding it); a backtick fence's info string holds no backtick. It closes on a line of
- * the same character, at least as long, with nothing after it, again indented at most three columns past the opening
- * fence's container; a deeper one, or the doc's end, keeps it open. A line indented four or more columns past its
- * container is indented code: neither a fence nor a heading. Lines end at CRLF, LF or a lone CR; offsets are the
- * text's own.
+ * `text` split into its headings, in order: ATX `#` lines outside fenced code, as CommonMark reads them. A list item's
+ * content starts at its content column (the marker, then one to four columns of space; more, or none, count as one),
+ * and lines indented at least that far belong to it; its first line's rest is read as such a line (a fence or a
+ * heading may stand on the marker's line). A fence opens on a line of three or more backticks or tildes at most three
+ * columns past its container (the top level, or the content column of the list item holding it); a backtick fence's
+ * info string holds no backtick. It closes on a line of the same character, at least as long, with nothing after it,
+ * at most three columns past its container; a list item's fence also ends where the item does (a line indented less
+ * than its content column, read again outside it). A line four or more columns past its container is indented code:
+ * neither a fence nor a heading. Lines end at CRLF, LF or a lone CR; offsets are the text's own.
  */
 export function treeOf(text: string): DocTree {
 	const headings: Heading[] = [];
@@ -85,25 +88,32 @@ export function treeOf(text: string): DocTree {
 	const items: number[] = [];
 	for (const { line, at } of linesOf(text)) {
 		if (line.trim() === "") continue;
-		const indent = columns(line);
+		let indent = columns(line);
 		if (fence !== undefined) {
-			if (closes(line, indent, fence)) fence = undefined;
-			continue;
+			// A fence in a list item ends with the item; the line is then read outside it.
+			if (indent >= fence.container) {
+				if (closes(line, indent, fence)) fence = undefined;
+				continue;
+			}
+			fence = undefined;
 		}
 		while (items.length > 0 && indent < items.at(-1)!) items.pop();
-		const container = items.at(-1) ?? 0;
-		if (indent - container > 3) continue;
-		const item = LIST_ITEM.exec(line);
-		if (item !== null) {
-			items.push(columns(item[0]!));
-			continue;
+		let rest = line.trimStart();
+		let container = items.at(-1) ?? 0;
+		// A list item's marker line: its rest is the item's first line, at its content column.
+		for (let item = listItem(rest, indent, container); item !== undefined; item = listItem(rest, indent, container)) {
+			items.push(item.content);
+			rest = item.rest;
+			indent = item.content;
+			container = item.content;
 		}
-		const opened = OPENING.exec(line);
+		if (indent - container > 3 || rest === "") continue;
+		const opened = OPENING.exec(rest);
 		if (opened !== null && !(opened[1]![0] === "`" && opened[2]!.includes("`"))) {
 			fence = { char: opened[1]![0]!, length: opened[1]!.length, container };
 			continue;
 		}
-		const heading = atxHeading(line, container);
+		const heading = atxHeading(rest);
 		if (heading !== undefined) headings.push({ key: `h${headings.length + 1}`, ...heading, at });
 	}
 	return { text, headings };
@@ -123,22 +133,45 @@ function* linesOf(text: string): Generator<{ readonly line: string; readonly at:
 	if (at < text.length) yield { line: text.slice(at), at };
 }
 
-/** The columns of `line`'s leading whitespace, a tab to the next multiple of four (CommonMark). */
-function columns(line: string): number {
-	let column = 0;
+/** The columns of `line`'s leading whitespace from column `from`, a tab to the next multiple of four (CommonMark). */
+function columns(line: string, from = 0): number {
+	let column = from;
 	for (const char of line) {
 		if (char === " ") column++;
 		else if (char === "\t") column += 4 - (column % 4);
 		else break;
 	}
-	return column;
+	return column - from;
 }
 
-/** A list item's marker with the whitespace after it: its length in columns is the item's content column. */
-const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+/**
+ * The list item `rest` (a line's text after its indentation, `indent` columns in) starts, at most three columns past
+ * its container: its content column and the rest of its line; none for any other line (a thematic break is none).
+ */
+function listItem(
+	rest: string,
+	indent: number,
+	container: number,
+): { readonly content: number; readonly rest: string } | undefined {
+	if (indent - container > 3 || THEMATIC_BREAK.test(rest)) return undefined;
+	const marker = LIST_MARKER.exec(rest);
+	if (marker === null) return undefined;
+	const after = rest.slice(marker[0].length);
+	const end = indent + marker[0].length;
+	const padding = columns(after, end);
+	const content = after.trim() === "" || padding > 4 ? end + 1 : end + padding;
+	if (after !== "" && padding === 0) return undefined;
+	return { content, rest: after.trim() === "" ? "" : padding > 4 ? after.replace(/^[ \t]/, "") : after.trimStart() };
+}
 
-/** A fence's opening line: its run of backticks or tildes, then its info string. */
-const OPENING = /^\s*(`{3,}|~{3,})(.*)$/;
+/** A list item's marker: a bullet, or one to nine digits and `.` or `)`. */
+const LIST_MARKER = /^(?:[-*+]|\d{1,9}[.)])/;
+
+/** A thematic break (`***`, `- - -`, `___`), which a bullet's marker doesn't start. */
+const THEMATIC_BREAK = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+
+/** A fence's opening line, after its indentation: its run of backticks or tildes, then its info string. */
+const OPENING = /^(`{3,}|~{3,})(.*)$/;
 
 /** Whether `line` closes `fence`: its character, at least as long, nothing after it, at most three columns in. */
 function closes(line: string, indent: number, fence: Fence): boolean {
@@ -152,12 +185,11 @@ function closes(line: string, indent: number, fence: Fence): boolean {
 }
 
 /**
- * An ATX heading line (CommonMark: at most three columns past its container, one to six `#`, a space or the end; a
- * closing `#` run dropped).
+ * An ATX heading, from a line's text after its indentation (CommonMark: one to six `#`, then a space or the end; a
+ * closing `#` run dropped). Its indentation is the caller's to judge.
  */
-function atxHeading(line: string, container: number): { readonly level: number; readonly title: string } | undefined {
-	if (columns(line) - container > 3) return undefined;
-	const match = /^\s*(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+function atxHeading(rest: string): { readonly level: number; readonly title: string } | undefined {
+	const match = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(rest);
 	if (match === null) return undefined;
 	const title = (match[2] ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
 	return { level: match[1]!.length, title };

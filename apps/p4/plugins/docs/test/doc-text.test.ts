@@ -104,6 +104,42 @@ describe("headings", () => {
 		);
 	});
 
+	for (const [rule, sample] of [
+		[
+			"a closing fence four columns in closes a list item's opener two columns in",
+			"- Run:\n\n  ```sh\n  echo OK\n    ```",
+		],
+		[
+			"an opening fence four columns in pairs with a closer two columns in",
+			"- Run:\n\n    ```sh\n    echo OK\n  ```",
+		],
+		["a fence opens on the list item's marker line", "- ```sh\n  # comment\n  ```"],
+		["a list item's fence ends where the item does", "- Run:\n\n  ```sh\n  echo OK"],
+		[
+			"a fence in a nested list item is read at the nested item's content",
+			"1. One\n   - Two:\n\n     ```sh\n     # x\n       ```",
+		],
+	] as const)
+		it(`in a list, ${rule}, as Marked reads it`, () => {
+			const text = `# Steps\n\n## Install\n\n${sample}\n\n## After\nNext.\n`;
+			const marked = new Marked().lexer(text).flatMap((token) => (token.type === "heading" ? [token.text] : []));
+			assert.deepEqual(marked, ["Steps", "Install", "After"]);
+			const tree = treeOf(text);
+			assert.deepEqual(
+				tree.headings.map(({ title }) => title),
+				marked,
+			);
+			assert.equal(sectionOf(tree, "Install", true).end, text.indexOf("## After"));
+		});
+
+	it("a thematic break is no list item, and a marker with no space after it none either", () => {
+		const text = "# A\n\n- - -\n\n```\n# in code\n```\n\n-1 is a number\n## B\n";
+		assert.deepEqual(
+			treeOf(text).headings.map(({ title }) => title),
+			["A", "B"],
+		);
+	});
+
 	it("a backtick fence's info string holds no backtick; a tilde fence's may; a shorter run closes nothing", () => {
 		const text = "# A\n``` js`x\n## B\n~~~~ a`b\n# not\n~~~\n# still not\n~~~~\n## C\n";
 		assert.deepEqual(
