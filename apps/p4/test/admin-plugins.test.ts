@@ -329,6 +329,56 @@ describe("the admin's installed sources", () => {
 		assert.deepEqual((await readyListing(second)).sources[0]?.running, view?.running);
 	});
 
+	// Final review, round 2 (Astra 1 and 2): a pending update the start linked was judged once, then Retry committed
+	// what the required set refuses; one that failed to load was linked again at every start.
+	for (const fails of ["required", "load"] as const)
+		it(`serves the earlier copy when the device policy's pending update fails the ${fails === "load" ? "load" : "required set"}, Retry keeping it pending`, async (t) => {
+			const at = await pi(t);
+			const { temp, clean } = folders();
+			t.after(clean);
+			const repository = await gitRepository(`pending-${fails}`, sourcePlugin("acme.pending"), temp);
+			await policy(at.admin, { sources: [repository.source] });
+			const first = await started(t, at);
+			const [view] = (await readyListing(first)).sources;
+			await repository.commit(
+				fails === "load"
+					? {
+							"server.ts":
+								'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("boom"); });\n',
+						}
+					: sourcePlugin("acme.other", "2.0.0"),
+			);
+			const sources = (await runtimeOf(first)).plugins.sources;
+			const next = staged(await sources.stage(view!.request, undefined, context));
+			// Something else holds the link's name: the flip fails, the update stays pending with its copy.
+			const link = join(sourceDirs(at.dataDir).sources, view!.repository);
+			await unlink(link);
+			await writeFile(link, "occupied");
+			const result = await sources.submit([{ kind: "update", staged: next }], context);
+			assert.equal(result.changes[0]?.outcome.kind, "pending");
+			await first.stop(context);
+			await unlink(link);
+			if (fails === "load") await assert.rejects(started(t, at));
+			else await policy(at.admin, { sources: [repository.source], required: ["acme.pending"] });
+			const second = await started(t, at);
+			const [listed] = (await readyListing(second)).sources;
+			assert.deepEqual([listed?.running, listed?.state.kind], [view?.running, "failed"]);
+			if (fails === "required") {
+				const retried = await (await runtimeOf(second)).plugins.sources.submit(
+					[{ kind: "follow", source: listed!.source, revision: listed!.revision, staged: undefined }],
+					context,
+				);
+				assert.deepEqual(
+					retried.changes.map(({ outcome }) => outcome.kind),
+					["refused"],
+				);
+			}
+			await second.stop(context);
+			const third = await started(t, at);
+			const [last] = (await readyListing(third)).sources;
+			assert.deepEqual([last?.running, last?.pending?.kind], [view?.running, "install"]);
+		});
+
 	// Final review (Astra 3): the startup commit wrote the plan's change of a pending update and skipped the install
 	// the start made, so the record said 1 while the link served what was installed.
 	for (const after of ["kept", "superseded", "lost"] as const)

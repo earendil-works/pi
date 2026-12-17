@@ -397,16 +397,21 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/**
-	 * Marks every copy linked provisionally at this start as failed to load (`loadFailed`): its plugins refused the load,
-	 * so the next start serves the device policy's earlier copy instead of trying it again. A folder source has no copy to
-	 * mark.
+	 * Marks every copy linked provisionally at this start (the device policy's installs, the pending updates the plan
+	 * linked) as failed to load (`loadFailed`): its plugins refused the load, so the next start serves the earlier copy
+	 * instead of trying it again. A folder source has no copy to mark.
 	 */
 	async markLoadFailed(): Promise<void> {
-		for (const staged of this.#provisional.values()) {
-			if (staged.copy === undefined) continue;
-			const state = await copyState(this.#options.copies, staged.copy);
+		// The pending updates the plan linked are provisional too: their target copies.
+		const promoted = (this.#plan?.changes ?? []).flatMap((change) =>
+			change.kind === "promote" ? [change.copy] : [],
+		);
+		const copies = [...[...this.#provisional.values()].map(({ copy }) => copy), ...promoted];
+		for (const copy of copies) {
+			if (copy === undefined) continue;
+			const state = await copyState(this.#options.copies, copy);
 			if (state.kind === "complete")
-				await writeCopyRecord(this.#options.copies, staged.copy, { ...state.record, loadFailed: true });
+				await writeCopyRecord(this.#options.copies, copy, { ...state.record, loadFailed: true });
 		}
 	}
 
