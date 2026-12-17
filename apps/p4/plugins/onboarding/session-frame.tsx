@@ -74,7 +74,7 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 			// The agent arrives by the hero's morph, as the reference's block: no light-up of its own.
 			light={each.place === "agent" && step === "agent" ? LIT : lightOf(each.thing.thing)}
 			morph={each.place === "agent" && step === "agent" ? "thing-agent" : undefined}
-			size={each.caption === undefined ? "small" : "large"}
+			size={each.caption === undefined ? "small" : "medium"}
 			thing={each.thing}
 			tone={each.tone}
 		/>
@@ -179,7 +179,7 @@ function ProjectGroup({
 						hot={false}
 						key={row.thing}
 						light={ARRIVING}
-						size="large"
+						size="medium"
 						thing={thingOf(row, iconOf(row.kind))}
 					/>
 				))}

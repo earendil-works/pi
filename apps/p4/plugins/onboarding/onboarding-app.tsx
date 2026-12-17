@@ -1,9 +1,9 @@
 // The onboarding app (`OnboardingAppView`, spec §3.3, §5), for owners only: drawn at home, it reads no path (named at a
 // place it draws the same). Anyone else gets a plain line and Back to Home. It holds Global and the owner's progress
 // (`Onboarding`, on the server), reads the facts of their real Pi and draws the step the address names in the
-// reference's layout (`frame.tsx`): the head, Global's box (`GlobalBox` holding the session's frame, `SessionMap`) and
-// the step's card (its sentence and caption, `step-copy.ts`; its control, `STEP_VIEWS`; the session on a talking step;
-// Next and Back). Each step change is a morph (`morph.ts`). On a thing step the thing shows big in the card until its
+// reference's layout (`frame.tsx`): the head, Global's map (`GlobalBox` holding the session's frame, `SessionMap`, the
+// step's caption under it) and the step's card (its sentence, `step-copy.ts`; its control, `STEP_VIEWS`; the session on
+// a talking step; Next and Back). Each step change is a morph (`morph.ts`). On a thing step the thing shows big in the card until its
 // sentence could be read, then moves into its square in the box (the provider once its mark landed there); Next waits
 // for that, and for a gated step's fact. A track with no step goes where its owner left it (its first step when new or
 // finished), in place; a step the track doesn't walk is corrected in place too. Next, Back and a first choice are
@@ -34,7 +34,7 @@ import { messages } from "./messages.ts";
 import { morph, useMorphed } from "./morph.ts";
 import styles from "./onboarding-app.module.css";
 import type { OnboardingPiece } from "./onboarding-route.ts";
-import { captionOf, STEP_COPY, sentenceOf, wordsOf } from "./step-copy.ts";
+import { captionOf, STEP_COPY, sentenceOf } from "./step-copy.ts";
 import type { MapProps, Opening, StepProps, TourMoves } from "./step-props.ts";
 import { GlobalBox, SessionMap, STEP_VIEWS } from "./step-views.ts";
 import {
@@ -46,8 +46,10 @@ import {
 	STEPS,
 	stepIn,
 	stepStates,
+	TOUR_STEPS,
 	type TourStep,
 	type Track,
+	trackSteps,
 	walks,
 } from "./steps.ts";
 import { promptOf, TourChat } from "./tour-chat.tsx";
@@ -147,16 +149,27 @@ function Tour({ pi, held, tracks, route }: TourProps) {
 	// The page shows the address's step one change late, each change a morph (`useMorphed`).
 	const target = useMemo(() => shownOf(piece), [piece]);
 	const shown = useMorphed(target);
+	// The furthest step seen per track this visit: going back keeps the steps after it done (the server keeps only the
+	// last step reached). Set while drawing, React's way to keep up with a value: the next draw finds it the same.
+	const [seen, setSeen] = useState<{ readonly [T in Track]?: TourStep }>({});
+	const walking = shown.track;
+	const stored = progressOf(walking);
+	const furthest =
+		walking === undefined
+			? shown.step
+			: latest([seen[walking], stored?.finished ? trackSteps(walking).at(-1) : stored?.step, shown.step]);
+	if (walking !== undefined && seen[walking] !== furthest) setSeen({ ...seen, [walking]: furthest });
 	if (correction !== undefined || (piece.kind === "walk" && piece.step === undefined)) return null;
 	return (
-		<GlobalStage pi={pi}>
+		<GlobalStage furthest={furthest} pi={pi}>
 			<TourBar />
 			<TourPage
 				back={backOf(shown, route)}
 				moves={moves}
+				open={walking === undefined ? undefined : (step) => route.go({ kind: "walk", track: walking, step })}
 				opening={opening}
 				pi={pi}
-				progress={progressOf(shown.track)}
+				progress={stored}
 				shown={shown}
 			/>
 		</GlobalStage>
@@ -172,44 +185,50 @@ type TourPageProps = {
 	readonly moves: TourMoves;
 	/** Back (`undefined`: not shown). */
 	readonly back: (() => void) | undefined;
+	/** To a step done, a history step, from its square in the box (`undefined`: none, the first screen). */
+	readonly open: ((step: TourStep) => void) | undefined;
 };
 
 /**
  * One step's page, inside the stage it shares with Global's box: the facts, the placing of the step's thing, the box
- * (`GlobalBox` holding `SessionMap`) and the card (sentence, caption, hero's slot, control, session, Next and Back).
+ * (`GlobalBox` holding `SessionMap`, the caption under it) and the card (sentence, hero's slot, control, session, Next
+ * and Back).
  */
-function TourPage({ pi, shown, progress, opening, moves, back }: TourPageProps) {
+function TourPage({ pi, shown, progress, opening, moves, back, open }: TourPageProps) {
 	const { t } = useMessages(messages);
 	const { step } = shown;
 	const track = shown.track ?? "craft";
 	const facts = useTourFacts(pi, progress?.workspace ?? null);
 	const states = useMemo(() => stepStates(facts, { track, step }), [facts, track, step]);
 	const state = states[step];
-	const words = wordsOf(track, step);
-	const placed = usePlacing(step, facts, t(words.sentence));
+	const placed = usePlacing(step, facts);
 	const logo = useFirstLogo(step);
 	const View = STEP_VIEWS[step];
 	const session = progress?.workspace ?? null;
 	const props: StepProps = { pi, step, track, state, facts, session, progress, opening, moves, placed };
 	const map: MapProps = { pi, step, track, facts, placed };
-	const box = (
-		<GlobalBox {...map}>
-			<SessionMap {...map} />
-		</GlobalBox>
-	);
+	const standing = { step, track, state, placed };
+	const caption = step === "logo" ? undefined : captionOf(standing);
 	const live = facts.sessionFact.kind === "live" ? facts.sessionFact.session : undefined;
 	// Only the coding track talks: the craft track is guided, no prompts and no chat.
 	const talking = track === "coding" && STEPS[step].talks && live !== undefined;
+	const box = (
+		<GlobalBox
+			{...map}
+			caption={caption === undefined ? undefined : t(caption)}
+			open={open}
+			title={step === "logo" || talking ? undefined : t("configureYourPi")}
+		>
+			<SessionMap {...map} />
+		</GlobalBox>
+	);
 	if (step === "logo")
 		return (
 			<TourFrame box={box} card={undefined} logo={logo} start={<View {...props} />} step={step} talking={false} />
 		);
-	const standing = { step, track, state, placed };
-	const caption = captionOf(standing);
 	const prompt = promptOf(step, facts);
 	const card = (
 		<TourCard
-			caption={caption === undefined ? undefined : t(caption)}
 			chat={
 				talking && live !== undefined ? (
 					<TourChat prompt={prompt === undefined ? undefined : t(prompt)} session={live} />
@@ -217,7 +236,12 @@ function TourPage({ pi, shown, progress, opening, moves, back }: TourPageProps) 
 			}
 			control={<View {...props} />}
 			foot={
-				<CardFoot back={back} next={nextOf(step, placed, moves)} waits={!placed || nextWaits(track, step, state)} />
+				<CardFoot
+					back={back}
+					next={nextOf(step, placed, moves)}
+					// The provider step waits for a model too, in both tracks: no session starts without one.
+					waits={!placed || nextWaits(track, step, state) || (step === "provider" && facts.defaultsModel !== true)}
+				/>
 			}
 			hero={STEPS[step].thing && step !== "provider" ? { Icon: STEP_COPY[step].Icon, placed } : undefined}
 			key={step}
@@ -235,22 +259,25 @@ function nextOf(step: TourStep, placed: boolean, moves: TourMoves): (() => void)
 }
 
 /**
- * Whether `step`'s thing is placed in the box (`true` on a step with no thing), and its placing: once the step's
- * sentence (`sentence`, its words as read) could be read (`readingMs`), the agent's only once the agent is there, the
- * hero moves into its square (`morph`). The provider is placed by its own step, once its mark landed in the box.
+ * Whether `step`'s thing is placed in the box (`true` on a step with no thing, and on a step done: gone back to), and
+ * its placing: once the card has risen in (`PLACE_MS`), the agent's only once the agent is there, the hero moves into
+ * its square (`morph`). The provider is placed by its own step, once its mark landed in the box.
  */
-function usePlacing(step: TourStep, facts: TourFacts, sentence: string): boolean {
-	const { placedAt, place } = useGlobalStage();
+function usePlacing(step: TourStep, facts: TourFacts): boolean {
+	const { furthest, placedAt, place } = useGlobalStage();
 	const thing = STEPS[step].thing;
-	const placed = !thing || placedAt === step;
+	const placed = !thing || placedAt === step || TOUR_STEPS.indexOf(step) < TOUR_STEPS.indexOf(furthest);
 	const ready = step !== "agent" || facts.agent === true;
 	useEffect(() => {
 		if (placed || step === "provider" || !ready) return;
-		const timer = setTimeout(() => morph(() => place(step)), readingMs(sentence));
+		const timer = setTimeout(() => morph(() => place(step)), PLACE_MS);
 		return () => clearTimeout(timer);
-	}, [placed, step, ready, sentence, place]);
+	}, [placed, step, ready, place]);
 	return placed;
 }
+
+/** How long the hero stays in the card: the card's rise (`frame.module.css`, 850 ms) and a moment to see it. */
+const PLACE_MS = 1500;
 
 /**
  * The first screen's logo: it builds itself on a first arrival there, and shows built once it has (Back to it, a Start
@@ -265,13 +292,10 @@ function useFirstLogo(step: TourStep): FirstLogo {
 	);
 }
 
-/**
- * How long `text` stays before what follows it: a reading time at 200 words a minute (300 ms a word, an unhurried
- * reader's pace) plus a second to notice it appeared, at least two seconds (the reference's).
- */
-function readingMs(text: string): number {
-	const words = text.split(/\s+/).filter(Boolean).length;
-	return Math.max(2000, 1000 + words * 300);
+/** The latest of `steps` in the tour's order (each `undefined`: none; one at least is a step). */
+function latest(steps: readonly (TourStep | undefined)[]): TourStep {
+	const indexes = steps.map((step) => (step === undefined ? -1 : TOUR_STEPS.indexOf(step)));
+	return TOUR_STEPS[Math.max(...indexes)];
 }
 
 const IDLE: Opening = { kind: "idle" };

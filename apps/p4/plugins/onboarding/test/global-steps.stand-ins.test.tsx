@@ -34,8 +34,6 @@ import {
 	type ProviderSquareProps,
 	SlotSquare,
 	type SlotSquareProps,
-	SquareGroup,
-	type SquareGroupProps,
 	ThingSquare,
 	type ThingSquareProps,
 } from "@earendil-works/p4/v1/web/home";
@@ -85,7 +83,10 @@ const SEEDED: readonly StandInThing[] = [
 /** OpenRouter connected in Global. */
 const CONNECTED = thing("openrouter", "pi.providers.openrouter", "OpenRouter", { implements: ModelProviderV5.name });
 
-/** The models a new session's agents get at Pi: none listed, the list whole (so the rows are read, empty). */
+/**
+ * The models a new session's agents get at Pi: OpenRouter's (so the defaults' Claude is a choice), none listed, the
+ * list whole (so the rows are read, empty).
+ */
 const MODELS: StandIn = {
 	serve: (host) => {
 		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
@@ -94,7 +95,7 @@ const MODELS: StandIn = {
 			SessionModels,
 			(_params, _principal, _admitted, self) => ({
 				complete: constant(true),
-				providers: constant([]),
+				providers: constant([OPENROUTER]),
 				listed: listed.list(self, "listed").value,
 				definition: async () => null,
 				list: async () => [],
@@ -140,15 +141,6 @@ function ProviderStandIn({ thing: shown, arrival }: ProviderSquareProps) {
 /** The slot. */
 function SlotStandIn({ label }: SlotSquareProps) {
 	return <li aria-label={label} data-square="slot" />;
-}
-
-/** A group as given: its label and squares. */
-function GroupStandIn({ label, children }: SquareGroupProps) {
-	return (
-		<section data-group={label}>
-			<ol>{children}</ol>
-		</section>
-	);
 }
 
 /** The provider choice: a press standing for a sign-in finished with no card (All model providers' sheet). */
@@ -237,7 +229,7 @@ function Staged({
 	readonly moved: Moved;
 }) {
 	return (
-		<GlobalStage pi={pi}>
+		<GlobalStage furthest={shown.step} pi={pi}>
 			<Stepped moved={moved} shown={shown} View={View} />
 		</GlobalStage>
 	);
@@ -259,7 +251,16 @@ function Stepped({
 	const placed = placedAt === step;
 	return (
 		<>
-			<GlobalBox facts={facts} pi={pi} placed={placed} step={step} track={track}>
+			<GlobalBox
+				caption={undefined}
+				facts={facts}
+				open={undefined}
+				pi={pi}
+				placed={placed}
+				step={step}
+				title={undefined}
+				track={track}
+			>
 				<p data-children="" />
 			</GlobalBox>
 			<View
@@ -315,7 +316,6 @@ describe("the Global steps", () => {
 					componentOf(ThingSquare, SquareStandIn),
 					componentOf(ProviderSquare, ProviderStandIn),
 					componentOf(SlotSquare, SlotStandIn),
-					componentOf(SquareGroup, GroupStandIn),
 					componentOf(ProviderChoice, ChoiceStandIn),
 					componentOf(ProviderMark, MarkStandIn),
 					componentOf(ModelPicker, PickerStandIn),
@@ -361,7 +361,8 @@ describe("the Global steps", () => {
 				"Coding tools",
 				"AGENTS.md files",
 			]);
-			assert.equal(document.querySelector<HTMLElement>("[data-group]")?.dataset.group, "Global");
+			assert.equal(document.querySelector("[data-tour-box] ol")?.getAttribute("aria-label"), "Global");
+			assert.equal(document.querySelectorAll("[data-tour-box] ol > li[aria-hidden]").length, 1, "one dim cell");
 			assert.ok(document.querySelector("[data-tour-box] [data-children]") !== null, "the session's frame inside");
 			await press("[data-place]");
 			await waitFor(() => assert.ok(squares().includes("Skills*"), "Skills placed, ringed"));
@@ -390,8 +391,13 @@ describe("the Global steps", () => {
 					View={LogoStep}
 				/>,
 			);
-			await waitFor(() => assert.ok(document.querySelector("[data-group]") !== null, "the box"));
+			await waitFor(() => assert.ok(document.querySelector("[data-tour-box] ol") !== null, "the box"));
 			assert.deepEqual(squares(), []);
+			assert.equal(
+				document.querySelectorAll("[data-tour-box] ol > li[aria-hidden]").length,
+				6,
+				"a row of dim cells",
+			);
 		});
 	});
 
@@ -458,7 +464,7 @@ describe("the Global steps", () => {
 			);
 		});
 
-		it("places a provider there on arrival at once, its row quiet, a press opening its Settings part", async () => {
+		it("places a provider there on arrival at once, its row as Home's: its models' count, Disconnect asked first", async () => {
 			await opened([...SEEDED, CONNECTED]);
 			page?.render(
 				<Staged
@@ -470,17 +476,15 @@ describe("the Global steps", () => {
 			await waitFor(() => assert.ok(document.querySelector("[data-place][data-placed]") !== null, "placed"));
 			assert.ok(
 				document.querySelector("[data-tour-connected=coding] p") === null,
-				"no line of its own (the shell's)",
+				"no line of its own while a model is picked (the shell's)",
 			);
 			const row = document.querySelector<HTMLElement>(`[data-tour-provider="${OPENROUTER}"]`);
 			assert.equal(row?.textContent?.includes("0 models"), true, "its models' count");
-			await press(`[data-tour-provider="${OPENROUTER}"] button, button[data-tour-provider="${OPENROUTER}"]`);
-			await waitFor(() =>
-				assert.ok(
-					document.querySelector(`[data-tour-provider-settings="${OPENROUTER}"]`) !== null,
-					"its Settings part",
-				),
-			);
+			const before = page?.log.calls.length ?? 0;
+			await press(`[data-tour-disconnect="${OPENROUTER}"]`);
+			assert.deepEqual(callsSince(before), [], "asked first");
+			await press("[data-things-confirm-go]");
+			await waitFor(() => assert.deepEqual(callsSince(before), [["removeThing", { thing: OPENROUTER }]]));
 		});
 
 		it("draws Session defaults' model rows under the provider in the craft track, a pick saved at once", async () => {

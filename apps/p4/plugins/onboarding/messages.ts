@@ -1,6 +1,7 @@
 // The onboarding plugin's texts people see: the app's title, the frame (tracks, Back and Next), each step's
-// sentence and caption in the card (the reference's words, `step-copy.ts`) and the words its controls use. `**…**` marks
-// the words a control shows bold (`Bolded`), so a translation places them where its sentence has them.
+// sentence in the card and caption under Global's map (the reference's words, `step-copy.ts`) and the words its
+// controls use. `**…**` marks the words a control shows bold (`Bolded`), so a translation places them where its
+// sentence has them.
 
 import { onboardingPlugin } from "./plugin.ts";
 
@@ -22,20 +23,18 @@ export const messages = onboardingPlugin.messages({
 		trackCraftWhy: "Guided: a few screens, then you make your first app.",
 		slotLabel: "A model provider: the thing you're adding",
 		modelsCount: (count: number) => `${count} models`,
-		providerSettings: "Settings",
+		disconnect: "Disconnect",
+		signIn: "Sign in",
+		disconnectTitle: (name: string) => `Disconnect ${name}?`,
+		disconnectNote: "Sessions that use its models stop working until another model provider is chosen.",
+		providerPickModel: "Pick the model new sessions start with.",
 		projectName: "My first project",
 		instructionsName: "Project instructions",
 		pirate: "Answer like a pirate.",
-		blockProvider: "Model provider",
-		blockMachine: "Machine",
-		blockDefaults: "Session defaults",
-		blockTools: "Coding tools",
-		blockAgents: "AGENTS.md files",
-		blockSkills: "Skills",
-		noModelYet: "No model yet",
 		blockAgent: "Agent",
 		blockWidget: "Widget",
 		thisIsYourPi: "This is your Pi.",
+		configureYourPi: "Configure your Pi.",
 		providerText: "Pi needs a model to work.",
 		providerAdded: "Your first thing in your Pi: a model provider.",
 		addMoreLater: "You can add more things any time.",

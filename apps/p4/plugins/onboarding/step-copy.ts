@@ -111,7 +111,7 @@ export const STEP_COPY: StepCopyTable = {
 };
 
 /** `step`'s words in `track`: the craft track's own where it has them, else the step's. */
-export function wordsOf(track: Track, step: TourStep): Words {
+function wordsOf(track: Track, step: TourStep): Words {
 	const { craft, ...words } = STEP_COPY[step];
 	return track === "craft" && craft !== undefined ? { ...words, ...craft } : words;
 }

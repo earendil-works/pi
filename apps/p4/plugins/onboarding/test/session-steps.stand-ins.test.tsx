@@ -307,7 +307,7 @@ function InBox({
 	readonly placed?: boolean;
 }) {
 	return (
-		<GlobalStage pi={pi}>
+		<GlobalStage furthest={step} pi={pi}>
 			<SessionMap facts={facts} pi={pi} placed={placed} step={step} track="coding" />
 		</GlobalStage>
 	);
@@ -641,7 +641,7 @@ describe("the session steps", () => {
 			const agent = document.querySelector<HTMLElement>('[data-square="Agent"]');
 			assert.deepEqual(
 				[agent?.dataset.morph, agent?.dataset.size, agent?.dataset.caption],
-				["thing-agent", "large", "Agent · Agent"],
+				["thing-agent", "medium", "Agent · Agent"],
 			);
 		});
 

@@ -1,5 +1,5 @@
 // What the tour reads of the reader's real Pi (`useTourFacts`, spec §3.4): whether a model reaches new sessions, whether
-// Global's Session defaults name a model, whether the tour's session is live and what lives in it (its agent, a widget,
+// Global's Session defaults name a model a connected provider offers, whether the tour's session is live and what lives in it (its agent, a widget,
 // Global's coding tools disabled there), its project (the session's parent while that is a project, so a move by hand
 // is followed), the project's instructions, and whether anyone else has a role in the project (the coding track's
 // share) or in the session (the craft track's). Read, never stored: each fact is the page's live answer, `undefined`
@@ -9,7 +9,7 @@ import { idOf, NO_KIND, type PersonId, type ThingListRow, ThingsList, type Works
 import { Project } from "@earendil-works/p4/v1/coding";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
 import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
-import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { useHeld, useMe, usePeople, useWorkspace } from "@earendil-works/p4/v1/web";
@@ -53,9 +53,13 @@ const MODELS = ["complete", "providers"] as const;
  * made only where its workspace exists: a session's and a project's lists wait for their ids.
  */
 export function useTourFacts(pi: WorkspaceId, session: WorkspaceId | null): TourFacts {
-	const provider = useProviderFact(pi);
+	const providers = useProviders(pi);
+	const provider = providers === undefined ? undefined : providers.length > 0;
 	const nearest = useNearestDefaults(pi);
-	const defaultsModel = nearest.kind === "ready" ? (nearest.defaults?.model ?? null) !== null : undefined;
+	const model = nearest.kind === "ready" ? (nearest.defaults?.model ?? null) : undefined;
+	// A model of a provider since disconnected names none: the tour asks for a model anew.
+	const defaultsModel =
+		model === undefined || providers === undefined ? undefined : model !== null && providers.includes(model.provider);
 	const sessionHold = useWorkspace(session ?? undefined, INFO);
 	const sessionFact = useMemo((): SessionFact => {
 		if (session === null) return NO_SESSION;
@@ -129,18 +133,19 @@ const NO_PROJECT: ProjectFact = { kind: "none" };
 const LOADING_PROJECT: ProjectFact = { kind: "loading" };
 
 /**
- * Whether a model reaches new sessions at `pi` (as Home's first use reads it); `undefined` while the list is not whole.
- * A list that can't be read (the providers plugin off, the list failed) reaches none.
+ * The providers whose models reach new sessions at `pi` (as Home's first use reads them); `undefined` while the list is
+ * empty and not whole. A list that can't be read (the providers plugin off, the list failed) has none.
  */
-function useProviderFact(pi: WorkspaceId): boolean | undefined {
+export function useProviders(pi: WorkspaceId): readonly ProviderId[] | undefined {
 	const list = useHeld(SessionModels, { workspace: pi, agents: "new" }, MODELS);
-	if (list.kind === "unavailable" || list.kind === "failed") return false;
+	if (list.kind === "unavailable" || list.kind === "failed") return NO_PROVIDERS;
 	if (list.kind === "loading") return undefined;
 	// Read on every path, as the hold reads it (a member read and never used is warned of).
 	const { complete, providers } = list.held.data;
-	if (providers.length > 0) return true;
-	return complete ? false : undefined;
+	return providers.length > 0 || complete ? providers : undefined;
 }
+
+const NO_PROVIDERS: readonly ProviderId[] = [];
 
 /** A things list's rows as the facts take them: read, not readable (no rows), or still loading. */
 type Rows = readonly ThingListRow[] | "unreadable" | undefined;

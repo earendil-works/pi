@@ -1,6 +1,6 @@
 /* The tour's frame (frame.tsx), the reference's layout (concepts.module.css) in Home's look: one column up to 1180px,
- * the head (the lockup, large on the first screen, small above the card elsewhere), then the body: the card above
- * Global's box in a centred 680px column; while the session talks, no head, the card (with the session) and the box side
+ * the head (the lockup building on the first screen, settling at Home's size; Home's lockup elsewhere), then the body:
+ * Global's map under the head, then the card, in a centred 680px column; while the session talks, no head, the card (with the session) and the box side
  * by side up to 1500px, the window's height, the box above the card under 900px. The hero's slot keeps its height when
  * the hero leaves. The reference's sizes where Elanor has none; Elanor's tokens, the logo's among them. */
 
@@ -45,12 +45,16 @@
 	transition: inline-size 1200ms var(--ease-move);
 }
 
+/* Built: the board's 26 cells at Home's unit (1.25rem), so the lockup on it is as large as Home's on the next steps. */
 .tour[data-built] .building {
-	inline-size: min(420px, 80%);
+	inline-size: min(32.5rem, 100%);
 }
 
-/* What glides between screens (the step change's view transition, morph.ts). */
+/* What glides between screens (the step change's view transition, morph.ts). The logo keeps its room below the title
+ * bar and above what follows, on every screen. */
 .logo {
+	margin-block-start: var(--semantic-dimension-space-padding-xxxx-large);
+	margin-block-end: var(--semantic-dimension-space-padding-xxxx-large);
 	view-transition-name: tour-logo;
 }
 
@@ -80,8 +84,8 @@
 	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-/* Next and Back (`.actions`, named below) above whatever glides past them: a hero on its way from the card down into
- * the box crosses their row, and passes under it, never over the button the person is about to press. */
+/* Next and Back (`.actions`, named below) above whatever glides past them, never under a hero on its way from the card
+ * up into the box. */
 ::view-transition-group(tour-actions) {
 	z-index: 1;
 }
@@ -125,14 +129,14 @@
 	inline-size: 100%;
 }
 
-/* Off the first screen: the card under the lockup, then the box. */
-.tour:not([data-first]) .panel {
-	order: -1;
-}
-
 .stage {
 	inline-size: 100%;
 	min-inline-size: 0;
+}
+
+/* Off the first screen, out of a talk: room between the map's block and the card under it. */
+.tour:not([data-first], [data-talking]) .stage {
+	margin-block-end: var(--semantic-dimension-space-padding-xx-large);
 }
 
 .panel {
@@ -140,7 +144,7 @@
 	min-inline-size: 0;
 }
 
-/* The step's card: its sentence, its caption, its hero or control, the session, the way on. */
+/* The step's card: its sentence, its hero or control, the session, the way on. */
 .card {
 	display: flex;
 	flex-direction: column;
@@ -159,23 +163,14 @@
 
 .line {
 	margin: 0;
+	/* Room between the step's sentence and what it shows. */
+	margin-block-end: var(--semantic-dimension-space-gap-large);
 	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-ui);
 	font-size: 1.5rem;
 	font-weight: 600;
 	line-height: 1.3;
 	text-wrap: balance;
-	-webkit-user-select: text;
-	user-select: text;
-}
-
-.caption {
-	margin: 0;
-	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-font-family-ui);
-	font-size: 1.1rem;
-	line-height: 1.45;
-	text-wrap: pretty;
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -252,7 +247,8 @@
 	justify-content: center;
 	flex-wrap: wrap;
 	gap: var(--semantic-dimension-space-gap-small);
-	margin-block-start: var(--semantic-dimension-space-gap-small);
+	/* Room between the step's content and the way on. */
+	margin-block-start: var(--semantic-dimension-space-gap-x-large);
 }
 
 /* Talking to the session: one screen, never scrolled. The card with the session takes the room; the box sits beside it
@@ -313,12 +309,14 @@
 		padding-block-start: 6vh;
 	}
 
-	.line {
-		font-size: 1.3rem;
+	/* A smaller logo with less room under it on a phone: the map and the card need the height. */
+	.logo {
+		--lock: 0.75rem;
+		margin-block-end: var(--semantic-dimension-space-padding-large);
 	}
 
-	.caption {
-		font-size: 1rem;
+	.line {
+		font-size: 1.3rem;
 	}
 }
 

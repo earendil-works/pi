@@ -52,9 +52,6 @@ const COMMON = ["anthropic", "openai", "github-copilot", "google"] as const;
 /** OAuth only for the Pi's Radius sign-in (as Settings offers it). */
 const OAUTH = ["oauth"] as const;
 
-/** What the choice reads of the Radius thing: nothing (its `signIn` is a call). */
-const NO_READ = [] as const;
-
 /** A sign-in finished: where its mark sits (the flight's source), none for a row (its mark appears in place). */
 export type SignedIn = { readonly source: HTMLElement | null };
 
@@ -146,7 +143,10 @@ const NO_SOURCE: SignedIn = { source: null };
 /** The press component, as `useComponent` answers it. */
 type PressComponent = ComponentType<SignInPressProps>;
 
-/** Radius's card: the Pi's own Radius sign-in, its models provider made by Radius once signed in. */
+/**
+ * Radius's card: the Pi's own Radius sign-in, its models provider made by Radius once signed in. Signed in with that
+ * provider turned off (disconnected), its press turns it back on, with no new sign-in.
+ */
 function RadiusCard({
 	pi,
 	radius,
@@ -161,11 +161,25 @@ function RadiusCard({
 	readonly onSignedIn: (signedIn: SignedIn) => void;
 }) {
 	const { t } = useMessages(messages);
-	const hold = useThing(RadiusAccount, pi, radius, NO_READ);
+	const hold = useThing(RadiusAccount, pi, radius, RADIUS_READ);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const manage = held?.can.manage;
 	const action = useAction(held);
 	const mark = useRef<HTMLSpanElement>(null);
+	const modelsOff = held !== undefined && held.data.account.status === "signedIn" && !held.data.models;
+	const turnOn: SignInPressState | undefined =
+		manage === undefined || !modelsOff
+			? undefined
+			: {
+					kind: "rest",
+					pending: action.pending,
+					start: () =>
+						void action
+							.run((ctx) => manage.setModels({ on: true }, ctx))
+							.then((done) => {
+								if (done.kind === "done") onSignedIn({ source: mark.current });
+							}),
+				};
 	return (
 		<Press
 			flow={flowOf(RadiusAccount)}
@@ -205,13 +219,16 @@ function RadiusCard({
 					markRef={mark}
 					models={models}
 					name={t("radius")}
-					press={manage === undefined ? NO_PRESS : press}
+					press={manage === undefined ? NO_PRESS : (turnOn ?? press)}
 					provider="radius"
 				/>
 			)}
 		</Press>
 	);
 }
+
+/** What Radius's card reads of the Radius thing: whether it is signed in, and whether its models provider is kept. */
+const RADIUS_READ = ["account", "models"] as const;
 
 /** A press that can't start (the Radius thing not held for managing). */
 const NO_PRESS: SignInPressState = { kind: "loading" };
