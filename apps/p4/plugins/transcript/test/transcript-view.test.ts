@@ -1139,7 +1139,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			// Max's Ticker spec, "A shorter thought after a longer one" and "The turn is over".
-			it("keeps a longer thought's room below the turn until it is over, then closes it, the end coming down", async () => {
+			it("keeps a longer thought's room in its line until the run is over, then the end comes down", async () => {
 				const kept = await w.session("Kept");
 				await w.show(kept);
 				await w.writer(kept, async (probe) => {
@@ -1147,7 +1147,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await probe.call({ tool: "bash", what: "pwd", result: "/home" }, context);
 				});
 				const thought = `document.querySelector("[data-transcript-thought]")`;
-				const room = `document.querySelector("[data-transcript-room]")`;
 				const line = `document.querySelector("[data-transcript-activity]")`;
 				const at = ids.epochMs(Date.now() + 2_000_000);
 				const long = Array.from({ length: 5 }, (_, i) => `Line ${i} of a long thought about the theme.`).join("\n");
@@ -1162,7 +1161,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser, 4);
 				const tall = await scrolled(w.page.browser);
 				const lineTop = await read<number>(w, `${line}.getBoundingClientRect().top`);
-				// A shorter thought (the next answer's) takes its place: its room stays, nothing moves.
+				// A shorter thought (the next answer's) takes its place: the thought keeps its room, nothing moves.
 				await w.writer(kept, (probe) =>
 					probe.stream(
 						{ text: "", thinking: "Short now.", deltas: 1, commit: false, startedAt: ids.epochMs(at + 1) },
@@ -1173,15 +1172,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser, 4);
 				const short = await scrolled(w.page.browser);
 				assert.ok(short.height >= tall.height, `the room held: ${short.height} >= ${tall.height}`);
-				assert.ok((await read<number>(w, `${room}.offsetHeight`)) > 0, "room below the turn");
 				assert.ok(
 					Math.abs((await read<number>(w, `${line}.getBoundingClientRect().top`)) - lineTop) <= 1,
 					"the line stays",
 				);
 				assert.equal(short.atEnd, true);
-				// The turn is over: the room closes as a disclosure does, the end coming down with it.
+				// The run is over: the thought goes with its room, the end coming down with it.
 				await w.writer(kept, (probe) => probe.busy({ on: false }, context));
-				await w.page.browser.wait(`${room}.dataset.closing !== undefined && ${room}.offsetHeight === 0`);
+				await w.page.browser.wait(`${thought} === null`);
 				await frames(w.page.browser, 4);
 				assert.equal((await scrolled(w.page.browser)).atEnd, true, "at the end once closed");
 			});
