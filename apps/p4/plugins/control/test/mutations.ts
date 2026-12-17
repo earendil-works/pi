@@ -176,10 +176,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: a switch's answer says each switched plugin's state after it",
 		file: "plugins/control/plugin-list.ts",
-		find: "? [{ plugin: row.manifest.name, state: state.kind }]",
-		replace: "? []",
+		find: "return holder === undefined ? [] : [{ plugin, state: holder.state.kind }];",
+		replace: "return [];",
 		tests: ["plugins/control/test/switches.test.ts"],
 		fails: "each switched plugin's state after",
+	},
+	{
+		rule: "ERNDL-1666: a switch's answer keeps a switched plugin whose folder is refused now, with that state",
+		file: "plugins/control/plugin-list.ts",
+		find: '??\n\t\tjudged.find(({ row }) => row.verdict.kind === "refused" && row.manifest?.name === name);',
+		replace: ";",
+		tests: ["plugins/control/test/switches.test.ts"],
+		fails: "the switched plugin kept, refused",
 	},
 	{
 		rule: "ERNDL-1666: Apply's count is what an apply would take over every row",

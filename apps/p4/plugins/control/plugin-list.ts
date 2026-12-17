@@ -48,7 +48,7 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 
 /**
  * `answer` (`ServerRuntime.plugins.change`'s to a switch) with each plugin it switched in its state now, by the page's
- * one rule; a refusal as it is.
+ * one rule (also one whose folder is refused now); a refusal as it is.
  */
 export async function switchedAnswer(
 	runtime: ServerRuntime,
@@ -56,12 +56,16 @@ export async function switchedAnswer(
 	context: Context,
 ): Promise<SwitchedAnswer> {
 	if (answer.kind === "refused") return answer;
-	const switched = new Set<string>(answer.switched.map(({ plugin }) => plugin));
-	const states = (await judgedNow(runtime, context)).flatMap(({ row, state }) =>
-		row.verdict.kind === "chosen" && row.manifest !== null && switched.has(row.manifest.name)
-			? [{ plugin: row.manifest.name, state: state.kind }]
-			: [],
-	);
+	const judged = await judgedNow(runtime, context);
+	// Each switched plugin by the row holding its name: the chosen one, else a folder claiming it now refused (its maker
+	// renamed since, say); a shadowed copy never holds it.
+	const holderOf = (name: string) =>
+		judged.find(({ row }) => row.verdict.kind === "chosen" && row.manifest?.name === name) ??
+		judged.find(({ row }) => row.verdict.kind === "refused" && row.manifest?.name === name);
+	const states = answer.switched.flatMap(({ plugin }) => {
+		const holder = holderOf(plugin);
+		return holder === undefined ? [] : [{ plugin, state: holder.state.kind }];
+	});
 	return { ...answer, states };
 }
 
