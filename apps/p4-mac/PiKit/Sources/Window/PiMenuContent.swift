@@ -2,7 +2,8 @@
 // the Dock's (PiAppDelegate.swift, through `NSHostingMenu`). One SwiftUI view: a section per source, in the directory's
 // order, titled as the source, with a line while it has no answer yet or its last refresh failed (its Pis then the ones
 // it had), and each Pi by its state dot and name. A source of an account that is signed out offers its sign-in instead
-// ("Sign In to Radius…": a new window at the place its listing names); one whose account is not offered Pis, or that
+// ("Sign In to Radius…": in the person's browser, BrowserSignIn.swift, no window of the app's); one whose account is
+// not offered Pis, or that
 // cannot list where it asks (an older default Pi), is left out. The Pis are the directory's of the source (`PiDirectory.pis(of:)`: a Radius Pi This Mac lists is This Mac's). A
 // Pi the app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line saying so. SwiftUI keeps the
 // menu AppKit draws in step with the directory, also while it is open: when it opens, the directory refreshes by itself
@@ -28,8 +29,6 @@ struct PiMenuContent: View {
 
 	let directory: PiDirectory
 	let pick: Pick
-	/// Opens a Pi in a window, in the switcher (a window's menu): its sign-in's.
-	@Environment(\.openPi) private var openPi
 
 	var body: some View {
 		ForEach(directory.sources, id: \.identity) { source in
@@ -47,7 +46,7 @@ struct PiMenuContent: View {
 			case .loading: Text("Looking for Pis…", bundle: .module)
 			case .failed: Text("Couldn't list the Pis.", bundle: .module)
 			case .signedOut(let signIn):
-				Button(String(localized: "Sign In to \(source.title)…", bundle: .module)) { opening?(signIn) }
+				Button(String(localized: "Sign In to \(source.title)…", bundle: .module)) { BrowserSignIn.app(signIn) }
 			case .loaded, .notEnabled, .unavailable: EmptyView()
 			}
 			let pis = directory.pis(of: source)
@@ -74,14 +73,6 @@ struct PiMenuContent: View {
 					.disabled(!pi.showable)
 				}
 			}
-		}
-	}
-
-	/// What opens a place in a new window: the pick's, else the window's (the switcher's).
-	private var opening: OpenPiAction? {
-		switch pick {
-		case .open(let open, _): open
-		case .window: openPi
 		}
 	}
 

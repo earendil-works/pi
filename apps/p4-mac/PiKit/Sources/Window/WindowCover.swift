@@ -32,8 +32,6 @@ struct Cover: View {
 	let start: () -> Void
 	/// Asks the Pi at once while the window waits for it: the cover's Reload of a Pi that does not answer.
 	let askAgain: () -> Void
-	/// Opens a place on a Pi's page in a new window: the cover's Sign In to Radius….
-	let open: (PiLocation) -> Void
 	/// What the cover says of a Pi the app does not start, if anything.
 	var named: NamedPiLine?
 
@@ -53,7 +51,7 @@ struct Cover: View {
 					} else if let local {
 						LocalPiLine(state: local, start: start)
 					} else if let named {
-						NamedLine(line: named, reload: askAgain, open: open)
+						NamedLine(line: named, reload: askAgain)
 					}
 				}
 				if let trouble = state.trouble {
@@ -147,9 +145,9 @@ enum NamedPiLine: Equatable {
 	case waiting(name: String)
 	/// "studio isn't in your Radius account.": the account answered without it, or no longer has Pi.
 	case notInAccount(name: String)
-	/// "Signed out of Radius.", with Sign In to Radius… at `signIn`: the account a source lists (`title`) is signed
-	/// out.
-	case signedOut(title: String, signIn: PiLocation)
+	/// "Signed out of Radius.", with Sign In to Radius… through `signIn`: the account a source lists (`title`) is
+	/// signed out.
+	case signedOut(title: String, signIn: RadiusSignIn)
 
 	/// What the line says.
 	var words: String {
@@ -237,8 +235,6 @@ private struct NamedLine: View {
 	let line: NamedPiLine
 	/// The Reload of a Pi that does not answer: the window asks it at once.
 	let reload: () -> Void
-	/// Opens a place on a Pi's page in a new window: the Sign In of an account signed out.
-	let open: (PiLocation) -> Void
 
 	var body: some View {
 		if case .starting = line { ProgressView().controlSize(.small) }
@@ -255,7 +251,7 @@ private struct NamedLine: View {
 			Button(String(localized: "Reload", bundle: .module), action: reload)
 		}
 		if case .signedOut(let title, let signIn) = line {
-			Button(String(localized: "Sign In to \(title)…", bundle: .module)) { open(signIn) }
+			Button(String(localized: "Sign In to \(title)…", bundle: .module)) { BrowserSignIn.app(signIn) }
 		}
 	}
 }

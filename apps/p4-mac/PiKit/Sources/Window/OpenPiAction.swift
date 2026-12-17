@@ -2,8 +2,7 @@
 // and the app's open windows) and `callAsFunction`, no stored closure. A new window (⌥ in the switcher, File › New
 // Window for Pi), or the window already showing the Pi, which `openWindow` brings forward when given its value (the
 // Dock's menu: SwiftUI's WindowGroup documentation, "If a window with a binding to the same value … already appears …
-// the system brings the existing window to the front"), else a new one. Or a place on a Pi's page in a new window
-// (Sign In to Radius…, PiMenuContent.swift).
+// the system brings the existing window to the front"), else a new one.
 
 import SwiftUI
 
@@ -26,12 +25,6 @@ public struct OpenPiAction {
 	@MainActor
 	public func callAsFunction(_ pi: Pi.ID, _ placement: Placement = .newWindow) {
 		openWindow(value: windows.window(for: pi, placement))
-	}
-
-	/// Opens `location`, a place on a Pi's page, in a new window.
-	@MainActor
-	func callAsFunction(_ location: PiLocation) {
-		openWindow(value: PiWindow.Value(at: location))
 	}
 }
 

@@ -5,7 +5,7 @@
 // run at a time.
 //
 // A source's listing is one value: it is loading, loaded its Pis, failed with the Pis it had before, or, for a source
-// of an account, signed out (with where the person signs in), not offered to the account or unavailable where it asks,
+// of an account, signed out (with how the person signs in), not offered to the account or unavailable where it asks,
 // so its state and its Pis never disagree.
 
 import Observation
@@ -18,8 +18,8 @@ enum PiListing: Hashable, Sendable {
 	case loaded([Pi])
 	/// Its last refresh failed, for the reason `why` (for the log, not the person); the Pis are the last it had.
 	case failed(why: String, [Pi])
-	/// Its account is signed out: it lists nothing until the person signs in at `signIn`.
-	case signedOut(signIn: PiLocation)
+	/// Its account is signed out: it lists nothing until the person signs in through `signIn`.
+	case signedOut(signIn: RadiusSignIn)
 	/// Its account is not offered Pis: it lists nothing, and the menus leave it out.
 	case notEnabled
 	/// It cannot list here (the default Pi has no Radius commands: an older p4): it lists nothing, and the menus leave
@@ -33,12 +33,6 @@ enum PiListing: Hashable, Sendable {
 		case .loaded(let pis), .failed(_, let pis): pis
 		}
 	}
-}
-
-/// A place on a Pi's page: the Pi, and a route of its page (a path with its query and fragment).
-struct PiLocation: Hashable, Sendable {
-	let pi: Pi.ID
-	let route: String
 }
 
 /// A source of Pis.

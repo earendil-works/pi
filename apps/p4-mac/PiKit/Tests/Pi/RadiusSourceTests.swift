@@ -2,10 +2,9 @@
 // plugin's commands as p4 does: loading until its first answer, titled "Radius"; signed in, its Pis each named by its
 // gateway, organization and server id, by the name it reported else its server id's first group, online running,
 // offline stopped, unknown unknown, an online Pi without the host bridge not showable, titled by the organization's
-// name; signed out, where the default Pi's Settings → Radius is; not enabled; unavailable on a default Pi without the
-// Radius commands. While the default Pi does not run or
-// starts, a source that never answered keeps loading; once it answered, that and any other failure keep its Pis
-// before in a failed listing.
+// name; signed out, its sign-in the default Pi's, asking nothing more; not enabled; unavailable on a default Pi without
+// the Radius commands. While the default Pi does not run or starts, a source that never answered keeps loading; once it
+// answered, that and any other failure keep its Pis before in a failed listing.
 
 import Foundation
 import Testing
@@ -87,13 +86,11 @@ import Testing
 		await source.refresh()
 		#expect(source.title == "Earendil")
 		pi.answer("radius-pis", with: TestPi.answered(#"{"kind":"signedOut"}"#))
-		pi.answer(
-			"radius-status",
-			with: TestPi.answered(
-				#"{"status":"signedOut","problem":null,"server":null,"settings":"/at/w/p/t/radius/settings"}"#))
 		await source.refresh()
 		#expect(
-			source.listing == .signedOut(signIn: PiLocation(pi: .defaultPi, route: "/at/w/p/t/radius/settings")))
+			source.listing == .signedOut(signIn: RadiusSignIn(channel: CommandChannel(dataDirectory: pi.dataDirectory)))
+		)
+		#expect(!pi.channel.requests.contains { $0.contains("radius-status") }, "nothing more asked")
 		#expect(source.title == "Radius")
 	}
 

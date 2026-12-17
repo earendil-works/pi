@@ -37,8 +37,6 @@ struct PiPage: View {
 	/// The app's directory of Pis (the app gives it), if any.
 	@Environment(PiDirectory.self) private var directory: PiDirectory?
 	@Environment(\.refreshPis) private var refreshPis
-	/// Opens a Pi in a window: the cover's Sign In to Radius….
-	@Environment(\.openPi) private var openPi
 
 	/// The window's page, given the page's model while it is the window's (Back and Forward in the bar, the History
 	/// menu).
@@ -71,7 +69,7 @@ struct PiPage: View {
 					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
 					signIn: { model?.pageModel.signIn() },
 					showAnyway: { model?.pageModel.showAnyway() }, start: { model?.localPi?.startAsked() },
-					askAgain: { model?.pageModel.askAgain() }, open: { openPi?($0) },
+					askAgain: { model?.pageModel.askAgain() },
 					named: model?.localPi == nil ? directory.flatMap { NamedPiLine(pi, in: $0) } : nil)
 			}
 		}

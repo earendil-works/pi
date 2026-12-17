@@ -87,7 +87,9 @@ import Testing
 	@Test func anAccountSignedOutOffersItsSignInOneNotOfferedPisOrUnavailableIsLeftOut() async throws {
 		let directory = PiDirectory(sources: [
 			Self.source("This Mac", .loaded([.standIn("default"), .standIn("dev")])),
-			Self.source("Radius", .signedOut(signIn: PiLocation(pi: .defaultPi, route: "/settings"))),
+			Self.source(
+				"Radius",
+				.signedOut(signIn: RadiusSignIn(channel: CommandChannel(dataDirectory: URL(filePath: "/pis/default"))))),
 			Self.source("Elsewhere", .notEnabled),
 			Self.source("Older", .unavailable),
 		])

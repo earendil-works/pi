@@ -1,11 +1,12 @@
 // The Radius plugin's commands as the app reads them (RadiusCommands.swift), against a socket the test holds
 // (HeldSocket) answering as p4's Radius plugin does (`apps/p4/plugins/radius/commands.ts`): `radius-status` gives the
-// server id (none before the first link) and the Settings route, a server id that is no lowercase UUID or a route that
-// is none of the page's refused; `radius-pis` gives signed out, not enabled, or the account and its Pis, each state by
+// server id (none before the first link), one that is no lowercase UUID refused; `radius-pis` gives signed out, not enabled, or the account and its Pis, each state by
 // its code (one without a code unknown), a Pi without a server id left out, one listed twice once, an empty name none,
 // a host bridge not said none; Pis without their account and a kind without a code refused; `radius-open` sends the
 // server and the path and gives the grant (https with a host, http only on the loopback, no user or password), signed
-// out, not enabled or not found, anything else refused.
+// out, not enabled or not found, anything else refused; `radius-login` asks the browser's way and gives Radius's
+// authorize address (https with a host, http only on the loopback, no user or password), any other answer (an older
+// Pi's device code, no way, another status, an address the app does not open) none, a refusal unexpected.
 
 import Foundation
 import Testing
@@ -38,20 +39,19 @@ import Testing
 		return try await channel.radiusPis()
 	}
 
-	@Test func radiusStatusGivesTheServerIdAndTheSettingsRoute() async throws {
+	@Test func radiusStatusGivesTheServerId() async throws {
 		let settings = #""settings":"/at/w/p/t/radius/settings""#
 		#expect(
 			try await Self.status(#"{"status":"signedOut","problem":null,"server":"\#(Self.server)",\#(settings)}"#)
-				== RadiusStatus(server: Self.server, settings: "/at/w/p/t/radius/settings"))
+				== RadiusStatus(server: Self.server))
 		#expect(
 			try await Self.status(#"{"status":"signedOut","problem":null,"server":null,\#(settings)}"#)
-				== RadiusStatus(server: nil, settings: "/at/w/p/t/radius/settings"))
+				== RadiusStatus(server: nil))
+		#expect(try await Self.status(#"{"status":"signedOut"}"#) == RadiusStatus(server: nil))
 	}
 
 	@Test(arguments: [
-		#"{"server":"0B5F2C3E-1A2B-4C3D-8E9F-A0B1C2D3E4F5","settings":"/s"}"#, #"{"server":"s","settings":"/s"}"#,
-		#"{"server":5,"settings":"/s"}"#, #"{"server":null,"settings":"s"}"#, #"{"server":null,"settings":"//h/s"}"#,
-		#"{"server":null,"settings":"/_p4/s"}"#, #"{"server":null}"#, #""signedOut""#,
+		#"{"server":"0B5F2C3E-1A2B-4C3D-8E9F-A0B1C2D3E4F5"}"#, #"{"server":"s"}"#, #"{"server":5}"#, #""signedOut""#,
 	])
 	func `A radius-status the app does not read is refused`(_ value: String) async throws {
 		await #expect(throws: CommandChannelError.self) { try await Self.status(value) }
@@ -148,5 +148,45 @@ import Testing
 	])
 	func `A radius-open the app does not take is refused`(_ value: String) async throws {
 		await #expect(throws: CommandChannelError.self) { try await Self.open(value) }
+	}
+
+	@Test func radiusLoginAsksTheBrowsersWayAndGivesRadiussAuthorizeAddress() async throws {
+		let (channel, held) = try Self.channel(
+			answering:
+				#"{"status":"signingIn","way":"browser","url":"https://radius.pi.dev/oauth/authorize?state=s","#
+				+ #""server":null,"settings":"/at/w/p/t/radius/settings"}"#)
+		defer { held.close() }
+		#expect(try await channel.radiusLogin() == URL(string: "https://radius.pi.dev/oauth/authorize?state=s"))
+		#expect(held.requests == [#"{"args":{"way":"browser"},"kind":"command","name":"radius-login"}"#])
+		let (stand, standHeld) = try Self.channel(
+			answering: #"{"status":"signingIn","way":"browser","url":"http://127.0.0.1:8080/authorize"}"#)
+		defer { standHeld.close() }
+		#expect(try await stand.radiusLogin() == URL(string: "http://127.0.0.1:8080/authorize"), "a stand-in's")
+	}
+
+	@Test(arguments: [
+		#"{"status":"signingIn","way":"code","code":"ABCD-EFGH","uri":"https://radius.pi.dev/device","expiresAt":1}"#,
+		#"{"status":"signingIn","code":"ABCD-EFGH","uri":"https://radius.pi.dev/device","expiresAt":1}"#,
+		#"{"status":"signedIn","way":"browser","url":"https://radius.pi.dev/authorize"}"#,
+		#"{"status":"signingIn","way":"code","url":"https://radius.pi.dev/authorize"}"#,
+		#"{"status":"signingIn","url":"https://radius.pi.dev/authorize"}"#,
+		#"{"status":"signingIn","way":"browser"}"#,
+		#"{"status":"signingIn","way":"browser","url":"http://radius.pi.dev/authorize"}"#,
+		#"{"status":"signingIn","way":"browser","url":"https://user:pass@radius.pi.dev/authorize"}"#,
+		#"{"status":"signingIn","way":"browser","url":"javascript:alert(1)"}"#,
+		#"{"status":"signingIn","way":"browser","url":"file:///etc/passwd"}"#,
+	])
+	func `A radius-login answer that is no browser sign-in opens nothing`(_ value: String) async throws {
+		let (channel, held) = try Self.channel(answering: value)
+		defer { held.close() }
+		await #expect(throws: RadiusSignIn.Refusal.noBrowserWay) { try await channel.radiusLogin() }
+	}
+
+	@Test func anOlderPiRefusingTheBrowsersWayIsUnexpected() async throws {
+		let held = try HeldSocket(status: nil, command: #"{"kind":"failed","error":"invalid args"}"#)
+		defer { held.close() }
+		await #expect(throws: CommandChannelError.unexpected("radius-login answered failed")) {
+			try await CommandChannel(dataDirectory: held.directory).radiusLogin()
+		}
 	}
 }

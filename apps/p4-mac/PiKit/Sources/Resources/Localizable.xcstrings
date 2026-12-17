@@ -292,6 +292,22 @@
     "Waiting for %@…": {
       "comment": "The window's cover while it waits for a Pi of the Radius account whose status Radius does not know (not offline); %@ is the Pi's name",
       "extractionState": "manual"
+    },
+    "Couldn't Sign In to Radius": {
+      "comment": "The title of the alert when Sign In to Radius… could not start a sign-in in the browser",
+      "extractionState": "manual"
+    },
+    "Pi isn't running. Start it, then try again.": {
+      "comment": "Says in the alert of Sign In to Radius… that the default Pi, which signs in to Radius, does not run or answer",
+      "extractionState": "manual"
+    },
+    "Pi is starting. Try again in a moment.": {
+      "comment": "Says in the alert of Sign In to Radius… that the default Pi, which signs in to Radius, is still starting",
+      "extractionState": "manual"
+    },
+    "This Pi can't sign in to Radius in the browser. Update it, then try again.": {
+      "comment": "Says in the alert of Sign In to Radius… that the default Pi started no sign-in in the browser (an older Pi)",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

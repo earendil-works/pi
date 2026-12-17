@@ -68,7 +68,7 @@ import Testing
 		for listing in [PiListing.loading, .failed(why: "gone", []), .unavailable] {
 			#expect(NamedPiLine(id, in: PiDirectory(sources: [thisMac, radius(listing)])) == nil, "\(listing)")
 		}
-		let signIn = PiLocation(pi: .defaultPi, route: "/settings")
+		let signIn = RadiusSignIn(channel: CommandChannel(dataDirectory: URL(filePath: "/pis/default")))
 		let account = StandInSource(.signedOut(signIn: signIn))
 		account.title = "Radius"
 		#expect(
@@ -90,7 +90,10 @@ import Testing
 		#expect(NamedPiLine.waiting(name: "studio").words == "Waiting for studio…")
 		#expect(NamedPiLine.notInAccount(name: "studio").words == "studio isn't in your Radius account.")
 		#expect(
-			NamedPiLine.signedOut(title: "Radius", signIn: PiLocation(pi: .defaultPi, route: "/")).words
+			NamedPiLine.signedOut(
+				title: "Radius",
+				signIn: RadiusSignIn(channel: CommandChannel(dataDirectory: URL(filePath: "/pis/default")))
+			).words
 				== "Signed out of Radius.")
 	}
 

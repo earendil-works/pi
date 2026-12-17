@@ -6,8 +6,8 @@
 // (a p2 Pi) listed but not showable; each reached through Radius by the Pi asked (`Pi.Route.radius`,
 // RadiusConnection.swift). The directory leaves out the ones This Mac lists (PiDirectory.swift).
 //
-// Signed out (or to sign in again), its listing says where the person signs in: the default Pi's Settings → Radius,
-// whose route `radius-status` names. Radius not offering Pi to the account is a listing of its own, and so is a default
+// Signed out (or to sign in again), its listing says how the person signs in: the default Pi signs in in the browser
+// (`RadiusSignIn`, RadiusCommands.swift). Radius not offering Pi to the account is a listing of its own, and so is a default
 // Pi without the Radius commands (an older p4: `unknown`); the menus leave both out. While the default Pi does not run,
 // starts or does not answer, the listing keeps what it had: loading before its first answer (the app's own start ends
 // with a refresh), else failed with its Pis before; any other failure fails it the same way. Each is logged.
@@ -43,9 +43,8 @@ final class RadiusSource: PiSource {
 		do {
 			switch try await channel.radiusPis() {
 			case .signedOut:
-				let status = try await channel.radiusStatus()
 				organization = nil
-				listing = .signedOut(signIn: PiLocation(pi: .defaultPi, route: status.settings))
+				listing = .signedOut(signIn: RadiusSignIn(channel: channel))
 				Logger.pis.info("Radius: signed out")
 			case .notEnabled:
 				organization = nil

@@ -13,11 +13,9 @@
 // window to the front"), and a Pi may have several windows. Switching the window's Pi changes `pi` only. The window
 // remembers, in memory, the last route it showed of each Pi: switching back loads it. A window whose Pi the directory
 // finds under another identity takes that one: a Radius Pi This Mac lists (PiDirectory.swift) is the local Pi, its
-// value rewritten to the local identity, which restoration then stores. A window opened at a place of its Pi (Sign In
-// to Radius…, PiMenuContent.swift) has that route in its value, the first it loads; state restoration never stores it
-// (left out of the value's coding keys): the routes are kept in memory only, and a restored window would otherwise come
-// back at the place it opened at, not where it was. It tells the app's open windows (OpenWindows.swift) its value while
-// it is open, and its Pi and its page to the menu bar's commands while it is in front (`windowPi`, `windowPage`).
+// value rewritten to the local identity, which restoration then stores. It tells the app's open windows
+// (OpenWindows.swift) its value while it is open, and its Pi and its page to the menu bar's commands while it is in front
+// (`windowPi`, `windowPage`).
 
 import SwiftUI
 
@@ -31,30 +29,17 @@ public struct PiWindow: View {
 		public let window: UUID
 		/// The Pi it shows.
 		public var pi: Pi.ID
-		/// The route of its Pi a new window loads first, if not the Pi's root: never stored.
-		private(set) var route: String? = nil
-
-		private enum CodingKeys: String, CodingKey {
-			case window, pi
-		}
 
 		/// A new window on the Pi `pi` names.
 		public init(pi: Pi.ID) {
 			window = UUID()
 			self.pi = pi
 		}
-
-		/// A new window at `location`: its Pi, at its route.
-		init(at location: PiLocation) {
-			window = UUID()
-			pi = location.pi
-			route = location.route
-		}
 	}
 
 	@Binding private var value: Value
 	/// The route the window last showed of each Pi.
-	@State private var routes: [Pi.ID: String]
+	@State private var routes: [Pi.ID: String] = [:]
 	/// The page the window shows, for Back and Forward.
 	@State private var windowPage = WindowPage()
 	/// The app's open windows (the app gives them), if any.
@@ -63,10 +48,9 @@ public struct PiWindow: View {
 	@Environment(PiDirectory.self) private var directory: PiDirectory?
 	@Environment(\.openWindow) private var openWindow
 
-	/// The window whose value is `value`, at its route if it has one.
+	/// The window whose value is `value`.
 	public init(value: Binding<Value>) {
 		_value = value
-		_routes = State(initialValue: value.wrappedValue.route.map { [value.wrappedValue.pi: $0] } ?? [:])
 	}
 
 	/// The page of the window's Pi under the bar.

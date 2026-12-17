@@ -30,7 +30,7 @@ enum CommandChannelError: Error, Equatable {
 }
 
 /// The command channel of the Pi in a data directory.
-struct CommandChannel {
+struct CommandChannel: Hashable {
 	let dataDirectory: URL
 
 	/// How long one question may take, connecting included: as long as `p4` gives its server (`ASK_MS`).

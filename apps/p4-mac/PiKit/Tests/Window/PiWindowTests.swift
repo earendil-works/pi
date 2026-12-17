@@ -1,11 +1,10 @@
-// A window of the app (PiWindow.swift). Its value comes back as it was stored (restoration), a route it opened at not
-// stored, and two windows of one Pi stay apart. In a real window on two stand-in Pis (TestPi.swift) listed by a
-// stand-in source: the window's title is its Pi's name; switching makes a new page on the other Pi, its own data store
-// and command channel, and frees the one before with its page, also when it was still connecting or loading, once its
-// requests end; switching back loads the route the window last showed of that Pi, also after the page left the Pi's
-// documents; the app's open windows hold the window's value while it is open, its new Pi once it switched, and none
-// once it closed; a window on the Radius identity of a Pi This Mac lists takes the local identity and reaches it
-// through its socket.
+// A window of the app (PiWindow.swift). Its value comes back as it was stored (restoration), and two windows of one Pi
+// stay apart. In a real window on two stand-in Pis (TestPi.swift) listed by a stand-in source: the window's title is
+// its Pi's name; switching makes a new page on the other Pi, its own data store and command channel, and frees the one
+// before with its page, also when it was still connecting or loading, once its requests end; switching back loads the
+// route the window last showed of that Pi, also after the page left the Pi's documents; the app's open windows hold the
+// window's value while it is open, its new Pi once it switched, and none once it closed; a window on the Radius
+// identity of a Pi This Mac lists takes the local identity and reaches it through its socket.
 
 import AppKit
 import Foundation
@@ -21,17 +20,6 @@ import WebKit
 		let value = PiWindow.Value(pi: .local(name: "dev"))
 		let stored = try JSONEncoder().encode(value)
 		#expect(try JSONDecoder().decode(PiWindow.Value.self, from: stored) == value)
-	}
-
-	@Test func aWindowOpenedAtAPlaceKeepsItsRouteOutOfTheStoredValue() throws {
-		let value = PiWindow.Value(at: PiLocation(pi: .defaultPi, route: "/at/w/p/t/radius/settings"))
-		#expect(value.route == "/at/w/p/t/radius/settings")
-		let stored = try JSONEncoder().encode(value)
-		let object = try JSONSerialization.jsonObject(with: stored) as? [String: Any]
-		#expect(object.map { Set($0.keys) } == ["window", "pi"])
-		let restored = try JSONDecoder().decode(PiWindow.Value.self, from: stored)
-		#expect(restored.route == nil)
-		#expect(restored.window == value.window && restored.pi == value.pi)
 	}
 
 	@Test func twoWindowsOfOnePiStayApart() {

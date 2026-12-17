@@ -453,13 +453,12 @@ Each window shows one Pi and can be switched to another in place:
     (`radiusServers`) for the Pi once it stopped; a Pi that says it has none is forgotten, one that cannot say keeps
     what was kept. This source keeps them as it alone knows each Pi's data directory and state.
   - Radius (`RadiusSource.swift`): the own Pis of the Radius account the default Pi is signed in to, asked of the
-    default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by
-    its gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after
-    30 days offline: the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge
-    (a p2 Pi) listed but not showable. Signed out, its listing names the default Pi's Settings → Radius (from
-    `radius-status`); Radius not offering Pi to the account is a listing of its own, and so is a default Pi without the
-    Radius commands (an older p4). While the default Pi does not run or starts, it stays loading until its first
-    answer, then keeps its Pis in a failed listing.
+    default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by its
+    gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
+    days offline: the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge (a
+    p2 Pi) listed but not showable. Signed out, its listing offers the default Pi's sign-in; Radius not offering Pi to
+    the account is a listing of its own, and so is a default Pi without the Radius commands (an older p4). While the
+    default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis in a failed listing.
 
   A Pi known both on This Mac and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has is left out
   of the menus (a stale id at worst shows a Pi twice until it runs again), and `pi(id)` of its Radius identity finds the
@@ -475,9 +474,7 @@ Each window shows one Pi and can be switched to another in place:
   it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A
   page reaches its Pi through the connection of the Pi's best route (`PiConnection.swift`: the command channel for this
   Mac's Pis, Radius for the account's). The app's open windows (`OpenWindows.swift`, values only) and `openPi`
-  (`OpenPiAction.swift`) open a Pi in a new window, or bring forward the window showing it, or open a place on a Pi's
-  page in a new window: the route in its value is the first it loads, never stored by state restoration (a restored
-  window would come back where it opened, not where it was).
+  (`OpenPiAction.swift`) open a Pi in a new window, or bring forward the window showing it.
 - **A Radius Pi** opens on its Radius origin (`https://<label>.rdtun.com`) through the default Pi, which holds the
   account's sign-in (`RadiusConnection.swift`); the window's table is the one of a Pi of this Mac (`WindowState.swift`,
   unchanged). Its origin: first the account's Pis (`radius-pis`), as Radius mints a grant and the origin exchanges it
@@ -498,23 +495,29 @@ Each window shows one Pi and can be switched to another in place:
   never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's `/pi/forward`, which
   the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it asks for a new grant and
   signs in again at the route the forward names.
+- **Sign In to Radius…** (the menus, the cover; `BrowserSignIn.swift`) opens no window of the app's, as p2-mac's: the
+  default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`, `RadiusCommands.swift`) and
+  answers Radius's authorize address (wire input: https, http only on the loopback), which the app opens in the
+  person's browser; Radius sends the browser back to the Pi's own callback, which finishes the sign-in, and the switcher
+  fills at the directory's next refresh (the app becoming active as the person comes back). A sign-in that could not
+  start (the default Pi not running or starting, an older one that refuses the browser's way or answers a device code)
+  shows an alert saying why. A second pick while one is under way starts another.
 - **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
-  failed, each Pi's state dot and name; Sign In to Radius… while the account is signed out, which opens the default Pi
-  at its Settings → Radius in a new window; no Radius section while Radius does not offer Pi to the account or the
-  default Pi has no Radius commands; a Pi the app cannot show disabled, with a line saying so, its item's subtitle) in
-  the switcher (`PiSwitcher.swift`: a toolbar menu after the window buttons and Back and Forward and Home, the window's
-  Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it), in File › New Window for Pi
-  (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the Dock's menu (`NSHostingMenu` from the
-  delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a Pi is picked opens it in a new
-  window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot (`PiStateDot.swift`) is solid and told by
-  its colour: green while it runs, also while it starts (then pulsing in the switcher, steady with Reduce Motion on and
-  in the menus), amber while it does not answer, grey while it is stopped or unknown; VoiceOver says its state's words,
-  which tell starting from running.
+  failed, each Pi's state dot and name; Sign In to Radius… while the account is signed out; no Radius section while
+  Radius does not offer Pi to the account or the default Pi has no Radius commands; a Pi the app cannot show disabled,
+  with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window
+  buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the region `pi-switcher`, its
+  titlebar area after it), in File › New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's
+  Pi) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else
+  opens one). ⌥ held as a Pi is picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`).
+  A Pi's dot (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then
+  pulsing in the switcher, steady with Reduce Motion on and in the menus), amber while it does not answer, grey while it
+  is stopped or unknown; VoiceOver says its state's words, which tell starting from running.
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
   not running with the command that starts it (`p4 --pi dev`) and Copy, not answering, no longer on this Mac; for a
-  Radius Pi, that the default Pi is signed out of Radius, with Sign In to Radius… (a new window at its Settings →
-  Radius), that the Pi is offline, "Waiting for <name>…" while Radius does not know its status, or that it isn't in
-  the Radius account (the account answered without it, or no longer has Pi). The default Pi's cover says where the app's start of it is.
+  Radius Pi, that the default Pi is signed out of Radius, with Sign In to Radius…, that the Pi is offline, "Waiting for
+  <name>…" while Radius does not know its status, or that it isn't in the Radius account (the account answered without
+  it, or no longer has Pi). The default Pi's cover says where the app's start of it is.
 
 ## History: Back, Forward and Home
 
