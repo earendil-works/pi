@@ -76,7 +76,7 @@ export interface CallToolResult {
  */
 export type LlmContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
-function blockToLlmContent(block: ContentBlock): LlmContent | LlmContent[] {
+function blockToLlmContent(block: ContentBlock): LlmContent {
 	switch (block.type) {
 		case "text":
 			return { type: "text", text: block.text };
@@ -90,11 +90,7 @@ function blockToLlmContent(block: ContentBlock): LlmContent | LlmContent[] {
 			const resource = block.resource;
 			if ("text" in resource) return { type: "text", text: resource.text };
 			if (resource.mimeType?.startsWith("image/")) {
-				// Name the image: after several results the model cannot otherwise tell which image is which.
-				return [
-					{ type: "text", text: `[Image resource ${resource.uri} (${resource.mimeType})]` },
-					{ type: "image", data: resource.blob, mimeType: resource.mimeType },
-				];
+				return { type: "image", data: resource.blob, mimeType: resource.mimeType };
 			}
 			return {
 				type: "text",
@@ -108,13 +104,13 @@ function blockToLlmContent(block: ContentBlock): LlmContent | LlmContent[] {
 
 /**
  * Convert a tool result to text and image content for a model. Text and images pass through,
- * embedded text resources become text, embedded image resources become their URI and the image, and other blocks
+ * embedded text resources become text, embedded image resources become images, and other blocks
  * (audio, resource links, binary resources) become a short text placeholder. A result without
  * content blocks but with `structuredContent` becomes its JSON, since servers should, but do not
  * always, mirror structured results as text.
  */
 export function toLlmContent(result: Pick<CallToolResult, "content" | "structuredContent">): LlmContent[] {
-	const content = (result.content ?? []).flatMap(blockToLlmContent);
+	const content = (result.content ?? []).map(blockToLlmContent);
 	if (content.length === 0 && result.structuredContent !== undefined) {
 		content.push({ type: "text", text: JSON.stringify(result.structuredContent, null, 2) });
 	}

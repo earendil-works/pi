@@ -18,7 +18,6 @@ describe("toLlmContent", () => {
 			{ type: "text", text: "[audio audio/wav omitted]" },
 			{ type: "text", text: "a.txt: file:///a.txt" },
 			{ type: "text", text: "inline" },
-			{ type: "text", text: "[Image resource file:///c.png (image/png)]" },
 			{ type: "image", data: "Yw==", mimeType: "image/png" },
 			{ type: "text", text: "[binary resource file:///d.bin (unknown type) omitted]" },
 		]);
