@@ -178,7 +178,8 @@ function SearchResults({ query }: { readonly query: string }) {
 	const awaitingSessions = query !== "" && places.kind === "loading";
 	const hasSessionMatches = sessions !== undefined && sessions.length > 0;
 	const hasMessageMatches = !awaitingSessions && messagesFound.kind === "ready" && messagesFound.hits.length > 0;
-	const onlySessionMatches = hasSessionMatches && messagesFound.kind === "ready" && messagesFound.hits.length === 0;
+	const messagesEmpty = messagesFound.kind === "ready" && messagesFound.hits.length === 0;
+	const onlySessionMatches = hasSessionMatches && messagesEmpty;
 	const words =
 		messagesFound.kind === "idle" || onlySessionMatches
 			? ""
@@ -203,7 +204,7 @@ function SearchResults({ query }: { readonly query: string }) {
 				hidden={onlySessionMatches}
 				wrap={hasMessageMatches ? "wrap" : undefined}
 			>
-				{query !== "" && !awaitingSessions && !onlySessionMatches ? (
+				{query !== "" && !awaitingSessions && !messagesEmpty ? (
 					<SideNavigation.GroupLabel className={styles.searchLabel}>
 						{t("messageSearchResults")}
 					</SideNavigation.GroupLabel>

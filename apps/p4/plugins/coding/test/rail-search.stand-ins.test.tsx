@@ -188,7 +188,8 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		await page.screen.findByText("Message search is unavailable.");
 		assert.ok(browse.hidden, "a query replaces the list");
 		await page.user.click(page.screen.getByRole("button", { name: "Retry" }));
-		await page.screen.findByText("No results found");
+		const empty = await page.screen.findByText("No results found");
+		assert.ok(within(empty.parentElement!).queryByText("Messages") === null);
 		await page.user.clear(field);
 		await page.user.type(field, "pending");
 		await waitFor(() => assert.equal(calls, 3));
