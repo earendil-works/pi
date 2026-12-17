@@ -10,10 +10,11 @@ app, Global's things and the Pi's models. It is the Pi's default app until an ow
   offers it as the Pi's default app at each start, which takes only while no default is set.
 - **The Pi Roam intro**: pi.dev's block logo assembling, then settling into the page's own lockup ("Pi ROAM" with
   "Craft anything, with anyone, anywhere"), before the first run.
-- **The first run**: the app tiles (Coding, Craft an app); pressing one draws Global's things around an empty slot
-  and opens the model provider choice beside them (Radius and OpenRouter first, then the common providers and All
-  model providers); a signed-in provider's mark flies into the slot, Global's things come in, and Session defaults
-  takes the model new sessions start with. Restore a Pi from its backup while the Pi is new.
+- **The first run**: one screen, the choice open from the start: the app tiles (Coding, Craft an app), Coding asking,
+  Global's things around an empty slot and the model provider choice beside them (Radius and OpenRouter first, then
+  the common providers and All model providers); a signed-in provider's mark flies into the slot, Global's things come
+  in, and Session defaults takes the model new sessions start with. Restore a Pi from its backup while the Pi is new
+  (a line at the page's foot).
 - **The returning Home**: the welcome with other plugins' chips (the onboarding's Show me around), every listed app (Show all past
   six), Global's things as a strip (each opening its own act), and Models: the providers with Disconnect, Session
   defaults, Sign in, and Radius's rows (open this Pi from anywhere, backups, machines).
@@ -31,11 +32,13 @@ app, Global's things and the Pi's models. It is the Pi's default app until an ow
 
 Home is what `/` shows while it is the Pi's default app, and an app among the others (Switch app, the app tiles).
 
-- **On a new Pi:** the intro plays once (a click or a key skips it; with reduced motion it shows its last frame). Then
-  the lockup and the two tiles. Coding asks for a model provider in place; with the onboarding plugin, the first press
-  on Craft an app opens its guided track instead (later presses ask for a provider, then open Craft an app). Not every provider
-  needs a card: All model providers lists every kind. Once a provider is there, pick the model new sessions start with
-  and Continue to the app you started from.
+- **On a new Pi:** the intro plays once (a click or a key skips it; with reduced motion it shows its last frame),
+  building the lockup in the middle of the screen; the finished lockup then moves up to the top of the first run, whose
+  parts come in: the two tiles, Coding asking for a model provider, the provider choice beside Global's things (on a
+  phone a sheet, its × lowering it, Coding raising it again), "Moving from another Pi? Restore it from a backup" at the
+  foot. Craft an app asks instead when pressed; with the onboarding plugin, its first press opens the guided track
+  (later presses ask for a provider, then open Craft an app). Not every provider needs a card: All model providers lists
+  every kind. Once a provider is there, pick the model new sessions start with and Continue to the app you asked from.
 - **Coming back:** "Welcome, <name>", Show me around (the owner's), the apps, Things in Global (a press opens a thing's
   act; things not in effect are muted and can be set up from there), and Models.
 

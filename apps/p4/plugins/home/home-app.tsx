@@ -1,16 +1,16 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home. A new Pi's owner gets the first
-// run (`FirstRun`: the hero, the apps, a model provider chosen beside Global's things, then into an app), kept until
-// they leave home, also once a provider reaches new sessions; everyone else, and the owner coming back, gets the
-// returning Home (`ReturningHome`: the welcome, the apps, Global's things, Models). On a new Pi's first start the Pi
-// Roam intro plays on the first run once per person and device, landing on its hero. It reads no path or focus: at
-// home both are empty, and named on a workspace it draws the same.
+// run (`FirstRun`: the hero, the apps with the model provider choice open beside Global's things, then into an app),
+// kept until they leave home, also once a provider reaches new sessions; everyone else, and the owner coming back,
+// gets the returning Home (`ReturningHome`: the welcome, the apps, Global's things, Models). On a new Pi's first start
+// the Pi Roam intro plays on the first run once per person and device, landing on its hero. It reads no path or focus:
+// at home both are empty, and named on a workspace it draws the same.
 
 import { bool, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionModels } from "@earendil-works/p4/v1/providers";
 import { type AppProps, useComponent, useHeld, useMe, usePageSlot, useWorkspace } from "@earendil-works/p4/v1/web";
 import { ModelPicker } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
-import { FirstRun } from "./first-run.tsx";
+import { type Entrance, FirstRun } from "./first-run.tsx";
 import { useGlobalThings } from "./global-things.ts";
 import styles from "./home.module.css";
 import { RoamIntro } from "./intro.tsx";
@@ -19,7 +19,7 @@ import { homeWeb } from "./web-plugin.ts";
 
 /**
  * Home, the intro over it once it is decided that it plays. Home is drawn under the intro, inert: the intro lands on
- * the first run's hero, and the first run's entrance plays once it handed over.
+ * the first run's hero where the first run has it, and the first run's entrance plays once it handed over.
  */
 export function HomeAppView(_props: AppProps) {
 	const intro = useIntro();
@@ -28,12 +28,20 @@ export function HomeAppView(_props: AppProps) {
 	return (
 		<div className={styles.app}>
 			<div className={styles.view} data-home-view={intro.kind} inert={playing} ref={view}>
-				<HomeView entering={intro.kind === "played"} />
+				<HomeView entrance={ENTRANCES[intro.kind]} />
 			</div>
 			{playing ? <RoamIntro onDone={intro.done} view={view} /> : null}
 		</div>
 	);
 }
+
+/** The first run's entrance for each state of the intro. */
+const ENTRANCES: Readonly<Record<Intro["kind"], Entrance>> = {
+	deciding: "deciding",
+	play: "playing",
+	played: "now",
+	skip: "none",
+};
 
 /** What home reads of Pi: whether the reader is present there. */
 const INFO = ["info"] as const;
@@ -42,7 +50,7 @@ const INFO = ["info"] as const;
  * The first run for a new Pi's owner, else the returning Home; nothing while that is not known yet. Once decided it
  * stays for as long as Home shows (a provider added during the first run leaves the person in it).
  */
-function HomeView({ entering }: { readonly entering: boolean }) {
+function HomeView({ entrance }: { readonly entrance: Entrance }) {
 	const me = useMe();
 	const held = useWorkspace(PI_WORKSPACE, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
@@ -58,7 +66,7 @@ function HomeView({ entering }: { readonly entering: boolean }) {
 	if (pi === undefined || global.kind !== "ready" || first === undefined) return null;
 	return first ? (
 		<FirstRun
-			entering={entering}
+			entrance={entrance}
 			pi={pi}
 			providers={global.providers}
 			radius={global.radius}

@@ -87,8 +87,11 @@ function useEscape(onClose: (() => void) | undefined): void {
 	}, [closes]);
 }
 
-/** The act's first arrival: from the side, after the map made room. */
-function enterFromSide(element: HTMLElement): void {
+/**
+ * The act's first arrival: from the side, after `delay` (by default the map's making room; none with reduced motion,
+ * a fade in place).
+ */
+export function enterFromSide(element: HTMLElement, delay: number = M.actInDelay): void {
 	const reduced = reducedMotion();
 	element.animate(
 		reduced
@@ -97,7 +100,7 @@ function enterFromSide(element: HTMLElement): void {
 					{ opacity: 0, transform: "translateX(16px)", filter: "blur(4px)" },
 					{ opacity: 1, transform: "none", filter: "blur(0px)" },
 				],
-		{ duration: reduced ? M.fade : M.actIn, delay: reduced ? 0 : M.actInDelay, easing: EASE_OUT, fill: "backwards" },
+		{ duration: reduced ? M.fade : M.actIn, delay: reduced ? 0 : delay, easing: EASE_OUT, fill: "backwards" },
 	);
 }
 
