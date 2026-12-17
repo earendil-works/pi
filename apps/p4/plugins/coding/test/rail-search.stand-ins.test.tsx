@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { type SearchHit, type SearchQuery, SessionSearch } from "@earendil-works/p4/v1/search";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
 import { Project } from "../contract.ts";
 
@@ -56,6 +56,8 @@ async function afterReply(reply: Promise<unknown>) {
 }
 
 async function openSearch(page: Awaited<ReturnType<typeof standIn>>) {
+	// Wait for the loaded toolbar, where Search has moved beside New.
+	await page.screen.findByRole("button", { name: "New" });
 	await page.user.click(await page.screen.findByRole("button", { name: "Search sessions" }));
 	return page.screen.findByRole("searchbox", { name: "Search sessions" });
 }
@@ -68,6 +70,12 @@ it("puts title matches before message matches and opens a title at the session",
 		await page.screen.findByRole("link", { name: "Deploy fix" });
 		await page.screen.findByRole("link", { name: /Synthetic title/ });
 		await page.screen.findByRole("list", { name: "Sessions" });
+		const results = within(page.screen.getByText("1 result").parentElement!);
+		assert.ok(results.getByText("Messages"));
+		await page.user.click(document.querySelector<HTMLElement>("[data-coding-app] > main")!);
+		assert.ok(page.screen.getByRole("searchbox") === field);
+		assert.ok(field instanceof HTMLInputElement && field.value === "deploy");
+		assert.ok(results.getByText("1 result"));
 		assert.ok(page.screen.queryByText("Sessions") === null);
 		assert.deepEqual(
 			[...document.querySelectorAll("[data-coding-session-match], [data-coding-search-hit]")].map((link) =>
@@ -77,9 +85,11 @@ it("puts title matches before message matches and opens a title at the session",
 		);
 		await page.user.clear(field);
 		await page.user.type(field, "fix");
-		await page.screen.findByText("No matching messages.");
+		const session = await page.screen.findByRole("link", { name: "Deploy fix" });
+		await waitFor(() => assert.ok(results.queryByText("Messages") === null));
+		assert.ok(results.queryByText("No results found") === null);
 		assert.ok(page.screen.queryByRole("link", { name: /Synthetic title/ }) === null);
-		await page.user.click(page.screen.getByRole("link", { name: "Deploy fix" }));
+		await page.user.click(session);
 		await waitFor(() => assert.equal(page.history.url.split("?")[0], at([PI, P3, DEPLOY_FIX]).split("?")[0]));
 		assert.deepEqual(page.errors, []);
 	} finally {
@@ -88,7 +98,7 @@ it("puts title matches before message matches and opens a title at the session",
 });
 
 it("bolds whole query words and phrases while rendering the snippet as text", async () => {
-	const snippet = "Separate foo and bar. Match Foo-bar, CAFÉ, and Cafe\u0301, with no cafeteria. <b>literal</b>.";
+	const snippet = "Foo then bar. Foo-bar, CAFÉ, and Cafe\u0301, with no cafeteria. <b>literal</b>.";
 	const page = await standIn(async ({ query }) => (query === "foo/bar cafe" ? [hit(80, snippet)] : []));
 	try {
 		await page.user.type(await openSearch(page), "foo/bar cafe");
@@ -163,18 +173,22 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		return [];
 	});
 	try {
-		const field = await openSearch(page);
+		const blank = await openSearch(page);
 		const browse = document.querySelector<HTMLElement>("[data-coding-browse]");
 		assert.ok(browse && !browse.hidden, "opening a blank search keeps the list visible");
 		assert.ok(page.screen.queryByRole("button", { name: "New" }) === null, "the field replaces the actions");
-		await page.user.type(field, "  ");
+		await page.user.type(blank, "  ");
 		assert.ok(!browse.hidden, "whitespace keeps the list visible");
 		assert.equal(calls, 0);
+		await page.user.click(document.querySelector<HTMLElement>("[data-coding-app] > main")!);
+		assert.ok(page.screen.queryByRole("searchbox") === null, "a click outside closes blank search");
+		assert.ok(page.screen.getByRole("button", { name: "New" }));
+		const field = await openSearch(page);
 		await page.user.type(field, "empty");
 		await page.screen.findByText("Message search is unavailable.");
 		assert.ok(browse.hidden, "a query replaces the list");
 		await page.user.click(page.screen.getByRole("button", { name: "Retry" }));
-		await page.screen.findByText("No matching messages.");
+		await page.screen.findByText("No results found");
 		await page.user.clear(field);
 		await page.user.type(field, "pending");
 		await waitFor(() => assert.equal(calls, 3));

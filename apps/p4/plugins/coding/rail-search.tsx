@@ -24,7 +24,7 @@ import {
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RailDisplay, RailScroll } from "./app-frame.tsx";
 import { codingRoute } from "./app-route.ts";
 import { useMessageSearch } from "./message-search.ts";
@@ -43,6 +43,7 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 	const narrow = useNarrowViewport();
 	const density = narrow ? "default" : "compact";
 	const scroller = useContext(RailScroll);
+	const toolbar = useRef<HTMLDivElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const returnFocus = useRef(false);
 	const browsePosition = useRef<{ readonly element: HTMLDivElement; readonly top: number }>(undefined);
@@ -53,6 +54,17 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 	const value = active?.value ?? "";
 	const query = visible ? value.trim() : "";
 	const hasQuery = query !== "";
+	useEffect(() => {
+		const actions = toolbar.current;
+		if (!visible || !open || hasQuery || actions === null) return;
+		const { ownerDocument } = actions;
+		// Dismiss on click so the outside target receives its action and keeps its focus.
+		const dismiss = (event: MouseEvent) => {
+			if (!event.composedPath().includes(actions)) setSearch(undefined);
+		};
+		ownerDocument.addEventListener("click", dismiss, true);
+		return () => ownerDocument.removeEventListener("click", dismiss, true);
+	}, [visible, open, hasQuery]);
 	useLayoutEffect(() => {
 		if (!open && returnFocus.current) {
 			returnFocus.current = false;
@@ -86,7 +98,7 @@ export function RailSearch({ model, children }: { readonly model: RailModel; rea
 					close();
 				}}
 			>
-				<Stack align="center" data-coding-rail-actions="" direction="row" gap="xSmall">
+				<Stack align="center" data-coding-rail-actions="" direction="row" gap="xSmall" ref={toolbar}>
 					{open ? (
 						<>
 							<Search
@@ -164,30 +176,42 @@ function SearchResults({ query }: { readonly query: string }) {
 	);
 	// Hold fast message hits until titles are known, so a title never jumps in above an already visible hit.
 	const awaitingSessions = query !== "" && places.kind === "loading";
+	const hasSessionMatches = sessions !== undefined && sessions.length > 0;
+	const hasMessageMatches = !awaitingSessions && messagesFound.kind === "ready" && messagesFound.hits.length > 0;
+	const onlySessionMatches = hasSessionMatches && messagesFound.kind === "ready" && messagesFound.hits.length === 0;
 	const words =
-		messagesFound.kind === "idle"
+		messagesFound.kind === "idle" || onlySessionMatches
 			? ""
 			: awaitingSessions || messagesFound.kind === "loading"
 				? t("searching")
 				: messagesFound.kind === "failed"
 					? t("searchUnavailable")
-					: messagesFound.kind === "ready" && messagesFound.hits.length > 0
+					: hasMessageMatches
 						? t("searchMatches", messagesFound.hits.length)
-						: t("searchEmpty");
+						: t(places.kind === "ready" ? "searchEmpty" : "messageSearchEmpty");
 	return (
 		<div className={styles.searchResults} data-idle={messagesFound.kind === "idle" ? "" : undefined}>
-			{sessions === undefined || sessions.length === 0 ? null : <SessionMatches key={query} rows={sessions} />}
+			{hasSessionMatches ? <SessionMatches key={query} rows={sessions} /> : null}
 			{query !== "" && places.kind === "failed" ? (
 				<Text className={styles.searchHint}>{t("sessionSearchUnavailable")}</Text>
 			) : null}
-			{query !== "" && !awaitingSessions ? (
-				<SideNavigation.GroupLabel className={styles.searchLabel}>
-					{t("messageSearchResults")}
-				</SideNavigation.GroupLabel>
-			) : null}
-			<Text className={styles.searchHint} role="status">
-				{words}
-			</Text>
+			<Stack
+				align={hasMessageMatches ? "center" : "stretch"}
+				className={styles.searchSummary}
+				direction={hasMessageMatches ? "row" : "column"}
+				gap={hasMessageMatches ? "auto" : "small"}
+				hidden={onlySessionMatches}
+				wrap={hasMessageMatches ? "wrap" : undefined}
+			>
+				{query !== "" && !awaitingSessions && !onlySessionMatches ? (
+					<SideNavigation.GroupLabel className={styles.searchLabel}>
+						{t("messageSearchResults")}
+					</SideNavigation.GroupLabel>
+				) : null}
+				<Text className={styles.searchHint} role="status">
+					{words}
+				</Text>
+			</Stack>
 			{!awaitingSessions && messagesFound.kind === "failed" ? (
 				<div className={styles.searchFailure}>
 					<Button className={styles.searchAction} density="compact" hierarchy="secondary" onClick={retry}>
@@ -195,7 +219,7 @@ function SearchResults({ query }: { readonly query: string }) {
 					</Button>
 				</div>
 			) : null}
-			{!awaitingSessions && messagesFound.kind === "ready" && messagesFound.hits.length > 0 ? (
+			{hasMessageMatches ? (
 				<SideNavigation.List aria-label={t("messageSearchResults")}>
 					{messagesFound.hits.map((hit) => (
 						<SideNavigation.Item key={`${hit.session}/${hit.conversation}/${hit.entry}`}>
@@ -295,7 +319,7 @@ function MatchText({ hit, phrases }: { readonly hit: SearchHit; readonly phrases
 	);
 }
 
-/** Match whole folded words while keeping the snippet's original text and punctuation. */
+/** Keep the first hit near the start of the clamped preview and bold whole folded matches. */
 function highlightSnippet(snippet: string, phrases: QueryPhrases): ReactNode {
 	const tokens = [...snippet.matchAll(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)].map((match) => ({
 		word: foldName(match[0]),
@@ -313,9 +337,16 @@ function highlightSnippet(snippet: string, phrases: QueryPhrases): ReactNode {
 			else ranges.push({ start, end });
 		}
 	}
-	const parts: ReactNode[] = [];
-	let cursor = 0;
-	for (const { start, end } of ranges) {
+	const [first, ...later] = ranges;
+	if (first === undefined) return snippet;
+	const parts: ReactNode[] = [
+		<span className={styles.matchLead} key={first.start}>
+			{first.start > 16 ? "… " : snippet.slice(0, first.start)}
+			<strong>{snippet.slice(first.start, first.end)}</strong>
+		</span>,
+	];
+	let cursor = first.end;
+	for (const { start, end } of later) {
 		parts.push(snippet.slice(cursor, start), <strong key={start}>{snippet.slice(start, end)}</strong>);
 		cursor = end;
 	}

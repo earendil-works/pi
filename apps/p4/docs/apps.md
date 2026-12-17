@@ -342,6 +342,7 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
 Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
 and its close button take the row's place. The rail keeps showing its list until you enter a query. Deleting the query
 restores the list, including its scroll position and folds. The × beside the field or Escape brings back **+ New**.
+Clicking outside a blank field also closes search. A query stays open when you click elsewhere.
 
 Matching titles of live sessions the reader can browse appear first. Each query word matches the start of a title word,
 and picking a title opens the session. Session results show the last-active time when available. Message results follow

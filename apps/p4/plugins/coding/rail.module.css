@@ -66,8 +66,17 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.searchResults :is(.searchLabel, .searchHint, .match) {
+.searchResults > .searchHint,
+.searchResults :is(.searchSummary, .match) {
 	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
+.searchSummary .searchLabel {
+	padding-inline: 0;
+}
+
+.searchSummary[hidden] {
+	display: none;
 }
 
 .searchAction {
@@ -125,6 +134,13 @@
 
 .matchSnippet {
 	overflow-wrap: anywhere;
+}
+
+/* Elanor can clamp the surrounding text while a long first match wraps inside its own box. */
+.matchLead {
+	display: inline-block;
+	max-inline-size: 100%;
+	vertical-align: top;
 }
 
 /* Rows stand one under the other, no gap between them: a level's sessions and places, its Archive and its things

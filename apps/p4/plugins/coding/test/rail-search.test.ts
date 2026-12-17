@@ -236,6 +236,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser, server } = w.page;
 			const title = "W".repeat(125);
+			const keyword = `${"W".repeat(48)}opalreview`;
 			await w.store(async (store, ctx) => {
 				await store.renameWorkspace({ workspace: w.deployFix, name: title }, ctx);
 				for (let i = 1; i <= 10; i++)
@@ -253,12 +254,15 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 					(agent, actx) => agent.addAgent!({ conversation, name: "Reviewer" }, actx),
 					ctx,
 				);
-				await writer.answer({ text: "opalreview from the Reviewer", conversation, at: 1_000_000 }, ctx);
+				await writer.answer(
+					{ text: `${"W".repeat(500)} ${keyword} from the Reviewer`, conversation, at: 1_000_000 },
+					ctx,
+				);
 				for (let i = 1; i <= 105; i++)
 					await writer.answer({ text: `Ordinary review line ${i}.`, conversation, at: 1_000_000 + i }, ctx);
 				return conversation;
 			}, context);
-			const [hit] = await indexed(w, "opalreview", 1);
+			const [hit] = await indexed(w, keyword, 1);
 			assert.ok(hit && hit.conversation === branch);
 			assert.equal(hit.place.title, title);
 			const start = w.at([w.pi, w.loose]);
@@ -271,6 +275,12 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(start);
 			const before = (await browser.history()).index;
 			await openDrawer();
+			const outsideSearch = `${drawer} [data-coding-rail-head]`;
+			await openSearch(browser);
+			await browser.click(outsideSearch);
+			await browser.wait(
+				`document.querySelector("${INPUT}") === null && document.querySelector("${drawer}") !== null`,
+			);
 			const scroll = `document.querySelector("${drawer} [data-coding-rail-scroll]")`;
 			await browser.wait(`${scroll}.scrollHeight - ${scroll}.clientHeight > 16`);
 			// Activate a partially visible control, without the browser test helper scrolling it into view first.
@@ -282,7 +292,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				"opening blank search keeps the list in place",
 			);
 			// Type in the field that already has focus, so the helper doesn't scroll it into view with a second click.
-			await browser.call("Input.insertText", { text: "opalreview" });
+			await browser.call("Input.insertText", { text: keyword });
 			await browser.wait(`document.querySelector("${HIT}") !== null`);
 			await browser.escape();
 			await browser.wait(
@@ -298,30 +308,47 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				"Escape closes search inside the drawer",
 			);
 			await openSearch(browser);
-			await browser.type(INPUT, "opalreview");
+			await browser.type(INPUT, keyword);
 
 			const link = hitLink(hit);
 			await browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
+			await browser.click(outsideSearch);
+			assert.equal(await browser.evaluate(`document.querySelector("${INPUT}")?.value`), keyword);
 			const geometry = await browser.evaluate<{
 				hitRight: number;
 				timeRight: number;
 				ellipsized: boolean;
 				excerptVisible: boolean;
+				matchVisible: boolean;
+				inlineCount: boolean;
 			}>(`(() => {
 				const hit = document.querySelector(${JSON.stringify(link)});
 				const title = hit.querySelector("[data-coding-search-title]");
 				const time = hit.querySelector("[data-coding-search-time]");
 				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
+				const match = excerpt.querySelector("strong");
+				const count = document.querySelector("${drawer} [data-coding-rail] [role='status']");
+				const label = count.previousElementSibling;
+				const labelBox = label.getBoundingClientRect();
+				const countBox = count.getBoundingClientRect();
 				const { left, top, height } = excerpt.getBoundingClientRect();
+				const matchRects = match ? [...match.getClientRects()] : [];
 				return { hitRight: hit.getBoundingClientRect().right, timeRight: time.getBoundingClientRect().right,
 					ellipsized: title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis',
-					excerptVisible: excerpt.contains(document.elementFromPoint(left + 1, top + height / 2)) };
+					excerptVisible: excerpt.contains(document.elementFromPoint(left + 1, top + height / 2)),
+					matchVisible: match?.textContent === ${JSON.stringify(keyword)} && matchRects.length > 1 &&
+						matchRects.every(box => box.top >= top && box.bottom <= top + height + 1 &&
+							match.contains(document.elementFromPoint(box.left + 1, (box.top + box.bottom) / 2))),
+					inlineCount: label.textContent === "Messages" && count.textContent === "1 result" &&
+						countBox.left > labelBox.right && countBox.top < labelBox.bottom };
 			})()`);
 			assert.ok(geometry.timeRight <= geometry.hitRight, "the timestamp fits inside the result");
 			assert.ok(geometry.ellipsized, "the long title ellipsizes");
 			assert.ok(geometry.excerptVisible, "the rail link leaves room for the excerpt");
+			assert.ok(geometry.matchVisible, "the bold keyword stays inside the clipped excerpt");
+			assert.ok(geometry.inlineCount, "the result count fits beside Messages in the phone drawer");
 
-			await pick(browser, hit, "opalreview from the Reviewer");
+			await pick(browser, hit, `${keyword} from the Reviewer`);
 			await browser.wait(drawerClosed);
 			const destination = await browser.evaluate(HERE);
 			assert.equal((await browser.history()).index, before + 1);
@@ -333,7 +360,7 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 
 			await backToTheEnd(browser);
 			await openDrawer();
-			await pick(browser, hit, "opalreview from the Reviewer");
+			await pick(browser, hit, `${keyword} from the Reviewer`);
 			await browser.wait(drawerClosed);
 			assert.equal(await browser.evaluate(HERE), destination);
 			assert.equal((await browser.history()).index, before + 1, "re-picking uses the existing history entry");
