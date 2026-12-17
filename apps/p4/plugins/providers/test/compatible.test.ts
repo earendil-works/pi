@@ -131,6 +131,18 @@ describe("a compatible endpoint's first model", () => {
 	});
 });
 
+describe("a compatible endpoint's added model naming its connection's API", () => {
+	// A reviewer's reproduction: a model naming the connection's own API was counted a new route, its key dropped.
+	it("keeps the endpoint signed in: the same API is no route of its own", async () => {
+		const { maker, ws, thing } = await made("Probe");
+		const model = "qwen" as ModelId;
+		await holding(maker, ws, thing, (ref) =>
+			ref.setModel!({ model, definition: { id: model, api: "openai-completions", reasoning: false } }, context),
+		);
+		await holding(maker, ws, thing, async (ref) => assert.equal(ref.info.value.status, "signedIn"));
+	});
+});
+
 describe("a compatible endpoint's sign-in again", () => {
 	// A reviewer's reproduction: an attempt finished at one address was selected at another.
 	it("is refused for its configured address: a sign-in is at the revision the person saw", async () => {

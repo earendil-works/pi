@@ -2814,7 +2814,8 @@ a person makes one with its address, API and key (`compatible-make.tsx`, the nam
 the Bearer header and Edit as JSON (pi's entry less the key and the provider's headers, checked as typed, saved at the
 revision it opened at), each in a sheet of its own, and its models (`model-sheet.tsx`): a model's sheet shows its
 effective values with the catalog's under an override ("Default: …"), a catalog model's name, context window, max
-output and reasoning overridden and reset field by field, a custom model added ("+ Add model") or removed; and the Key row
+output and reasoning overridden and reset field by field, a custom model added ("+ Add model": its id, name, API
+(none chosen: the provider's or the endpoint's, no route of its own), limits, reasoning, images and prices) or removed; and the Key row
 (`key-sheet.tsx`: where the key comes from, never a value; an owner's sheet sets the key and header values through
 `ProviderKeys` at the revision shown); a kept provider's are read only. The status line says the last
 request's `problem`.

@@ -156,15 +156,21 @@ export function withOverride(
 	return Object.keys(next).length === 0 ? others : { ...others, [model]: next };
 }
 
-/** The route of configuration `entry` (pi's entry, checked): its own `baseUrl` and `api`, and each model's. */
+/**
+ * The route of configuration `entry` (pi's entry, checked): its own `baseUrl` and `api`, and each model's where it
+ * differs from them.
+ */
 export function routeOf(entry: Pick<FileProviderValue, "baseUrl" | "api" | "models">): Route {
 	const models: Route["models"][number][] = [];
 	for (const model of entry.models ?? []) {
-		if (model.baseUrl === undefined && model.api === undefined) continue;
+		// A model's own address or API only where it differs from the provider's: one naming the same goes where it would.
+		const baseUrl = model.baseUrl === entry.baseUrl ? undefined : model.baseUrl;
+		const api = model.api === entry.api ? undefined : model.api;
+		if (baseUrl === undefined && api === undefined) continue;
 		models.push({
 			model: model.id as Route["models"][number]["model"],
-			...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
-			...(model.api === undefined ? {} : { api: model.api }),
+			...(baseUrl === undefined ? {} : { baseUrl }),
+			...(api === undefined ? {} : { api }),
 		});
 	}
 	return {
