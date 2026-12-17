@@ -749,11 +749,13 @@ describe("a reload of the Radius plugin", () => {
 function signInOf(answer: unknown): { status: string; way?: string; code?: string; url?: string; problem?: unknown } {
 	const {
 		server: _server,
+		name: _name,
 		settings: _settings,
 		...signIn
 	} = answer as {
 		status: string;
 		server: unknown;
+		name: unknown;
 		settings: unknown;
 	};
 	return signIn;

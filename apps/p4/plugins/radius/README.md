@@ -25,8 +25,8 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
 - **The invite sheet's offer** to turn on remote access when a link would work only on this device.
 - **Server commands** for `pi-roam` and the desktop apps, the owner's, over the data directory's socket:
   `radius-status`, `radius-login` (by device code; `{ "way": "browser" }` by the system browser), `radius-logout`, and
-  `radius-pis` and `radius-open`, which list and open the owner's other Pis through this Pi's sign-in (the bearer never
-  leaves the Pi).
+  `radius-pis` and `radius-open`, which list and open the owner's other Pis and the Pis shared with the owner through
+  this Pi's sign-in (the bearer never leaves the Pi).
 
 ## For agents
 

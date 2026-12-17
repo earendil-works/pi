@@ -5820,12 +5820,14 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   before its first link), the name an owner gave the Pi at Radius (`name`, `null` while Radius has the device's) and
   the arrival address of Global Radius's Settings face (`settings`). For the desktop apps,
   which list and open the owner's other Pis through this Pi's sign-in (the bearer never leaves the Pi):
-  `radius-pis` answers the owner's own Pis in the sign-in's organization as Radius lists them (`GET /v1/pi/servers`;
-  shared Pis are left out, as a Pi opens its page through Radius to its owner only), each with its server id,
-  name, status and `hostBridge` (its page speaks the host bridge, known while it is online), or `notEnabled` (Radius
-  doesn't offer Pi to the person); `radius-open { server, path }` answers the one-minute grant Radius mints that opens
-  `path` of that Pi on its Radius origin (`POST /v1/pi/servers/{organization}/{server}/open`), `notFound` or
-  `notEnabled`. Both answer `signedOut` while the Pi isn't signed in.
+  `radius-pis` answers the owner's own Pis in the sign-in's organization and the Pis other people share with the owner
+  in any organization, as Radius lists them (`GET /v1/pi/servers`), each with its server id, name, status and
+  `hostBridge` (its page speaks the host bridge, known while it is online), a shared one also with `shared: true` and
+  its `organization` (`{ id, name }`), in which it opens; a person Radius doesn't offer Pi of their own gets the shared
+  ones alone, or `notEnabled` while none is shared with them. `radius-open { server, path, organization? }` answers the
+  one-minute grant Radius mints that opens `path` of that Pi on its Radius origin (`POST
+  /v1/pi/servers/{organization}/{server}/open`, the organization the sign-in's own unless the arguments name a shared
+  Pi's), `notFound` or `notEnabled`. Both answer `signedOut` while the Pi isn't signed in.
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one thing of Radius's models in Pi
   (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV5`, version 5: version 1
   implements `ModelProviderV1`, version 2 `ModelProviderV2`, version 3 `ModelProviderV3`, version 4
