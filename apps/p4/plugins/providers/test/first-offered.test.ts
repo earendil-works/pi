@@ -1,4 +1,4 @@
-// The model a new session uses while Session defaults name none (`first-offered.ts`, in Home's page contract): the
+// The model a new session uses while Session defaults name none (`first-offered.ts`, in the providers' page contract): the
 // first model of the last provider offering any, at the medium level; none while nothing is offered or not known yet.
 
 import assert from "node:assert/strict";

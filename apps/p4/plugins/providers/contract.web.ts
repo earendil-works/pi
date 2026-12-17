@@ -1,7 +1,8 @@
 // The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18).
 // Its tokens' components are the web facet's, so a live apply changes them on every open page. `useSessionModels`
 // holds each provider's `ModelProviderModels` once for the page, shared across sessions and components, and answers a
-// hold's states, so a reader says a refusal or a failure instead of waiting for good.
+// hold's states, so a reader says a refusal or a failure instead of waiting for good. `firstOffered` is the one rule for
+// the model a new session uses while Session defaults name none.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
@@ -27,6 +28,9 @@ import {
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
+
+/** The model a new session uses while Session defaults name none: the first offered, at the medium level. */
+export { firstOffered } from "./first-offered.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");

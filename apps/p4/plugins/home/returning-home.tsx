@@ -37,13 +37,12 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
-import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { firstOffered, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useRef, useState } from "react";
 import { Act } from "./act.tsx";
 import { Mini } from "./act-mini.tsx";
 import { AppTile, PIXEL_GLYPHS } from "./app-tile.tsx";
 import { DefaultsRows, useChosenModel } from "./defaults-act.tsx";
-import { firstOffered } from "./first-offered.ts";
 import { boxOf, growFrom, scrollerOf } from "./flight.ts";
 import type { GlobalThing } from "./global-things.ts";
 import { useCraftWay, useWelcomeParts } from "./home-parts.tsx";

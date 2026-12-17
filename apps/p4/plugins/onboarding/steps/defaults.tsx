@@ -8,7 +8,7 @@ import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { ErrorLine, RowList, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
-import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import type { ReactNode } from "react";
 import { messages } from "../messages.ts";
@@ -68,7 +68,7 @@ export type DefaultsModelRowsProps = {
 
 /**
  * Global's Session defaults' model as rows (the model and its thinking level): the one chosen, else the one a new
- * session uses while none is (the first offered, Home's rule), nothing written until a pick, each pick saved at once.
+ * session uses while none is (the providers' `firstOffered`), nothing written until a pick, each pick saved at once.
  * `lead` draws what goes above them with the model's name.
  */
 export function DefaultsModelRows({ pi, lead }: DefaultsModelRowsProps) {
@@ -116,16 +116,4 @@ export function modelName(rows: readonly ProviderRows[] | undefined, choice: Mod
 		.find((row) => row.provider === choice.provider)
 		?.models.find((each) => each.model === choice.model);
 	return info?.name ?? choice.model;
-}
-
-/**
- * The model a new session uses while none is chosen: the first one offered, at the medium level (Home's and the coding
- * app's start rule, the same).
- */
-function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | null {
-	const row = rows?.findLast((each) => each.models.length > 0);
-	const info = row?.models[0];
-	return row === undefined || info === undefined
-		? null
-		: { provider: row.provider, model: info.model, thinking: "medium" };
 }

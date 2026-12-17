@@ -32,7 +32,6 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
-import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
 	AgentConversation,
 	type LocationChoice,
@@ -56,6 +55,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import {
+	firstOffered,
 	ModelCommands,
 	ModelPicker,
 	type SessionModelsHold,
@@ -603,18 +603,6 @@ function useWhenKnown<T>(value: T | undefined): (context: Context) => Promise<T>
 		}
 		return latest.current;
 	}, []);
-}
-
-/**
- * The first model the nearest provider with models offers (rows come nearest last), as the provider lists them; `null`
- * with none (or while they load): the picker then says "Choose a model", with the way to add a model provider.
- */
-function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | null {
-	const row = rows?.findLast((each) => each.models.length > 0);
-	const info = row?.models[0];
-	return row === undefined || info === undefined
-		? null
-		: { provider: row.provider, model: info.model, thinking: "medium" };
 }
 
 /**

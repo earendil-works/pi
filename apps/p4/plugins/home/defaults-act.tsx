@@ -9,10 +9,9 @@ import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { ErrorLine, RowList, useAction, useMessages, useThing } from "@earendil-works/p4/v1/web";
-import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import type { ReactNode } from "react";
 import styles from "./defaults-act.module.css";
-import { firstOffered } from "./first-offered.ts";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
 
