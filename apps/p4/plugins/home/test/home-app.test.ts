@@ -277,34 +277,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.wait(present("[data-home-defaults]"));
 				await browser.screenshot(join(SHOTS, `home-connected-${form}.png`));
-				// The landed provider pressed: the choice again, Back to Session defaults; another provider landing takes the
-				// slot, the first joins the floor.
-				const first = await browser.evaluate<string>(
-					`document.querySelector("[data-floor] [data-provider-square]").getAttribute("data-thing-id")`,
-				);
-				const again = async () => {
-					await browser.wait(present(`[data-provider-square][role="button"]`));
-					await browser.evaluate(`document.querySelector("[data-floor] [data-provider-square]").click()`);
-					await browser.wait(present(`[data-act="choose"] [data-provider="radius"]`));
-				};
-				await again();
-				await browser.evaluate(press("Back"));
-				await browser.wait(present(`[data-home-app][data-phase="connected"] [data-act="defaults"]`));
-				await again();
-				// SAFETY: the page signed in as a person (`freshPi`).
-				const second = await testModelProvider(
-					page.server,
-					{ workspace: pi, by: page.as as Person, name: "Faux 2" },
-					context,
-				);
-				await browser.wait(present(`[data-floor] [data-provider-square][data-thing-id="${second}"]`));
-				await browser.wait(present(`[data-home-app][data-phase="connected"] [data-act="defaults"]`));
-				assert.equal(
-					await browser.evaluate(present(`[data-floor] [data-thing-id="${first}"]`)),
-					true,
-					"the first on the floor",
-				);
-				await browser.screenshot(join(SHOTS, `home-another-${form}.png`));
+				// No going back from here: the landed provider's square opens nothing.
+				assert.equal(await browser.evaluate(present(`[data-floor] [data-provider-square][role="button"]`)), false);
 				// What the first run and the returning Home share sits at the same place and size in both: the tiles, and on
 				// a desktop the act (on a phone the first run's is a sheet).
 				const shared = viewport.phone ? SHARED_PHONE : SHARED;
@@ -331,13 +305,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				// Sign in, to add more.
 				await browser.wait(present("[data-home-sign-in]"));
-				// Disconnect (both providers are listed: the second landed above), which asks first.
-				const providerRows = `document.querySelectorAll("[data-home-provider]").length`;
-				assert.equal(await browser.evaluate(providerRows), 2);
 				await browser.evaluate(press("Disconnect"));
 				await browser.wait(present("[data-things-confirm-go]"));
 				await browser.click("[data-things-confirm-go]");
-				await browser.wait(`${providerRows} === 1`);
+				await browser.wait(`!${present("[data-home-provider]")}`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

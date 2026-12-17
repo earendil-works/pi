@@ -270,16 +270,6 @@
 	background: var(--semantic-color-background-canvas);
 }
 
-/* A provider's square that opens something (the first run's: the provider choice again) says so to the pointer and
- * the keyboard. */
-.provider[role="button"] {
-	cursor: pointer;
-}
-
-.provider[role="button"]:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-}
-
 .provider[data-arrival="flight"] {
 	animation: lock 700ms ease-out;
 }

@@ -37,8 +37,6 @@ export type FloorProps = {
 	readonly active: ReadonlySet<ThingId>;
 	readonly slotLabel: string;
 	readonly slotRef?: Ref<HTMLLIElement>;
-	/** The landed provider pressed, and what that does in words (none: it does nothing). */
-	readonly provider?: { readonly onOpen: () => void; readonly label: string };
 };
 
 /** One cell of the floor: a thing's square, the slot (or the provider in it), or an empty square. */
@@ -84,7 +82,7 @@ function layout(things: readonly GlobalThing[]): Layout {
 const SLOT: Cell = { kind: "slot" };
 
 /** The floor (see the file's head). */
-export function Floor({ things, center, stage, named, hot, onHot, active, slotLabel, slotRef, provider }: FloorProps) {
+export function Floor({ things, center, stage, named, hot, onHot, active, slotLabel, slotRef }: FloorProps) {
 	const { columns, cells } = layout(things);
 	return (
 		<ol className={styles.floor} data-floor={stage} style={columnsStyle(columns)}>
@@ -97,10 +95,7 @@ export function Floor({ things, center, stage, named, hot, onHot, active, slotLa
 						<ProviderSquare
 							active={active.has(center.thing.thing)}
 							arrival={center.arrival}
-							// A provider landing over another is a square of its own: its arrival plays.
-							key={center.thing.thing}
-							onOpen={provider?.onOpen}
-							pressLabel={provider?.label}
+							key="slot"
 							thing={center.thing}
 						/>
 					) : (

@@ -9,11 +9,10 @@
 // makes it the asking one. A sign-in finished lands the provider: its mark flies from its card into the slot (on a
 // phone it appears there), Global's things light ring by ring (those not in effect muted), the live wire runs to the
 // app and its icon lights; the act becomes Global's Session defaults, with Continue into the app. Pressing a lit app
-// (or Continue) opens it, growing out of its tile; pressing the landed provider opens the choice again (Back to
-// Session defaults): another landing takes the slot, the one before joins the floor, Session defaults its model. The
-// restore opens the backup's restore in the act; its Back (Escape, the phone sheet's ×) returns to the act it
-// replaced. There is no first screen to fold back to: on a desktop the choice stays, on a phone its sheet's × lowers
-// it and the asking app raises it again. Each moment is a script over the view (`useScript`), so a later one ends it. Craft an app opens where `useCraftWay` says: a tap another plugin's
+// (or Continue) opens it, growing out of its tile. The restore opens the backup's restore in the act; its Back (Escape,
+// the phone sheet's ×) returns to the act it replaced. There is no first screen to fold back to: on a desktop the
+// choice stays, on a phone its sheet's × lowers it and the asking app raises it again. Each moment is a script over
+// the view (`useScript`), so a later one ends it. Craft an app opens where `useCraftWay` says: a tap another plugin's
 // way sends elsewhere (the onboarding's craft track on a new Pi) goes there without asking for a provider.
 
 import { Button } from "@earendil-works/elanor-react";
@@ -93,15 +92,9 @@ type View = {
 	readonly receiving: boolean;
 	readonly landed: Landed | undefined;
 	readonly act: ActKind | undefined;
-	/** The act the restore (or another provider's choice) replaced, which its Back returns to. */
+	/** The act the restore replaced, which its Back returns to. */
 	readonly back: ActKind | undefined;
 	readonly link: Link | undefined;
-	/** The providers that landed before the one in the slot: on the floor among Global's things. */
-	readonly aside: readonly ThingId[];
-	/** How many providers Global held as the choice opened: one more lands. */
-	readonly known: number;
-	/** The provider whose model Session defaults takes once it landed after another (none: the first offered). */
-	readonly prefer: ThingId | undefined;
 };
 
 /**
@@ -123,9 +116,6 @@ function start(narrow: boolean): View {
 		act: narrow ? undefined : "choose",
 		back: undefined,
 		link: undefined,
-		aside: [],
-		known: 0,
-		prefer: undefined,
 	};
 }
 
@@ -167,10 +157,6 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 			? offered.rows.reduce((sum, row) => sum + row.models.length, 0)
 			: undefined;
 	const defaults = things.find((thing) => thing.defaults);
-	const floorThings = useMemo(
-		() => [...things, ...providers.filter((provider) => view.aside.includes(provider.thing))],
-		[things, providers, view.aside],
-	);
 	const named = useMemo(
 		() =>
 			NAMED_KINDS.flatMap((kind) =>
@@ -227,26 +213,6 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 				await leaveAct();
 				await step.relayout({ phase: "restore", act: "restore", back, link: undefined }, parts.moving, M.relayout);
 			}),
-		/** The landed provider pressed: the provider choice again, to connect another; Back returns to Session defaults. */
-		another: () =>
-			script.run(async (step) => {
-				const landed = view.landed;
-				if (landed === undefined) return;
-				await leaveAct();
-				const desktop = !live.narrow.current;
-				await step.relayout(
-					{
-						phase: "choose",
-						act: "choose",
-						back: "defaults",
-						known: providers.length,
-						link: desktop ? { kind: "thing", thing: landed.thing.thing } : undefined,
-					},
-					parts.moving,
-					M.relayout,
-				);
-				if (!desktop) makeRoom(parts, "choose");
-			}),
 		/** Back from the restore to the act it replaced (the choice whole, should the entrance not have finished). */
 		close: () =>
 			script.run(async (step) => {
@@ -275,10 +241,7 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 			script.run(async (step) => {
 				await step.commit({ phase: "landing" });
 				await step.wait(reducedMotion() ? 250 : M.signedHold);
-				// A provider landing after another takes the slot; the one before joins the floor, and Session defaults takes
-				// the new one's model.
-				const before = view.landed?.thing;
-				const provider = await live.provider(step, before?.thing);
+				const provider = await live.provider(step);
 				const slot = parts.slot();
 				if (slot === null) return;
 				const flies = !live.narrow.current && !reducedMotion() && signedIn.source !== null;
@@ -322,9 +285,6 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 					landed: { thing: provider, arrival: flies ? "flight" : "appear" },
 					receiving: false,
 					ask: undefined,
-					back: undefined,
-					aside: before === undefined ? view.aside : [...view.aside, before.thing],
-					prefer: before === undefined ? undefined : provider.thing,
 				};
 				await step.relayout(
 					live.narrow.current ? lock : { ...lock, act: "defaults", link: linkTo(defaults) },
@@ -335,7 +295,7 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 				if (!flies) await step.wait(M.appear, "motion");
 				await step.wait(M.landBeat, "motion");
 				await step.commit({ floor: "disclosed" });
-				await step.wait(disclosureLength(floorThings), "motion");
+				await step.wait(disclosureLength(things), "motion");
 				await step.commit({ floor: "settled" });
 				const origin = view.origin;
 				await connect(step, origin);
@@ -401,13 +361,11 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 		else await sink(parts.act(), 200);
 	}
 
-	useLandOnProvider(view.phase, providers, view.known, moments.land);
+	useLandOnProvider(view.phase, providers, moments.land);
 	useOnEntrance(entrance, moments.enter);
 
 	const press = (app: FirstApp) => {
-		// Choosing another provider: the apps are ready, a press opens one.
-		if (view.phase === "choose" && view.landed !== undefined) moments.open(app);
-		else if (view.phase === "choose") {
+		if (view.phase === "choose") {
 			// A Craft an app tap another plugin's way sends elsewhere goes there (that way brings its own provider step).
 			if (app === "craft" && craftPath !== CRAFT_PATH) moments.craftWay();
 			else moments.ask(app);
@@ -485,13 +443,8 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 						named={named.map((thing) => thing.thing)}
 						onHot={setHot}
 						slotLabel={t("slotLabel")}
-						provider={
-							view.phase === "connected" && view.landed !== undefined
-								? { onOpen: moments.another, label: t("addAnother", view.landed.thing.name) }
-								: undefined
-						}
 						stage={view.floor}
-						things={floorThings}
+						things={things}
 					/>
 					{caption === undefined ? null : <Caption hot={hot} line={caption} onHot={setHot} />}
 				</figure>
@@ -501,9 +454,7 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 						models={models}
 						offer={offerInSheet ? offer : null}
 						onClose={moments.close}
-						onLower={view.back !== undefined ? moments.close : narrow ? moments.lower : undefined}
-						prefer={view.prefer}
-						returns={view.back !== undefined}
+						onLower={narrow ? moments.lower : undefined}
 						onOpen={moments.open}
 						onSignedIn={moments.land}
 						origin={view.origin}
@@ -545,15 +496,8 @@ type FirstActProps = {
 	readonly onSignedIn: (signedIn: SignedIn) => void;
 	/** The restore's Back. */
 	readonly onClose: () => void;
-	/**
-	 * The choice closed (Escape, the phone sheet's ×): back to the act it replaced, else the phone's sheet lowered; none
-	 * on a desktop's first choice: it stays.
-	 */
+	/** The phone's choice sheet lowered (none on a desktop: the choice stays). */
 	readonly onLower: (() => void) | undefined;
-	/** Whether the choice replaced an act (Session defaults: another provider is being chosen), with Back to it. */
-	readonly returns: boolean;
-	/** The provider Session defaults takes the model of (see `View`'s `prefer`). */
-	readonly prefer: ThingId | undefined;
 	readonly onOpen: (app: FirstApp) => void;
 	/** The restore offer, at the choice's foot (a phone's: the sheet covers the page's). */
 	readonly offer: ReactNode;
@@ -578,11 +522,6 @@ function FirstAct(props: FirstActProps) {
 						pi={props.pi}
 						radius={props.radius}
 					/>
-					{props.returns ? (
-						<Button className={styles.quiet} hierarchy="tertiary" onClick={props.onLower}>
-							{t("back")}
-						</Button>
-					) : null}
 					{props.offer}
 				</Act>
 			);
@@ -595,7 +534,6 @@ function FirstAct(props: FirstActProps) {
 						onSaved={() => flashSaved(props.defaults?.thing)}
 						origin={props.origin}
 						pi={props.pi}
-						prefer={props.prefer}
 						radius={props.signedInRadius ? <RadiusRows pi={props.pi} place="connected" /> : undefined}
 					/>
 				</Act>
@@ -660,8 +598,7 @@ function useParts() {
 			caption: () => find<HTMLElement>("[data-caption]"),
 			others: () => find<HTMLElement>("[data-others]"),
 			floor: () => find<HTMLElement>("[data-floor]"),
-			/** The slot, or the provider in it (another one lands there too). */
-			slot: () => find<HTMLElement>("[data-slot], [data-provider-square]"),
+			slot: () => find<HTMLElement>("[data-slot]"),
 			tile: (app: FirstApp) => find<HTMLElement>(`[data-app-tile="${app}"]`),
 			offer,
 			/** What a relayout moves: the hero, the map, the act and the restore offer. */
@@ -699,37 +636,30 @@ function useLive({ narrow, providers, origin }: LiveProps) {
 	return {
 		narrow: narrowRef,
 		origin: originRef,
-		/** The first provider listed but `except` (the one landed before), once there is one. */
-		provider: async (step: Steps<View>, except: ThingId | undefined): Promise<GlobalThing> => {
-			for (;;) {
-				const found = listed.current.find((provider) => provider.thing !== except);
-				if (found !== undefined) return found;
+		provider: async (step: Steps<View>): Promise<GlobalThing> => {
+			while (listed.current[0] === undefined) {
 				await new Promise<void>((resolve) => waiting.current.push(resolve));
 				step.check();
 			}
+			return listed.current[0];
 		},
 	};
 }
 
 /**
- * A provider listed while the choice shows (one more than the `known` as it opened) without a sign-in of the choice's
- * (one added from All model providers' sheet, or on another page) lands too, its mark appearing in place; a moment's
- * grace lets the choice's own sign-in hand its card's mark first.
+ * A provider listed while the choice shows without a sign-in of the choice's (one added from All model providers'
+ * sheet, or on another page) lands too, its mark appearing in place; a moment's grace lets the choice's own sign-in
+ * hand its card's mark first.
  */
-function useLandOnProvider(
-	phase: Phase,
-	providers: readonly GlobalThing[],
-	known: number,
-	land: (signedIn: SignedIn) => void,
-): void {
+function useLandOnProvider(phase: Phase, providers: readonly GlobalThing[], land: (signedIn: SignedIn) => void): void {
 	const landRef = useRef(land);
 	landRef.current = land;
-	const more = providers.length > known;
+	const some = providers.length > 0;
 	useEffect(() => {
-		if (phase !== "choose" || !more) return;
+		if (phase !== "choose" || !some) return;
 		const timer = setTimeout(() => landRef.current({ source: null }), 1500);
 		return () => clearTimeout(timer);
-	}, [phase, more]);
+	}, [phase, some]);
 }
 
 /** The choice comes into its whole once the intro handed over or won't play (`moments.enter`), once. */
