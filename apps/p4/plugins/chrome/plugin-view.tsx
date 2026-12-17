@@ -112,7 +112,8 @@ function FoundPlugin({
 		route.replace(topic === undefined ? { kind: "view", id: to } : { kind: "topic", id: to, topic });
 	}, [named, topic, route]);
 	if (row === undefined) {
-		if (more.error !== undefined && !more.pending)
+		// A failed ask only while rows are left: once the list ends (the row removed meanwhile), it is gone.
+		if (plugins.moreAfter && more.error !== undefined && !more.pending)
 			return (
 				<Failure
 					error={more.error}
