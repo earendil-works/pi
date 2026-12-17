@@ -119,11 +119,7 @@ export function rankedModels(groups: readonly ModelGroup[], query: string): read
 		.filter(Boolean);
 	if (words.length === 0) return undefined;
 	const phrase = words.join(" ");
-	const terms = words.map((word) => {
-		// The version may come first in the model id: "codex52" for "gpt-5.2-codex", or the reverse.
-		const parts = /^([a-z]+)([0-9]+)$/.exec(word) ?? /^([0-9]+)([a-z]+)$/.exec(word);
-		return { word, swapped: parts ? parts[2]! + parts[1]! : undefined };
-	});
+	const terms = words.map(searchTerm);
 	const found: { model: ListedModel; rank: number; score: number }[] = [];
 	for (const group of groups) {
 		const provider = terms.map(({ word }) => {
@@ -154,20 +150,43 @@ export function rankedModels(groups: readonly ModelGroup[], query: string): read
 	return found.map(({ model }) => model);
 }
 
+type SearchWord = { readonly text: string; readonly stem?: string };
+
+/** The version may come first in the model id: "codex52" for "gpt-5.2-codex", or the reverse. */
+function searchTerm(text: string): { word: SearchWord; swapped?: SearchWord } {
+	const forward = /^([a-z]+)([0-9]+)$/.exec(text);
+	const parts = forward ?? /^([0-9]+)([a-z]+)$/.exec(text);
+	if (!parts) return { word: { text } };
+	const swapped = parts[2]! + parts[1]!;
+	return forward
+		? { word: { text, stem: parts[1]! }, swapped: { text: swapped } }
+		: { word: { text }, swapped: { text: swapped, stem: parts[2]! } };
+}
+
 /**
  * Adapted from packages/tui/src/fuzzy.ts (lower is better). Start at a literal match when possible: a namespace
  * early in an id can draw letters away from the actual model name. Prefer a word start to an embedded match.
  */
-function scoreOf(word: string, text: string): number {
+function scoreOf({ text: word, stem }: SearchWord, text: string): number {
 	if (word.length > text.length) return Infinity;
 	const literal = text.indexOf(word);
-	let from = Math.max(0, literal);
+	if (literal === -1) {
+		// For "opus46", try the whole "opus" as well as a greedy match starting at "op" in "Anthropic".
+		const greedy = scoreFrom(word, text, 0);
+		if (stem === undefined || greedy === Infinity) return greedy;
+		const start = text.indexOf(stem);
+		return start > 0 ? Math.min(greedy, scoreFrom(word, text, start)) : greedy;
+	}
+	let from = literal;
 	if (literal > 0 && text[literal - 1] !== " ") {
 		const boundary = text.indexOf(` ${word}`, literal);
 		if (boundary !== -1) from = boundary + 1;
 	}
 	// A literal like "3b" should outrank the same characters scattered over "5.3:batch".
-	let score = text === word ? -100 : literal === -1 ? 0 : -20;
+	return scoreFrom(word, text, from, text === word ? -100 : -20);
+}
+
+function scoreFrom(word: string, text: string, from: number, score = 0): number {
 	let previous = -1;
 	let consecutive = 0;
 	for (const char of word) {

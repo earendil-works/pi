@@ -203,6 +203,21 @@ describe("rankedModels", () => {
 		assert.deepEqual(idsFor("52codex"), ["gpt-5.2-codex"]);
 	});
 
+	it("prefers the model word before version digits to letters scattered across a namespaced id", () => {
+		const router = listedProviders([
+			{
+				...ROWS[4]!,
+				models: [
+					model("anthropic/claude-sonnet-4.6", "Anthropic: Claude Sonnet 4.6"),
+					model("anthropic/claude-opus-4.6", "Anthropic: Claude Opus 4.6"),
+				],
+			},
+		]);
+		for (const query of ["openrouter/opus46", "opus46", "46opus"])
+			assert.equal(rankedModels(router, query)?.[0]?.info.model, "anthropic/claude-opus-4.6", query);
+		assert.equal(rankedModels(router, "snnt46")?.[0]?.info.model, "anthropic/claude-sonnet-4.6");
+	});
+
 	it("ranks literal matches ahead of scattered ones without hiding shorthand matches", () => {
 		const mixed = listedProviders([
 			{
