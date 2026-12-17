@@ -98,11 +98,19 @@ export function localMode(daemon: string | undefined, platform: NodeJS.Platform)
  */
 const THIS_DEVICE_FILES = "node:local";
 
+/** Why a mode that runs commands on Node is refused on Windows. */
+const NODE_COMMANDS_ON_WINDOWS =
+	"environments: This device on Windows runs commands and programs only through pi-env's daemon, not in mode";
+
 /**
  * This device's environments in `mode`, made of `classes`: a daemon connection, where the mode has one, starts the
- * daemon at its first request.
+ * daemon at its first request. On Windows a mode that runs commands on Node throws: `localMode` never picks one there,
+ * and a change that lets one through fails loudly instead of leaking what its commands start.
  */
 export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDeviceEnvs {
+	if (process.platform === "win32" && (mode.kind === "node" || mode.kind === "listing")) {
+		throw new Error(`${NODE_COMMANDS_ON_WINDOWS} ${mode.kind}`);
+	}
 	if (mode.kind === "node") {
 		const programs = new NodeProcesses();
 		return {

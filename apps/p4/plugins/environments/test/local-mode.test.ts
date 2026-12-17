@@ -2,7 +2,8 @@
 // with the daemon's commands on Windows, wholly through the daemon under `PI_ROAM_LOCAL_PI_ENV=1`; Windows and the flag
 // without a daemon throw, saying how to get one, and only `1` sets the flag. The environments of the mode with the
 // daemon's commands: files on Node, commands and listing through the daemon, ready once it answered (the failing
-// daemon's stand-in is a shell script, and `$PPID` reads 1 in Windows' shells: those cases run elsewhere).
+// daemon's stand-in is a shell script, and `$PPID` reads 1 in Windows' shells: those cases run elsewhere). On Windows
+// the environments of a mode that runs commands on Node are refused.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -134,5 +135,17 @@ describe("This device's environments with the daemon's commands", () => {
 			/exited with code 3 before it was ready/,
 			"a daemon that can't start refuses them",
 		);
+	});
+});
+
+describe("This device's environments on Windows", { skip: !WINDOWS }, () => {
+	it("refuse the modes that run commands on Node", () => {
+		for (const mode of [{ kind: "node" }, { kind: "listing", daemon: DAEMON }] as const) {
+			assert.throws(
+				() => thisDeviceEnvs(mode, CLASSES),
+				/on Windows runs commands and programs only through pi-env's daemon/,
+				`mode ${mode.kind} refused on Windows`,
+			);
+		}
 	});
 });
