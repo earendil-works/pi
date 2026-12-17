@@ -203,9 +203,9 @@ function lockText(lock: NonNullable<PolicyValues["entries"][number]["lock"]>, t:
 		case "waiting":
 			return t("policyWaitingFor", lock.for);
 		case "heldClosed":
-			return t("policyHeldClosed", lock.why);
+			return t("policyHeldClosed", text(lock.why));
 		case "released":
-			return t("policyReleased", lock.why);
+			return t("policyReleased", text(lock.why));
 		case "leftOut":
 			return text(lock.why);
 	}

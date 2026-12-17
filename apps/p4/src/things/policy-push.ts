@@ -24,6 +24,7 @@ import {
 	isChordError,
 	type JsonValue,
 	KindName,
+	type MessageData,
 	type NativeWatchable,
 	type P4Principal,
 	type Reference,
@@ -70,6 +71,7 @@ export function servePolicyPush(host: FacetHost<P4Principal>): void {
 			store,
 			policy,
 			registration: () => kinds.value.get(kind)?.value,
+			seedName: (other) => kinds.value.get(other)?.value.seed?.name,
 			hook: () => hooks.value.get(kind)?.value.policy?.value,
 			restoring: () => restores.value.active(),
 			root: (fn, context) => runtime.value.host.root(fn, context),
@@ -123,6 +125,8 @@ type PusherSources = {
 	/** The installed snapshot (`policySnapshot`). */
 	readonly policy: NativeWatchable<PolicyNow | undefined>;
 	readonly registration: () => RegisteredKind | undefined;
+	/** Kind `kind`'s seeded thing's name as its kind declares it (`undefined`: no such kind registered now). */
+	readonly seedName: (kind: KindName) => string | undefined;
 	readonly hook: () => ValueHook | undefined;
 	/** Whether a restore runs now (the restore gate's own word, set in the restore's first transaction). */
 	readonly restoring: () => boolean;
@@ -176,8 +180,11 @@ type FieldState = Static<typeof FieldStateSchema>;
 /** A field's state and the value its store holds now (absent: not read). */
 type Reported = { readonly state: FieldState; readonly effective?: JsonValue };
 
-/** That a push didn't answer a field. */
+/** That a push didn't answer a field (and why a lock it was for failed). */
 const NOT_ANSWERED = messages.message("policyPushUnanswered");
+
+/** Why a lock isn't in force before a step found otherwise. */
+const BEING_APPLIED = messages.message("policyBeingApplied");
 
 /** That a push failed (a hook threw): it is tried again. */
 const PUSH_FAILED = messages.message("policyPushFailed");
@@ -253,7 +260,7 @@ class Pusher {
 	/** The kinds the last conversion waited on: their seeds wake the next step. */
 	#waits: readonly KindName[] = [];
 	/** Why the lock isn't in force yet, as the step last found it (what the deadline settles it failed with). */
-	#why = "being applied";
+	#why: MessageData = BEING_APPLIED;
 
 	constructor(kind: KindName, sources: PusherSources) {
 		this.#kind = kind;
@@ -303,7 +310,7 @@ class Pusher {
 			if (inputs.size === 0 && lock === undefined) return;
 			const seed = store.seeds.value[this.#kind];
 			if (seed === undefined) {
-				this.#why = `waiting for ${this.#kind}`;
+				this.#why = this.#waitingFor(this.#kind);
 				const waiting: Reported = { state: { kind: "waiting", on: this.#kind } };
 				await this.#report(generation, new Map([...inputs.keys()].map((field) => [field, waiting])), ctx);
 				return;
@@ -459,10 +466,11 @@ class Pusher {
 	 */
 	async #settle(s: Step, lock: NonNullable<Step["lock"]>, ctx: Ctx<P4Principal>, context: Context): Promise<void> {
 		const { store } = this.#s;
-		const settle = (outcome: { kind: "failed"; why: string } | { kind: "read"; read: Record<string, unknown> }) =>
-			store.settleLock({ kind: this.#kind, serial: lock.serial, outcome }, ctx);
+		const settle = (
+			outcome: { kind: "failed"; why: MessageData } | { kind: "read"; read: Record<string, unknown> },
+		) => store.settleLock({ kind: this.#kind, serial: lock.serial, outcome }, ctx);
 		if (s.failure !== undefined) {
-			this.#why = "the push didn't finish";
+			this.#why = NOT_ANSWERED;
 			await settle({ kind: "failed", why: this.#why });
 			return;
 		}
@@ -480,7 +488,7 @@ class Pusher {
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
 				s.failure = { error };
-				this.#why = "the push didn't finish";
+				this.#why = NOT_ANSWERED;
 				await settle({ kind: "failed", why: this.#why });
 				return;
 			}
@@ -504,22 +512,28 @@ class Pusher {
 	#unmet(
 		s: Step,
 		lock: NonNullable<Step["lock"]>,
-	): { readonly kind: "waiting" | "failed"; readonly why: string } | undefined {
-		let failed: string | undefined;
+	): { readonly kind: "waiting" | "failed"; readonly why: MessageData } | undefined {
+		let failed: MessageData | undefined;
 		for (const field of lock.fields) {
 			const input = s.inputs.get(field);
 			if (input === undefined) continue;
 			const result = s.converted?.get(field);
-			if (result?.kind === "waiting") return { kind: "waiting", why: `waiting for ${result.on}` };
+			if (result?.kind === "waiting") return { kind: "waiting", why: this.#waitingFor(result.on) };
 			if (input.kind === "invalid" || result?.kind !== "converted") {
-				if (atLeast(s.layers.get(field) ?? "pi", lock.by)) failed ??= `${field} can't be applied`;
+				if (atLeast(s.layers.get(field) ?? "pi", lock.by))
+					failed ??= messages.message("policyLockFieldFailed", field);
 				continue;
 			}
 			if (!s.due.has(field)) continue;
 			const answer = s.results[field];
-			if (answer?.kind !== "written" && answer?.kind !== "overtaken") failed ??= "the push didn't finish";
+			if (answer?.kind !== "written" && answer?.kind !== "overtaken") failed ??= NOT_ANSWERED;
 		}
 		return failed === undefined ? undefined : { kind: "failed", why: failed };
+	}
+
+	/** Why the lock waits on kind `kind`'s seeded thing, named as the kind's seed is named ("This device"). */
+	#waitingFor(kind: KindName): MessageData {
+		return messages.message("policyLockWaiting", this.#s.seedName(kind) ?? kind);
 	}
 
 	/**

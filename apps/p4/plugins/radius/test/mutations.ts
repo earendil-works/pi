@@ -276,7 +276,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (!open.value) return;",
 		replace: "",
 		tests: MCP,
-		fails: "none made while the lock can't be applied",
+		fails: "no server made or tried while the lock can't be applied",
 	},
 	{
 		rule: "the MCP sign-in source gives no address while a lock on the account is held closed",

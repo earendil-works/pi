@@ -270,7 +270,12 @@ describe("the tools switch under device policy", () => {
 		await policy({ value: { tools: "yes" }, lock: true });
 		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
 		await w.signIn();
-		await settle();
+		// A pass now: it makes nothing, nor tries to (a make while closed is refused by the source it can't use).
+		const passed = await settle().then(
+			() => "nothing tried",
+			(error: unknown) => `a make tried: ${String(error)}`,
+		);
+		assert.equal(passed, "nothing tried", "no server made or tried while the lock can't be applied");
 		assert.deepEqual(await servers(), [], "none made while the lock can't be applied");
 		const source = (await w.t.host.registry(McpSignInSources, context)).value.get("pi.radius")!;
 		assert.equal(source.url(), undefined, "no address while closed");

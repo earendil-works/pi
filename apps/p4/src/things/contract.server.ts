@@ -27,6 +27,7 @@ import {
 	type JsonValue,
 	KindName,
 	lit,
+	MessageSchema,
 	map,
 	method,
 	type NativeWatchable,
@@ -465,12 +466,15 @@ const PUSH_MEMBERS = {
 		obj({
 			kind: KindName,
 			serial: int(),
-			outcome: union([obj({ kind: lit("read"), read: map(unknown()) }), obj({ kind: lit("failed"), why: str() })]),
+			outcome: union([
+				obj({ kind: lit("read"), read: map(unknown()) }),
+				obj({ kind: lit("failed"), why: MessageSchema }),
+			]),
 		}),
 		bool(),
 	),
 	/** Fails kind `kind`'s lock request `serial` for `why` at its deadline, while its attempt begun `since` is applying. */
-	expireLock: method(obj({ kind: KindName, serial: int(), since: int(), why: str() })),
+	expireLock: method(obj({ kind: KindName, serial: int(), since: int(), why: MessageSchema })),
 	/**
 	 * Kind `kind`'s pusher's last step at `generation`: each field's state and its store's value now, why its lock isn't
 	 * in force yet (the report of `pi.json`'s values, `PolicyValuesView`); an older generation's is dropped.
@@ -480,7 +484,7 @@ const PUSH_MEMBERS = {
 			kind: KindName,
 			generation: int(),
 			fields: map(obj({ state: FieldStateSchema, effective: opt(JsonValueSchema) })),
-			why: str(),
+			why: MessageSchema,
 		}),
 	),
 	/** The values and locks of the config files' `kinds` entries, as owners read them; `null` before the first install. */

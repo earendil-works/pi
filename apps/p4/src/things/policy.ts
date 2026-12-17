@@ -79,7 +79,7 @@ export type LockEntry = {
  * gated again after a release begins a new attempt), or held closed with its reason.
  */
 export type LockGate = LockEntry &
-	({ readonly kind: "applying"; readonly since: number } | { readonly kind: "heldClosed"; readonly why: string });
+	({ readonly kind: "applying"; readonly since: number } | { readonly kind: "heldClosed"; readonly why: MessageData });
 
 /** The installed snapshot: everything every reader judges by, installed together. */
 export type PolicyNow = {

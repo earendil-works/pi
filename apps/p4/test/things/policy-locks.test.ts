@@ -62,6 +62,9 @@ function asked(before: Locks, now: Locks) {
 	return { kinds: [...into.kinds], things: [...into.things], access: [...into.access] };
 }
 
+/** A lock's reason as a message (any words: a case compares them). */
+const reason = (key: string) => ({ namespace: "test", key, params: [] });
+
 /** No seeded thing made yet. */
 const NO_SEED = () => undefined;
 
@@ -162,7 +165,11 @@ describe("a lock request", () => {
 		const bound = requests.bind(gated, KIND, serial, SEED, new Map([["on", false]]))!;
 		const { locks } = requests.settle(bound, KIND, serial, READ);
 		const gate = locks!.gates.get(KIND);
-		assert.deepEqual([gate?.kind, gate?.kind === "heldClosed" && gate.why], ["heldClosed", NOT_HELD]);
+		assert.deepEqual(
+			[gate?.kind, gate?.kind === "heldClosed" && gate.why],
+			["heldClosed", NOT_HELD],
+			"a read not holding the bound value fails the lock",
+		);
 	});
 
 	it("releases the Pi's own failed lock, holds device policy's closed, and gates a released one again", () => {
@@ -171,7 +178,7 @@ describe("a lock request", () => {
 		const own = requests.install(undefined, compilePolicy([locking(true)], AT), kinds, false, NO_SEED);
 		const serial = requests.requests.get(KIND)!.serial;
 		const bound = requests.bind(own, KIND, serial, SEED, new Map())!;
-		const released = requests.settle(bound, KIND, serial, { kind: "failed", why: "waiting" }).locks!;
+		const released = requests.settle(bound, KIND, serial, { kind: "failed", why: reason("waiting") }).locks!;
 		assert.deepEqual([released.gates.has(KIND), released.locked.has(KIND)], [false, false]);
 		assert.deepEqual(asked(bound, released), { kinds: [KIND], things: [], access: [KIND] }, "leaving the set");
 		const regated = requests.bind(released, KIND, serial, SEED, new Map())!;
@@ -179,9 +186,12 @@ describe("a lock request", () => {
 		const admin = new LockRequests();
 		const gated = admin.install(undefined, compilePolicy([locking(true, "admin")], AT), kinds, false, NO_SEED);
 		const adminSerial = admin.requests.get(KIND)!.serial;
-		const closed = admin.settle(gated, KIND, adminSerial, { kind: "failed", why: "can't apply" }).locks!;
+		const closed = admin.settle(gated, KIND, adminSerial, { kind: "failed", why: reason("can't apply") }).locks!;
 		assert.deepEqual([closed.gates.get(KIND)?.kind, closed.locked.has(KIND)], ["heldClosed", false]);
-		assert.equal(admin.settle(closed, KIND, adminSerial, { kind: "failed", why: "can't apply" }).locks, undefined);
+		assert.equal(
+			admin.settle(closed, KIND, adminSerial, { kind: "failed", why: reason("can't apply") }).locks,
+			undefined,
+		);
 	});
 
 	it("never puts a lock in force on a read made before its release: the read isn't taken; bound again, it is", () => {
@@ -190,7 +200,7 @@ describe("a lock request", () => {
 		const gated = requests.install(undefined, compilePolicy([locking(true, "admin")], AT), kinds, false, NO_SEED);
 		const serial = requests.requests.get(KIND)!.serial;
 		const bound = requests.bind(gated, KIND, serial, SEED, new Map([["on", true]]))!;
-		const closed = requests.settle(bound, KIND, serial, { kind: "failed", why: "late" }).locks!;
+		const closed = requests.settle(bound, KIND, serial, { kind: "failed", why: reason("late") }).locks!;
 		assert.deepEqual(requests.settle(closed, KIND, serial, READ), { locks: undefined, taken: false });
 		const again = requests.bind(closed, KIND, serial, SEED, new Map([["on", true]]))!;
 		assert.ok(requests.settle(again, KIND, serial, READ).locks!.locked.has(KIND));
@@ -205,13 +215,17 @@ describe("a lock request", () => {
 		const serial = requests.requests.get(KIND)!.serial;
 		const first = gated.gates.get(KIND)!;
 		assert.equal(first.kind === "applying" && first.since, 1_000);
-		const released = requests.expire(gated, KIND, serial, 1_000, "the push didn't finish")!;
+		const released = requests.expire(gated, KIND, serial, 1_000, reason("the push didn't finish"))!;
 		assert.equal(released.gates.has(KIND), false);
 		now = 70_000;
 		const regated = requests.bind(released, KIND, serial, SEED, new Map())!;
 		const second = regated.gates.get(KIND)!;
 		assert.equal(second.kind === "applying" && second.since, 70_000, "a new attempt, its own time");
-		assert.equal(requests.expire(regated, KIND, serial, 1_000, "late"), undefined, "the old deadline fails nothing");
+		assert.equal(
+			requests.expire(regated, KIND, serial, 1_000, reason("late")),
+			undefined,
+			"the old deadline fails nothing",
+		);
 	});
 
 	it("is gated anew at a restore's end, bound to the seeded thing the restored store holds", () => {

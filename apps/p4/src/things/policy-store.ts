@@ -5,7 +5,15 @@
 // refusals changed) and the report people and `p4 config` read. One per store attempt; its owner installs a config
 // state only when it is newer than the installed one.
 
-import type { ConfigLayer, JsonValue, KindName, TableItem, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type {
+	ConfigLayer,
+	JsonValue,
+	KindName,
+	MessageData,
+	TableItem,
+	ThingId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	type ConfigEntryReport,
 	type ConfigGeneration,
@@ -195,7 +203,7 @@ export class InstalledPolicy {
 	}
 
 	/** Kind `kind`'s lock request `serial` failed for `why` at the deadline of its attempt begun `since`; what changed. */
-	expireLock(kind: KindName, serial: number, since: number, why: string): PolicyChange | undefined {
+	expireLock(kind: KindName, serial: number, since: number, why: MessageData): PolicyChange | undefined {
 		const now = this.#now;
 		return now === undefined ? undefined : this.#installLocks(now, this.#locks.expire(now, kind, serial, since, why));
 	}

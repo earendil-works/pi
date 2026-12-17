@@ -9,10 +9,11 @@
 // settle never puts a lock in force on a read made before its release. Never inferred from a record or an earlier
 // state: only a verified read puts a lock in force. Synchronous, in memory: the store installs the result.
 
-import type { JsonValue, KindName, TableItem, ThingId } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, MessageData, TableItem, ThingId } from "@earendil-works/p4/v1";
 import type { RegisteredKind } from "./contract.server.ts";
+import { messages } from "./messages.ts";
 import type { LockEntry, LockedField, LockGate, PolicyNow } from "./policy.ts";
-import type { CompiledPolicy, KindPolicy } from "./policy-compile.ts";
+import { type CompiledPolicy, type KindPolicy, sameMessage } from "./policy-compile.ts";
 import { sameValue } from "./world-rows.ts";
 
 /** A kind's lock request: its serial (a pusher's fence) and what it was made for. */
@@ -37,7 +38,7 @@ export const NO_LOCKS: Locks = { gates: new Map(), locked: new Map() };
  */
 export type LockOutcome =
 	| { readonly kind: "read"; readonly read: ReadonlyMap<string, JsonValue> }
-	| { readonly kind: "failed"; readonly why: string };
+	| { readonly kind: "failed"; readonly why: MessageData };
 
 /**
  * What a settle did: `locks`, the locks to install (`undefined`: nothing changed); `taken`, whether the outcome was judged
@@ -47,7 +48,7 @@ export type LockOutcome =
 export type Settled = { readonly locks: Locks | undefined; readonly taken: boolean };
 
 /** Why a lock whose store doesn't read its bound value failed. */
-export const NOT_HELD = "the store doesn't hold the locked value";
+export const NOT_HELD: MessageData = messages.message("policyLockNotHeld");
 
 /** The lock requests of one store attempt and their states (see the file's head). */
 export class LockRequests {
@@ -159,7 +160,7 @@ export class LockRequests {
 	 * `now`'s locks with request `serial` of kind `kind` failed for `why` at its deadline: only while it is being applied
 	 * in the attempt begun at `since` (a request gated again has a deadline of its own); else `undefined`.
 	 */
-	expire(now: Locks, kind: KindName, serial: number, since: number, why: string): Locks | undefined {
+	expire(now: Locks, kind: KindName, serial: number, since: number, why: MessageData): Locks | undefined {
 		const request = this.#current(kind, serial);
 		const gate = now.gates.get(kind);
 		if (request === undefined || gate?.kind !== "applying" || gate.since !== since) return undefined;
@@ -183,9 +184,9 @@ const NOT_TAKEN: Settled = { locks: undefined, taken: false };
  * `now`'s locks with request `request`'s gate `gate` failed for `why`: the Pi's own lock released, a stronger layer's
  * held closed; `undefined` when held closed for the same reason already.
  */
-function failed(now: Locks, kind: KindName, request: LockRequest, gate: LockGate, why: string): Locks | undefined {
+function failed(now: Locks, kind: KindName, request: LockRequest, gate: LockGate, why: MessageData): Locks | undefined {
 	if (request.lock.by === "pi") return { gates: without(now.gates, kind), locked: now.locked };
-	if (gate.kind === "heldClosed" && gate.why === why) return undefined;
+	if (gate.kind === "heldClosed" && sameMessage(gate.why, why)) return undefined;
 	const { by, seed, registration, fields } = gate;
 	return {
 		gates: replaced(now.gates, kind, { kind: "heldClosed", why, by, seed, registration, fields }),
@@ -268,5 +269,5 @@ export function lockChange(
 function sameState(a: LockGate | undefined, b: LockGate | undefined): boolean {
 	if (a === undefined || b === undefined) return a === b;
 	if (a.kind === "applying" || b.kind === "applying") return a.kind === b.kind;
-	return a.why === b.why;
+	return sameMessage(a.why, b.why);
 }

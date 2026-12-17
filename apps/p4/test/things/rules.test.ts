@@ -139,7 +139,11 @@ describe("accessHere", () => {
 			...KINDS,
 			lockedSeed: (kind: ReturnType<typeof ids.kind>) => (kind === DEFAULTS ? ids.thing("d") : undefined),
 		};
-		assert.deepEqual(listed(accessHere(ABOVE, entries(false), locked)), ["d@p"], "through a quiet place");
+		assert.deepEqual(
+			listed(accessHere(ABOVE, entries(false), locked)),
+			["d@p"],
+			"the locked seed comes down where the place is quiet",
+		);
 		const above: WorkspaceAccess = {
 			things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
 				...ABOVE.things,

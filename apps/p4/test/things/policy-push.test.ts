@@ -7,10 +7,14 @@
 // can't apply is released, device policy's held closed; a push that hangs past the deadline releases the lock, and its
 // late answer brings it in force only after a fresh read; nothing is pushed while a restore runs, and its end pushes
 // what came meanwhile; effects close while a lock is gated (`effectsOpen`).
+// Pushes: the record cleared before a push; a store from before the records opens with none (every entry pushed once);
+// the record names the value pushed (a file that moved on meanwhile is pushed again); a field whose push failed is
+// retried alone with no file event, its sibling's later change standing.
 // A lock's states: the seed the store has frozen from the install; a locked field waiting on a seed keeps the lock
-// gated until its deadline; a retry after a real deadline gets a minute of its own; a read made before a release is
-// made again under a new gate; a weaker layer's invalid field doesn't close a stronger lock; a store already matching
-// is settled with one read; a hook that throws is settled and reported before the retry.
+// gated until its deadline (released then, saying what for); a retry after a real deadline gets a minute of its own; a
+// read made before a release is made again under a new gate; a request's deadline is its own though an older push
+// hangs; unlocking over a value a person picked pushes nothing; a weaker layer's invalid field doesn't close a stronger
+// lock; a store already matching is settled with one read; a hook that throws is settled and reported before the retry.
 // Records and removals: an answer from before a removal is refused once the field is named again (its sibling's
 // recorded); a record that fails to write is kept and written later, the push never repeated; nothing counts as removed
 // while a layer can't be read; a delete a restore refused runs at its end; a removal is forgotten once nothing older
@@ -24,6 +28,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	bool,
@@ -119,7 +124,8 @@ let hold: Promise<void> | undefined;
 /**
  * How the kind's hooks behave in a case: `convert` held until `converting` resolves, `mode` answered waiting on a seed
  * never made (`waitMode`); the first `throwReads` reads throw, every read after the first held until `later`
- * resolves; `apply` held after its store write until `applied` resolves. Counted: conversions and reads.
+ * resolves; `apply` held after its store write until `applied` resolves; `failOnce` names a field `apply` answers
+ * failed (a retry may help) the first time. Counted: conversions and reads.
  */
 let hooks: {
 	converting?: Promise<void>;
@@ -127,12 +133,16 @@ let hooks: {
 	throwReads?: number;
 	later?: Promise<void>;
 	applied?: Promise<void>;
+	failOnce?: string;
 } = {};
 let conversions = 0;
 let reads = 0;
 
 /** That `apply` wrote a field. */
 const WRITTEN: Applied = { kind: "written" };
+
+/** That `apply` couldn't write a field now (a retry may help). */
+const FAILED: Applied = { kind: "failed", why: { namespace: "acme.lights", key: "busy", params: [] }, retry: true };
 
 /** A field waiting on a seeded thing never made (the test area's kind has none). */
 const WAITING = { kind: "waiting", on: TestArea.name } as const;
@@ -204,7 +214,11 @@ const LIGHTS = {
 						await hold;
 						await (await ctx.get(Store, {})).set({ thing, values }, ctx);
 						await hooks.applied;
-						return Object.fromEntries(Object.keys(values).map((field) => [field, WRITTEN]));
+						const failing = hooks.failOnce;
+						hooks.failOnce = undefined;
+						return Object.fromEntries(
+							Object.keys(values).map((field) => [field, field === failing ? FAILED : WRITTEN]),
+						);
 					},
 				},
 				lock: { withholds: ["edit"] },
@@ -272,6 +286,9 @@ function lockState(): string {
 	);
 }
 
+/** The records' table in the things store's SQLite file. */
+const PUSHED_TABLE = "pi.things.store:pi.things.policy-pushed";
+
 /** Waits until a step of the installed generation reported the switch's field `field` as `state` (owners' values). */
 async function reported(field: string, state: string): Promise<void> {
 	const things = await w.host.get(ThingsStore, {}, context);
@@ -332,6 +349,25 @@ describe("pushing a file's values", () => {
 		assert.equal((await stored()).on, false, "the person's change stands");
 	});
 
+	it("clears a field's record before its push: a stop during the push pushes it again at the next start", async () => {
+		await file({ "acme.lights.switch": { value: { on: true } } });
+		await reported("on", "pushed");
+		const record = () => storedRows(w.path, "policy-pushed").filter(({ field }) => field === "on");
+		assert.equal(record().length, 1, "recorded once pushed");
+		const applied = Promise.withResolvers<void>();
+		hooks.applied = applied.promise;
+		try {
+			await file({ "acme.lights.switch": { value: { on: false } } });
+			await eventually(
+				async () => pushes.length,
+				(n) => n === 2,
+			);
+			assert.deepEqual(record(), [], "the record is cleared before the push");
+		} finally {
+			applied.resolve();
+		}
+	});
+
 	it("keeps its records across a restart: the same file pushes nothing again", async (t) => {
 		await file({ "acme.lights.switch": { value: { on: true } } });
 		await storedUntil((now) => now.on);
@@ -341,6 +377,72 @@ describe("pushing a file's values", () => {
 		await file({ "acme.lights.switch": { value: { on: true } }, "acme.other": { value: { x: 1 } } });
 		assert.deepEqual(pushes, [{ on: true }], "recorded as pushed before the restart");
 		assert.equal((await stored()).on, false, "the person's change stands");
+	});
+
+	it("opens a store from before the records: the table made empty, so the first start pushes every entry once", async (t) => {
+		await file({ "acme.lights.switch": { value: { on: true } } });
+		await reported("on", "pushed");
+		assert.equal(await write({ on: false }), undefined);
+		await restart(t, async () => {
+			// The store as a version without the records left it: no table, no catalog record of it.
+			const db = new DatabaseSync(w.path);
+			try {
+				db.exec(`DROP TABLE "${PUSHED_TABLE}"`);
+				db.prepare("DELETE FROM chord_tables WHERE name = ?").run(PUSHED_TABLE);
+			} finally {
+				db.close();
+			}
+		});
+		await file({ "acme.lights.switch": { value: { on: true } } });
+		await reported("on", "pushed");
+		assert.deepEqual(pushes, [{ on: true }, { on: true }], "pushed again: nothing recorded it");
+		assert.equal((await stored()).on, true);
+	});
+
+	it("records the value it pushed: a file that moved on while it pushed is pushed again", async () => {
+		await file({ "acme.lights.switch": { value: { mode: "manual" } } });
+		await storedUntil((now) => now.mode === "manual");
+		const applied = Promise.withResolvers<void>();
+		hooks.applied = applied.promise;
+		try {
+			await file({ "acme.lights.switch": { value: { mode: "auto" } } });
+			await eventually(
+				async () => pushes.length,
+				(n) => n === 2,
+			);
+			await file({ "acme.lights.switch": { value: { mode: "manual" } } });
+			applied.resolve();
+			await eventually(
+				async () => pushes.length,
+				(n) => n === 3,
+			);
+			await storedUntil((now) => now.mode === "manual");
+			assert.deepEqual(pushes, [{ mode: "manual" }, { mode: "auto" }, { mode: "manual" }]);
+		} finally {
+			applied.resolve();
+		}
+	});
+
+	it("retries only the field whose push failed, with no file event; a person's change of its sibling stands", async () => {
+		hooks.failOnce = "mode";
+		const applied = Promise.withResolvers<void>();
+		hooks.applied = applied.promise;
+		await file({ "acme.lights.switch": { value: { on: true, mode: "manual" } } });
+		await eventually(
+			async () => pushes.length,
+			(n) => n === 1,
+		);
+		hooks.applied = undefined;
+		applied.resolve();
+		await reported("mode", "failed");
+		assert.equal(await write({ on: false }), undefined);
+		await eventually(
+			async () => pushes.length,
+			(n) => n === 2,
+		);
+		await storedUntil((now) => now.mode === "manual");
+		assert.deepEqual(pushes, [{ on: true, mode: "manual" }, { mode: "manual" }], "only the failed field again");
+		assert.equal((await stored()).on, false, "the sibling's change stands");
 	});
 
 	it("drops a removed field's record: set again, it is pushed again", async () => {
@@ -452,7 +554,7 @@ describe("a lock's states", () => {
 		}
 	});
 
-	it("stays gated while a locked field waits on a seed, an independent field pushed; released at the deadline", async (t) => {
+	it("stays gated while a locked field waits on a seed, an independent field pushed; released at the deadline, saying what for", async (t) => {
 		const armed = deadlines(t);
 		hooks.waitMode = true;
 		await file({ "acme.lights.switch": { value: { on: true, mode: "manual" }, lock: true } });
@@ -465,6 +567,17 @@ describe("a lock's states", () => {
 		))!;
 		deadline.pass();
 		await policyUntil((now) => !now.gates.has(Switch.name) && !now.locked.has(Switch.name), "released");
+		const things = await w.host.get(ThingsStore, {}, context);
+		const lock = await until(
+			things.policyValues,
+			(values) => values?.entries.find(({ key }) => key === Switch.name)?.lock?.kind === "released",
+			within("the lock reported released", context),
+		);
+		const released = lock!.entries.find(({ key }) => key === Switch.name)!.lock!;
+		assert.deepEqual(released.kind === "released" && [released.why.key, released.why.params], [
+			"policyLockWaiting",
+			[TestArea.name],
+		]);
 	});
 
 	it("comes in force once a push answered after its deadline really passed: gated again with a minute of its own", async (t) => {
@@ -512,6 +625,44 @@ describe("a lock's states", () => {
 		} finally {
 			later.resolve();
 		}
+	});
+
+	it("gives a lock request its own deadline though an older step still runs its push", async (t) => {
+		const armed = deadlines(t);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		hold = promise;
+		try {
+			await file({ "acme.lights.switch": { value: { on: true } } });
+			await eventually(
+				async () => pushes.length,
+				(n) => n === 1,
+			);
+			await file({ "acme.lights.switch": { value: { on: true }, lock: true } });
+			const deadline = (await eventually(
+				async () => armed.findLast(({ ms }) => ms > 50_000 && ms <= 60_000),
+				(found) => found !== undefined,
+			))!;
+			deadline.pass();
+			await policyUntil(
+				(now) => !now.gates.has(Switch.name) && !now.locked.has(Switch.name),
+				"released at its own deadline while the older push hangs",
+			);
+		} finally {
+			resolve();
+		}
+		await policyUntil((now) => now.locked.has(Switch.name), "in force once the push answered");
+	});
+
+	it("unlocked after a lock over a value a person picked: nothing pushed, the record already says it", async () => {
+		await file({ "acme.lights.switch": { value: { mode: "manual" } } });
+		await storedUntil((now) => now.mode === "manual");
+		assert.equal(await write({ mode: "auto" }), undefined);
+		await file({ "acme.lights.switch": { value: { mode: "auto" }, lock: true } });
+		await policyUntil((now) => now.locked.has(Switch.name), "in force over the person's value");
+		await file({ "acme.lights.switch": { value: { mode: "auto" } } });
+		await policyUntil((now) => !now.locked.has(Switch.name) && !now.gates.has(Switch.name), "unlocked");
+		await reported("mode", "pushed");
+		assert.deepEqual(pushes, [{ mode: "manual" }], "nothing pushed at the lock nor at the unlock");
 	});
 
 	it("doesn't hold device policy's lock closed for a weaker layer's invalid field: that field reported left out", async () => {
@@ -563,8 +714,8 @@ describe("records and removals", () => {
 			assert.equal(await write({ on: false, mode: "auto" }), undefined);
 			await file({ "acme.lights.switch": { value: { on: true, mode: "manual" } } });
 			applied.resolve();
+			// Reported by the step of the file naming it again: pushed by then, or recorded and left as the person set it.
 			await reported("on", "pushed");
-			await storedUntil((now) => now.on);
 			assert.deepEqual(await stored(), { on: true, mode: "auto" }, "only the field named again is pushed again");
 		} finally {
 			applied.resolve();

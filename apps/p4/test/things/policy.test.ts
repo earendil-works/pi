@@ -200,13 +200,19 @@ describe("rowBlock", () => {
 		const gated = now([], { gates: kinds(applying) });
 		assert.equal(reason(rowBlock(gated, NOTE, row("seed", undefined))), "applying");
 		assert.equal(reason(rowBlock(gated, NOTE, row("other", undefined))), "locked");
-		const held = now([], { gates: kinds({ ...entry, kind: "heldClosed", why: "push failed" }) });
+		const held = now([], {
+			gates: kinds({ ...entry, kind: "heldClosed", why: { namespace: "test", key: "pushFailed", params: [] } }),
+		});
 		assert.equal(reason(rowBlock(held, NOTE, row("seed", undefined))), "unapplied");
 		const noSeed = now([], { gates: kinds({ ...applying, seed: "" }) });
 		assert.equal(reason(rowBlock(noSeed, NOTE, row("other", undefined))), "applying");
 		const locked = now([], { locked: new Map([[NOTE.kind, entry]]) });
 		assert.equal(rowBlock(locked, NOTE, row("seed", undefined)), undefined);
-		assert.equal(reason(rowBlock(locked, NOTE, row("other", undefined))), "locked");
+		assert.equal(
+			reason(rowBlock(locked, NOTE, row("other", undefined))),
+			"locked",
+			"another thing of a locked kind is not applied",
+		);
 	});
 
 	it("binds server code with every restriction, never with a lock's blocks", () => {

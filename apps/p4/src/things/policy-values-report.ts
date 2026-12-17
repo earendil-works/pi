@@ -46,7 +46,7 @@ export const FieldStateSchema = union([
 export type PushReport = {
 	readonly generation: number;
 	readonly fields: Readonly<Record<string, { readonly state: FieldState; readonly effective?: JsonValue }>>;
-	readonly why: string;
+	readonly why: MessageData;
 };
 
 /** How a field the files set stands (see the schema). */
@@ -55,7 +55,10 @@ export type FieldState = Static<typeof FieldStateSchema>;
 /** A JSON value (a shown value, a field's stored one): any value; a JSON one on the wire. */
 export const JsonValueSchema = unknown() as Schema<JsonValue>;
 
-/** A field's state as owners read it: a pusher's, or being applied, or waiting for a plugin. */
+/**
+ * A field's state as owners read it: a pusher's, or being applied, or waiting (for a plugin, or a seeded thing by its
+ * name).
+ */
 const ValueState = union([
 	obj({ kind: lit("pushed") }),
 	obj({ kind: lit("due") }),
@@ -68,8 +71,8 @@ const ValueState = union([
 const LockState = union([
 	obj({ kind: lit("inForce"), fields: arr(str()) }),
 	obj({ kind: lit("applying") }),
-	obj({ kind: lit("heldClosed"), why: str() }),
-	obj({ kind: lit("released"), why: str() }),
+	obj({ kind: lit("heldClosed"), why: MessageSchema }),
+	obj({ kind: lit("released"), why: MessageSchema }),
 	obj({ kind: lit("leftOut"), why: MessageSchema }),
 	obj({ kind: lit("waiting"), for: str() }),
 ]);
@@ -185,7 +188,11 @@ function fieldOf(
 	const shown = effective === undefined ? {} : { effective };
 	if (reported === undefined) return { field, known, state: DUE, ...shown };
 	const { state } = reported;
-	if (state.kind === "waiting") return { field, known, state: { kind: "waiting", for: state.on }, ...shown };
+	if (state.kind === "waiting") {
+		// Named as the seed is ("This device"), the kind's name while that kind isn't registered.
+		const seed = inputs.kinds.get(state.on)?.value.seed?.name ?? state.on;
+		return { field, known, state: { kind: "waiting", for: seed }, ...shown };
+	}
 	return { field, known, state, ...shown };
 }
 
@@ -211,7 +218,7 @@ function lockOf(
 	if (gate?.kind === "applying") return { kind: "applying" };
 	if (gate?.kind === "heldClosed") return { kind: "heldClosed", why: gate.why };
 	if (inputs.requests.has(name))
-		return { kind: "released", why: inputs.pushes.get(name)?.why ?? "it couldn't be applied" };
+		return { kind: "released", why: inputs.pushes.get(name)?.why ?? messages.message("policyLockFailed") };
 	return { kind: "waiting", for: pluginOfName(name) };
 }
 
@@ -271,9 +278,9 @@ function lockOutcome(
 		case "waiting":
 			return { status: "waiting", text: `waiting for ${lock.for}` };
 		case "heldClosed":
-			return { status: "not-applied", text: `device policy can't be applied: ${lock.why}` };
+			return { status: "not-applied", text: `device policy can't be applied: ${englishOf(lock.why)}` };
 		case "released":
-			return { status: "not-applied", text: `not in force: ${lock.why}` };
+			return { status: "not-applied", text: `not in force: ${englishOf(lock.why)}` };
 		case "leftOut":
 			return { status: "not-applied", text: englishOf(lock.why) };
 	}

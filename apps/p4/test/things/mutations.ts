@@ -13,6 +13,10 @@ const POLICY = "test/things/policy.test.ts";
 const POLICY_COMPILE = "test/things/policy-compile.test.ts";
 const MAKE_POLICY = "test/things/make-policy.test.ts";
 
+/** A seeded kind's values and locks from the files (`policy-push.ts`, `policy-locks.ts`, `policy-records.ts`). */
+const POLICY_PUSH = "test/things/policy-push.test.ts";
+const POLICY_LOCKS = "test/things/policy-locks.test.ts";
+
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
@@ -8707,6 +8711,95 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/things/role-persons.test.ts"],
 		fails: "no row for the group yet",
+	},
+	{
+		rule: "locked-seed-ignores-hides: a locked kind's seed comes down through quiet places and hides",
+		file: "src/things/rules.ts",
+		find: "if (kinds.lockedSeed(given.kind) === thing || (own.switches.get(thingItemKey(thing)) ?? shownByDefault))",
+		replace: "if (own.switches.get(thingItemKey(thing)) ?? shownByDefault)",
+		tests: ["test/things/rules.test.ts"],
+		fails: "the locked seed comes down where the place is quiet",
+	},
+	{
+		rule: "locked-others-blocked: another thing of a locked kind is not applied",
+		file: "src/things/policy.ts",
+		find: 'return thing === lock.entry.seed ? undefined : { reason: "locked", by: lock.entry.by };',
+		replace: "return undefined;",
+		tests: [POLICY],
+		fails: "another thing of a locked kind is not applied",
+	},
+	{
+		rule: "locked-not-in-makes: a caller's make of a locked kind is refused",
+		file: "src/things/policy.ts",
+		find: 'if (lock !== undefined) return { reason: "locked", by: lock.by };',
+		replace: "",
+		tests: [POLICY],
+		fails: "a caller's make of a locked kind is refused",
+	},
+	{
+		rule: "withheld-ticks: a kind whose lock is in force answers its table without the withheld ticks",
+		file: "src/things/lookup.ts",
+		find: "lockedTable(info.table, info.policy?.withholds ?? NO_WITHHELD)",
+		replace: "info.table",
+		tests: [POLICY_LOCKS],
+		fails: "in force: Write withheld",
+	},
+	{
+		rule: "lock-check-in-tx: a store write's commit check refuses a divergent write of a locked field",
+		file: "src/things/policy.ts",
+		find: "\t\tif (refused !== undefined) throw refused;\n",
+		replace: "",
+		tests: [POLICY_PUSH],
+		fails: "a divergent write refused",
+	},
+	{
+		rule: "gated-refuses-divergent: a requested lock freezes its fields before it is in force",
+		file: "src/things/policy.ts",
+		find: "const entry = now.gates.get(kind) ?? now.locked.get(kind);\n\tif (entry === undefined || thing !== entry.seed) return undefined;",
+		replace:
+			"const entry = now.locked.get(kind);\n\tif (entry === undefined || thing !== entry.seed) return undefined;",
+		tests: [POLICY],
+		fails: "a frozen field's change is refused",
+	},
+	{
+		rule: "verify-after-apply: a lock comes in force only on a read holding its bound values",
+		file: "src/things/policy-locks.ts",
+		find: 'if (locked.kind === "value" && (read === undefined || !sameValue(read, locked.value)))',
+		replace: "if (false)",
+		tests: [POLICY_LOCKS],
+		fails: "a read not holding the bound value fails the lock",
+	},
+	{
+		rule: "record-cleared-before-apply: a field's record is cleared before its push",
+		file: "src/things/policy-push.ts",
+		find: "\t\t\tawait store.clearPushed({ kind: this.#kind, fields: [...s.due.keys()] }, ctx);\n",
+		replace: "",
+		tests: [POLICY_PUSH],
+		fails: "the record is cleared before the push",
+	},
+	{
+		rule: "push-on-change: an unlocked field is pushed only when the file's value differs from its record",
+		file: "src/things/policy-push.ts",
+		find: "} else if (!input.recorded) s.due.set(field, { file: input.value, stored });",
+		replace: "} else s.due.set(field, { file: input.value, stored });",
+		tests: [POLICY_PUSH],
+		fails: "only the field that changed",
+	},
+	{
+		rule: "removal-from-inputs: a field the files named before is removed though it has no record yet",
+		file: "src/things/policy-records.ts",
+		find: "for (const [kind, fields] of this.#named) for (const field of fields) note(kind, field);",
+		replace: "",
+		tests: [POLICY_PUSH],
+		fails: "only the field named again is pushed again",
+	},
+	{
+		rule: "registration-fence: a bind or settle for an older lock request changes nothing",
+		file: "src/things/policy-locks.ts",
+		find: "return request?.serial === serial ? request : undefined;",
+		replace: "return request;",
+		tests: [POLICY_LOCKS],
+		fails: "an older request: fenced",
 	},
 ];
 

@@ -454,7 +454,7 @@ function sameValues(a: KindPolicy["values"], b: KindPolicy["values"]): boolean {
 }
 
 /** Whether two messages as data say the same. */
-function sameMessage(a: MessageData, b: MessageData): boolean {
+export function sameMessage(a: MessageData, b: MessageData): boolean {
 	return a.namespace === b.namespace && a.key === b.key && sameList(a.params, b.params, (x, y) => x === y);
 }
 
