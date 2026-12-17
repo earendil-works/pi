@@ -16,12 +16,12 @@ export function serveProviderKeys(host: FacetHost<P4Principal>): void {
 			const store = self.get(ModelProviderStore, {});
 			return {
 				setKey: async ({ provider, value, revision }, ctx) => {
-					await store.setKeyValue({ provider, keyValue: value, revision }, ctx);
-					return null;
+					const config = await store.setKeyValue({ provider, keyValue: value, revision }, ctx);
+					return { revision: config.revision };
 				},
 				setHeader: async ({ provider, name, value, revision }, ctx) => {
-					await store.setHeaderValue({ provider, name, value, revision }, ctx);
-					return null;
+					const config = await store.setHeaderValue({ provider, name, value, revision }, ctx);
+					return { revision: config.revision };
 				},
 				values: ({ provider }, ctx) => store.ownerValues({ provider }, ctx),
 			};

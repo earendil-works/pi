@@ -168,11 +168,11 @@ const KEYS: StandIn = {
 					},
 					setKey: async (args) => {
 						record("setKey", args);
-						return null;
+						return { revision: own.revision("r-key") };
 					},
 					setHeader: async (args) => {
 						record("setHeader", args);
-						return null;
+						return { revision: own.revision("r-header") };
 					},
 				};
 			},
@@ -501,7 +501,9 @@ describe("the Key row", () => {
 		await p.user.click(await shown('[data-providers-header-value-row="x-token"]'));
 		await p.user.click(await shown("[data-providers-header-value-remove]"));
 		await waitFor(() =>
-			assert.deepEqual(callsOf("setHeader"), [{ provider: "proxy", name: "x-token", value: null, revision: "r1" }]),
+			assert.deepEqual(callsOf("setHeader"), [
+				{ provider: "proxy", name: "x-token", value: null, revision: "r-key" },
+			]),
 		);
 		assert.deepEqual(p.errors, []);
 	});
@@ -514,6 +516,25 @@ describe("the Key row", () => {
 		await p.user.click(await shown("[data-providers-key]"));
 		assert.ok(document.querySelector("[data-providers-key-sheet]") === null, "no sheet");
 		assert.deepEqual(callsOf("values"), []);
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the Key sheet over a change made elsewhere", () => {
+	// Reviewers' reproduction: an open sheet saved its draft at the configuration's revision now, over another's change.
+	it("saves at the revision its values were read at, so the server refuses it", async () => {
+		const p = await opened(["read", "configure"], null, true);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-key-opens]"));
+		const field = (await shown("[data-providers-key-value]")) as HTMLInputElement;
+		await waitFor(() => assert.equal(field.value, "$OLD_KEY"));
+		config.set({ ...VIEW, revision: own.revision("r2") } as ProviderConfigView & JsonValue);
+		await waitFor(() => assert.equal(document.querySelector("[data-providers-json-open]") !== null, true));
+		await p.user.clear(field);
+		await p.user.type(field, "$FOR_FIRST_ROUTE");
+		await p.user.click(await shown("[data-providers-key-save]"));
+		await waitFor(() => assert.equal(callsOf("setKey").length, 1));
+		assert.equal((callsOf("setKey")[0] as { readonly revision: string }).revision, "r1");
 		assert.deepEqual(p.errors, []);
 	});
 });

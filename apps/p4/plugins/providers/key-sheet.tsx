@@ -84,7 +84,10 @@ function SourceText({ source }: { readonly source: LoginSourceInfo }) {
 	}
 }
 
-/** The owner's own key value and header values, read when the sheet opens, each saved at `revision`. */
+/**
+ * The owner's own key value and header values, read when the sheet opens at configuration revision `revision`, each
+ * saved bound to the revision they were read at (then the one the sheet's own last save committed).
+ */
 function KeyValues({
 	keys,
 	provider,
@@ -98,6 +101,9 @@ function KeyValues({
 	const reading = useAction();
 	const action = useAction();
 	const [read, setRead] = useState<{ readonly key?: string; readonly headers: Record<string, string> } | undefined>();
+	// The revision the values were read at, what every save binds to: a change made elsewhere meanwhile is refused (the
+	// sheet says so), never saved over; the sheet's own save moves it to the revision that save committed.
+	const [bound, setBound] = useState(revision);
 	const [key, setKey] = useState<string | undefined>(undefined);
 	const [name, setName] = useState("");
 	const [value, setValue] = useState("");
@@ -114,8 +120,10 @@ function KeyValues({
 	}, [keys, provider, reading.overlap]);
 	if (read === undefined) return <ErrorLine text={reading.error} />;
 	/** Runs change `call`, then reads the owner's values again. */
-	const write = async (call: (context: Context) => Promise<unknown>) => {
-		if ((await action.run(call)).kind !== "done") return false;
+	const write = async (call: (context: Context) => Promise<{ readonly revision: ConfigRevision }>) => {
+		const done = await action.run(call);
+		if (done.kind !== "done") return false;
+		setBound(done.value.revision);
 		const again = await reading.overlap((ctx) => keys.values({ provider }, ctx));
 		if (again.kind === "done") setRead(again.value);
 		return true;
@@ -138,7 +146,7 @@ function KeyValues({
 					data-providers-key-save=""
 					disabled={action.pending || keyDraft.trim() === "" || keyDraft === read.key}
 					onClick={async () => {
-						if (await write((ctx) => keys.setKey({ provider, value: keyDraft.trim(), revision }, ctx)))
+						if (await write((ctx) => keys.setKey({ provider, value: keyDraft.trim(), revision: bound }, ctx)))
 							setKey(undefined);
 					}}
 				>
@@ -178,7 +186,7 @@ function KeyValues({
 					data-providers-header-value-save=""
 					disabled={action.pending || name.trim() === "" || value.trim() === ""}
 					onClick={async () => {
-						const header = { provider, name: name.trim(), value: value.trim(), revision };
+						const header = { provider, name: name.trim(), value: value.trim(), revision: bound };
 						if (await write((ctx) => keys.setHeader(header, ctx))) {
 							setName("");
 							setValue("");
@@ -193,7 +201,7 @@ function KeyValues({
 						disabled={action.pending}
 						hierarchy="secondary"
 						onClick={async () => {
-							const header = { provider, name: name.trim(), value: null, revision };
+							const header = { provider, name: name.trim(), value: null, revision: bound };
 							if (await write((ctx) => keys.setHeader(header, ctx))) {
 								setName("");
 								setValue("");
@@ -218,7 +226,7 @@ type KeysAccess = {
 	readonly setKey: (
 		args: { readonly provider: ProviderId; readonly value: string; readonly revision: ConfigRevision },
 		context: Context,
-	) => Promise<null>;
+	) => Promise<{ readonly revision: ConfigRevision }>;
 	readonly setHeader: (
 		args: {
 			readonly provider: ProviderId;
@@ -227,5 +235,5 @@ type KeysAccess = {
 			readonly revision: ConfigRevision;
 		},
 		context: Context,
-	) => Promise<null>;
+	) => Promise<{ readonly revision: ConfigRevision }>;
 };

@@ -2822,7 +2822,8 @@ request's `problem`.
 revision })` sets a provider's key to a `"$NAME"`/`"!command"` value (replacing a stored credential: one key per
 provider), `setHeader({ provider, name, value, revision })` a header to one (`null` removes it; the key stays), each
 refused for a literal (a typed key is a sign-in's, a typed header a plain one) and when the configuration moved past
-`revision`; `values({ provider })` answers the owner's own texts for the form. Such a value is resolved on the server
+`revision`, each answering the revision it committed (the owner's sheet binds its next save to it, its first to the
+revision its values were read at); `values({ provider })` answers the owner's own texts for the form. Such a value is resolved on the server
 per request (`ModelProviderStore`'s key values, above).
 `retention` (`PromptCacheRetention`) is the pi-ai retention tier the agents' requests ask for, `short` or `long`; how
 long each lasts is the model's (pi-ai's `model.promptCache`, seconds per tier); what a request asking for it sends is
