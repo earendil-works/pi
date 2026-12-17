@@ -150,7 +150,7 @@ export const catalog = {
 		roleAdmin: "Admin",
 		and: " und ",
 		party: "Wer",
-		inviteTitle: (name: string) => `Zu ${name} einladen`,
+		inviteTitle: "Einladen zu",
 		inviteNoteLabel: "Notiz",
 		inviteNotePlaceholder: "Leo",
 		inviteNoteLine: "Die Eingeladenen sehen sie als Namensvorschlag, die Admins hier als Namen des Links.",

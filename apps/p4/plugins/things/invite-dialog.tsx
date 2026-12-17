@@ -129,23 +129,24 @@ export function Invite({
 	// A link being made: the form stays as it was sent until its answer, never showing a link it doesn't make.
 	const frozen = action.pending;
 	return (
-		<SheetFrame
-			onClose={sheet.close}
-			title={t("inviteTitle", info === undefined ? "" : names.place(info.kind, info.name))}
-		>
+		<SheetFrame onClose={sheet.close} title={t("inviteTitle")}>
 			<div className={styles.sheet} data-things-invite={workspace}>
+				<p className={styles.place}>{info === undefined ? "" : names.place(info.kind, info.name)}</p>
 				{made === undefined ? (
 					<>
-						<RowList>
-							<InputRow
-								data={{ "data-things-invite-note": "" }}
-								label={t("inviteNoteLabel")}
-								onChange={(text) => (frozen ? undefined : setNote(text))}
-								placeholder={t("inviteNotePlaceholder")}
-								value={note}
-							/>
-						</RowList>
-						<RowNote>{t("inviteNoteLine")}</RowNote>
+						<div className={styles.note}>
+							<RowList>
+								<InputRow
+									autoFocus
+									data={{ "data-things-invite-note": "" }}
+									label={t("inviteNoteLabel")}
+									onChange={(text) => (frozen ? undefined : setNote(text))}
+									placeholder={t("inviteNotePlaceholder")}
+									value={note}
+								/>
+							</RowList>
+							<RowNote>{t("inviteNoteLine")}</RowNote>
+						</div>
 						<RowList>
 							<PickRow
 								data={{ "data-things-invite-role": role }}

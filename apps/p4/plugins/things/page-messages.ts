@@ -165,7 +165,7 @@ export const page = thingsPlugin.messages(
 			roleAdmin: "Admin",
 			and: " and ",
 			party: "Who",
-			inviteTitle: (name: string) => `Invite to ${name}`,
+			inviteTitle: "Invite to",
 			inviteNoteLabel: "Note",
 			inviteNotePlaceholder: "Leo",
 			inviteNoteLine: "The newcomer sees it as a suggested name; Admins here see it as the link's name.",

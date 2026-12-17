@@ -7,6 +7,22 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+/* The place invited to, under the title "Invite to": smaller than the title, wrapping when long. */
+.place {
+	margin: 0 0 var(--semantic-dimension-space-gap-medium);
+	font: var(--semantic-typography-heading-app-6);
+	overflow-wrap: anywhere;
+}
+
+/* The note: its field without the rows' lines, its line under it, then space before the rows. */
+.note {
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+}
+
+.note :is(ul, li) {
+	border-block: 0;
+}
+
 /* What they will see: muted lines at the rows' inset, a soft panel. */
 .summary {
 	display: flex;
