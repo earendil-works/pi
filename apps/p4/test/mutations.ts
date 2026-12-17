@@ -2320,7 +2320,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a sourced server whose move was skipped while its thing wasn't live follows its source once it is",
 		file: "plugins/mcp/sign-ins.ts",
-		find: 'if (result === "gone") untilLive(server);',
+		find: 'if (result === "gone") untilLive(server, stored.life);',
 		replace: "",
 		tests: ["plugins/mcp/test/source.test.ts"],
 		fails: "moved once restored, with no connection",

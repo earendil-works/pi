@@ -147,7 +147,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const result = await store.setTransport({ server, transport, writer: CALLER, life: stored.life }, ctx);
 				refused(server, undefined);
 				// Skipped (its thing not live: archived, or its make under way): followed again once it is.
-				if (result === "gone") untilLive(server);
+				if (result === "gone") untilLive(server, stored.life);
 			} catch (error) {
 				if (!isChordError(error, "forbidden")) throw error;
 				// The things layer's policy refusal carries its words in its details (`policyRefusal`).
@@ -197,29 +197,40 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		});
 		/**
 		 * Follows `server` again once its thing is live (its judgement no longer `gone`), holding its judgement until then
-		 * through the host's root under this object's lifetime (a call's would end first); its deletion lets go.
+		 * through the host's root under this object's lifetime (a call's would end first), bound to its document's `life`:
+		 * gone with it (its deletion lets go after the document retired; a wait armed later finds no document).
 		 */
 		const waitingLive = new Map<McpServerId, () => void>();
-		const untilLive = (server: McpServerId) => {
+		const untilLive = (server: McpServerId, life: string) => {
 			if (live === undefined || waitingLive.has(server)) return;
 			const { context: held, cancel } = withCancel(live);
 			waitingLive.set(server, cancel);
-			const hold = async (root: Ctx<P4Principal>) => {
+			/** Whether the thing came back live; none to wait for once its document isn't the one this was armed for. */
+			const hold = async (root: Ctx<P4Principal>): Promise<boolean> => {
+				// Armed first, then checked: a deletion that retired the document before this (its follow came late) left
+				// nothing to wait for, and one after cancels this wait.
+				if ((await store.servers.get(server, root))?.life !== life) return false;
 				const blocks = await root.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
 				await until(blocks.judged, ({ block }) => block?.reason !== "gone", held);
+				return true;
 			};
 			void runtime.value.host.root(hold, held).then(
-				() => {
+				(cameBack) => {
 					if (waitingLive.get(server) !== cancel) return;
 					waitingLive.delete(server);
 					cancel();
-					follow(server);
+					if (cameBack) follow(server);
 				},
 				() => {
 					if (waitingLive.get(server) === cancel) waitingLive.delete(server);
 					cancel();
 				},
 			);
+		};
+		/** Lets go of `server`'s wait for its thing coming back live, if any. */
+		const stopWaitingLive = (server: McpServerId) => {
+			waitingLive.get(server)?.();
+			waitingLive.delete(server);
 		};
 		/** Each source's changes watched under `context`, each change a follow, re-armed after it. */
 		let watching: (() => void) | undefined;
@@ -317,14 +328,15 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			},
 			refusedMoves: self.derive([refusedMoves], ([now]) => now),
 			deleted: async ({ server }, ctx) => {
-				waitingLive.get(server)?.();
-				waitingLive.delete(server);
-				refused(server, undefined);
 				const source = (await store.servers.get(server, ctx))?.source ?? "";
 				// Told before the data goes: a failure retries the deletion, which finds the source again. A source no
 				// plugin contributes now has nobody to tell.
 				if (source !== "") await sources.value.get(source)?.gone(server, ctx);
 				await store.clear({ server }, ctx);
+				// After the document went: a follow during the deletion may have armed a wait for the thing coming back
+				// live, which it never will (an armed wait checks the document is still there).
+				stopWaitingLive(server);
+				refused(server, undefined);
 				return null;
 			},
 			drop: async ({ server }, ctx) => {
