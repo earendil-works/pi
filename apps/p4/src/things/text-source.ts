@@ -9,15 +9,19 @@
 // made outside (a file's watcher) does so through `follow`.
 
 import {
+	arr,
 	ChordError,
 	type Ctx,
 	type FacetHost,
 	keyed,
 	method,
 	obj,
+	opt,
 	type P4Principal,
 	type Self,
+	type Static,
 	type StoreSelf,
+	str,
 	type TableItem,
 	ThingId,
 	uuidv7,
@@ -270,6 +274,21 @@ export const TextWriters = thingsPlugin.registry<TextWriter, ReadonlyMap<string,
  */
 const TEXT_STORE_VERSION = 1;
 
+/** The version of a declaration's keys document (`Keys`): its own, the log's and snapshot's staying where they are. */
+const TEXT_KEYS_VERSION = 1;
+
+/** The version of a declaration's store contract (its members): 2 tracks a thing's keyed texts. */
+const TEXT_STORE_CONTRACT_VERSION = 2;
+
+/**
+ * Where a thing's text of `key` is kept in the declaration's store: the thing's own text (key `""`) under the thing's
+ * id, as it always was; a keyed one under `<thing>/<key>`.
+ */
+export function storedAs(thing: ThingId, key: string): ThingId {
+	// A store key is a string: a keyed text's is no thing's id, only a place in the store.
+	return (key === "" ? thing : `${thing}/${key}`) as ThingId;
+}
+
 /** A declaration's store: its documents and its contract. */
 export type TextStoreOwner = ReturnType<typeof defineTextStore>;
 
@@ -298,27 +317,51 @@ export function defineTextStore(name: string, definers: { readonly local: Local;
 		// Written whole at a checkpoint and at a fold: one base each time.
 		checkpointWhen: () => true,
 	});
+	// Each thing's keyed texts (other than its own, key `""`): what its retirement retires besides its own text.
+	const Keys = definers.document(`${name}-keys`, {
+		schema: TextKeysSchema,
+		version: TEXT_KEYS_VERSION,
+		keyed: true,
+		persist: true,
+		initial: (): TextKeys => ({ keys: [] }),
+		checkpointWhen: () => true,
+	});
 	const Store = definers.local(`${name}-store`, {
-		version,
+		version: TEXT_STORE_CONTRACT_VERSION,
 		params: {},
 		members: {
 			/** Thing `key`'s log window. */
 			logs: keyed(TextLogSchema),
-			/** Retires thing `thing`'s log and snapshot; safe to repeat. */
-			retire: method(obj({ thing: ThingId })),
+			/** Notes thing `thing`'s text of `key` (not `""`) as one of its texts, retired with it; safe to repeat. */
+			track: method(obj({ thing: ThingId, key: str({ min: 1 }) })),
+			/**
+			 * Retires thing `thing`'s texts, its own and every keyed one (`key` left out), or its text of `key` alone; safe
+			 * to repeat.
+			 */
+			retire: method(obj({ thing: ThingId, key: opt(str()) })),
 		},
 	});
-	return { name, Logs, Snapshots, Store };
+	return { name, Logs, Snapshots, Keys, Store };
 }
+
+/** A thing's keyed texts, by key (see `defineTextStore`'s `Keys`). */
+const TextKeysSchema = obj({ keys: arr(str()) });
+
+/** A thing's keyed texts (see `TextKeysSchema`). */
+type TextKeys = Static<typeof TextKeysSchema>;
 
 /** No ids, saved compactly. */
 const EMPTY_IDS = IdList.new().saveCompact();
 
 /** Serves the store `owner` declares on `host`, with its writer in `TextWriters`. */
-export function serveTextStore(host: FacetHost<P4Principal>, { name, Logs, Snapshots, Store }: TextStoreOwner): void {
+export function serveTextStore(
+	host: FacetHost<P4Principal>,
+	{ name, Logs, Snapshots, Keys, Store }: TextStoreOwner,
+): void {
 	host.serve(Store, (_params, self: StoreSelf<P4Principal>) => {
 		const logs = self.document(Logs);
 		const snapshots = self.document(Snapshots);
+		const keys = self.document(Keys);
 		self.contribute(TextWriters, {
 			name,
 			contract: Store,
@@ -327,10 +370,24 @@ export function serveTextStore(host: FacetHost<P4Principal>, { name, Logs, Snaps
 		});
 		return {
 			logs,
-			retire: async ({ thing }, ctx) => {
+			track: async ({ thing, key }, ctx) => {
 				await self.tx(async (tx) => {
-					await tx.retire(logs, thing);
-					await tx.retire(snapshots, thing);
+					const kept = await tx.draft(keys, thing);
+					if (!kept.keys.includes(key)) kept.keys.push(key);
+				}, ctx);
+				return null;
+			},
+			retire: async ({ thing, key }, ctx) => {
+				await self.tx(async (tx) => {
+					const kept = await tx.draft(keys, thing);
+					// One key alone, or the thing's own text and every key it has.
+					const going = key === undefined ? ["", ...kept.keys] : [key];
+					for (const each of going) {
+						await tx.retire(logs, storedAs(thing, each));
+						await tx.retire(snapshots, storedAs(thing, each));
+					}
+					if (key === undefined) await tx.retire(keys, thing);
+					else kept.keys = kept.keys.filter((one) => one !== key);
 				}, ctx);
 				return null;
 			},

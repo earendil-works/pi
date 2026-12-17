@@ -6,7 +6,7 @@
 // person's server edit and an outside change show none; a reader sees cursors and edits
 // nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
 // converges; a fold makes the ids anew while people type; the text survives its owner and the plugin's reload; deleting a thing
-// retires its text; a thing's texts by key each their own, one retired alone; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
+// retires its text and its keyed texts; a thing's texts by key each their own, one retired alone; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
 // is collected once nobody holds it.
 
 import assert from "node:assert/strict";
@@ -429,18 +429,21 @@ describe("the log and the store", () => {
 		});
 	});
 
-	it("retires the text when its thing is deleted", async () => {
+	it("retires the text when its thing is deleted, and every keyed text of it too", async () => {
 		const thing = await padOfBoth();
 		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
 			const editor = await editorOn(ref, ctx);
 			type(editor, 0, 0, "x");
 			await settled([editor], ref, ctx);
 			await editor.session.close();
+			await ref.setKeyed!({ key: "a", text: "a box" }, ctx);
 		});
 		const store = await k.host.get(PadServer["~owner"].store.Store, {}, context);
 		assert.notEqual((await store.logs.get(thing, context))?.lineage, undefined);
+		assert.notEqual((await store.logs.get(`${thing}/a`, context))?.lineage, undefined);
 		await k.things.remove({ workspace: k.pi, thing }, context);
 		await eventually(async () => (await store.logs.get(thing, context)) === undefined, Boolean);
+		await eventually(async () => (await store.logs.get(`${thing}/a`, context)) === undefined, Boolean);
 		store.release();
 	});
 });
