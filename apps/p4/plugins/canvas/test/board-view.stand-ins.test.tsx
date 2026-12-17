@@ -226,6 +226,16 @@ describe("the board view", () => {
 		await waitFor(() => assert.deepEqual(methods(calls), ["add"]));
 		const [made] = (calls.find(({ method }) => method === "add")!.args as { items: Item[] }).items;
 		assert.deepEqual([made?.body, made?.x, made?.y], [{ kind: "text", text: "Plan", size: 24 }, 100, 80]);
+		// Shown to the others as it was typed, under the id its row has, and done once added.
+		const sketched = calls
+			.filter(({ method }) => method === "sketch")
+			.map(({ args }) => args as { kind: string; item: { id: string; body: ItemBody } | string });
+		const typed = sketched
+			.filter(({ kind }) => kind === "shape")
+			.map(({ item }) => item as { id: string; body: ItemBody });
+		assert.ok(typed.length > 0 && typed.every(({ id }) => id === made?.id), "the text as typed, under its row's id");
+		assert.deepEqual(typed.at(-1)?.body, { kind: "text", text: "Plan", size: 24 });
+		await waitFor(() => assert.ok(sketched.some(({ kind, item }) => kind === "end" && item === made?.id)));
 		assert.deepEqual(page.errors, []);
 	});
 

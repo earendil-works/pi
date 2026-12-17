@@ -32,6 +32,8 @@ export function TextEditor(props: {
 	readonly onDone: (written: Written) => void;
 	/** The caret moved (typing, a click, the arrows): its place on the page, for the others to see. */
 	readonly onCaret?: (at: { readonly x: number; readonly y: number }) => void;
+	/** The words as they stand while typed, with the box they take: for the others to see them written. */
+	readonly onTyped?: (written: Written) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { editing, camera } = props;
@@ -61,8 +63,14 @@ export function TextEditor(props: {
 				maxLength={TEXT_MAX}
 				onBlur={commit}
 				onChange={(event) => {
-					setText(event.target.value);
-					props.onCaret?.(fieldCaret(event.target));
+					const field = event.target;
+					setText(field.value);
+					props.onCaret?.(fieldCaret(field));
+					props.onTyped?.({
+						text: field.value,
+						w: editing.width ?? Math.max(field.scrollWidth / camera.zoom, editing.size),
+						h: field.scrollHeight / camera.zoom,
+					});
 				}}
 				onSelect={(event) => props.onCaret?.(fieldCaret(event.currentTarget))}
 				onKeyDown={(event) => {

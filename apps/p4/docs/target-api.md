@@ -6477,7 +6477,9 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
   each with their cursor. A page's text tool opens an existing text's editor over it (`BoardTextView { workspace, board,
   item }`, admitted with Read, edits with Draw); its first open takes the row's words; each edit copies the words into
   the row, which the picture, `read` and the other pages draw. An agent's `change` of a text's words goes through the
-  text too. An erase, a clear and the board's deletion retire it; a restored item opens from its row again.
+  text too. Whoever writes a text (a new one in its field, or one in its shared editor) shows it to
+  everyone as typed, the way a stroke shows as drawn: its words and box go out as `sketch` `shape` (at most 30 a
+  second with the cursor and strokes, one event each time), drawn in place of its row until their `end`. An erase, a clear and the board's deletion retire it; a restored item opens from its row again.
 - **Follow:** another's chip follows their view (the camera shows what their `look` says, fitted), until this person presses or scrolls the board, presses the chip again or the other leaves. An agent's draw shows each shape first (`sketch` `shape`), faded, until its row arrives.
 
 ### Built-in kinds an app makes

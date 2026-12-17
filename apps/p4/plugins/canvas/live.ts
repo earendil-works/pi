@@ -158,22 +158,38 @@ export function useLive(props: {
 			leave();
 		};
 	}, [plain]);
-	// The cursor and the stroke's new points, sent at most every `MOTION_MS`.
-	const pending = useRef<{ cursor?: BoardPoint; stroke?: { item: ItemId; style: ItemStyle; points: number[] } }>({});
+	// The cursor, the stroke's new points and the text being written as it stands, one of them sent every `MOTION_MS`
+	// at most (a text first, then a stroke, then the cursor; the rest waits for the next): within the server's budget.
+	const pending = useRef<{
+		cursor?: BoardPoint;
+		stroke?: { item: ItemId; style: ItemStyle; points: number[] };
+		shape?: NewItem;
+	}>({});
 	const flushing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const flush = useEffectEvent(() => {
 		flushing.current = undefined;
-		const { cursor, stroke } = pending.current;
-		pending.current = {};
+		const { cursor, stroke, shape } = pending.current;
 		const { read, draw } = props;
 		// Offline, motion is dropped rather than queued: it would arrive stale, all at once.
-		if (connection !== "connected") return;
+		if (connection !== "connected") {
+			pending.current = {};
+			return;
+		}
 		// A lost motion event is no error: the next one says where things are.
-		if (stroke !== undefined && draw !== undefined && stroke.points.length > 0) {
+		if (shape !== undefined && draw !== undefined) {
+			pending.current = { ...pending.current, shape: undefined };
+			void motion.overlap((ctx) => draw.sketch({ kind: "shape", item: shape }, ctx));
+		} else if (stroke !== undefined && draw !== undefined && stroke.points.length > 0) {
+			pending.current = { ...pending.current, stroke: undefined, cursor: undefined };
 			void motion.overlap((ctx) => draw.sketch({ kind: "stroke", ...stroke }, ctx));
 		} else if (cursor !== undefined && read !== undefined) {
+			pending.current = { ...pending.current, cursor: undefined };
 			void motion.overlap((ctx) => read.point({ x: cursor[0], y: cursor[1] }, ctx));
+		} else {
+			pending.current = {};
 		}
+		const { cursor: left, shape: still } = pending.current;
+		if (left !== undefined || still !== undefined) schedule();
 	});
 	const schedule = useCallback(() => {
 		if (flushing.current === undefined) flushing.current = setTimeout(flush, MOTION_MS);
@@ -203,14 +219,26 @@ export function useLive(props: {
 		},
 		[schedule],
 	);
-	/** Stroke `item` is done (`end`, its row on its way) or dropped (`cancel`). */
+	/**
+	 * Text `item` as it stands while it is written, shown to the others as it is typed (in place of its row, for one on
+	 * the board already): its words, box and look.
+	 */
+	const shapeTo = useCallback(
+		(item: NewItem) => {
+			pending.current = { ...pending.current, shape: item };
+			schedule();
+		},
+		[schedule],
+	);
+	/** Stroke or text `item` is done (`end`, its row on its way) or dropped (`cancel`). */
 	const strokeDone = useCallback(
 		(item: ItemId, how: "end" | "cancel") => {
 			const draw = props.draw;
 			if (draw === undefined) return;
-			// Its last points first, so the others' copy is whole until the row replaces it.
+			// Its last points or words first, so the others' copy is whole until the row replaces it.
 			clearTimeout(flushing.current);
 			flush();
+			if (pending.current.shape !== undefined) flush();
 			void motion.overlap((ctx) => draw.sketch({ kind: how, item }, ctx));
 		},
 		[props.draw, motion],
@@ -255,7 +283,7 @@ export function useLive(props: {
 		}
 		return [...byKey.values()];
 	}, [here, heard, myKey]);
-	return { present, others, pointAt, strokeTo, strokeDone };
+	return { present, others, pointAt, strokeTo, shapeTo, strokeDone };
 }
 
 /** What another's events said last: its cursor, its strokes in progress, and when. */
