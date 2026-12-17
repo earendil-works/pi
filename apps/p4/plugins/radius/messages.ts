@@ -1,4 +1,4 @@
-// Texts for Global → Radius, Home's setup card, machines, tools, remote access and port forwarding.
+// Texts for Global → Radius, machines, tools, remote access and port forwarding.
 
 import { radiusPlugin } from "./plugin.ts";
 
@@ -27,21 +27,10 @@ export const messages = radiusPlugin.messages({
 		signOutHint:
 			"Radius models, tools, machines and remote access stop until you sign in again. Model providers with their own sign-in keep working.",
 		signOutConfirm: "Sign out",
-		setupTitle: "Radius",
-		setupConnect: "Connect your Radius account",
-		setupAnywhere: "Link this Pi and open it from anywhere",
-		setupModels: "Use your Radius subscription and model providers",
-		setupMachines: "Reach your machines and backups",
-		notNow: "Not now",
-		laterSignInLine: "Not signed in to Radius.",
-		laterRemoteLine: "Remote access is off.",
-		laterRemoteOpen: "Turn on",
-		signedInLine: (user: string, organization: string) => `Signed in as ${user} (${organization}).`,
 		turnOnRemote: "Turn on remote access",
 		profileLabel: "Radius",
 		profileLinked: "Linked",
 		profileAccount: "Account settings",
-		reachableLine: "Remote access is on.",
 		openSettings: "Open Global → Radius",
 		cancel: "Cancel",
 		userIn: (user: string, organization: string) => `${user} (${organization})`,
