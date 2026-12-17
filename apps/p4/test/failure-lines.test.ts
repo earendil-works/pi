@@ -39,15 +39,18 @@ describe("failure lines", () => {
 				throw new Error("no text");
 			},
 		};
-		const throwingTag = Object.create(null, {
+		// An ordinary object: `String` reaches `Object.prototype.toString`, which reads the tag.
+		const throwingTag = Object.create(Object.prototype, {
 			[Symbol.toStringTag]: {
 				get: () => {
 					throw new Error("no tag");
 				},
 			},
 		});
-		for (const value of [Object.create(null), getter, throwingString, throwingTag])
+		for (const value of [Object.create(null), getter, throwingString, throwingTag]) {
+			assert.doesNotThrow(() => failureLines(value), "printing a failure never throws");
 			assert.deepEqual(failureLines(value), ["[an unprintable object]"]);
+		}
 		assert.deepEqual(
 			failedPlugins([
 				{ plugin: "a", error: Object.create(null) },

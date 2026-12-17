@@ -64,14 +64,15 @@ const BY_BASE: RequiredWhy = { kind: "base" };
 
 /**
  * Which plugins a discovery's verdict compares against: all of them (a start, Apply), or a targeted apply's (`taken`,
- * by Chord name), with the required set of the discovery installed before it.
+ * by Chord name), with the required set the running hosts were last delivered (each name with the Chord name it ran
+ * under): a discovery installed without a rollout (a kind's first set) delivers nothing to the hosts already running.
  */
 export type RequiredScope =
 	| { readonly kind: "all" }
 	| {
 			readonly kind: "only";
 			readonly taken: (name: string) => boolean;
-			readonly installed: ReadonlyMap<PluginName, RequiredWhy>;
+			readonly delivered: ReadonlyMap<PluginName, string>;
 	  };
 
 /** The verdict over one judged discovery: the required plugins with why, or the refusal. */
@@ -180,8 +181,7 @@ function checked(
 	const holder = held.chosen.get(name);
 	// An admin's required name counts only from Pi's shipped plugins or an admin's source, never an owner's copy.
 	const source = holder === undefined ? undefined : rootSet.sourceOf(holder.candidate.plugin).kind;
-	const counts = source !== undefined && (why.kind !== "admin" || source === "shipped" || source === "admin");
-	if (holder === undefined || !counts) {
+	if (holder === undefined || (why.kind === "admin" && source !== "shipped" && source !== "admin")) {
 		const refused = held.refused.get(name);
 		const end =
 			refused?.verdict.kind === "refused"
@@ -206,10 +206,10 @@ function requiredText(name: PluginName, why: RequiredWhy, set: ReadonlyMap<Plugi
 	const chain: PluginName[] = [name];
 	let at: RequiredWhy = why;
 	while (at.kind === "required_by") {
-		chain.unshift(at.parent);
+		chain.push(at.parent);
 		at = set.get(at.parent)!;
 	}
-	const [seed, ...rest] = chain;
+	const [seed, ...rest] = chain.reverse();
 	return `${seed} (${seedReason(seed!, at)}) requires ${rest.join(", which requires ")}`;
 }
 
@@ -234,7 +234,9 @@ function sourceText(source: Extract<PluginSource, { kind: "admin" }>): string {
 
 /**
  * An admin's source that went wrong: a problem discovery attributes to it (a broken link, a bad `package.json`), and an
- * expected link that supplied no plugin and no problem (it leads nowhere).
+ * expected source that supplied no plugin and no problem (its link leads nowhere). Sources are told apart by what the
+ * root set says each plugin and problem came from (their listing root and link), never by a folder's name: an owner's
+ * folder of the old link's name supplies nothing of the admin's.
  */
 function adminSourceProblems(snapshot: SelectionSnapshot, rootSet: RequiredPlugins["rootSet"]): string[] {
 	const problems: string[] = [];
@@ -243,29 +245,27 @@ function adminSourceProblems(snapshot: SelectionSnapshot, rootSet: RequiredPlugi
 		const source = rootSet.problemSource(problem);
 		if (source?.kind !== "admin") continue;
 		problems.push(`${sourceText(source)}: ${problem.path}: ${problem.error}`);
-		if (problem.entry !== undefined) supplied.add(problem.entry);
+		supplied.add(source.source);
 	}
-	for (const { candidate } of snapshot.verdicts) supplied.add(firstSegment(candidate.plugin.name));
-	for (const { entry, source, origin } of rootSet.expectedAdmin())
-		if (!supplied.has(entry))
+	for (const { candidate } of snapshot.verdicts) {
+		const source = rootSet.sourceOf(candidate.plugin);
+		if (source.kind === "admin") supplied.add(source.source);
+	}
+	for (const { source, origin } of rootSet.expectedAdmin())
+		if (!supplied.has(source))
 			problems.push(
 				`${source}, which ${configSourceText(origin)} loads, supplied no plugin (its link leads nowhere)`,
 			);
 	return problems;
 }
 
-/** A Chord name's first segment: in the sources root, the link it came through. */
-function firstSegment(name: string): string {
-	const slash = name.indexOf("/");
-	return slash === -1 ? name : name.slice(0, slash);
-}
-
 /** Whether any of the base's names (but those omitted) is claimed at all, chosen or refused. */
 function anyBaseListed(held: Holders, omitted: ReadonlySet<PluginName>): boolean {
+	// A test server that left out every base plugin has none to list.
+	if ([...BASE_REQUIRED.keys()].every((name) => omitted.has(name))) return true;
 	for (const name of BASE_REQUIRED.keys())
 		if (!omitted.has(name) && (held.chosen.has(name) || held.refused.has(name))) return true;
-	// A test server that left out every base plugin has none to list.
-	return [...BASE_REQUIRED.keys()].every((name) => omitted.has(name));
+	return false;
 }
 
 /** The shipped root lists none of Pi's plugins: its folder, and what discovery found wrong in it. */
@@ -280,8 +280,9 @@ function shippedProblems(snapshot: SelectionSnapshot, rootSet: RequiredPlugins["
 }
 
 /**
- * A targeted apply's problems: each plugin whose requiredness differs from the installed discovery's while the apply
- * doesn't take it (by its holder's Chord name). It ships nothing; Apply delivers both.
+ * A targeted apply's problems: each plugin whose requiredness differs from what the running hosts were delivered while
+ * the apply doesn't take it (by its holder's Chord name now, else the one it was delivered under: a plugin removed
+ * inside the scope is taken). It ships nothing; Apply delivers both.
  */
 function scopeProblems(
 	set: ReadonlyMap<PluginName, RequiredWhy>,
@@ -290,21 +291,18 @@ function scopeProblems(
 ): string[] {
 	const problems: string[] = [];
 	const outside = (name: PluginName) => {
-		const holder = held.chosen.get(name);
-		return holder === undefined || !scope.taken(holder.candidate.plugin.name);
+		const path = held.chosen.get(name)?.candidate.plugin.name ?? scope.delivered.get(name);
+		return path === undefined || !scope.taken(path);
 	};
 	for (const [name, why] of set)
-		if (!scope.installed.has(name) && outside(name))
-			problems.push(`needs Apply: ${name} is now required${byText(why)}; Apply delivers it`);
-	for (const name of scope.installed.keys())
+		if (!scope.delivered.has(name) && outside(name)) {
+			const by = why.kind === "required_by" ? ` by ${why.parent}` : "";
+			problems.push(`needs Apply: ${name} is now required${by}; Apply delivers it`);
+		}
+	for (const name of scope.delivered.keys())
 		if (!set.has(name) && outside(name))
 			problems.push(`needs Apply: ${name} is no longer required; Apply delivers it`);
 	return problems;
-}
-
-/** ` by <parent>` for a promoted plugin; nothing for a seed. */
-function byText(why: RequiredWhy): string {
-	return why.kind === "required_by" ? ` by ${why.parent}` : "";
 }
 
 /** A start that failed for a required plugin: each problem a line free of what the plugin threw (that is the log's). */

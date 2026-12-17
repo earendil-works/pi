@@ -3426,6 +3426,33 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: 'assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"])',
 	},
 	{
+		rule: "ERNDL-1842: printing a failure never throws, whatever was thrown",
+		file: "src/failure-lines.ts",
+		// Split so the pattern's `${` reads as text.
+		find: "	} catch {\n		return [`[an unprintable $" + "{typeof error}]`];\n	}",
+		replace: "	} finally {\n	}",
+		tests: ["test/failure-lines.test.ts"],
+		fails: "printing a failure never throws",
+	},
+	{
+		rule: "ERNDL-1842: a targeted apply is judged against what the running hosts were delivered",
+		file: "src/selection-hook.ts",
+		find: "delivered: this.#delivered ?? this.#installed",
+		replace: "delivered: this.#installed",
+		tests: ["test/start-failures.test.ts"],
+		fails: "the targeted apply refused",
+	},
+	{
+		rule: "ERNDL-1842: an admin source is told by what the root set says, never by a folder's name",
+		file: "src/required-plugins.ts",
+		find: 'if (source.kind === "admin") supplied.add(source.source);',
+		// Any other plugin standing for the case's admin source, as a folder of its link's name did.
+		replace:
+			'if (source.kind !== "shipped") supplied.add(source.kind === "admin" ? source.source : "npm:@acme/tools");',
+		tests: ["test/required-plugins.test.ts"],
+		fails: "masked",
+	},
+	{
 		rule: "ERNDL-1842: a required plugin's requirements are required too",
 		file: "src/required-plugins.ts",
 		find: 'visit(requirement, { kind: "required_by", parent: name, seed });',
@@ -3452,8 +3479,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1842: an admin's required name counts only from a shipped or an admin's plugin",
 		file: "src/required-plugins.ts",
-		find: 'const counts = source !== undefined && (why.kind !== "admin" || source === "shipped" || source === "admin");',
-		replace: "const counts = source !== undefined;",
+		find: '(why.kind === "admin" && source !== "shipped" && source !== "admin")',
+		replace: "false",
 		tests: ["test/required-plugins.test.ts"],
 		fails: "an owner's copy of an admin's required name counts as missing",
 	},

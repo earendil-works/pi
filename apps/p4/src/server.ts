@@ -164,8 +164,9 @@ export type ServerOptions = {
 	/** A test server's own roots (`testServer({ plugins })`): required, the owner's. */
 	readonly tested?: readonly string[];
 	/**
-	 * A test server's left-out built-ins, by manifest name (`testServer({ leaveOut })`): not required, and skipped where
-	 * a required plugin requires them (`required-plugins.ts`).
+	 * The built-ins a test helper's server runs without, by manifest name (`testServer`'s `leaveOut` and the folders a
+	 * `builtIn` copy lacks; `starting` likewise): not required, and skipped where a required plugin requires them
+	 * (`required-plugins.ts`).
 	 */
 	readonly omitted?: ReadonlySet<PluginName>;
 	/**
@@ -354,8 +355,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// the Pi names them: discovery follows a link's target at each listing, and so does the root set (`resolve`).
 		const rootSet = rootSetOf({
 			policy,
+			// A shipped root that isn't there keeps its path: discovery reports it missing, and the required set refuses
+			// the start for it by name ("lists none of Pi's plugins").
 			shipped: await Promise.all(
-				options.shipped.map(async (root) => ({ ...root, path: await realpath(root.path) })),
+				options.shipped.map(async (root) => ({ ...root, path: await realpath(root.path).catch(() => root.path) })),
 			),
 			installed: options.installed === true,
 			tested: await Promise.all((options.tested ?? []).map((path) => realpath(path))),

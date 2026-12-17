@@ -4,14 +4,19 @@
 // naming the source, the closure over `requires` (a cycle ends, reasons flat, the chain rebuilt in the message),
 // promotion over a switch, a denied requirement, a missing name (a refused holder's reason), the shipped root listing
 // none of Pi's plugins, a base job's missing facet, `omitted`, and a targeted apply changing requiredness outside what
-// it takes. A shadowed copy never holds a name (the selection's rule): only the chosen one counts.
+// it takes (also one removed inside its scope). A shadowed copy never holds a name (the selection's rule): only the chosen
+// one counts. The base's six stay closed: the checkout's built-ins with their jobs' facets, requiring only each other.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 import type { PluginManifest, PluginName, PluginVerdict, RequiredWhy } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
+import { PLUGINS } from "../src/install.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import type { FolderVerdict, SelectionSnapshot } from "../src/plugin-selection.ts";
 import {
@@ -23,6 +28,7 @@ import {
 	requiredVerdict,
 } from "../src/required-plugins.ts";
 import type { PluginSource, RootSet } from "../src/root-set.ts";
+import { REQUIRED_BUILT_INS } from "./support.ts";
 
 /** The roots of the cases: Pi's shipped plugins, the sources' links, the owner's folder, a test's own. */
 const SHIPPED = "/opt/pi/plugins";
@@ -256,6 +262,12 @@ describe("the required set's seeds", () => {
 				links: { tools: TOOLS },
 			}),
 		);
+		// An owner's folder of the link's name, in the owner's root or as an owner's link, supplies nothing of the admin's.
+		for (const root of [OWN, LINKS])
+			assert.deepEqual(
+				refused(verdictOf([...base(), folder("tools", "acme.other", { root })], { expected }), "masked"),
+				["npm:@acme/tools, which /etc/pi/pi.json loads, supplied no plugin (its link leads nowhere)"],
+			);
 	});
 });
 
@@ -336,13 +348,14 @@ describe("a targeted apply", () => {
 	/** An admin's required plugin that now requires files, which nothing required before. */
 	const verdicts = [...base(), folder("tools", "acme.tools", { requires: ["pi.files"] }), folder("files", "pi.files")];
 	const tools = policy({ required: ["acme.tools"] });
-	const before = new Map<PluginName, RequiredWhy>([
-		...[...BASE_REQUIRED.keys()].map((name) => [name, BASE] as const),
-		[n("acme.tools"), { kind: "admin", origin: ADMIN }],
+	/** What the running hosts were delivered: the six and tools, each by its Chord name. */
+	const before = new Map<PluginName, string>([
+		...[...BASE_REQUIRED.keys()].map((name) => [name, name.slice("pi.".length)] as const),
+		[n("acme.tools"), "tools"],
 	]);
 
 	it("is refused, needs Apply, when it would make a plugin required outside what it takes", () => {
-		const scope: RequiredScope = { kind: "only", taken: (name) => name === "tools", installed: before };
+		const scope: RequiredScope = { kind: "only", taken: (name) => name === "tools", delivered: before };
 		assert.deepEqual(
 			refused(verdictOf(verdicts, { policy: tools, scope }), "a targeted apply changing requiredness needs Apply"),
 			["needs Apply: pi.files is now required by acme.tools; Apply delivers it"],
@@ -353,11 +366,47 @@ describe("a targeted apply", () => {
 		const both: RequiredScope = {
 			kind: "only",
 			taken: (name) => name === "tools" || name === "files",
-			installed: before,
+			delivered: before,
 		};
 		accepted(verdictOf(verdicts, { policy: tools, scope: both }));
-		const installed = new Map(accepted(verdictOf(verdicts, { policy: tools })));
-		accepted(verdictOf(verdicts, { policy: tools, scope: { kind: "only", taken: () => false, installed } }));
+		const delivered = new Map([...before, [n("pi.files"), "files"]]);
+		accepted(verdictOf(verdicts, { policy: tools, scope: { kind: "only", taken: () => false, delivered } }));
 		accepted(verdictOf(verdicts, { policy: tools, scope: { kind: "all" } }));
+	});
+
+	it("takes a required plugin removed inside its scope by the Chord name it was delivered under", () => {
+		// A test's own plugin, required, gone from its root: no holder now, only the name it ran under.
+		const delivered = new Map([...before, [n("test.gone"), "gone"]]);
+		const plain = [...base(), folder("tools", "acme.tools")];
+		const only = (taken: string): RequiredScope => ({ kind: "only", taken: (name) => name === taken, delivered });
+		accepted(verdictOf(plain, { policy: tools, scope: only("gone") }));
+		assert.deepEqual(refused(verdictOf(plain, { policy: tools, scope: only("tools") }), "outside its scope"), [
+			"needs Apply: test.gone is no longer required; Apply delivers it",
+		]);
+	});
+});
+
+describe("the base's required set, closed", () => {
+	it("names the checkout's built-ins with the facets their jobs need, requiring only each other", async () => {
+		const names: PluginName[] = [];
+		for (const folder of REQUIRED_BUILT_INS) {
+			const manifest = JSON.parse(await readFile(join(PLUGINS, folder, "plugin.json"), "utf8")) as {
+				readonly name: PluginName;
+				readonly requires?: readonly PluginName[];
+			};
+			names.push(manifest.name);
+			const job = BASE_REQUIRED.get(manifest.name);
+			assert.ok(job !== undefined, `${folder}'s ${manifest.name} is a base plugin`);
+			for (const kind of job.facets) {
+				const files = [`${kind}.ts`, `${kind}.tsx`].map((file) => join(PLUGINS, folder, file));
+				assert.ok(
+					files.some((file) => existsSync(file)),
+					`${manifest.name} has its ${kind} facet`,
+				);
+			}
+			for (const requirement of manifest.requires ?? [])
+				assert.ok(BASE_REQUIRED.has(requirement), `${manifest.name} requires only base plugins: ${requirement}`);
+		}
+		assert.deepEqual(names.toSorted(), [...BASE_REQUIRED.keys()].toSorted(), "the test's folders are the six");
 	});
 });

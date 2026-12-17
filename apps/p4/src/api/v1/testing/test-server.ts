@@ -680,40 +680,21 @@ export async function builtInRoot(
 
 /**
  * The manifest names of the checkout's built-ins a test server's root `builtIn` runs without: the folders `leaveOut`
- * names, and those a partial copy doesn't hold. What the required set leaves out; a copy of a built-in folder keeps its
- * name, so a copy missing a required facet is still judged.
+ * names, and those a partial copy doesn't hold (by the folder's presence: a copy's folder whose `plugin.json` is broken
+ * is still there, and judged). What the required set leaves out.
  */
 export async function omittedNames(builtIn: string, leaveOut: readonly string[]): Promise<ReadonlySet<PluginName>> {
 	const left = new Set(leaveOut);
 	const names = new Set<PluginName>();
 	for (const entry of await readdir(PLUGINS, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
-		const name = await manifestName(join(PLUGINS, entry.name));
-		if (name === undefined) continue;
-		if (
-			left.has(entry.name) ||
-			(builtIn !== PLUGINS && (await manifestName(join(builtIn, entry.name))) === undefined)
-		)
-			names.add(name);
+		const manifest = await readFile(join(PLUGINS, entry.name, "plugin.json"), "utf8").catch(() => undefined);
+		if (manifest === undefined) continue;
+		const held = builtIn === PLUGINS || (await stat(join(builtIn, entry.name)).catch(() => undefined))?.isDirectory();
+		// The checkout's own manifests: well formed (`test/built-in-manifests.test.ts`).
+		if (left.has(entry.name) || held !== true) names.add((JSON.parse(manifest) as { name: PluginName }).name);
 	}
 	return names;
-}
-
-/** The name in `folder`'s `plugin.json`, if it has one. */
-async function manifestName(folder: string): Promise<PluginName | undefined> {
-	const text = await readFile(join(folder, "plugin.json"), "utf8").catch(() => undefined);
-	// A trust boundary: a built-in root's file (a test's copy may hold any).
-	const name = text === undefined ? undefined : (parsedJson(text) as { readonly name?: unknown } | undefined)?.name;
-	return typeof name === "string" ? (name as PluginName) : undefined;
-}
-
-/** `text` as JSON, or `undefined` when it isn't. */
-function parsedJson(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
 }
 
 /**

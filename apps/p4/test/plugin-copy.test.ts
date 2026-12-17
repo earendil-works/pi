@@ -111,7 +111,7 @@ describe("a tested root", () => {
 		await writeFile(join(anonymous, "server.ts"), "export {};\n");
 		await assert.rejects(
 			testServer({ plugins: [anonymous], leaveOut: onlyBuiltIns(), bases: "installed" }, context),
-			/the plugin anonymous of a required root is refused: plugin\.json: /,
+			/anonymous in the required plugins folder .* is refused: plugin\.json: /,
 		);
 	});
 });

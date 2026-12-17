@@ -83,7 +83,7 @@ describe("which discovered plugins load", () => {
 		];
 		await assert.rejects(
 			new SelectionHook(judging(rows), NO_INPUTS).select(FOUND, context),
-			/the plugin copy of a required root is refused: plugin\.json: refused/,
+			/acme\.copy in the required plugins folder \/plugins is refused: plugin\.json: refused/,
 		);
 	});
 

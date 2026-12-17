@@ -70,6 +70,8 @@ type Judgements = {
 	of(choices: ReadonlyMap<string, PluginChoice>): SelectionSnapshot | undefined;
 	/** Takes the installed discovery's judgement's claims as the folders' last. */
 	adopt(snapshot: SelectionSnapshot): void;
+	/** Takes the installed discovery's required plugins as delivered to the running hosts: its rollout began. */
+	delivered(): void;
 };
 
 /** No folder claims a name: before any judgement. */
@@ -319,6 +321,7 @@ export class ObservedPlugins implements Plugins {
 			reload: async (built, context) => {
 				try {
 					this.#sync();
+					this.#judgements.delivered();
 					this.#rolledNames = this.#names;
 					return await step.reload(built, context);
 				} finally {
