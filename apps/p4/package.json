@@ -1,7 +1,7 @@
 {
 	"name": "@earendil-works/p4",
 	"version": "1.10.0",
-	"description": "p4: one Pi per person (the server, its command `p4`, and the API plugins import)",
+	"description": "Pi Roam: one Pi per person (the server, its command `p4`, and the API plugins import)",
 	"type": "module",
 	"repository": {
 		"type": "git",
