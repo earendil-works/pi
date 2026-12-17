@@ -349,6 +349,14 @@
       "comment": "The menu bar item's menu and the app menu, while macOS waits for the person's approval of the login item: opens System Settings › Login Items",
       "extractionState": "manual"
     },
+    "About Pi": {
+      "comment": "The app menu's first item: opens the About panel with the app's version, copyright and license",
+      "extractionState": "manual"
+    },
+    "License": {
+      "comment": "The About panel, below the copyright: a link to the app's license in its repository",
+      "extractionState": "manual"
+    },
     "Quit Pi": {
       "comment": "The app menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question",
       "extractionState": "manual"
