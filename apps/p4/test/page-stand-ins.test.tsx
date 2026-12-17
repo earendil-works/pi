@@ -755,7 +755,7 @@ describe("page stand-ins: components, kinds, languages", () => {
 	});
 
 	it("records a component's error", async () => {
-		page = await pageStandIns({ tree: TREE }, context);
+		page = await pageStandIns({ tree: TREE, expectErrors: "the component throws" }, context);
 		function Broken(): never {
 			throw new Error("broken on purpose");
 		}

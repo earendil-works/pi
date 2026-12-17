@@ -108,6 +108,10 @@ hooks, module state and globals are one. So a stand-in file:
   page left open (every case closes its page, as "Closing" says);
 - never counts on loading a module first (the register loads React DOM with the first window, for every file).
 
+A grouped case that times out prints the waits it began as one run alone does (the waits' hooks install in a
+`--test-isolation=none` process too, `case-waits.ts` `isTestFile`), and its waits end with it: none polls on into the
+next file's cases ("Waits", `test/timed-out.test.ts` "a grouped run of page stand-ins").
+
 **Other suites in a gate.** Chord's suite (on Node 24, and its node, surfaces and store tests again on Node 26) runs
 only when the change touches `packages/chord`, a workspace package Chord depends on (its `package.json`'s
 dependencies, followed through theirs: today pi-schema and pi-telemetry) or the lockfile: `node
@@ -535,7 +539,9 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
   `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the
   page unmounts). A test that warns on purpose says why: `pageStandIns({ …, allowWarnings: "<why>" })`, its warnings
-  then in `warnings` alone.
+  then in `warnings` alone. One that crashes a view on purpose (React reports an error: uncaught, or caught by an
+  error boundary, as chrome's view boundary does) says why too: `pageStandIns({ …, expectErrors: "<why>" })`, else
+  its waits fail at the crash ("Waits"); the error stays in `errors` for it to read.
 - **Closing:** `close` ends the recorded history first (nothing the close does moves it: a sheet released at the
   unmount, a traversal under way), unmounts the page and releases every reference it held (nothing lingers on a
   timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
@@ -546,12 +552,20 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   forgotten, unlike `within`'s, which stay), named as `within` names its waits: each by its line in the test file and
   that line's source (a wrapped call's next lines too; a helper's wait with its callers' lines: `at x.test.tsx:14: const
   shows = … \n from x.test.tsx:231: await shows('[data-suggestion="X now"]');`), user-event's calls among them (they run
-  through the same wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`; such a wait
-  runs on until the file ends, as `--test-force-exit` ends it). First among them what the case's page reported so far
+  through the same wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`). First among
+  them what the case's page reported so far
   (`errors`, each in one line: once the case failed, its teardown's check of them is not reported), for the page the
   case started or rendered on (one opened in a `beforeEach` too). A case gives its page to its teardown as soon as it
   has it, before rendering or waiting, so a first render that throws still closes the page and its error shows in
-  `errors`. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand
+  `errors`. A wait fails at once once React reported an error on a page of its case (uncaught, or caught by an error
+  boundary: a view that crashed draws nothing the wait could find, so it would only wait out the 120 s), at its start
+  or while it waits, naming the error and the wait (`pageStandIns: a view crashed (React reported an error), so the wait
+  fails at once: TypeError: …`), unless the page has `expectErrors`; a host's error or a `console.error` (a failed hold
+  the page says why about) fails no wait. And a wait ends with its case, however the case ended (a timeout, a failure
+  beside a wait it didn't await, a pass): Testing Library can't stop a wait, so the stand-ins fire its own deadline's
+  timer then (`src/api/v1/testing/page/waits.ts`); a wait the case's code begins after its timeout fails at once. Left
+  polling the document, a wait would answer the next case's page and run the ended case's code on there, failing that
+  case too. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand
   ("Footguns", "An element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs
   that failure too.
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the

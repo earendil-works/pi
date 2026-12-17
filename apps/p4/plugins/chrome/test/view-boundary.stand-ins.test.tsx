@@ -19,7 +19,10 @@ afterEach(async () => {
 
 describe("the view's boundary on stand-ins", () => {
 	it("shows a view's error in its place, keeps the bar, and starts afresh at another address", async () => {
-		const p = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.throws` }, context);
+		const p = await chromeStandIns(
+			{ address: `/w/${PI}/${A}?view=p4-test-app.throws`, expectErrors: "the test app's view throws" },
+			context,
+		);
 		page = p;
 		await waitFor(() => assert.ok(document.querySelector("[data-view-error]") !== null, "the view's error"));
 		assert.ok(document.querySelector("[data-top-bar]") !== null, "the bar kept");
@@ -40,7 +43,10 @@ describe("the view's boundary on stand-ins", () => {
 	});
 
 	it("insets an app's failed view, its items gone, the account kept, until it renders again", async () => {
-		const p = await chromeStandIns({ address: `/-/fine?app=${TestFilledApp}` }, context);
+		const p = await chromeStandIns(
+			{ address: `/-/fine?app=${TestFilledApp}`, expectErrors: "the app's view throws at /-/throws" },
+			context,
+		);
 		page = p;
 		const inset = () => document.querySelector<HTMLElement>("[data-frame]")?.dataset.inset;
 		await waitFor(() =>

@@ -172,7 +172,10 @@ describe("the modal route host", () => {
 	});
 
 	it("shows a modal route's failure in a frame its close button closes, the page under it going on", async () => {
-		const page = await chromeStandIns({ address: `${APP_PAGE}&modal=${THROWS}`, facets: [modalRoutes] }, context);
+		const page = await chromeStandIns(
+			{ address: `${APP_PAGE}&modal=${THROWS}`, facets: [modalRoutes], expectErrors: "the modal route throws" },
+			context,
+		);
 		await drawn("[data-sheet-frame] [data-view-error]");
 		await drawn("[data-app] [data-items]");
 		await page.user.click(document.querySelector<HTMLElement>("[data-sheet-close]")!);
@@ -186,7 +189,10 @@ describe("the modal route host", () => {
 	// Review round 2 (A.6): a piece's parse ran outside the modal route's boundary.
 	it("keeps its piece's parse in its boundary: its failure in the frame, the page going on; another piece tries again", async () => {
 		const at = (piece: string) => `${APP_PAGE}&modal=${PARSE_THROWS}/${piece}`;
-		const page = await chromeStandIns({ address: at("bad"), facets: [modalRoutes] }, context);
+		const page = await chromeStandIns(
+			{ address: at("bad"), facets: [modalRoutes], expectErrors: "the bad piece's parse throws" },
+			context,
+		);
 		await drawn("[data-sheet-frame] [data-view-error]");
 		await drawn("[data-app] [data-items]");
 		navigate(at("good"));

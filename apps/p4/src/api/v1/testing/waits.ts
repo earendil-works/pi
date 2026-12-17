@@ -6,8 +6,11 @@ import { afterEach, beforeEach, type TestContext } from "node:test";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { CaseWaits, isTestFile } from "./case-waits.ts";
 
-/** A wait a case began: what names it, and what ends it once the case timed out. */
-type Begun = { readonly what: () => string; readonly end: AbortController };
+/**
+ * A wait a case began: what names it, and what ends it once the case timed out; `withCase`, one that ends at any end of
+ * its case (Testing Library's on page stand-ins: one still under way would poll the next case's page).
+ */
+type Begun = { readonly what: () => string; readonly end: AbortController; readonly withCase?: boolean };
 
 /**
  * The waits each running case began, in order: `within`'s and `eventually`'s alike, settled or not; Testing Library's
@@ -15,7 +18,8 @@ type Begun = { readonly what: () => string; readonly end: AbortController };
  */
 const begun = new CaseWaits<Begun>();
 
-// A case that timed out prints the waits its body began (its own, `case-waits.ts`), and those still under way end.
+// A case that timed out prints the waits its body began (its own, `case-waits.ts`), and those still under way end; at any
+// other end only the waits that end with their case (`pending`'s) do.
 // A case's signal aborts when it ended: a timeout's before the case's afterEach hooks, any other end after them, so the
 // print happens at the abort when this file's afterEach, which forgets the case's waits, has not run yet. It runs after a
 // suite's own afterEach, and one that fails skips it: a case that passed and whose teardown failed prints its waits too.
@@ -38,7 +42,8 @@ if (isTestFile()) {
 		);
 	});
 	afterEach((context) => {
-		begun.end(context as TestContext);
+		for (const { what, end, withCase } of begun.end(context as TestContext))
+			if (withCase === true) end.abort(new Error(`${what()}: the case ended`));
 	});
 }
 
@@ -55,17 +60,22 @@ export function within(what: string, context: Context): Context {
  * waits it began, and the answered signal aborts then. Outside a case's body the wait is not kept.
  */
 export function begin(what: () => string): AbortSignal {
-	return pending(what).signal;
+	const end = new AbortController();
+	begun.current()?.add({ what, end });
+	return end.signal;
 }
 
 /**
  * Keeps a wait the running case begins, as `begin` does, until `settle` forgets it (a wait that answered, kept no
- * longer: a case that times out prints only what it still waits for).
+ * longer: a case that times out prints only what it still waits for). Its signal aborts at any end of the case, and at
+ * once for a wait begun by a case that ended already (its body going on after its timeout): none goes on into the next
+ * case.
  */
 export function pending(what: () => string): { readonly signal: AbortSignal; settle(): void } {
 	const end = new AbortController();
+	if (begun.ended()) end.abort(new Error(`${what()}: begun after its case ended`));
 	const waits = begun.current();
-	const wait = { what, end };
+	const wait = { what, end, withCase: true };
 	waits?.add(wait);
 	return { signal: end.signal, settle: () => void waits?.delete(wait) };
 }
