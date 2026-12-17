@@ -1,9 +1,8 @@
 // What the transcript's page tests read in the page, installed before its document loads: the renders of each row
 // (React's DevTools hook: a commit's fibers that are new in its tree and performed work, under each row's `RowView`,
 // counted per row key: React's Profiler reports nothing in a production build), the frames drawn, the
-// `ResizeObserver` callbacks about rows, the page's visibility as a test sets it, and Safari's missing
-// `overflow-anchor` (the list's hand-held path). And the scroller's state, a wheel turn and the rows drawn, and the
-// reader's moves the page tests and the transcript bench (`bench/transcript.ts`) share: leaving the end, loading the
+// `ResizeObserver` callbacks about rows, and the page's visibility as a test sets it. And the scroller's state, a wheel
+// turn and the rows drawn, and the reader's moves the page tests and the transcript bench (`bench/transcript.ts`) share: leaving the end, loading the
 // whole conversation; each phase bounded, so a failed precondition throws instead of looping.
 
 import type { Browser } from "@earendil-works/p4/v1/testing";
@@ -92,12 +91,6 @@ export const VISIBILITY = `(() => {
 	let state = "visible";
 	Object.defineProperty(document, "visibilityState", { get: () => state, configurable: true });
 	window.setVisibility = (next) => { state = next; document.dispatchEvent(new Event("visibilitychange")); };
-})();`;
-
-/** Safari: no \`overflow-anchor\`, so the list keeps its first visible row by hand. */
-export const NO_OVERFLOW_ANCHOR = `(() => {
-	const supports = CSS.supports.bind(CSS);
-	CSS.supports = (...args) => (args[0] === "overflow-anchor" ? false : supports(...args));
 })();`;
 
 /** Installs `source` before every next document of the page; its id, to remove it. */

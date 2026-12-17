@@ -284,6 +284,42 @@ it("Back resumes a pending reveal over the chrome's restore to the end", async (
 	}
 });
 
+// The list review (Astra, finding 7): a reader scrolling while the message is on its way takes the list; the message
+// arriving after doesn't take it from them.
+for (const input of ["a wheel", "a key"] as const)
+	it(`the reader scrolling (${input}) while a revealed message loads keeps the list where they scrolled it`, async () => {
+		const pending = Promise.withResolvers<void>();
+		let target: EntryId | undefined;
+		const w = await fixture(async (query) => {
+			if (query.maxEntry === target || query.minEntry === target) await pending.promise;
+		});
+		try {
+			target = w.first;
+			function AddressedTranscript() {
+				const route = useRoute();
+				const reveal = route.kind === "home" && route.piece[0] === "message" ? w.first : undefined;
+				return <Transcript session={SESSION} conversation={ROOT_CONVERSATION} revealEntry={reveal} />;
+			}
+			w.page.render(<AddressedTranscript />);
+			const element = await scroller();
+			Object.defineProperty(element, "scrollHeight", { value: 2400 });
+			navigate("/-/message");
+			await w.page.screen.findByText("Finding message…");
+			if (input === "a wheel") fireEvent.wheel(element, { deltaY: -120 });
+			else fireEvent.keyDown(element, { key: "PageUp" });
+			element.scrollTop = 900;
+			fireEvent.scroll(element);
+			pending.resolve();
+			await waitFor(() => assert.ok(document.querySelector(`[data-reveal-entry="${target}"]`)));
+			// A reveal would steer in the next frames: the message takes no position.
+			for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+			assert.equal(element.scrollTop, 900, "where the reader scrolled it");
+		} finally {
+			pending.resolve();
+			await w.close(context);
+		}
+	});
+
 it("retries a transient read and shows unavailable for a committed entry with no message row", async () => {
 	let offline = true;
 	const w = await fixture(async () => {

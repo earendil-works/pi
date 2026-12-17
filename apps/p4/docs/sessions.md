@@ -393,9 +393,10 @@ edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"),
 in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
 the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
-press and a release once there. Rows changing above the reader keep the first visible row in place: the browser's
-anchor, else by hand (Safari, and Chromium at the first pixel, where it keeps none). By hand, a correction is a
-transform while a finger is down or a wheel's scroll goes on (its momentum too), written to the position at rest: Safari
+press and a release once there. Rows changing above the reader keep the first visible row in place, by the list's own hand in every browser
+(`overflow-anchor: none`: Chromium's anchoring keeps no row after a jump into rows not drawn yet). Under the reader's
+gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going), a correction is a transform of the
+rows, written to the position once the scroll settles, or at once near the edge it would push the rows past: Safari
 scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step. The first row (the edge)
 is never the anchor: it stays first as an earlier page arrives below it, and a reader kept by it at the top would be
 carried page by page to the conversation's start.

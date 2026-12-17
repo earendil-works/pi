@@ -1,7 +1,7 @@
-// The transcript's virtual list (`list/virtual-list.tsx`) on page stand-ins: what only its life shows. A scroll queues
-// the rows' placing for the next frame; the list unmounting cancels it, so a frame the browser holds back (a suspended
-// frame queue) keeps nothing of the list: not its props, nor what they close over (after an apply of plugins, the code
-// of the generation it was rendered by). Scrolling, geometry and paint stay in the browser: `transcript-view.test.ts`.
+// The transcript's virtual list (`list/virtual-list.tsx`) on page stand-ins: what only its life shows. A scroll places
+// the rows at once, queueing no frame, so a frame the browser holds back (a suspended frame queue) keeps nothing of the
+// list once it unmounted: not its props, nor what they close over (after an apply of plugins, the code of the
+// generation it was rendered by). Scrolling, geometry and paint stay in the browser: `transcript-view.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -61,8 +61,9 @@ describe("the transcript's virtual list", () => {
 		page = undefined;
 	});
 
-	// A held `place` frame reads the props through `latest`, keeping the transcript's render scope and its tool cards.
-	it("cancels a queued placing frame as it unmounts, keeping nothing of its props", async () => {
+	// A held frame of the list's would read the props through `latest`, keeping the transcript's render scope and its
+	// tool cards.
+	it("queues no frame for a scroll, and keeps nothing of its props once unmounted", async () => {
 		const standIns = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
 			context,
@@ -94,12 +95,11 @@ describe("the transcript's virtual list", () => {
 			document.querySelector("[data-transcript-scroller]")!.dispatchEvent(new window.Event("scroll")),
 		);
 		restore = frames.restore;
-		assert.equal(frames.held.size, 1, "the scroll queued the placing");
+		assert.equal(frames.held.size, 0, "the scroll placed the rows at once");
 		standIns.render(null);
 		await waitFor(() =>
 			assert.ok(document.querySelector("[data-transcript-scroller]") === null, "the list unmounted"),
 		);
-		assert.equal(frames.held.size, 0, "the unmount cancelled the queued frame");
 		// React's own leftovers of the tree it replaced (the root's previous tree, the last event's target) go with its
 		// next commit and the next event, as on a page after an apply: the remount, then the reader's next input.
 		standIns.render(<button data-next="" type="button" />);
