@@ -1,0 +1,175 @@
+/* The Coding Inbox's reading column, shared by its sheet and route. */
+.route {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
+}
+
+.body {
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	overflow-wrap: anywhere;
+}
+
+.routeTitle {
+	margin-block-end: var(--semantic-dimension-space-gap-large);
+}
+
+.list,
+.detail,
+.form,
+.detailHeader {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.listHeader,
+.requester {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.listLabel {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+.feedback {
+	inline-size: 100%;
+}
+
+.list > button,
+.back {
+	justify-self: start;
+}
+
+.rows {
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows > li:not(:last-child) {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.place {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.rows > li + li > .place {
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: start;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
+.agentIcon {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.agentIcon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.back:dir(rtl) svg {
+	transform: scaleX(-1);
+}
+
+.askerCopy {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.row .askerCopy {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.preview,
+.requestContext,
+.age {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.preview {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.age {
+	font: var(--semantic-typography-ui-tertiary);
+	max-inline-size: 10ch;
+	text-align: end;
+}
+
+.detailTitle {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.detailTitle > h2 {
+	flex: 1 1 13rem;
+}
+
+.reason {
+	white-space: pre-wrap;
+}
+
+.answerField {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.choice {
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.answerActions {
+	display: flex;
+	justify-content: flex-end;
+}

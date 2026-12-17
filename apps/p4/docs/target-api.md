@@ -4930,7 +4930,11 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   The receipt is `{ request, status }`, where `status` is `"open"` or the stored outcome.
 - **Read.** `RequestInbox` (`/v1`) serves the signed-in person. `page` lists stored open or closed memberships, including
   observers and people who already replied. `count` is narrower: eligible, unanswered, unexpired requests that the
-  person can still answer. A request whose form or existing replies can't be read isn't actionable. An unprocessed
+  person can still answer. `actionablePage({ after?, limit })` lists those same requests newest first. It returns
+  `{ rows, next? }`, with `next` present only if another actionable request follows the last row. Both paging methods
+  accept limits from 1 to 100. The version 2 `RequestInbox` also serves version 1 holders with the same `page`, `count`
+  and `revision`. An actionable request needs a readable form and saved replies, including an available resolver if
+  its frozen rule is custom. A settled request keeps its historical result after its resolver is removed. An unprocessed
   expiry does not move a row to the closed page. `revision` changes when rows,
   registered types, or access change. A conversation link, when present, requires transcript read; that permission is
   separate from authority to answer in the workspace. Hold `Request({ request })` for `read({})`, which uses the same
@@ -4945,7 +4949,11 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
   writes pause during a restore and catch up when the store is live.
 
-Worker raise, delivery and waiting, session request reads, the Inbox UI, and requests that complete a Make flow are
+Coding's Inbox shows **Waiting for me** and lets the signed-in person answer the built-in Question. The rail badge
+follows `count`. The desktop opens a sheet and the phone opens a Coding route from the rail drawer. The server
+decides whether the question is open. The device deadline prompts a fresh read, and a text draft
+stays editable while the same admission refreshes. Other actionable types are readable from this Inbox. Worker raise,
+delivery and waiting, session request reads, and requests that complete a Make flow are
 later work in [ERNDL-1280](https://linear.app/earendil/issue/ERNDL-1280). A Make request must bind completion to the
 stored workspace and type, check Make authority again at the committing turn, and allow only one completion.
 
@@ -7196,8 +7204,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   it is a resizable sidebar from the main area's top, below the window's title bar (18rem by default, Elanor's
   `Sidebar`); its collapse control (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while
   collapsed) starts its foot, the same element in both states; ⌘K's Show sidebar and Hide sidebar do the same.
-  Collapsed, it is a narrow rail keeping the open sidebar's inset: ⚙ above the expand control, which stays where it was
-  at the foot's bottom start, each named in a tooltip at its inline end (no things switch: no list to fill); the list
+  Collapsed, it is a narrow rail keeping the open sidebar's inset. Inbox sits above Settings and the expand control,
+  which stays at the foot's bottom start, each named in a tooltip at its inline end (no things switch: no list to fill); the list
   hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds, folds and scroll position), so the
   main area takes the width; it collapses and opens at once, never animated, no history step, and the focus stays on the
   control. When expanded its border resizes by drag or arrow keys; reopening restores the width kept per person on this
@@ -8134,7 +8142,7 @@ The pieces of the built-in views:
 
 | View or app | Its segments | Then |
 |---|---|---|
-| the coding app (`pi.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings`); after `~side/<part>` or `~thing/<thing>`, that view's piece |
+| the coding app (`pi.coding.app`) | `~inbox` opens the Inbox list and `~inbox/<request>` opens a request (section 13). `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or the Inbox list or detail); after `~side/<part>` or `~thing/<thing>`, that view's piece |
 | a session's view (`pi.transcript.session`) | its focused pane: none (the transcript), or a thing's id ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned) | that pane's view's piece |
 
 **A session's panes** ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned; today

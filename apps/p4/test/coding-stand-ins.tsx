@@ -17,6 +17,7 @@ import {
 	ordered,
 	type P4Principal,
 	type PluginFacet,
+	RequestInbox,
 	type SessionId,
 	sessionOf,
 	type ThingId,
@@ -165,6 +166,20 @@ function quiet(status: StandInValue<PluginsStatus>): readonly StandIn[] {
 	];
 }
 
+const EMPTY_INBOX: StandIn = {
+	serve: (host) =>
+		host.serve(
+			RequestInbox,
+			() => ({
+				revision: constant(""),
+				count: async () => 0,
+				page: async () => ({ rows: [] }),
+				actionablePage: async () => ({ rows: [] }),
+			}),
+			{ admit: () => constant(allow({})) },
+		),
+};
+
 /** The address of `path` (Pi down to its workspace) in the coding app. */
 export function at(path: readonly (typeof PI | SessionId)[]): string {
 	return pathTo(path, `?app=${CodingApp}`);
@@ -220,6 +235,8 @@ export async function codingStandIns(
 		readonly builtIns?: readonly string[];
 		/** What the owner's plugins say (`ControlPlugins.status`): by default nothing changed. */
 		readonly pluginsStatus?: StandInValue<PluginsStatus>;
+		/** The Inbox's own server object, empty unless the case supplies it. */
+		readonly requestInbox?: StandIn;
 	},
 	context: Context,
 ): Promise<PageStandIns> {
@@ -232,6 +249,7 @@ export async function codingStandIns(
 				...(options.agents ?? agentsStandIn(agentSessions(world, options.conversations ?? []))).standIns,
 				thingPlaces(world),
 				...quiet(options.pluginsStatus ?? standInValue<PluginsStatus>({ kind: "none" })),
+				options.requestInbox ?? EMPTY_INBOX,
 				...(options.conversations ?? []).map(({ standIn }) => standIn),
 				...(options.serve ?? []),
 			],

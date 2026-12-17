@@ -104,6 +104,7 @@ import {
 	RequestId,
 	RequestInboxFields,
 	RequestOutcome,
+	RequestPageFields,
 	RequestValue,
 	RequestWhy,
 	ServerRequestFields,
@@ -477,7 +478,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
 	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
 	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
-	version: 25,
+	// 26: the actionable Inbox page.
+	version: 26,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -813,6 +815,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/** Removes one committed record (its owner's, of its thing). Safe to repeat. */
 		removeRecord: method(ThingRecordRow),
 		inboxPage: method(obj({ ...RequestInboxFields, person: PersonId }), StoredRequestPage),
+		inboxActionablePage: method(obj({ ...RequestPageFields, person: PersonId }), StoredRequestPage),
 		inboxCount: method(obj({ person: PersonId }), int()),
 		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
 		requestAccessRevision: str(),

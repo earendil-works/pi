@@ -998,6 +998,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			...requests.queries(self),
 			requestAccessRevision: self.derive([requestAccess], ([revision]) => revision),
 			inboxPage: ({ person, ...args }, ctx) => self.tx((tx) => requests.page(tx, person, args), ctx),
+			inboxActionablePage: ({ person, ...args }, ctx) =>
+				self.tx((tx) => requests.actionablePage(tx, person, args), ctx),
 			inboxCount: ({ person }, ctx) => self.tx((tx) => requests.count(tx, person), ctx),
 			raise: async ({ caller, ...args }, ctx) => {
 				if (

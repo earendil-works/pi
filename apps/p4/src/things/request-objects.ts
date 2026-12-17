@@ -10,13 +10,20 @@ import {
 	isChordError,
 	type P4Principal,
 	type SessionId,
+	type Static,
 	type TickName,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { AccessHandles, ThingsStore } from "./contract.server.ts";
 import { sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Request, RequestInbox, type RequestView, type StoredRequestView } from "./request-contract.ts";
+import {
+	Request,
+	RequestInbox,
+	type RequestView,
+	type StoredRequestPage,
+	type StoredRequestView,
+} from "./request-contract.ts";
 
 const NOT_GIVEN = messages.message("notGiven");
 const DENIED = deny("things: the request is not given to this caller", NOT_GIVEN);
@@ -74,23 +81,30 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 					return newest === undefined ? "" : `${newest}:${access}`;
 				}),
 				count: (_args, ctx) => store.inboxCount({ person }, ctx),
-				page: async (args, ctx) => {
-					const { rows, ...page } = await store.inboxPage({ ...args, person }, ctx);
-					const bySession = new Map<SessionId, Promise<boolean>>();
-					const mayRead = (session: SessionId) => {
-						let reading = bySession.get(session);
-						if (reading === undefined) {
-							reading = mayReadTranscript(session, principal, ctx);
-							bySession.set(session, reading);
-						}
-						return reading;
-					};
-					return { ...page, rows: await Promise.all(rows.map((row) => projectRequest(row, mayRead))) };
-				},
+				page: async (args, ctx) => projectPage(await store.inboxPage({ ...args, person }, ctx), principal, ctx),
+				actionablePage: async (args, ctx) =>
+					projectPage(await store.inboxActionablePage({ ...args, person }, ctx), principal, ctx),
 			};
 		},
-		{ admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
+		{ accepts: { 1: {} }, admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
 	);
+}
+
+async function projectPage(
+	{ rows, ...page }: Static<typeof StoredRequestPage>,
+	principal: P4Principal,
+	ctx: Ctx<P4Principal>,
+) {
+	const bySession = new Map<SessionId, Promise<boolean>>();
+	const mayRead = (session: SessionId) => {
+		let reading = bySession.get(session);
+		if (reading === undefined) {
+			reading = mayReadTranscript(session, principal, ctx);
+			bySession.set(session, reading);
+		}
+		return reading;
+	};
+	return { ...page, rows: await Promise.all(rows.map((row) => projectRequest(row, mayRead))) };
 }
 
 async function projectRequest(

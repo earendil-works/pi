@@ -101,6 +101,14 @@ export function defineRequest<const I extends Schema, const A extends Schema, R>
 	// Input was checked by inputAt; its schema is the declaration's I.
 	const ruleOf = (value: JsonValue) =>
 		typeof resolve === "function" ? resolve(value as Static<I>) : (resolve ?? first());
+	const customRuleOf = (value: JsonValue) => {
+		const current = ruleOf(value);
+		if (current.kind !== "custom")
+			throw invalid("args", `${name}: its custom resolver is unavailable`, {
+				message: messages.message("requestNotReadable"),
+			});
+		return current;
+	};
 	const read = (
 		field: "input" | "answer" | "result",
 		schema: Schema,
@@ -152,6 +160,7 @@ export function defineRequest<const I extends Schema, const A extends Schema, R>
 			return rule.kind === "custom" ? { kind: "custom" } : rule;
 		},
 		ruleAt: (value, rule, from) => {
+			if (rule.kind === "custom") customRuleOf(value);
 			if (rule.kind !== "majority" || from === version) return rule;
 			const field = migrate?.majorityField?.(rule.field, from) ?? rule.field;
 			const current = ruleOf(value);
@@ -163,11 +172,7 @@ export function defineRequest<const I extends Schema, const A extends Schema, R>
 		},
 		decide: (value, rule, tally) => {
 			if (rule.kind !== "custom") return resolveRequest(rule, tally);
-			const current = ruleOf(value);
-			if (current.kind !== "custom")
-				throw invalid("args", `${name}: its custom resolver is unavailable`, {
-					message: messages.message("requestNotReadable"),
-				});
+			const current = customRuleOf(value);
 			// Every answer in the tally was read through this declaration's schema.
 			const result = current.decide(tally as RequestTally<Static<A>>);
 			if (result === undefined) return undefined;

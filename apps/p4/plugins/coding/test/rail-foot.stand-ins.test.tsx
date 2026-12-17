@@ -49,6 +49,7 @@ let switched: boolean[] = [];
 
 /** The sidebar's collapse control, stood in: a marked button. */
 const COLLAPSE = <button data-test-collapse="" type="button" />;
+const INBOX = { open: () => {}, count: 0 };
 
 /** The expanded sidebar's frame. */
 const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false, collapse: COLLAPSE };
@@ -64,6 +65,7 @@ function Foot({ frame = SIDEBAR }: { readonly frame?: RailFootProps["frame"] }) 
 	return (
 		<RailFoot
 			closeGlobal={open ? () => redirect(START) : undefined}
+			inbox={INBOX}
 			setShowThings={(on) => {
 				switched.push(on);
 				setShowThings(on);
@@ -112,16 +114,22 @@ function thingsSwitch(): HTMLElement | null {
 	return document.querySelector("[data-coding-rail-foot] [data-coding-things-switch]");
 }
 
-/** The foot's controls in order: the collapse control, the things switch, ⚙. */
+function inboxEntry(): HTMLElement | null {
+	return document.querySelector("[data-coding-rail-foot] [data-coding-inbox-entry]");
+}
+
+/** The foot's controls in order. */
 function controls(): string[] {
 	return [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot] > *")].map((e) =>
 		e.dataset.testCollapse !== undefined
 			? "collapse"
 			: e.dataset.codingThingsSwitch !== undefined
 				? "things"
-				: e.dataset.codingPiSettings !== undefined
-					? "⚙"
-					: e.outerHTML.slice(0, 60),
+				: e.dataset.codingInboxEntry !== undefined
+					? "inbox"
+					: e.dataset.codingPiSettings !== undefined
+						? "⚙"
+						: e.outerHTML.slice(0, 60),
 	);
 }
 
@@ -136,7 +144,7 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);
+		assert.deepEqual(controls(), ["collapse", "things", "inbox", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account: the title bar has it");
 		assert.deepEqual(page.errors, []);
 	});
@@ -166,7 +174,7 @@ describe("the rail's foot", () => {
 		await page.user.click(await page.screen.findByText("Drawer"));
 		await waitFor(() => assert.ok(gear() !== null, "the foot drawn in the drawer"));
 		assert.equal(page.history.index, start + 1, "the drawer is one entry");
-		assert.deepEqual(controls(), ["things", "⚙"]);
+		assert.deepEqual(controls(), ["things", "inbox", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account");
 		const before = page.log.moves.length;
 		await page.user.click(gear()!);
@@ -179,7 +187,8 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP, "inert");
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(thingsSwitch() !== null, "the foot drawn"));
-		assert.deepEqual(controls(), ["collapse", "things"]);
+		assert.deepEqual(controls(), ["collapse", "things", "inbox"]);
+		assert.equal(inboxEntry()?.getAttribute("aria-label"), "Inbox, 0 requests waiting");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -188,7 +197,8 @@ describe("the rail's foot", () => {
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		const toggle = thingsSwitch()!;
-		assert.ok(toggle.nextElementSibling === gear(), "the switch right before ⚙");
+		assert.ok(toggle.nextElementSibling === inboxEntry(), "the switch right before Inbox");
+		assert.ok(inboxEntry()?.nextElementSibling === gear(), "Inbox right before ⚙");
 		assert.equal(toggle.dataset.codingThingsSwitch, "off");
 		assert.equal(toggle.getAttribute("aria-pressed"), "false");
 		assert.equal(toggle.getAttribute("aria-label"), "Show things");
@@ -220,7 +230,7 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot frame={{ kind: "sidebar", collapsed: true, collapse: COLLAPSE }} />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.deepEqual(controls(), ["⚙", "collapse"]);
+		assert.deepEqual(controls(), ["inbox", "⚙", "collapse"]);
 		assert.deepEqual(page.errors, []);
 	});
 });

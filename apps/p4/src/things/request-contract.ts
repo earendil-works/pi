@@ -4,6 +4,7 @@ import {
 	arr,
 	type Brand,
 	bool,
+	evolve,
 	int,
 	lit,
 	MessageSchema,
@@ -165,11 +166,12 @@ export type StoredRequestView = Static<typeof StoredRequestView>;
 /** The store's page, before the serving object checks conversation links. */
 export const StoredRequestPage = obj({ rows: arr(StoredRequestView), next: opt(RequestId) });
 
-export const RequestInboxFields = { closed: bool(), after: opt(RequestId), limit: int({ min: 1, max: 100 }) };
+export const RequestPageFields = { after: opt(RequestId), limit: int({ min: 1, max: 100 }) };
+export const RequestInboxFields = { closed: bool(), ...RequestPageFields };
 export const RequestInboxPage = obj({ rows: arr(RequestView), next: opt(RequestId) });
 
 /** The signed-in person's Inbox, with separately paged open and closed sections. */
-export const RequestInbox = thingsPlugin.remote("request-inbox", {
+export const RequestInboxV1 = thingsPlugin.remote("request-inbox", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -180,3 +182,8 @@ export const RequestInbox = thingsPlugin.remote("request-inbox", {
 		page: method(obj(RequestInboxFields), RequestInboxPage),
 	},
 });
+
+/** Adds a page with the same actionable membership as count. */
+export const RequestInbox = evolve(RequestInboxV1, (e) =>
+	e.addMethod("actionablePage", obj(RequestPageFields), RequestInboxPage),
+);

@@ -12,8 +12,10 @@ import {
 	gt,
 	inArray,
 	invalid,
+	isNull,
 	lt,
 	NO_TIME,
+	not,
 	obj,
 	type P4Principal,
 	type PartyKey,
@@ -52,8 +54,15 @@ import { type Rung, reaches } from "./rungs.ts";
 
 type RequestRow = RowOf<ColumnsOf<typeof Requests>>;
 type Recipient = RowOf<ColumnsOf<typeof RequestAddressees>>;
+type InterpretedRequest = {
+	readonly input: RequestRow["input"];
+	readonly rule: RequestRow["rule"];
+	readonly description: string;
+	readonly answers?: ReadonlyMap<PersonId, RequestAnswer["answer"]>;
+};
 const InboxArgs = obj(RequestInboxFields);
 type InboxArgs = Static<typeof InboxArgs>;
+type InboxCursor = Omit<InboxArgs, "closed">;
 const RaiseArgs = obj(ServerRequestFields);
 type RaiseArgs = Static<typeof RaiseArgs>;
 
@@ -226,7 +235,7 @@ export class RequestStore {
 			item.person === person ? { ...item, reply, respondedAt: at } : item,
 		);
 		const tally = tallyOf(row, members, type, false);
-		const decision = type.decide(input, type.ruleAt(input, row.rule, row.version), tally);
+		const decision = decideRequest(type, row, input, tally);
 		const outcome = decision === undefined ? null : outcomeOf(request, at, decision, members, tally, this.#reads());
 		tx.update(this.#addressees, { request, person }, { reply, respondedAt: at });
 		this.#record(tx, request, members, outcome);
@@ -288,7 +297,7 @@ export class RequestStore {
 				tally = tallyOf(row, members, type, true);
 				if (row.rule.kind === "custom") {
 					const input = type.inputAt(row.input, row.version);
-					decision = type.decide(input, type.ruleAt(input, row.rule, row.version), tally);
+					decision = type.decide(input, row.rule, tally);
 				}
 			} catch (error) {
 				reportError(`things: request ${row.request} could not migrate or resolve at expiry`, error, ctx);
@@ -369,7 +378,7 @@ export class RequestStore {
 		try {
 			const input = type.inputAt(row.input, row.version);
 			const tally = tallyOf(row, members, type, false);
-			const decision = type.decide(input, type.ruleAt(input, row.rule, row.version), tally);
+			const decision = decideRequest(type, row, input, tally);
 			return decision === undefined ? null : outcomeOf(row.request, at, decision, members, tally, this.#reads());
 		} catch {
 			// An unreadable request still loses the removed people, even if it cannot settle from the surviving replies.
@@ -405,30 +414,57 @@ export class RequestStore {
 		const recipients = query(RequestAddressees).where((r) => and(eq(r.person, person), eq(r.closed, false)));
 		const now = epochNow();
 		let count = 0;
-		for await (const member of tx.rows(this.#addressees, recipients)) {
-			if (!member.eligible || member.reply !== null) continue;
-			const row = await tx.get(this.#rows, { request: member.request });
-			if (
-				row !== undefined &&
-				row.outcome === null &&
-				row.expiresAt > now &&
-				mayAnswer(this.#reads(), row, person)
-			) {
-				const type = await this.#type(tx, row.type);
-				if (type === undefined) continue;
-				// Replies to a request raised at this version cannot need migration.
-				const members = row.version < type.version ? await this.#members(tx, row.request) : undefined;
-				try {
-					type.ruleAt(type.inputAt(row.input, row.version), row.rule, row.version);
-					for (const { eligible, reply } of members ?? [])
-						if (eligible && reply?.kind === "answer") type.answerAt(reply.value, reply.version);
-					count++;
-				} catch {
-					// A request with an unreadable input, rule or reply is not actionable.
-				}
-			}
-		}
+		for await (const member of tx.rows(this.#addressees, recipients))
+			if ((await this.#actionable(tx, member, now)) !== undefined) count++;
 		return count;
+	}
+
+	/** Walks the open memberships until the page is full and another actionable request, if any, is found. */
+	async actionablePage(
+		tx: Tx,
+		person: PersonId,
+		{ after, limit }: InboxCursor,
+	): Promise<Static<typeof StoredRequestPage>> {
+		const recipients = query(RequestAddressees)
+			.where((r) =>
+				and(eq(r.person, person), eq(r.closed, false), ...(after === undefined ? [] : [lt(r.request, after)])),
+			)
+			.orderBy((r) => r.request, "desc");
+		const now = epochNow();
+		const rows: StoredRequestView[] = [];
+		for await (const member of tx.rows(this.#addressees, recipients)) {
+			const item = await this.#actionable(tx, member, now);
+			if (item === undefined) continue;
+			if (rows.length === limit) return { rows, next: rows.at(-1)!.request };
+			const { row, type, form } = item;
+			const members = (await this.#members(tx, row.request)).filter(({ eligible }) => eligible);
+			rows.push(this.#project(row, member, members, type, form, now));
+		}
+		return { rows };
+	}
+
+	async #actionable(tx: Tx, member: Recipient, now: EpochMs) {
+		if (!member.eligible || member.reply !== null) return undefined;
+		const row = await tx.get(this.#rows, { request: member.request });
+		if (
+			row === undefined ||
+			row.outcome !== null ||
+			row.expiresAt <= now ||
+			!mayAnswer(this.#reads(), row, member.person)
+		)
+			return undefined;
+		const type = await this.#type(tx, row.type);
+		if (type === undefined) return undefined;
+		// Every saved reply is stamped in the same write. Only candidates from an older form need their replies checked.
+		const form = await interpretRequest(row, type, () =>
+			tx.rows(
+				this.#addressees,
+				query(RequestAddressees).where((r) =>
+					and(eq(r.request, row.request), eq(r.eligible, true), not(isNull(r.respondedAt))),
+				),
+			),
+		);
+		return form === undefined ? undefined : { row, type, form };
 	}
 
 	async #type(tx: Tx, name: string): Promise<RequestType | undefined> {
@@ -439,40 +475,39 @@ export class RequestStore {
 
 	async #view(tx: Tx, row: RequestRow, member: Recipient): Promise<StoredRequestView | undefined> {
 		const { person } = member;
+		const requester = row.by.kind === "person" && row.by.person === person;
+		if (!member.eligible && !requester && row.outcome?.kind !== "closed") {
+			const { rules } = this.#reads();
+			if (!rules.presentAt(row.workspace, rules.who({ kind: "person", person }))) return undefined;
+		}
+
+		const type = await this.#type(tx, row.type);
+		const members = (await this.#members(tx, row.request)).filter(({ eligible }) => eligible);
+		const form = await interpretRequest(row, type, () => members);
+		return this.#project(row, member, members, type, form, epochNow());
+	}
+
+	#project(
+		row: RequestRow,
+		member: Recipient,
+		members: readonly Recipient[],
+		type: RequestType | undefined,
+		form: InterpretedRequest | undefined,
+		now: EpochMs,
+	): StoredRequestView {
+		const { person } = member;
 		const reads = this.#reads();
 		const who = reads.rules.who({ kind: "person", person });
 		const requester = row.by.kind === "person" && row.by.person === person;
 		const seesPlace = reads.rules.presentAt(row.workspace, who);
-		if (!member.eligible && !requester && !seesPlace && row.outcome?.kind !== "closed") return undefined;
-
-		const type = await this.#type(tx, row.type);
-		const members = (await this.#members(tx, row.request)).filter(({ eligible }) => eligible);
-		let input = row.input;
-		let rule = row.rule;
-		let description = row.type;
-		let available = false;
-		let answers: RequestAnswer[] | undefined;
-		if (type !== undefined) {
-			try {
-				const current = type.inputAt(row.input, row.version);
-				const currentRule = type.ruleAt(current, row.rule, row.version);
-				const described = type.describeInput(current);
-				answers = answersOf(reads, members, type);
-				input = current;
-				rule = currentRule;
-				description = described;
-				available = true;
-			} catch {
-				// A failed migration leaves the stored values readable under their original visibility policy.
-			}
-		}
-		answers ??= answersOf(reads, members);
+		const available = form !== undefined;
+		const answers = answersOf(reads, members, form?.answers);
 		const youAnswered = member.reply !== null;
 		const publicTally =
 			requester ||
 			(member.eligible &&
 				(row.closedAt !== NO_TIME || row.tally === "always" || (row.tally === "after-answer" && youAnswered)));
-		const open = row.outcome === null && row.expiresAt > epochNow();
+		const open = row.outcome === null && row.expiresAt > now;
 		const outcome =
 			row.outcome === null
 				? null
@@ -510,11 +545,11 @@ export class RequestStore {
 							: `${sessionLine.name}'s agent`
 						: "Plugin",
 			why: row.why,
-			input,
-			description,
+			input: form === undefined ? row.input : form.input,
+			description: form?.description ?? row.type,
 			...(type?.title === undefined ? {} : { title: type.title }),
 			...(type?.waiting === undefined ? {} : { waiting: type.waiting }),
-			rule,
+			rule: form?.rule ?? row.rule,
 			atLeast: row.atLeast,
 			raisedAt: row.raisedAt,
 			expiresAt: row.expiresAt,
@@ -730,22 +765,62 @@ function forgetResponses(outcome: RequestOutcome, removed: ReadonlySet<PersonId>
 	return null;
 }
 
-function answersOf(reads: ListReads, members: readonly Recipient[], type?: RequestType): RequestAnswer[] {
-	return members.flatMap(({ person, reply, respondedAt }) =>
-		reply === null
-			? []
-			: [
-					{
-						person,
-						name: reads.c.persons.get({ person })?.name ?? "Person",
-						...(respondedAt === undefined ? {} : { at: respondedAt }),
-						answer:
-							reply.kind === "decline"
-								? null
-								: type === undefined
-									? reply.value
-									: type.answerAt(reply.value, reply.version),
-					},
-				],
-	);
+/** Use the frozen rule to settle. The declaration checks and invokes a custom resolver in the same call. */
+function decideRequest(type: RequestType, row: RequestRow, input: RequestRow["input"], tally: RequestTally) {
+	const rule = row.rule.kind === "custom" ? row.rule : type.ruleAt(input, row.rule, row.version);
+	return type.decide(input, rule, tally);
+}
+
+/** Compatibility is checked without projecting names, outcomes or the asker's conversation. */
+async function interpretRequest(
+	row: RequestRow,
+	type: RequestType | undefined,
+	replies: () => AsyncIterable<Recipient> | readonly Recipient[],
+): Promise<InterpretedRequest | undefined> {
+	if (type === undefined) return undefined;
+	let form: InterpretedRequest;
+	try {
+		const input = type.inputAt(row.input, row.version);
+		// A historical custom outcome remains readable after the function that decided it goes away.
+		const rule =
+			row.outcome !== null && row.rule.kind === "custom" ? row.rule : type.ruleAt(input, row.rule, row.version);
+		form = { input, rule, description: type.describeInput(input) };
+	} catch {
+		// An unreadable form leaves the stored values under their original visibility policy.
+		return undefined;
+	}
+	if (row.version === type.version) return form;
+	let answers: Map<PersonId, RequestAnswer["answer"]> | undefined;
+	for await (const { person, reply } of replies()) {
+		if (reply?.kind !== "answer" || reply.version === type.version) continue;
+		try {
+			const answer = type.answerAt(reply.value, reply.version);
+			if (answer !== reply.value) {
+				answers ??= new Map();
+				answers.set(person, answer);
+			}
+		} catch {
+			return undefined;
+		}
+	}
+	return answers === undefined ? form : { ...form, answers };
+}
+
+function answersOf(
+	reads: ListReads,
+	members: readonly Recipient[],
+	interpreted?: ReadonlyMap<PersonId, RequestAnswer["answer"]>,
+): RequestAnswer[] {
+	return members.flatMap(({ person, reply, respondedAt }) => {
+		if (reply === null) return [];
+		const answer = interpreted?.get(person);
+		return [
+			{
+				person,
+				name: reads.c.persons.get({ person })?.name ?? "Person",
+				...(respondedAt === undefined ? {} : { at: respondedAt }),
+				answer: reply.kind === "decline" ? null : answer === undefined ? reply.value : answer,
+			},
+		];
+	});
 }

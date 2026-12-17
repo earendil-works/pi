@@ -8492,12 +8492,40 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Missing expected rejection",
 	},
 	{
-		rule: "Inbox counts only eligible people who have not replied",
+		rule: "The actionable Inbox only includes eligible people who have not replied",
 		file: "src/things/request-store.ts",
-		find: "if (!member.eligible || member.reply !== null) continue;",
-		replace: "if (!member.eligible) continue;",
+		find: "if (!member.eligible || member.reply !== null) return undefined;",
+		replace: "if (!member.eligible) return undefined;",
 		tests: ["test/things/request-inbox.test.ts"],
 		fails: "only the unanswered eligible row is actionable",
+	},
+	{
+		rule: "The actionable Inbox cursor requires another eligible row",
+		file: "src/things/request-store.ts",
+		find: `			const item = await this.#actionable(tx, member, now);
+			if (item === undefined) continue;
+			if (rows.length === limit) return { rows, next: rows.at(-1)!.request };`,
+		replace: `			if (rows.length === limit) return { rows, next: rows.at(-1)!.request };
+			const item = await this.#actionable(tx, member, now);
+			if (item === undefined) continue;`,
+		tests: ["test/things/request-inbox.test.ts"],
+		fails: "the cursor needs another actionable row",
+	},
+	{
+		rule: "An open custom request needs its registered resolver to be actionable",
+		file: "src/things/request-type.ts",
+		find: '\t\t\tif (rule.kind === "custom") customRuleOf(value);\n',
+		replace: "",
+		tests: ["test/things/request-inbox.test.ts"],
+		fails: "the removed resolver excludes the old request from count",
+	},
+	{
+		rule: "Inbox count reads saved replies only when the form version needs migration",
+		file: "src/things/request-store.ts",
+		find: "\tif (row.version === type.version) return form;\n",
+		replace: "",
+		tests: ["test/things/request-inbox.test.ts"],
+		fails: "a current reply does not add recipient reads to count",
 	},
 	{
 		rule: "Inbox applies tally visibility to individual replies",

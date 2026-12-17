@@ -42,9 +42,11 @@ function foot(): string[] {
 			? "collapse"
 			: e.dataset.codingThingsSwitch !== undefined
 				? "things"
-				: e.dataset.codingPiSettings !== undefined
-					? "⚙"
-					: e.outerHTML.slice(0, 60),
+				: e.dataset.codingInboxEntry !== undefined
+					? "inbox"
+					: e.dataset.codingPiSettings !== undefined
+						? "⚙"
+						: e.outerHTML.slice(0, 60),
 	);
 }
 
@@ -52,7 +54,7 @@ describe("the coding app's sidebar", () => {
 	it("has its collapse control in the rail's foot: first while expanded, under ⚙ while collapsed (desktop)", async () => {
 		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
 		await present(`${FOOT} [data-coding-pi-settings]`);
-		assert.deepEqual(foot(), ["collapse", "things", "⚙"]);
+		assert.deepEqual(foot(), ["collapse", "things", "inbox", "⚙"]);
 		const control = await present(COLLAPSE);
 		assert.equal(control.getAttribute("aria-expanded"), "true");
 		assert.equal(control.getAttribute("aria-label"), "Collapse sidebar");
@@ -60,7 +62,8 @@ describe("the coding app's sidebar", () => {
 		await page.user.click(control);
 		await waitFor(() => assert.equal(document.querySelector(COLLAPSE)?.getAttribute("aria-expanded"), "false"));
 		assert.equal(document.querySelector(COLLAPSE)?.getAttribute("aria-label"), "Expand sidebar");
-		assert.deepEqual(foot(), ["⚙", "collapse"]);
+		assert.deepEqual(foot(), ["inbox", "⚙", "collapse"]);
+		assert.ok(document.activeElement === control, "the same control keeps focus when Inbox and Settings move");
 		assert.deepEqual(page.errors, []);
 	});
 

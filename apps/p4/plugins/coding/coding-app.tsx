@@ -1,7 +1,16 @@
 // The coding app (`pi.coding.app`, target §20): a global app drawing the rail beside the main area, which follows the
 // focus. Its frame keeps the rail's state for its whole life.
 
-import { type PathRow, PI_WORKSPACE, Pi, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type PathRow,
+	type PersonId,
+	PI_WORKSPACE,
+	Pi,
+	type RequestId,
+	type SessionId,
+	sessionOf,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppProps,
@@ -10,16 +19,20 @@ import {
 	NotAvailable,
 	Settings,
 	type Target,
+	useMe,
+	useSheet,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppFrame } from "./app-frame.tsx";
-import { type CodingRoute, MAIN } from "./app-route.ts";
+import { type CodingRoute, INBOX, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
+import { useInbox } from "./inbox-data.ts";
+import { InboxView } from "./inbox-view.tsx";
 import {
 	CanPinProvider,
 	RailPinsProvider,
@@ -86,21 +99,79 @@ function Frame({
 			{view}
 		</RailPinsProvider>
 	);
+	const me = useMe();
+	const person = me?.kind === "person" ? me.person : undefined;
+	const inbox = useInbox(person);
+	const sheet = useSheet();
+	const inboxEntry = useRef<HTMLButtonElement>(null);
+	const [selection, setSelection] = useState<{ person: PersonId; request: RequestId }>();
+	const restoreInboxFocus = useCallback(() => {
+		requestAnimationFrame(() => {
+			const entry = inboxEntry.current;
+			const visible = entry !== null && entry.closest("[data-coding-sidebar]") !== null;
+			const target = visible
+				? entry
+				: document.querySelector<HTMLElement>("[data-coding-rail-collapse], [data-coding-rail-open]");
+			target?.focus({ preventScroll: true });
+		});
+	}, []);
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
 	const foot = useCallback(
-		(frame: RailFootProps["frame"]) => (
-			<RailFoot closeGlobal={closeGlobal} frame={frame} setShowThings={setShowThings} showThings={showThings} />
-		),
-		[closeGlobal, showThings, setShowThings],
+		(frame: RailFootProps["frame"]) => {
+			const open = () => {
+				// The phone drawer still owns its entry, so the route takes that entry in place.
+				if (frame.kind === "drawer") route.go(INBOX);
+				else if (route.value.kind === "inbox") route.replace(INBOX);
+				else {
+					setSelection(undefined);
+					sheet.open("inbox", { ended: restoreInboxFocus });
+				}
+			};
+			return (
+				<RailFoot
+					closeGlobal={closeGlobal}
+					frame={frame}
+					inbox={person === undefined ? undefined : { open, count: inbox.count, entryRef: inboxEntry }}
+					setShowThings={setShowThings}
+					showThings={showThings}
+				/>
+			);
+		},
+		[closeGlobal, inbox.count, person, restoreInboxFocus, route, sheet, showThings, setShowThings],
 	);
+	const routedInbox = route.value.kind === "inbox";
 	return (
 		<RailRootProvider value={railRoot}>
 			<StartOpener.Provider value={openStart}>
 				<StartPlaceProvider value={setStartPlace}>
 					<AppFrame foot={foot} rail={rail}>
 						<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
-						<CanPinProvider value={pins !== undefined}>{children}</CanPinProvider>
+						{routedInbox ? (
+							person === undefined ? (
+								<NotAvailable />
+							) : (
+								<InboxView
+									back={() => route.replace(INBOX)}
+									inbox={inbox}
+									key={person}
+									request={route.value.request}
+									select={(request) => route.go({ kind: "inbox", request })}
+								/>
+							)
+						) : (
+							<CanPinProvider value={pins !== undefined}>{children}</CanPinProvider>
+						)}
+						{person !== undefined && sheet.isOpen("inbox") ? (
+							<InboxView
+								back={() => setSelection(undefined)}
+								closeSheet={sheet.close}
+								inbox={inbox}
+								key={person}
+								request={selection?.person === person ? selection.request : undefined}
+								select={(request) => setSelection({ person, request })}
+							/>
+						) : null}
 					</AppFrame>
 				</StartPlaceProvider>
 			</StartOpener.Provider>
@@ -129,10 +200,11 @@ function useMainArea(
 	useEffect(() => {
 		if (straySide) route.replace(MAIN);
 	}, [straySide, route]);
-	const hosted = focus !== null && route.value.kind !== "start" && session === undefined;
+	const hosted = focus !== null && kind !== "start" && kind !== "inbox" && session === undefined;
 	const pick = useViewOrder(hosted ? focus : undefined, { where: "tab" });
 	const close = useSettingsExit(focus, path.at(-1)?.workspace, route, hosted ? pick : undefined);
 	if (root === undefined) return null;
+	if (kind === "inbox") return { closeGlobal: undefined, content: null };
 	if (
 		(route.value.kind === "settings" || pick.kind === "settings") &&
 		(focus === null || focus.kind === "workspace" || focus.kind === "thing")
