@@ -1094,7 +1094,7 @@ thingServer(host, McpServerKind, {
   `restrict` gets its own entry reported, never applied.
   `allow` or `deny` on a kind whose things run nothing, a matcher that doesn't parse, or a restricting layer that
   can't be read with nothing held blocks the kinds it could govern whole (fail closed): the restrictable ones and those
-  of an interface policy may restrict.
+  of any interface but one its owner registered unrestrictable.
 - **A blocked thing gives no answer.** No ticks, not even Read, in every answer (`Gives`, `answerOf`, a make's
   requirement, the agents' answers); its id still locates (`placedOf`). Server code is denied too (`admitThing`),
   except for a lock's blocks. A thing of a kind no plugin registers is held back from use while anything is
@@ -2299,7 +2299,9 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
   load. The object contributes the interface's history (each version's identity) to `ThingInterfaces`;
   `ThingKindsView` carries it to workers and pages as `interfaces[name]: { plugin, versions }`. Kinds don't need the
   owner installed: each works on its own copy. `{ restrict: true }` lets device policy restrict every kind implementing
-  it (section 4, "Device policy"): model providers and machines; a key vault's interface doesn't.
+  it (section 4, "Device policy"): model providers and machines; a key vault's interface doesn't. The policy reads it
+  from the owner's registration: an interface registered without it is the one policy can't restrict, and one whose
+  owner isn't registered (reloading, off) is restricted meanwhile (fail closed).
 - **Its contract has a test kit** where third parties implement it: a case set in `/v1/testing` that an implementing
   kind's test calls with a setup, the cases every implementation must pass (`machineConnectorCases` for a machine
   kind's connector, `modelProviderCases` for `ModelProviderV5`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
