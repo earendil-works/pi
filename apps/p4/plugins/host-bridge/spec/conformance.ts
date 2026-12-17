@@ -649,6 +649,13 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		steps: [...signIn("/"), ...show()],
 	},
 	{
+		name: "a route under /_pi-roam/ is never loaded after a sign-in: the root instead",
+		apps: "both",
+		route: "/_pi-roam/sign-in/owner/x",
+		steps: [...signIn("/"), ...show()],
+	},
+	{
+		// The base's routes' old prefix, served too until step 3 of the rename.
 		name: "a route under /_p4/ is never loaded after a sign-in: the root instead",
 		apps: "both",
 		route: "/_p4/sign-in/owner/x",
