@@ -183,8 +183,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: a switch's answer keeps a switched plugin whose folder is refused now, with that state",
 		file: "plugins/control/plugin-list.ts",
-		find: '??\n\t\tjudged.find(({ row }) => row.verdict.kind === "refused" && row.manifest?.name === name);',
-		replace: ";",
+		find: "return judged.find(({ row }) => row.plugin === winner.plugin && row.root === winner.root);",
+		replace: 'return judged.find(({ row }) => row.verdict.kind === "chosen" && row.manifest?.name === name);',
 		tests: ["plugins/control/test/switches.test.ts"],
 		fails: "the switched plugin kept, refused",
 	},

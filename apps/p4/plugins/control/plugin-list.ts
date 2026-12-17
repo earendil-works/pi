@@ -9,6 +9,7 @@ import {
 	type Context,
 	configSourceText,
 	type FollowAttach,
+	type PluginName,
 	type PluginSwitch,
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
@@ -58,11 +59,17 @@ export async function switchedAnswer(
 ): Promise<SwitchedAnswer> {
 	if (answer.kind === "refused") return answer;
 	const judged = await judgedNow(runtime, context);
-	// Each switched plugin by the row holding its name: the chosen one, else a folder claiming it now refused (its maker
-	// renamed since, say); a shadowed copy never holds it.
-	const holderOf = (name: string) =>
-		judged.find(({ row }) => row.verdict.kind === "chosen" && row.manifest?.name === name) ??
-		judged.find(({ row }) => row.verdict.kind === "refused" && row.manifest?.name === name);
+	const rows = runtime.plugins.rows();
+	// Each switched plugin by the folder holding its name (its scope's winner): the chosen one, else the one folder
+	// claiming it, refused now (its maker renamed, its manifest no longer whole); a shadowed copy never holds it. A name
+	// no scope settles now (two folders claim it, it moved): the chosen row naming it, if any.
+	const holderOf = (name: PluginName) => {
+		const scope = rows.scopeOf(name);
+		if (scope.kind === "refused")
+			return judged.find(({ row }) => row.verdict.kind === "chosen" && row.manifest?.name === name);
+		const { winner } = scope;
+		return judged.find(({ row }) => row.plugin === winner.plugin && row.root === winner.root);
+	};
 	const states = answer.switched.flatMap(({ plugin }) => {
 		const holder = holderOf(plugin);
 		return holder === undefined ? [] : [{ plugin, state: holder.state.kind }];
