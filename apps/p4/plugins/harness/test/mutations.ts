@@ -22,11 +22,27 @@ const REQUEST_TOOLS = [`${H}/test/request-tools.test.ts`];
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "agent asks: a reused tool-call id on another task does not reuse the request",
-		file: `${H}/request-tools.ts`,
+		file: "src/api/v1/worker/request-raise.ts",
 		find: "invocation: String(api.taskId),",
 		replace: 'invocation: "1",',
 		tests: REQUEST_TOOLS,
 		fails: "distinct durable invocations must have different request ids",
+	},
+	{
+		rule: "agent asks: an installed tool receives its Durable invocation",
+		file: `${H}/installed-tool.ts`,
+		find: "given.execute(args, api, withRequestInvocation(api, context))",
+		replace: "given.execute(args, api, context)",
+		tests: REQUEST_TOOLS,
+		fails: "needs an active harness tool invocation",
+	},
+	{
+		rule: "agent asks: the origin is the calling conversation, not the main conversation",
+		file: "src/api/v1/worker/request-raise.ts",
+		find: "conversation: String(api.conversationId)",
+		replace: 'conversation: "1"',
+		tests: ["plugins/sessions/test/request-delivery.test.ts"],
+		fails: "the request stores the active subagent conversation",
 	},
 	{
 		rule: "handoff: only the model can call it",
@@ -996,22 +1012,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: a kind tool not marked direct is deferred (not named in the codemode section)",
 		file: `${H}/installed-tool.ts`,
-		find: '{ ...given, deferred: true, callers: ["tools"] }',
-		replace: '{ ...given, callers: ["tools"] }',
+		find: '{ ...bound, deferred: true, callers: ["tools"] }',
+		replace: '{ ...bound, callers: ["tools"] }',
 		tests: CODEMODE,
 	},
 	{
 		rule: "code mode: a kind tool not marked direct is for scripts only",
 		file: `${H}/installed-tool.ts`,
-		find: '{ ...given, deferred: true, callers: ["tools"] }',
-		replace: "{ ...given, deferred: true }",
+		find: '{ ...bound, deferred: true, callers: ["tools"] }',
+		replace: "{ ...bound, deferred: true }",
 		tests: INSTALLED,
 	},
 	{
 		rule: "code mode: a direct tool is installed as it is (offered to the model)",
 		file: `${H}/installed-tool.ts`,
-		find: "return tool.direct === true ? given :",
-		replace: "return false ? given :",
+		find: "return tool.direct === true ? bound :",
+		replace: "return false ? bound :",
 		tests: CODEMODE,
 	},
 	{

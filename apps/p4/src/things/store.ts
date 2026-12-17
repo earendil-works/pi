@@ -157,7 +157,7 @@ import { AskRole } from "./request-role.ts";
 import { RequestTypes } from "./request-server.ts";
 import { RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
-import { makeFromRequest, ThingRequest, thingRequestKinds } from "./request-thing.ts";
+import { makeFromRequest, ThingRequestForm, thingRequestKinds } from "./request-thing.ts";
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
@@ -976,7 +976,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await self.tx(async (tx) => {
 				for (const { value: type } of requestTypes.value.values()) {
 					// The internal declaration's raise, not the plugin registry, owns its recorded form.
-					if (type.name === AskRole.name || type.name === ThingRequest.name) continue;
+					if (type.name === AskRole.name || type.name === ThingRequestForm.name) continue;
 					const recorded = await tx.get(requestForms, { type: type.name });
 					if (recorded === undefined || type.version > recorded.version) {
 						tx.put(requestForms, { type: type.name, version: type.version, fingerprint: type.fingerprint });
@@ -1043,15 +1043,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const caller = { kind: "agent", session } as const;
 				const permission: Permission = {
 					allowed: (asks) => {
-						const role = asks.roleAt(asks.who(caller), session).role;
-						return role !== "none" && reaches(role, participant);
+						const who = asks.who(caller);
+						const own = asks.roleAt(who, session).role;
+						if (own === "none" || !reaches(own, participant)) return false;
+						// Role is the exception: it may ask above the session without already holding a role there.
+						const at = ask.workspace ?? session;
+						if (at === session || ask.type === AskRole.name) return true;
+						const target = asks.roleAt(who, at).role;
+						return target !== "none" && reaches(target, participant);
 					},
 					refusal: () =>
 						forbidden("things: the asking session is unavailable", { message: messages.message("notGiven") }),
 				};
 				return writeRequest((tx) => requests.raiseSession(tx, session, ask), ctx, permission);
 			},
-			raiseRoleRequest: ({ session, ask }, ctx) => writeRequest((tx) => requests.raiseRole(tx, session, ask), ctx),
 			withdrawSessionRequest: ({ session, request }, ctx) =>
 				writeRequest((tx) => requests.withdrawSession(tx, session, request), ctx),
 			raise: async ({ caller, ...args }, ctx) => {
@@ -1065,7 +1070,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const permission = permitted(caller, (person) => tickCheck(args.workspace, "request", person));
 				return writeRequest((tx) => requests.raise(tx, args), ctx, permission);
 			},
-			raiseThingRequest: (args, ctx) => writeRequest((tx) => requests.raiseThing(tx, args), ctx),
 			readRequest: ({ request, person }, ctx) => self.tx((tx) => requests.read(tx, request, person), ctx),
 			answerRequest: async ({ request, person, answer }, ctx) => {
 				const turn = await write((tx) => requests.answer(tx, request, person, answer), ctx);

@@ -5,7 +5,7 @@
 // made without `defineTool`) loses it and is offered to the model.
 
 import { forbidden } from "@earendil-works/p4/v1";
-import type { Extension } from "@earendil-works/p4/v1/worker";
+import { type Extension, withRequestInvocation } from "@earendil-works/p4/v1/worker";
 import { topLevel } from "./contract.worker.ts";
 
 /** A tool as Durable's registry takes it. */
@@ -20,7 +20,11 @@ type Given = Installed & { readonly direct?: true; readonly scope?: "main" };
 /** `tool` as the harness installs it. */
 export function installedTool(tool: Given): Installed {
 	const { deferred: _deferred, callers: _callers, ...given } = tool.scope === "main" ? mainOnly(tool) : tool;
-	return tool.direct === true ? given : { ...given, deferred: true, callers: ["tools"] };
+	const bound: Installed = {
+		...given,
+		execute: (args, api, context) => given.execute(args, api, withRequestInvocation(api, context)),
+	};
+	return tool.direct === true ? bound : { ...bound, deferred: true, callers: ["tools"] };
 }
 
 /** `tool`, refusing a call in a conversation a task owns (a subagent's). */

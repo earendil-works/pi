@@ -57,10 +57,10 @@ describe("installing a part's tool", () => {
 		assert.equal(installed.replay, "safe");
 		assert.equal(installed.structuredOutputSchema, listTool.structuredOutputSchema);
 		assert.equal(installed.parameters, listTool.parameters);
-		assert.equal(installed.execute, listTool.execute);
+		assert.equal(installed.description, listTool.description);
 	});
 
-	it("installs a direct tool as it is", () => {
+	it("installs a direct tool without changing where it can be called", () => {
 		const direct = defineTool({
 			name: "read",
 			description: "Reads.",
@@ -68,7 +68,9 @@ describe("installing a part's tool", () => {
 			direct: true,
 			execute: async () => ({ output: [] }),
 		});
-		assert.deepEqual(installedTool(direct), direct);
+		const { execute: _execute, ...installed } = installedTool(direct);
+		const { execute: _given, ...given } = direct;
+		assert.deepEqual(installed, given);
 	});
 
 	it("offers a direct tool given `deferred` or `callers`: the harness owns both", () => {
@@ -83,12 +85,12 @@ describe("installing a part's tool", () => {
 			callers: ["tools"],
 			execute,
 		} as const;
-		assert.deepEqual(installedTool(given), {
+		const { execute: _execute, ...installed } = installedTool(given);
+		assert.deepEqual(installed, {
 			name: "peek",
 			description: "Peeks.",
 			parameters: given.parameters,
 			direct: true,
-			execute,
 		});
 	});
 });

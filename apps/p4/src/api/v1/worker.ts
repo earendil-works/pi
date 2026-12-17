@@ -6,6 +6,8 @@ import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chor
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
+// Load `/v1` before the things contracts below, including when a plugin imports only `/v1/worker`.
+import "./index.ts";
 import type { SessionId } from "./shared/ids.ts";
 
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
@@ -99,9 +101,11 @@ export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // The one placing of a typed folder by its machine's environment (the server's too: one mint), for a worker's make
 // whose input takes a placed folder (session defaults' location, through the agents' environment there).
 export { placedFolder } from "../../placed-folder.ts";
+export { ThingRequest } from "../../things/request-thing-input.ts";
 export { loadProvider } from "./shared/providers.ts";
 export { admitBySessionAccess } from "./worker/admit-by-session-access.ts";
 export { chord, hold, withChordHost } from "./worker/chord-scope.ts";
+export { raiseAsAgents, withRequestInvocation } from "./worker/request-raise.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {

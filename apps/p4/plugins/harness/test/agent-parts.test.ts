@@ -1020,7 +1020,10 @@ describe("one owner per name, departures before arrivals", () => {
 		const installed = registry.snapshot().extension("p")!;
 		const [hidden, offered] = installed.tools!;
 		assert.deepEqual([hidden!.deferred, hidden!.callers], [true, ["tools"]]);
-		assert.deepEqual(offered, direct);
+		const { execute, ...offeredFields } = offered!;
+		const { execute: original, ...directFields } = direct;
+		assert.notEqual(execute, original, "the harness binds the invocation when the tool executes");
+		assert.deepEqual(offeredFields, directFields);
 		// The same contribution again: the same installed object, nothing published (Installs compares by identity).
 		publications = 0;
 		parts.plugins(pluginsOf(plugin));

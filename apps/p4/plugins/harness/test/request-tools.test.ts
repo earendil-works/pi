@@ -2,7 +2,9 @@
 
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, Question, Request, type RequestId, withTicks } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { raiseAsServer, Things } from "@earendil-works/p4/v1/server";
 import {
 	person,
@@ -12,15 +14,24 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	raiseAsAgents,
+	ThingRequest,
+	withChordHost,
+} from "@earendil-works/p4/v1/worker";
+
+const PROBE = fileURLToPath(new URL("../../../test/plugins/request-raise-probe/", import.meta.url));
 
 let server: TestServer;
 let worker: TestHarness;
 let responder: Awaited<ReturnType<typeof person>>;
 
 before(async () => {
-	server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	worker = await testHarness(server, { plugins: [] }, context);
+	server = await testServer({ plugins: [TEST_MODEL_PROVIDER, PROBE] }, context);
+	worker = await testHarness(server, { plugins: [PROBE] }, context);
 	responder = await person(
 		server,
 		{ name: "Private responder name", role: "participant", in: [worker.workspace] },
@@ -66,6 +77,18 @@ function reply(request: RequestId, value: { text: string } | { why: string }) {
 		{ principal: responder },
 	);
 }
+
+it("requires a running tool invocation even with the session worker's host", () => {
+	assert.throws(
+		() =>
+			raiseAsAgents(
+				Question,
+				{ input: { question: "Can we send it?" }, why: "" },
+				withChordHost(worker.host, context),
+			),
+		/needs an active harness tool invocation/,
+	);
+});
 
 it("creates distinct open receipts when a model reuses a tool-call id on separate turns", async () => {
 	const ask = 'return await tools.pi__things__workspace__ask({ question: "Can we send it?" });';
@@ -127,4 +150,69 @@ it("keeps answers, respondent identities and decline reasons out of tool results
 		assert.ok(!text.includes(privateValue));
 		assert.ok(!savedResults.includes(privateValue));
 	}
+});
+
+it("keeps Question choices, reason and explicit recipients on the workspace tool", async () => {
+	const other = await person(
+		server,
+		{ name: "Another participant", role: "participant", in: [worker.workspace] },
+		context,
+	);
+	const input = { question: "When?", choices: ["Monday", "Tuesday"] };
+	const why = "We need a day for the review.";
+	const args = JSON.stringify({ ...input, why, to: [responder.person] });
+	const { request, status } = parsed(await script(`return await tools.pi__things__workspace__ask(${args});`));
+	assert.equal(status, "open");
+	const read = () =>
+		server.host.root(async (ctx) => (await ctx.get(Request, { request })).read!({}, ctx), context, {
+			principal: responder,
+		});
+	assert.partialDeepStrictEqual(await read(), { input, why, workspace: worker.workspace, eligible: 1 });
+	await assert.rejects(() => server.host.root((ctx) => ctx.get(Request, { request }), context, { principal: other }));
+	await assert.rejects(() => reply(request, { text: "Wednesday" }), /Choose one of the offered answers/);
+	assert.equal((await reply(request, { text: "Tuesday" }))?.kind, "resolved");
+});
+
+it("raises a separately registered type from an independently bundled tool", async () => {
+	const { request, status } = parsed(
+		await script('return await tools.request_raise_probe__review({ subject: "Notes" });'),
+	);
+	assert.equal(status, "open");
+	await server.host.root(
+		async (ctx) => {
+			const held = await ctx.get(Request, { request });
+			assert.partialDeepStrictEqual(await held.read!({}, ctx), {
+				type: "p4-test-request-raise-probe.review",
+				workspace: worker.workspace,
+				input: { subject: "Notes" },
+			});
+			assert.equal((await held.answer!({ answer: { accepted: true } }, ctx))?.kind, "resolved");
+		},
+		context,
+		{ principal: responder },
+	);
+	const row = parsed(
+		await script(`return await tools.pi__things__workspace__requests({request: ${JSON.stringify(request)}});`),
+	);
+	assert.equal(row.status, "resolved");
+});
+
+it("raises a Make request with only a kind from an independently bundled tool", async () => {
+	const maker = await person(server, { name: "Document editor", role: "editor", in: [worker.workspace] }, context);
+	const input = JSON.stringify({ kind: DocumentKind.name });
+	const { request, status } = parsed(await script(`return await tools.request_raise_probe__make(${input});`));
+	assert.equal(status, "open");
+	await server.host.root(
+		async (ctx) => {
+			const held = withTicks(await ctx.get(Request, { request }), "view", "respond");
+			assert.ok(held);
+			assert.partialDeepStrictEqual(await held.read({}, ctx), {
+				type: ThingRequest.name,
+				workspace: worker.workspace,
+				input: { kind: DocumentKind.name, category: "kind" },
+			});
+		},
+		context,
+		{ principal: maker },
+	);
 });

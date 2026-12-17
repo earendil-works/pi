@@ -556,6 +556,7 @@ describe("the entry points", () => {
 			"STATELESS_PROTOCOL_VERSION",
 			"StoreStorage",
 			"StreamableHttpTransport",
+			"ThingRequest",
 			"WorkerBusy",
 			"WorkerRuntime",
 			"admitBySessionAccess",
@@ -584,6 +585,7 @@ describe("the entry points", () => {
 			"openProcess",
 			"piEnvDaemons",
 			"placedFolder",
+			"raiseAsAgents",
 			"remoteUploadsDir",
 			"sshConnection",
 			"toCodemodeIdentifier",
@@ -591,6 +593,7 @@ describe("the entry points", () => {
 			"uploadSession",
 			"validateMcpServerConfig",
 			"withChordHost",
+			"withRequestInvocation",
 		]);
 	});
 

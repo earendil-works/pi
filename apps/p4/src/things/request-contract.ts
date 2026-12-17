@@ -247,25 +247,41 @@ export const SessionRequests = thingsPlugin.remote("session-requests", {
 
 const OriginToolCall = str({ min: 1, max: 400 });
 const OrdinaryOriginFields = { conversation: DurableIdText, toolCall: OriginToolCall };
-export const SessionRequestRaise = obj({
-	input: QuestionInput,
-	why: RequestWhy,
-	to: opt(arr(PersonId)),
-	origin: obj(OrdinaryOriginFields),
-	invocation: DurableIdText,
-});
 
-/** The session's worker can ask at its own session and withdraw its own requests. */
-export const SessionRequestWrites = thingsPlugin.remote("session-request-writes", {
+// Older workers can ask a Question at their own session and withdraw it.
+const SessionRequestWritesV1 = thingsPlugin.remote("session-request-writes", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
-		raise: method(SessionRequestRaise, SessionRequestReceipt),
+		raise: method(
+			obj({
+				input: QuestionInput,
+				why: RequestWhy,
+				to: opt(arr(PersonId)),
+				origin: obj(OrdinaryOriginFields),
+				invocation: DurableIdText,
+			}),
+			SessionRequestReceipt,
+		),
 		withdraw: method(obj({ request: RequestId }), SessionRequestReceipt),
 	},
 });
+
+/** A typed raise from the trusted worker runtime, with the invocation identity supplied by its harness. */
+export const SessionRequestRaise = obj({
+	type: RequestFields.type,
+	input: RequestValue,
+	why: RequestWhy,
+	workspace: opt(WorkspaceId),
+	to: RequestFields.to,
+	origin: obj(OrdinaryOriginFields),
+	invocation: DurableIdText,
+});
+
+/** The session's worker can raise registered worker-enabled types and withdraw its own requests. */
+export const SessionRequestWrites = evolve(SessionRequestWritesV1, (e) => e.args("raise", SessionRequestRaise));
 
 const SessionDeliveryFields = { request: RequestId, ...OrdinaryOriginFields };
 

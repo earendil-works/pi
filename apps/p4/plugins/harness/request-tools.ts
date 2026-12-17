@@ -10,6 +10,7 @@ import {
 	obj,
 	opt,
 	PersonId,
+	Question,
 	QuestionFields,
 	type RequestId,
 	type SessionId,
@@ -22,18 +23,17 @@ import {
 	union,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import { chord } from "@earendil-works/p4/v1/worker";
-import { conversationKey } from "./contract.ts";
+import { chord, raiseAsAgents } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool } from "./harness-part.ts";
 
 const Request = described(str<RequestId>(), "The request id returned by ask or requests.");
 
 /** Tools for asking a question, checking its status and withdrawing a pending question in `session`. */
 export function requestTools(session: SessionId) {
-	return [askTool(session), requestsTool(session), withdrawTool(session)];
+	return [askTool(), requestsTool(session), withdrawTool(session)];
 }
 
-function askTool(session: SessionId) {
+function askTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "ask"),
 		description:
@@ -47,21 +47,9 @@ function askTool(session: SessionId) {
 			),
 		}),
 		structuredOutputSchema: SessionRequestReceipt,
-		execute: async ({ why, to, ...input }, api, context) =>
+		execute: async ({ why, to, ...input }, _api, context) =>
 			answered(
-				await chord(async (ctx) => {
-					const writes = await ctx.get(SessionRequestWrites, { session });
-					return writes.raise(
-						{
-							input,
-							why: why ?? "",
-							...(to === undefined ? {} : { to }),
-							origin: { conversation: conversationKey(api.conversationId), toolCall: api.callId },
-							invocation: String(api.taskId),
-						},
-						ctx,
-					);
-				}, context),
+				await raiseAsAgents(Question, { input, why: why ?? "", ...(to === undefined ? {} : { to }) }, context),
 			),
 	});
 }

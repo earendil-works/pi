@@ -120,7 +120,6 @@ import {
 	StoredRequestPage,
 	StoredRequestView,
 } from "./request-contract.ts";
-import { RaiseThingRequest } from "./request-thing.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
@@ -495,9 +494,6 @@ const PUSH_MEMBERS = {
 export type RestoreId = Brand<string, "pi.things.restore">;
 export const RestoreId = str<RestoreId>();
 
-/** The internal role raise has no caller-supplied beneficiary or conversation. */
-export const RoleRequestRaise = obj({ workspace: WorkspaceId, role: Rung, why: str({ min: 1, max: 500 }) });
-
 /** The things layer's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
@@ -512,8 +508,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
 	// 26: the actionable Inbox page. 27: the worker's request reads and writes. 28: the internal role raise.
 	// 29: the internal Make request raise and the Make target in request heads. 30: a push step's begin and end, a
-	// settle by what was read, a lock's expiry.
-	version: 30,
+	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
+	// and the two internal Role and Make raises (no stored changes).
+	version: 31,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -854,14 +851,12 @@ export const ThingsStore = thingsPlugin.local("store", {
 		sessionRequestPage: method(obj({ session: SessionId, page: SessionRequestPageArgs }), SessionRequestPage),
 		readSessionRequest: method(obj({ session: SessionId, request: RequestId }), SessionRequestRow),
 		raiseSessionRequest: method(obj({ session: SessionId, ask: SessionRequestRaise }), SessionRequestReceipt),
-		raiseRoleRequest: method(obj({ session: SessionId, ask: RoleRequestRaise }), SessionRequestReceipt),
 		withdrawSessionRequest: method(obj({ session: SessionId, request: RequestId }), SessionRequestReceipt),
 		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
 		requestAccessRevision: str(),
 		requestRecipients: queries(bool(), { one: obj({ request: RequestId, person: PersonId }) }),
 		requestHeads: queries(RequestHead, { one: obj({ request: RequestId }) }),
 		raise: method(obj({ ...ServerRequestFields, caller: opt(Caller) }), RaisedRequest),
-		raiseThingRequest: method(RaiseThingRequest, RaisedRequest),
 		readRequest: method(obj({ request: RequestId, person: PersonId }), StoredRequestView),
 		answerRequest: method(
 			obj({ request: RequestId, person: PersonId, answer: RequestValue }),

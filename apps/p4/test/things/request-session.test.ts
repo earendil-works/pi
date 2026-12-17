@@ -1,9 +1,10 @@
-// Session request history over the real Things store, with workers authenticated on separate in-memory links.
+// Worker raises, Question delivery and status-only history over separate authenticated in-memory links.
 
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import {
 	awaitWithContext,
+	bool,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	createHost,
@@ -13,7 +14,10 @@ import {
 	type Facet,
 	isChordError,
 	memoryLinkPair,
+	obj,
 	type P4Principal,
+	type PluginFacet,
+	plugin,
 	Question,
 	Request,
 	type RequestId,
@@ -23,17 +27,36 @@ import {
 	SessionRequests,
 	SessionRequestWrites,
 	sessionOf,
+	str,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { raiseAsServer, SessionDeliveries, Things } from "@earendil-works/p4/v1/server";
-import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
+import { raiseAsServer, SessionDeliveries, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
+import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
 import { REQUEST_RETENTION_MS } from "../../src/things/request-deadlines.ts";
 import { RequestStore } from "../../src/things/request-store.ts";
 import { eventually } from "../until.ts";
 import { TestArea, TestSession } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY = { kind: "plugin", plugin: ids.plugin("test.request-session") } as const;
+const requestSessionPlugin = plugin("test.request-session");
+const BY = { kind: "plugin", plugin: requestSessionPlugin.name } as const;
+const ReviewForm = {
+	version: 1,
+	input: obj({ subject: str() }),
+	answer: obj({ accepted: bool() }),
+	answeredBy: { atLeast: "participant" },
+} as const;
+const Review = requestSessionPlugin.request("review", { ...ReviewForm, workerRaise: true });
+const UnoptedReview = requestSessionPlugin.request("unopted-review", ReviewForm);
+const PersonReview = requestSessionPlugin.request("person-review", {
+	...ReviewForm,
+	workerRaise: true,
+	raisedBy: "people",
+});
+const REVIEWS = {
+	name: requestSessionPlugin.name,
+	facet: defineFacet((_host, self) => serveRequestTypes(self, [Review, UnoptedReview, PersonReview])),
+};
 const HOUR = 60 * 60_000;
 const BRIDGE = "test.session-deliveries";
 const DELIVERY_JOB = "pi.things.deliver-request";
@@ -47,8 +70,8 @@ const deliveryFacet = (deliver: (delivery: SessionRequestDelivery) => Promise<Se
 		self.contribute(SessionDeliveries, { deliver: (_session, delivery) => deliver(delivery) }),
 	);
 
-async function setup(t: TestContext, bridge?: Facet<P4Principal>) {
-	const w = await world(context, bridge === undefined ? [] : [{ name: BRIDGE, facet: bridge }]);
+async function setup(t: TestContext, bridge?: Facet<P4Principal>, beside: readonly PluginFacet<P4Principal>[] = []) {
+	const w = await world(context, bridge === undefined ? beside : [...beside, { name: BRIDGE, facet: bridge }]);
 	t.after(() => w.close(context));
 	const store = await thingsStore(w.host, context);
 	const workspace = await store.makeWorkspace(
@@ -117,6 +140,7 @@ async function from<A>(w: World, principal: P4Principal, use: (ctx: Ctx<P4Princi
 }
 
 const ask = {
+	type: Question.name,
 	input: { question: "Proceed?", choices: ["Yes", "No"] },
 	why: "Private reason for asking",
 	origin: { conversation: "2", toolCall: "call_1" },
@@ -185,6 +209,106 @@ test("worker writes bind the exact worker, target, eligible people and durable o
 	});
 	assert.equal(w.rows("requests").length, 2);
 	assert.equal(w.rows("request-addressees").length, 2);
+});
+
+const review = { ...ask, type: Review.name, input: { subject: "Release notes" } };
+
+test("a worker can raise only a registered type that opts in and permits agents", async (t) => {
+	const { w, a } = await setup(t, undefined, [REVIEWS]);
+	await from(w, { kind: "worker", session: a }, async (ctx) => {
+		const writes = await ctx.get(SessionRequestWrites, { session: a });
+		for (const type of ["test.request-session.missing", UnoptedReview.name]) {
+			await refused(writes.raise({ ...review, type }, ctx), "invalid", "requestTypeUnavailable");
+		}
+		await refused(writes.raise({ ...review, type: PersonReview.name }, ctx), "forbidden", "notGiven");
+		await refused(writes.raise({ ...review, input: { subject: 2 } }, ctx), "invalid", "requestInputInvalid");
+	});
+	assert.deepEqual(w.rows("requests"), []);
+});
+
+test("a registered worker request settles through its own form and gives the worker status only", async (t) => {
+	const deliveries: SessionRequestDelivery[] = [];
+	const { w, a, recipient } = await setup(
+		t,
+		deliveryFacet(async (delivery) => {
+			deliveries.push(delivery);
+			return { kind: "delivered", entry: "unexpected request entry" };
+		}),
+		[REVIEWS],
+	);
+	const worker = { kind: "worker", session: a } as const;
+	const raised = await from(w, worker, async (ctx) =>
+		(await ctx.get(SessionRequestWrites, { session: a })).raise({ ...review, to: [recipient.person] }, ctx),
+	);
+	const { request } = raised;
+	assert.equal(raised.status, "open");
+	const outcome = await from(w, recipient, async (ctx) => {
+		const held = await ctx.get(Request, { request });
+		assert.ok(held.answer);
+		return held.answer({ answer: { accepted: true } }, ctx);
+	});
+	assert.ok(outcome?.kind === "resolved");
+	assert.deepEqual(outcome.result, { accepted: true });
+	await from(w, worker, async (ctx) => {
+		const history = await ctx.get(SessionRequests, { session: a });
+		const row = await history.read({ request }, ctx);
+		assert.deepEqual(row, {
+			request,
+			type: Review.name,
+			status: "resolved",
+			raisedAt: row.raisedAt,
+			expiresAt: epochPlus(row.raisedAt, Review.lasts),
+			closedAt: outcome.at,
+		});
+	});
+	assert.equal(w.rows("requests").length, 1);
+	assert.equal(w.rows("requests")[0]?.origin, null, "non-Question raises have no conversation destination");
+	assert.partialDeepStrictEqual(w.rows("requests")[0], { request, workspace: a, delivery: null });
+	assert.equal(w.runs(DELIVERY_JOB), 0);
+	assert.deepEqual(deliveries, []);
+});
+
+test("an explicit generic target needs Participant there, whether on or off the session's path", async (t) => {
+	const { w, store, workspace, a, recipient } = await setup(t, undefined, [REVIEWS]);
+	const other = await store.makeWorkspace(
+		{ workspace: store.pi, kind: TestArea.name, name: "Off-path", input: {}, by: BY },
+		context,
+	);
+	await store.setRole(
+		{
+			workspace: other,
+			party: { kind: "person", person: recipient.person },
+			role: "participant",
+			source: BY,
+			by: BY,
+		},
+		context,
+	);
+	const agents = { kind: "agent", session: a } as const;
+	await from(w, { kind: "worker", session: a }, async (ctx) => {
+		const writes = await ctx.get(SessionRequestWrites, { session: a });
+		const ancestor = { ...review, workspace, invocation: "21", to: [recipient.person] };
+		const offPath = { ...ancestor, workspace: other, invocation: "22" };
+		await refused(writes.raise(ancestor, ctx), "forbidden");
+		await refused(writes.raise(offPath, ctx), "forbidden");
+		await store.setRole({ workspace: other, party: agents, role: "viewer", source: BY, by: BY }, context);
+		await refused(writes.raise(offPath, ctx), "forbidden");
+		assert.deepEqual(w.rows("requests"), []);
+
+		await store.setRole({ workspace, party: agents, role: "participant", source: BY, by: BY }, context);
+		await store.setRole({ workspace: other, party: agents, role: "participant", source: BY, by: BY }, context);
+		const [above, across] = await Promise.all([writes.raise(ancestor, ctx), writes.raise(offPath, ctx)]);
+		assert.equal(above.status, "open");
+		assert.equal(across.status, "open");
+		const places = new Map(w.rows("requests").map(({ request, workspace: at }) => [request, at]));
+		assert.deepEqual(
+			places,
+			new Map([
+				[above.request, workspace],
+				[across.request, other],
+			]),
+		);
+	});
 });
 
 test(

@@ -1,4 +1,4 @@
-// An internal Make request uses normal Make as its authenticated respondent. Each test has its own SQLite world.
+// A worker's Make request uses normal Make as its authenticated respondent. Each test has its own SQLite world.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -19,6 +19,7 @@ import {
 	type RequestOutcome,
 	type Rung,
 	SessionRequests,
+	SessionRequestWrites,
 	type Source,
 	sessionOf,
 	str,
@@ -28,9 +29,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { type ServerHooks, Things, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../src/things/contract.server.ts";
+import { ThingRequest } from "@earendil-works/p4/v1/worker";
 import { RequestStore } from "../../src/things/request-store.ts";
-import { type RaiseThingRequest, ThingRequest } from "../../src/things/request-thing.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import { eventually } from "../until.ts";
 import { Board, TestArea, TestSession } from "./kinds.ts";
@@ -87,9 +87,19 @@ async function setup(t: TestContext) {
 	const w = await world(context, facets);
 	t.after(() => w.close(context));
 	const store = await thingsStore(w.host, context);
-	const local = await w.host.get(ThingsStore, {}, context);
 	const workspace = await store.makeWorkspace(
 		{ workspace: store.pi, kind: TestArea.name, name: "Lab", input: {}, by: BY },
+		context,
+	);
+	const session = sessionOf(
+		await store.makeWorkspace(
+			{ workspace, kind: TestSession.name, name: "Asking session", input: { shared: true }, by: BY },
+			context,
+		),
+	);
+	const worker = { kind: "worker", session } as const;
+	await store.setRole(
+		{ workspace, party: { kind: "agent", session }, role: "participant", source: BY, by: BY },
 		context,
 	);
 	const role = ({ person }: Person, role: Rung) =>
@@ -103,10 +113,24 @@ async function setup(t: TestContext) {
 		await role(principal, rung);
 		return principal;
 	};
-	const raise = (kind: KindName, options: Partial<Pick<RaiseThingRequest, "key" | "lasts" | "to" | "by">> = {}) =>
-		local.raiseThingRequest({ workspace, by: BY, why: "Set up the lab", input: { kind }, ...options }, context);
 	const as = <R>(principal: P4Principal, act: (ctx: Ctx<P4Principal>) => Promise<R>) =>
 		w.host.root(act, context, { principal });
+	let attempts = 0;
+	const raise = (kind: KindName, invocation = String(++attempts)) =>
+		as(worker, async (ctx) => {
+			const writes = await ctx.get(SessionRequestWrites, { session });
+			return writes.raise(
+				{
+					type: ThingRequest.name,
+					workspace,
+					input: { kind },
+					why: "Set up the lab",
+					origin: { conversation: "2", toolCall: "call_make" },
+					invocation,
+				},
+				ctx,
+			);
+		});
 	const asRespondent = <R>(
 		principal: Person,
 		request: RequestId,
@@ -139,6 +163,8 @@ async function setup(t: TestContext) {
 		w,
 		store,
 		workspace,
+		session,
+		worker,
 		role,
 		person,
 		as,
@@ -170,7 +196,7 @@ function thingFrom(outcome: RequestOutcome | null): ThingId {
 	return (outcome.result as { thing: ThingId }).thing;
 }
 
-describe("an internal Make request", () => {
+describe("a worker's Make request", () => {
 	it("is not available through the public generic raise", async (t) => {
 		const { w, workspace, person, as } = await setup(t);
 		const things = await w.host.get(Things, {}, context);
@@ -274,6 +300,15 @@ describe("an internal Make request", () => {
 		);
 		assert.equal((await read(ada, exact.request)).canAnswer, false, "the former concrete kind is gone");
 		const byInterface = await raise(Replacement.name);
+		const rows = w.rows("requests");
+		assert.deepEqual(JSON.parse(String(rows.find(({ request }) => request === exact.request)?.input)), {
+			kind: Basic.name,
+			category: "kind",
+		});
+		assert.deepEqual(JSON.parse(String(rows.find(({ request }) => request === byInterface.request)?.input)), {
+			kind: Replacement.name,
+			category: "interface",
+		});
 		assert.ok(thingFrom(await answer(ada, byInterface.request, Alternate.name)));
 		assert.equal((await read(ada, exact.request)).outcome, null);
 	});
@@ -467,19 +502,18 @@ describe("an internal Make request", () => {
 		assert.equal(made.size, 0);
 	});
 
-	it("projects only status and dates to the asking worker, never the made thing or respondent", async (t) => {
-		const { person, raise, answer, read, as, store, workspace } = await setup(t);
+	it("retries the worker invocation and projects only status and dates, with no delivery", async (t) => {
+		const { w, person, raise, answer, read, as, session, worker, workspace } = await setup(t);
 		const ada = await person("Ada");
-		const session = sessionOf(
-			await store.makeWorkspace(
-				{ workspace, kind: TestSession.name, name: "Asking session", input: { shared: true }, by: BY },
-				context,
-			),
-		);
-		const { request } = await raise(Basic.name, { by: { kind: "agent", session } });
+		const invocation = "101";
+		const raised = await raise(Basic.name, invocation);
+		const { request } = raised;
+		assert.deepEqual(raised, { request, status: "open" });
+		assert.deepEqual(await raise(Basic.name, invocation), raised);
 		assert.ok(thingFrom(await answer(ada, request, Basic.name)));
+		assert.deepEqual(await raise(Basic.name, invocation), { request, status: "resolved" });
 		const { raisedAt, expiresAt, outcome } = await read(ada, request);
-		await as({ kind: "worker", session }, async (ctx) => {
+		await as(worker, async (ctx) => {
 			await refused(ctx.get(Request, { request }), "forbidden");
 			const ref = await ctx.get(SessionRequests, { session });
 			assert.deepEqual(await ref.read({ request }, ctx), {
@@ -491,5 +525,15 @@ describe("an internal Make request", () => {
 				closedAt: outcome?.at,
 			});
 		});
+		assert.equal(w.rows("requests").length, 1);
+		assert.partialDeepStrictEqual(w.rows("requests")[0], {
+			request,
+			session,
+			workspace,
+			origin: null,
+			entry: null,
+			delivery: null,
+		});
+		assert.equal(w.runs("pi.things.deliver-request"), 0);
 	});
 });

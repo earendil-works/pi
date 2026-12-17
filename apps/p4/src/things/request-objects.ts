@@ -26,6 +26,7 @@ import {
 	type StoredRequestPage,
 	type StoredRequestView,
 } from "./request-contract.ts";
+import { Question } from "./request-question.ts";
 
 const NOT_GIVEN = messages.message("notGiven");
 const DENIED = deny("things: the request is not given to this caller", NOT_GIVEN);
@@ -103,14 +104,22 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 	);
 	host.serve(
 		SessionRequestWrites,
-		({ session }, _principal, _admitted, self) => {
+		(_params, principal, _admitted, self) => {
+			if (principal.kind !== "worker")
+				throw forbidden("things: only workers raise as agents", { message: NOT_GIVEN });
+			const { session } = principal;
 			const store = self.get(ThingsStore, {});
 			return {
+				// The harness binds the invocation inside the worker. Admission binds only the session.
 				raise: (ask, ctx) => store.raiseSessionRequest({ session, ask }, ctx),
 				withdraw: ({ request }, ctx) => store.withdrawSessionRequest({ session, request }, ctx),
 			};
 		},
-		{ admit: admitSessionWorker },
+		{
+			// Version 1 raises Questions at the default workspace, the worker's own session.
+			accepts: { 1: { methods: { raise: { args: (ask) => ({ ...ask, type: Question.name }) } } } },
+			admit: admitSessionWorker,
+		},
 	);
 }
 

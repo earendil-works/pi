@@ -365,6 +365,8 @@ it("delivers a non-main agent's Question and retries both acknowledgements acros
 	assert.ok(asked);
 	const { request } = asked;
 	const readRequest = () => asOwner(async (root) => (await root.get(Request, { request })).read!({}, root));
+	const origin = (await readRequest()).conversation;
+	assert.ok(origin && origin.key !== ROOT_CONVERSATION, "the request stores the active subagent conversation");
 	const readEntries = (session: SessionId, conversation: ConversationKey) =>
 		asOwner(async (root) => {
 			const feed = await root.get(AgentConversation, { session, conversation });

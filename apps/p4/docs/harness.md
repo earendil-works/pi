@@ -342,6 +342,12 @@ await host.root(async (root) =>
   ids, types, statuses and dates. `__withdraw({ request })` closes an open question this session raised and returns a
   receipt. A person's answer goes to the original conversation, where anyone with transcript Read can see the
   answer text. An active run can receive the answer as steering.
+- **Raising a registered request from a tool.** `raiseAsAgents` from `/v1/worker` takes the request type,
+  its input and reason, and optionally a workspace and eligible recipients. Pass `execute`'s context: the harness
+  binds the active Durable invocation there, so a tool does not take a session or reply destination from the agent.
+  The server authenticates the session but trusts the worker facet's invocation metadata. Use `raiseAsAgents` from
+  tools rather than supplying that metadata yourself. The type must opt in on the server. Only Question has
+  conversation delivery today; Role and Make can be raised through the worker API but are not installed as tools.
 - **`direct: true`** offers the tool to the model too. The harness owns Durable's `deferred` and `callers`.
 
 ### Prompt sections

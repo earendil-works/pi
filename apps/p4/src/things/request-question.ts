@@ -10,6 +10,7 @@ export const Question = thingsPlugin.request("question", {
 	version: 1,
 	input: QuestionInput,
 	answer: QuestionAnswer,
+	workerRaise: true,
 	answeredBy: { atLeast: participant },
 	describe: ({ question }) => question,
 	validateAnswer: ({ choices }, { text }) => {

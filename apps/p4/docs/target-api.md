@@ -4946,7 +4946,8 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
 
 - **Raise.** `Things.raise` and the typed `raiseAsServer` helper are server-only. `Workspace.raise` is given to
   people with Participant or above, checked again at the write's turn. It takes `type`, `input`, `why`, and optional
-  `to`, `key`, and `lasts` (milliseconds, at most the type's limit). While the original request is retained, a retry
+  `to`, `key`, and `lasts` (milliseconds, at most the type's limit). The built-in Role and Make requests are
+  worker-only for now. While the original request is retained, a retry
   with the same workspace, asker, type and key can return its receipt without adding recipients. The store checks the
   current lifetime limit before looking up the receipt. A type upgrade that lowers the limit can refuse the same
   explicit `lasts` without changing or duplicating the original request.
@@ -4967,12 +4968,23 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   with the request id breaking ties. Pass `next` back as `after` within the same section. `read({ request })` gives
   the same status row by id. A request missing or raised by another source is unavailable. Each row has only
   `request`, `type`, `status`, `raisedAt`, `expiresAt`, and `closedAt` when settled.
-- **Ask from a session.** `SessionRequestWrites({ session })` (`/v1`) serves the same worker. `raise` asks a built-in
-  Question at that live session, with the original conversation, tool call and Durable invocation supplied by the
-  harness. It freezes the people who may answer there, optionally narrowed to explicitly eligible recipients. A
-  retry of the same invocation returns the original request id and current status. `withdraw({ request })` checks
-  the asking session and returns the same status-only receipt. The workspace tools expose these calls and status reads
-  to the agent. Asking completes immediately after the Things write, so the agent can continue its turn.
+- **Ask from a session.** `raiseAsAgents(Type, { input, why, workspace?, to? }, context)` (`/v1/worker`)
+  runs inside an executing tool. The harness binds the conversation, call and invocation from Durable, not the
+  tool's arguments. `withRequestInvocation` is the harness adapter for trusted worker code. The server independently
+  authenticates the session, not the invocation: `SessionRequestWrites` trusts the worker facet to supply the origin
+  and retry identity for that session. It does not expose those fields to the agent. Version 2 (`/v1`) checks that
+  the registered type opts in (`workerRaise: true`) and permits agents as a source; it also serves version 1
+  holders, mapping their raises to Question in their own session and keeping `withdraw` unchanged. The target
+  defaults to the live session; an explicit target normally requires Participant there. An exact invocation retry,
+  for the same type and target, returns the original request id and current status while the request is retained.
+  New Role asks require a live strict ancestor and use that place's eligible Admins (no `to`). A new invocation
+  coalesces with a pending ask for the same session, place and rung. The store remembers each invocation that joined,
+  so its retry still returns that request after a decline or approval. `ThingRequest` (`/v1/worker`) takes `{ kind }`;
+  the store freezes whether it is an exact kind or an interface, and who can make it. Role and Make use ordinary
+  `Request.answer` and `decline`, but neither has an agent tool or conversation delivery yet. The Question tool
+  still asks in its own session, can narrow its recipients, and delivers to the original conversation.
+  `withdraw({ request })` still checks for a Question raised by that session. Asking returns a status-only receipt
+  as soon as the Things write commits.
 - **Respond.** `Request.answer({ answer })` and `decline({ why? })` bind the reply to the signed-in person. The store
   checks the original electorate, current rung, and deadline before accepting a reply. Reply and settlement are one
   commit. `Question` settles on the first answer or decline; a racing second reply does not overwrite it. A promotion
@@ -4982,8 +4994,8 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   reopen them. Removing a person drops their memberships and any response snapshots attributed to them. It does not
   change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
   writes pause during a restore and catch up when the store is live.
-- **Deliver.** Things queues placement of a stored request entry and delivery of its first settlement in the
-  transactions that record them. The server bridges pending deliveries for retained requests to the original
+- **Deliver.** For a Question raised by a worker, Things queues placement of a stored request entry and delivery
+  of its first settlement in the transactions that record them. The server bridges pending deliveries for retained requests to the original
   worker and conversation. Durable deduplicates the request and settlement entries independently. A resolved
   Question delivers its checked answer text and status to that conversation. Anyone who can read the conversation
   can read the answer. Recovery can place a queued reply after a model failure. If the run policy withdraws queued
@@ -4999,26 +5011,23 @@ approvals and requests that complete a Make flow are later work in [ERNDL-1280](
 A Make request must bind completion to the stored workspace and type, check Make authority again at the committing
 turn, and allow only one completion.
 
-**Internal role settlement.** The server's `raiseRoleRequestFromWorker` takes the asking session from the authenticated
-worker. The target must be a live strict ancestor where the agents don't already hold the requested rung. The store
-freezes the Admins there, with the ordinary owner fallback, and keeps one pending request per session, workspace and
-rung. Raising again after the deadline can close and replace the old request without waiting for the deadline loop.
+**Internal Role settlement.** The target must be a live strict ancestor where the agents don't already hold the
+requested rung. The store uses the ordinary owner fallback when freezing the Admins. A new invocation after the
+deadline can close and replace the old request without waiting for the deadline loop.
 At approval it checks the responder's original eligibility, current authority at the asked place, and Share at
 the chosen strict ancestor. `RoleWrites.put` records the grant as that person and makes the session Private in the
 same transaction that resolves the request. Declining or expiring grants nothing. An addressee without Share at the
-chosen place sees the settlement status, not the grant. The worker's history remains status-only. No tool or published
-raise method creates these requests. Joining conversations to one request and
-sending each a status-only settlement are separate from the grant: the current delivery state tracks only one
-conversation per request.
+chosen place sees the settlement status, not the grant. The worker's history remains status-only. No tool creates
+these requests yet. Joining conversations to one request and sending each a status-only settlement are separate
+from the grant: the current delivery state tracks only one conversation per request.
 
-**Internal Make settlement.** The Things store can exercise `pi.things.thing` without activating it. It freezes the people who could Make
-at the requested place, records whether the target names an exact kind or an interface, and runs Make as the person
-who answered. All response paths require current Make authority; an answer also checks the chosen kind at commit.
-The thing and the settlement commit together; if the commit loses or fails, Make retires its
-preparation. The request keeps the chosen kind and name, not the Make input. Nothing in production raises this type:
-public raises and worker tools stay unchanged. The existing generic response path exercises the store behavior for
-internally raised requests; it does not publish a Make token or a completion payload for plugins. Activating a
-person-facing form or delivering a reply to the asking conversation waits for the UI and the public API decision.
+**Internal Make settlement.** The worker raise for `pi.things.thing` is available, but no tool creates these requests
+and the people and trusted server raises do not accept this type. All response paths require current Make authority;
+an answer also checks the chosen kind at commit. Make runs as the person who answered. The thing and the settlement
+commit together; if the commit loses or fails, Make retires its preparation. The request keeps the chosen kind and
+name, not the Make input. The generic response path does not publish a Make completion payload for plugins.
+Activating a person-facing form or delivering a reply to the asking conversation waits for the UI and the public API
+decision.
 
 ---
 

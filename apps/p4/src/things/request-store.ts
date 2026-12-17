@@ -38,7 +38,7 @@ import {
 import type { Asks } from "./access-rules.ts";
 import { MANUAL } from "./callers.ts";
 import { type Checks, offerCheck, shareCheck } from "./checks.ts";
-import type { RegisteredKind, RoleRequestRaise } from "./contract.server.ts";
+import type { RegisteredKind } from "./contract.server.ts";
 import { NO_PERSON, NO_WORKSPACE, type Party, partyKey, sourceKey } from "./contract.ts";
 import type { ListReads } from "./list-rows.ts";
 import { messages } from "./messages.ts";
@@ -67,16 +67,11 @@ import {
 import { REQUEST_RETENTION_MS, type RequestDeadline } from "./request-deadlines.ts";
 import type { RequestDeliveries } from "./request-delivery.ts";
 import { Question } from "./request-question.ts";
-import {
-	AskRole,
-	checkRoleRequestRaise,
-	checkRoleRequestRung,
-	RoleRequestAnswer,
-	roleRequestPath,
-} from "./request-role.ts";
+import { AskRole, checkRoleRequestRung, RoleRequestAnswer, RoleRequestWhy, roleRequestPath } from "./request-role.ts";
 import type { RequestDecision, RequestResponse, RequestTally } from "./request-rules.ts";
-import { RequestAddressees, type RequestForms, Requests } from "./request-tables.ts";
-import { type RaiseThingRequest, ThingRequest, ThingRequestAnswer, type thingRequestKinds } from "./request-thing.ts";
+import { RequestAddressees, type RequestForms, Requests, RoleRequestInvocations } from "./request-tables.ts";
+import { ThingRequestAnswer, ThingRequestForm, type thingRequestKinds } from "./request-thing.ts";
+import { ThingRequest } from "./request-thing-input.ts";
 import type { RequestType } from "./request-type.ts";
 import { roleAt, type WalkStep } from "./role-at.ts";
 import type { RoleWrites } from "./role-rows.ts";
@@ -84,6 +79,7 @@ import { type Rung, reaches } from "./rungs.ts";
 
 type RequestRow = RowOf<ColumnsOf<typeof Requests>>;
 type Recipient = RowOf<ColumnsOf<typeof RequestAddressees>>;
+type RoleInvocation = Omit<RowOf<ColumnsOf<typeof RoleRequestInvocations>>, "request">;
 type InterpretedRequest = {
 	readonly input: RequestRow["input"];
 	readonly rule: RequestRow["rule"];
@@ -103,6 +99,7 @@ type RaiseArgs = Static<typeof RaiseArgs>;
 export class RequestStore {
 	readonly #rows;
 	readonly #addressees;
+	readonly #roleInvocations;
 	readonly #forms;
 	readonly #reads;
 	readonly #types;
@@ -121,6 +118,7 @@ export class RequestStore {
 	) {
 		this.#rows = self.table(Requests);
 		this.#addressees = self.table(RequestAddressees);
+		this.#roleInvocations = self.table(RoleRequestInvocations);
 		this.#forms = forms;
 		this.#reads = reads;
 		this.#types = types;
@@ -129,30 +127,11 @@ export class RequestStore {
 		this.#thingKinds = thingKinds;
 	}
 
-	/** Raises a registered request; each internal type has a separate raise path. */
-	async raise(tx: Tx, args: RaiseArgs, origin?: RequestOrigin): Promise<RaisedRequest> {
+	/** Raises as a person or trusted server; the built-in Role and Make types need a worker. */
+	async raise(tx: Tx, args: RaiseArgs): Promise<RaisedRequest> {
 		if (args.type === AskRole.name) throw requestNotGiven();
-		if (args.type === ThingRequest.name) throw unavailableType();
-		return this.#raise(tx, args, origin);
-	}
-
-	/** Coalesces only pending role asks, independent of any worker conversation or tool invocation. */
-	async raiseRole(tx: Tx, session: SessionId, ask: Static<typeof RoleRequestRaise>): Promise<SessionRequestReceipt> {
-		const { workspace, role, why } = ask;
-		const by = { kind: "agent", session } as const;
-		const check = (asks: Asks) => checkRoleRequestRaise(asks, by, ask);
-		check(this.#reads().rules);
-		this.#roleRequests.checks.put(tx, { structure: check });
-		const { request } = await this.#raise(tx, { workspace, by, type: AskRole.name, input: { role }, key: role, why });
-		return { request, status: "open" };
-	}
-
-	/** Raises a Make request only through the trusted local store, with no worker tool or card. */
-	async raiseThing(tx: Tx, args: RaiseThingRequest): Promise<RaisedRequest> {
-		const { kind } = args.input;
-		const target = this.#thingKinds.target(kind);
-		if (target === undefined) throw invalid("args", `things: no thing kind or interface ${kind}`);
-		return this.#raise(tx, { ...args, type: ThingRequest.name, input: target });
+		if (args.type === ThingRequestForm.name) throw unavailableType();
+		return this.#raise(tx, args);
 	}
 
 	/** Freezes recipients and any worker origin in the same commit. */
@@ -209,10 +188,11 @@ export class RequestStore {
 				return { request: existing.request, status: existing.outcome ?? "open" };
 			}
 		}
-		const input = type.inputAt(args.input);
+		// Freeze Make's kind/interface category only on a new raise, not on an invocation retry.
+		const target = type === ThingRequestForm ? this.#makeTarget(args.input) : undefined;
+		const input = type.inputAt(target ?? args.input);
 		const rule = type.ruleFor(input);
-		// The built-in declaration checked the target above.
-		const electorate = type === ThingRequest ? this.#thingKinds.choices(input as ThingRequestTarget) : undefined;
+		const electorate = target === undefined ? undefined : this.#thingKinds.choices(target);
 		const recipients = recipientsOf(reads, workspace, path, type.atLeast, args.to, electorate);
 		if (recipients.length === 0)
 			throw invalid("args", "Nobody may answer this request.", { message: messages.message("requestNobody") });
@@ -269,24 +249,57 @@ export class RequestStore {
 		return { request, status: "open" };
 	}
 
-	/** The worker's invocation binds the retry key to its session, conversation and call. */
+	/** All worker raises share the store's declaration, electorate, retry and persistence machinery. */
 	async raiseSession(
 		tx: Tx,
 		session: SessionId,
-		{ origin, invocation, ...ask }: Static<typeof SessionRequestRaise>,
+		{ origin, invocation, workspace = session, ...ask }: Static<typeof SessionRequestRaise>,
 	): Promise<SessionRequestReceipt> {
-		const receipt = await this.raise(
+		if (this.#declaration(ask.type)?.workerRaise !== true) throw unavailableType();
+		const by = { kind: "agent", session } as const;
+		const retryKey = `worker-ask:${origin.conversation}:${invocation}:${origin.toolCall}`;
+		let key = retryKey;
+		let roleInvocation: RoleInvocation | undefined;
+		if (ask.type === AskRole.name) {
+			if (ask.to !== undefined) throw invalid("args", "A role request must use the workspace's Admins.");
+			if (checkValue(RoleRequestWhy, ask.why) !== undefined)
+				throw invalid("args", "A role request needs a reason of 1 to 500 characters.");
+			const { role } = AskRole.inputAt(ask.input) as Static<typeof AskRole.input>;
+			roleInvocation = { session, workspace, role, invocation: retryKey };
+			// An exact retry is a status read, not a new ask. In particular a successful grant may now satisfy the ask.
+			const match = await tx.get(this.#roleInvocations, roleInvocation);
+			if (match !== undefined) {
+				const { request, status } = await this.readSession(tx, session, match.request);
+				return { request, status };
+			}
+			const check = (asks: Asks) => {
+				roleRequestPath(asks, by, workspace);
+				checkRoleRequestRung(asks, by, { workspace, role });
+			};
+			check(this.#reads().rules);
+			this.#roleRequests.checks.put(tx, { structure: check });
+			// Only new invocations join by the coarser pending key, even from different conversations.
+			key = role;
+		}
+		const receipt = await this.#raise(
 			tx,
-			{
-				...ask,
-				workspace: session,
-				by: { kind: "agent", session },
-				type: Question.name,
-				key: `worker-ask:${origin.conversation}:${invocation}:${origin.toolCall}`,
-			},
-			origin,
+			{ ...ask, workspace, by, key },
+			// Only Question uses today's conversation delivery. Other types are status-only for now.
+			ask.type === Question.name ? origin : undefined,
 		);
+		// Each invocation gets its own receipt, even when it joined a request another invocation created.
+		if (roleInvocation !== undefined) tx.put(this.#roleInvocations, { ...roleInvocation, request: receipt.request });
 		return { request: receipt.request, status: receipt.status === "open" ? "open" : receipt.status.kind };
+	}
+
+	/** Resolves a worker's Make target using the server's registry, never a caller-supplied category. */
+	#makeTarget(input: RaiseArgs["input"]): ThingRequestTarget {
+		if (checkValue(ThingRequest.input, input) !== undefined)
+			throw invalid("args", "A Make request must name a thing kind or interface.");
+		const { kind } = input as Static<typeof ThingRequest.input>;
+		const target = this.#thingKinds.target(kind);
+		if (target === undefined) throw invalid("args", `things: no thing kind or interface ${kind}`);
+		return target;
 	}
 
 	/** The indexed keys a Request admission follows, and the newest change to a person's Inbox. */
@@ -353,7 +366,7 @@ export class RequestStore {
 	/** Records an ordinary answer, or validates a Make answer before any kind hooks prepare it. */
 	async answer(tx: Tx, request: RequestId, person: PersonId, answer: unknown): Promise<AnswerTurn> {
 		const { row, at } = await this.#openForResponse(tx, request, person);
-		if (row.type !== ThingRequest.name)
+		if (row.type !== ThingRequestForm.name)
 			return { kind: "recorded", outcome: await this.#respond(tx, row, at, { kind: "answer", person, answer }) };
 		const problem = checkValue(ThingRequestAnswer, answer);
 		if (problem !== undefined) throw invalid("args", `things: invalid Make answer at ${problem}`);
@@ -385,7 +398,7 @@ export class RequestStore {
 		tx.update(
 			this.#addressees,
 			{ request, person },
-			{ reply: { kind: "answer", value, version: ThingRequest.version }, respondedAt: at },
+			{ reply: { kind: "answer", value, version: ThingRequestForm.version }, respondedAt: at },
 		);
 		this.#record(tx, row, members, outcome);
 		return outcome;
@@ -394,7 +407,7 @@ export class RequestStore {
 	/** Replaces an eligible person's decline and applies the frozen rule in the same commit. */
 	async decline(tx: Tx, request: RequestId, person: PersonId, why?: string): Promise<RequestOutcome | null> {
 		const { row, at } = await this.#openForResponse(tx, request, person);
-		if (row.type === ThingRequest.name) {
+		if (row.type === ThingRequestForm.name) {
 			const head = requestHeadOf(row);
 			tx.check(() => {
 				if (row.expiresAt <= epochNow()) throw expiredRequest();
@@ -417,7 +430,7 @@ export class RequestStore {
 	}
 
 	#checkThingChoice(row: RequestRow, kind: KindName): void {
-		if (row.type !== ThingRequest.name || !this.#thingKinds.matches(thingTargetOf(row), kind))
+		if (row.type !== ThingRequestForm.name || !this.#thingKinds.matches(thingTargetOf(row), kind))
 			throw invalid("args", `things: ${kind} does not match the requested thing kind or interface`);
 	}
 
@@ -553,6 +566,7 @@ export class RequestStore {
 		if (deadline.kind === "purge") {
 			if (row.closedAt === NO_TIME || epochPlus(row.closedAt, REQUEST_RETENTION_MS) > at) return false;
 			tx.deleteWhere(this.#addressees, (r) => eq(r.request, row.request));
+			if (row.type === AskRole.name) tx.deleteWhere(this.#roleInvocations, (r) => eq(r.request, row.request));
 			tx.delete(this.#rows, { request: row.request });
 			return true;
 		}
@@ -738,7 +752,7 @@ export class RequestStore {
 
 	#declaration(name: string): RequestType | undefined {
 		if (name === AskRole.name) return AskRole;
-		if (name === ThingRequest.name) return ThingRequest;
+		if (name === ThingRequestForm.name) return ThingRequestForm;
 		return this.#types().get(name)?.value;
 	}
 
@@ -1073,12 +1087,12 @@ function requestHeadOf(
 	row: Pick<RequestRow, "workspace" | "byKey" | "atLeast" | "type" | "input" | "version">,
 ): RequestHead {
 	const { workspace, byKey, atLeast } = row;
-	return { workspace, byKey, atLeast, ...(row.type === ThingRequest.name ? { make: thingTargetOf(row) } : {}) };
+	return { workspace, byKey, atLeast, ...(row.type === ThingRequestForm.name ? { make: thingTargetOf(row) } : {}) };
 }
 
 function thingTargetOf(row: Pick<RequestRow, "input" | "version">): ThingRequestTarget {
 	// The built-in schema checks the stored request at its version.
-	return ThingRequest.inputAt(row.input, row.version) as ThingRequestTarget;
+	return ThingRequestForm.inputAt(row.input, row.version) as ThingRequestTarget;
 }
 
 function requestNotGiven() {

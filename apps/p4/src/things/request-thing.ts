@@ -11,41 +11,29 @@ import {
 	type TableItem,
 	type ThingId,
 	type Tx,
-	WorkspaceId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { InterfaceEntry, RegisteredKind } from "./contract.server.ts";
-import { Source } from "./contract.ts";
 import { implementedName } from "./interface.ts";
 import { type MakeStore, make, treeMakeWrite } from "./make.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { RequestFields, type RequestOutcome, RequestValue, ThingRequestTarget } from "./request-contract.ts";
+import { type RequestOutcome, RequestValue, ThingRequestTarget } from "./request-contract.ts";
+import { THING_REQUEST_SHORT } from "./request-thing-input.ts";
 import { viewer } from "./rungs.ts";
 import { NAME_MAX } from "./workspace.ts";
 
-const Target = obj({ kind: KindName });
 const Choice = { kind: KindName, name: str({ min: 1, max: NAME_MAX }) };
 
 /** A completion carries Make input, but the request only records the choice, not potentially secret input. */
 export const ThingRequestAnswer = obj({ ...Choice, input: RequestValue });
 export type ThingRequestAnswer = Static<typeof ThingRequestAnswer>;
 
-/** Trusted local raise only: neither Workspace.raise nor a worker can create a Make request yet. */
-export const RaiseThingRequest = obj({
-	workspace: WorkspaceId,
-	by: Source,
-	input: Target,
-	why: RequestFields.why,
-	key: RequestFields.key,
-	lasts: RequestFields.lasts,
-	to: RequestFields.to,
-});
-export type RaiseThingRequest = Static<typeof RaiseThingRequest>;
-
-/** Built-in form kept out of the public request registry until there is a way to answer it. */
-export const ThingRequest = thingsPlugin.request("thing", {
+/** Stored form for a worker's Make request, with the exact kind or interface category frozen by the store. */
+export const ThingRequestForm = thingsPlugin.request(THING_REQUEST_SHORT, {
 	version: 1,
 	input: ThingRequestTarget,
 	answer: obj(Choice),
+	workerRaise: true,
 	// The fixed electorate and the current right to answer both come from Make, not a single rung.
 	answeredBy: { atLeast: viewer },
 });
