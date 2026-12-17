@@ -1,16 +1,16 @@
 // `pi.control.sources` (`sources-object.ts`, target §21 "Plugin sources") on a server host with the things plugin and a
 // base the test drives (`sources-base.ts`): a lookup's inert preview waits as a ticket an install takes whole (a newer
-// lookup, the expiry and the object's end discard only a ticket still waiting); the rows come by key; an install turns
-// on only what its preview offered, through the switch after its rollout (none when it didn't go through); `add` looks
-// up and installs in one call; a removal names who needed its plugins before it (nobody when it wasn't removed); an
-// update stages exactly what the last check found (none staged against a newer record than its target was chosen from;
-// one source without a check result resolved now, also one running nothing, nothing submitted when it resolves to what
-// runs, a pinned one not fetched); Retry follows the source (no stage for a drop, nothing for a ready current one); the
-// live reconcile gives an owner's source that needs work one attempt, never an admin's, a failed or a pending one; the
-// update checks ask only sources that follow something, are admitted and run a copy, their results shown while they
-// judged what is listed now; the schedule checks once at a start; the app's switch persists across a close and an open
-// of the store, and is refused while pi.json sets it; the chip counts the updates; the `p4 plugin` commands check their
-// arguments and answer a change's lines.
+// lookup, the expiry and the object's end discard only a ticket still waiting; a lookup or an add its caller left
+// discards its copy); the rows come by key; an install turns on only what its preview offered, through the switch after
+// its rollout (none when it didn't go through); `add` looks up and installs in one call; a removal names who needed its
+// plugins before it (nobody when it wasn't removed); an update stages exactly what the last check found (none staged
+// against a newer record than its target was chosen from; one source without a check result resolved now, also one
+// running nothing, nothing submitted when it resolves to what runs, a pinned one not fetched); Retry follows the source
+// (no stage for a drop, nothing for a ready current one); the live reconcile gives an owner's source that needs work
+// one attempt, never an admin's, a failed or a pending one; the update checks ask only sources that follow something,
+// are admitted and run a copy, their results shown while they judged what is listed now; the schedule checks once at a
+// start; the app's switch persists across a close and an open of the store, and is refused while pi.json sets it; the
+// chip counts the updates; the `p4 plugin` commands check their arguments and answer a change's lines.
 // Each case its own world: every case drives the base's list.
 
 import assert from "node:assert/strict";
@@ -206,6 +206,33 @@ describe("a lookup and its install", () => {
 			await entered.promise;
 			caller.cancel(new Error("left"));
 			await assert.rejects(looked);
+			gate.resolve();
+			await eventually(
+				async () => base.asked.discards,
+				(discards) => discards.length === 1,
+			);
+			assert.deepEqual(base.asked.discards, [staged]);
+		});
+	});
+
+	// Opus and Astra, ERNDL-1737 final review (M3 / 8): `add` staged outside the lane's cleanup.
+	it("an add whose caller left while it staged discards the copy", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const stage = base.sources.stage;
+		mock.method(base.sources, "stage", async (...args: Parameters<typeof stage>) => {
+			entered.resolve();
+			await gate.promise;
+			return stage(...args);
+		});
+		await withSources(async (sources, ctx) => {
+			const caller = withCancel(ctx);
+			const added = sources.add({ source: POLLS, turnOn: [] }, caller.context);
+			await entered.promise;
+			caller.cancel(new Error("left"));
+			await assert.rejects(added);
 			gate.resolve();
 			await eventually(
 				async () => base.asked.discards,

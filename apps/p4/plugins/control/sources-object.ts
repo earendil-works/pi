@@ -423,7 +423,8 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				const read = sources().request(source, base);
 				if (read.kind === "refused") return read;
 				if (listed().some((each) => each.source === read.source)) return { kind: "listed", source: read.source };
-				const result = await network.run(() => sources().stage(read.request, undefined, own), ctx);
+				// Staged in the lane for this caller: a copy its caller no longer waits for is discarded there.
+				const result = await staging(read.request, undefined, (staged) => staged, ctx);
 				return result.kind === "staged" ? installStaged(result, turnOn, ctx) : result;
 			},
 			removeSource: async ({ source }, ctx) => {
