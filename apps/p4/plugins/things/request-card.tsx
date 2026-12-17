@@ -68,7 +68,7 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	const shown = view?.available ? view : undefined;
 	const status = shown?.outcome?.kind ?? "open";
 	return (
-		<Card className={styles.card}>
+		<Card className={styles.card} data-reveal-border="">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Stack align="center" direction="row" gap="small">
 					{shown && Icon && (

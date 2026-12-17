@@ -116,8 +116,21 @@
 .room[data-closing] {
 	transition: height var(--semantic-transition-movement-disclosure);
 }
-.row[data-reveal-entry] {
+
+/* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
+.row[data-reveal-entry]:not(:has([data-reveal-border])) {
 	border-radius: var(--semantic-dimension-radius-small);
 	outline: 1px solid var(--semantic-color-focus-halo);
 	outline-offset: 3px;
+}
+
+.row[data-reveal-entry] [data-reveal-border] {
+	animation: revealBorder var(--semantic-transition-fade-content) backwards;
+	animation-delay: var(--semantic-duration-confirmation);
+}
+
+@keyframes revealBorder {
+	from {
+		border-color: var(--semantic-color-border-information);
+	}
 }
