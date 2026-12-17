@@ -98,10 +98,10 @@ env:
   # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746). p4-mac-build.yml
   # names its own, the same.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-  # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089): Armin's
-  # team for now, Earendil's once it exists (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and
-  # CODE_SIGN_IDENTITY, Xcode's names, which the scripts read (ERNDL-1326).
-  RELEASE_TEAM: ZRL6J4P42H
+  # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089):
+  # Earendil Works GmbH's (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY,
+  # Xcode's names, which the scripts read (ERNDL-1326).
+  RELEASE_TEAM: 6R72WLY85S
   RELEASE_IDENTITY: Developer ID Application
   # The app's update channels on dl.earendil.com (ERNDL-1608): each channel is a folder of it, its feed
   # <channel>/appcast.xml, its files <channel>/files/, and the channel itself answers its current build as JSON.

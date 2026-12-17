@@ -25,7 +25,7 @@
 #      on the copy's Node, fits an image and runs a code-mode script;
 #   4. p4's release test (apps/p4/test/release) runs against the copy's p4, on the copy's Node.
 #
-#   ./scripts/smoke-app.sh build/Pi.app   DEVELOPMENT_TEAM: the Team ID a release must be signed by (CI: ZRL6J4P42H)
+#   ./scripts/smoke-app.sh build/Pi.app   DEVELOPMENT_TEAM: the Team ID a release must be signed by (CI: 6R72WLY85S)
 #
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
