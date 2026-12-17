@@ -10,13 +10,18 @@ remove one, and ask people questions.
 - **The runtime** of every session: each conversation's model and location applied from the session's agent thing,
   the tools and prompt sections of the things the agents hold, work resumed after a restart.
 - **Code mode** (the `codemode` tool and section): most tools are behind it, listed one line per namespace;
-  `api("<namespace>")` describes a namespace, and scripts call `tools.<name>()`.
+  `api("<namespace>")` describes a namespace, and scripts call `tools.<name>()`. Whether the agents get it is the
+  nearest **code mode** thing's (kind `pi.harness.codemode`, one per place, Pi has one at Global, "Code mode", on):
+  its switch, and `maxOutputTokens`, a script's output budget when the script sets none (10,000 tokens by default).
+- **Agent tools** (the interface `pi.harness.agent-tools`): every kind giving the agents a set of tools implements
+  it (coding tools, code mode, context tools, model tools, subagents), so a place's Settings shows them together under
+  "Agent tools". Each keeps its own switches, values and ticks; their agents' tools are named alike: `make`, `config`
+  (switches and values), `switch`, and `configure` (values) where a kind has values.
 - **The things tools** (namespace `pi__things__workspace`, the extension `pi.harness.things`), in every conversation.
-- **`handoff`**, a direct tool: a fresh context in the same conversation, when the person asks for one.
 - **Prompt sections**: `senders` (how to read the `<sender>` block each input starts with) and `where` (the session, its
   place, and the make tools the agent may use there).
-- **Tool cards** in the transcript for the things tools and `handoff` ("Renamed to “Release plan”", "Moved a place",
-  a shown thing's card with Open).
+- **Tool cards** in the transcript for the things tools ("Renamed to “Release plan”", "Moved a place", a shown
+  thing's card with Open).
 
 ## For agents
 
@@ -45,9 +50,10 @@ the target is decides (each tool is refused, saying why, where it gives no right
 - `requests({ request? } | { closed?, after?, limit? })`: this session's open or settled requests, or one by id.
 - `withdraw({ request })`: closes an open question this session raised.
 
-`handoff({ text })` (direct, never from a script): only when the person asks for a handoff. After the tool round the
-run goes on in the same conversation with `text` (up to 100,000 characters: the goal, current state, decisions, open
-items, relevant files) as its first message and the earlier messages out of context; the transcript keeps them.
+`pi__harness__codemode` (behind code mode): `make({ workspace?, enabled?, maxOutputTokens? })`,
+`config({ codemode })`, `switch({ codemode, on })` and `configure({ codemode, maxOutputTokens? })`, as the coding
+tools' (Edit: Admin for agents). Switched off, code mode leaves every conversation there and below, these tools with
+it: only a person switches it on again, in Settings.
 
 ```ts
 const places = await tools.pi__things__workspace__workspaces({ kind: "pi__coding__project" });
@@ -69,6 +75,8 @@ await tools.pi__things__workspace__open({ thing: docs[0].thing });
   interrupted by a restart answers `interrupted` instead of running twice.
 - Messages that arrive while the agent works are taken together at its next step (steers), queued follow-ups together
   in the next run.
+- Code mode off (the nearest code mode thing switches it off, or none is held) leaves it out of every conversation:
+  a subagent's allowlist naming it doesn't bring it back, and every tool behind code mode is out of reach.
 - A subagent gets the tools its allowlist names (whole namespaces), `subagent` always; a one-shot subagent with a
   schema gets a `reply` tool.
 - Planned: asking people for a thing and for a role in this namespace
@@ -81,5 +89,5 @@ await tools.pi__things__workspace__open({ thing: docs[0].thing });
 
 `pi:harness` (for plugin authors: tools on a kind, parts, prompt sections, hooks, code mode), `pi:target-api` ("What the
 agent can reach: the harness's things tools", "Code mode", "Who sent an input"). Related plugins: `pi.sessions`,
-`pi.subagents`, `pi.docs` (`docs__list`, `docs__read`), `pi.search` (`history__search`, `history__read`),
-`pi.mentions`, `pi.prompt`.
+`pi.subagents`, `pi.docs` (`docs__list`, `docs__read`), `pi.context` (search, read, `handoff`), `pi.tools`,
+`pi.model-tools`, `pi.mentions`, `pi.prompt`.

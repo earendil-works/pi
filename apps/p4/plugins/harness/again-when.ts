@@ -35,3 +35,23 @@ export function againWhen<T, D>(
 		return () => cancel("the part was given again");
 	};
 }
+
+/**
+ * One `again` of several (`againWhen`s over watchables of different types): each follows its own, the part is called
+ * again once, at the first refresh any asks for, and the stop stops them all.
+ */
+export function againAll(...agains: readonly NonNullable<HarnessPart["again"]>[]): NonNullable<HarnessPart["again"]> {
+	return (refresh) => {
+		// Two changes at once (a configure of both values) would otherwise call the part twice.
+		let refreshed = false;
+		const once = () => {
+			if (refreshed) return;
+			refreshed = true;
+			refresh();
+		};
+		const stops = agains.map((again) => again(once));
+		return () => {
+			for (const stop of stops) stop();
+		};
+	};
+}

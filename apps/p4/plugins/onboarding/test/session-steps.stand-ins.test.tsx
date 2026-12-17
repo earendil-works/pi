@@ -41,7 +41,7 @@ import {
 	standIn,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/p4/v1/tools";
 import { componentOf, ErrorLine, ManageDialog } from "@earendil-works/p4/v1/web";
 import { SquareGroup, type SquareGroupProps, ThingSquare, type ThingSquareProps } from "@earendil-works/p4/v1/web/home";
 import {
@@ -133,7 +133,10 @@ const PRESENCE: StandIn = {
 function codingTools(disabled: readonly ("read" | "write" | "edit" | "bash")[]): StandIn {
 	return standIn(CodingToolsKind, () => ({
 		disabled: () => constant([...disabled]),
+		maxLines: () => constant(DEFAULT_MAX_LINES),
+		maxBytes: () => constant(DEFAULT_MAX_BYTES),
 		switchTool: async () => [...disabled],
+		configure: async () => ({ maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES }),
 	}));
 }
 

@@ -1,6 +1,6 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4).
-// Each thing's switches are one row of the plugin's own table keyed by the thing (`CodingToolsStore`), written by its
-// `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself but through its
+// Each thing's switches and values are one row of the plugin's own table keyed by the thing (`CodingToolsStore`),
+// written by its `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself but through its
 // `seed`. Pi's coding tools take their switched-off tools from the files (`policy.value`, target §4 "Policy"), and a
 // lock there withholds Edit; every write of `disabled` passes the lock check in its commit.
 
@@ -10,6 +10,9 @@ import {
 	type Ctx,
 	defineFacet,
 	eq,
+	evolveTable,
+	type FacetHost,
+	int,
 	json,
 	method,
 	obj,
@@ -20,36 +23,61 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { type Applied, checkLocks, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
-import { CODING_TOOLS, CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
+import {
+	CODING_CHANGE_FIELDS,
+	CODING_TOOLS,
+	CodingChange,
+	CodingTool,
+	CodingToolsId,
+	CodingToolsKind,
+	CodingValues,
+	DEFAULT_MAX_BYTES,
+	DEFAULT_MAX_LINES,
+	Disabled,
+} from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
 /**
- * Each coding tools thing's switched-off tools, by thing. Stored as plain names: a tool a later Durable drops (and the
- * kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read leaves out.
+ * Version 1: each coding tools thing's switched-off tools, by thing. Stored as plain names: a tool a later Durable drops
+ * (and the kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read leaves out. Kept as the
+ * history's base (a test writes it).
  */
-const Rows = toolsPlugin.table("coding", {
+export const RowsV1 = toolsPlugin.table("coding", {
 	version: 1,
 	columns: { codingTools: CodingToolsId, disabled: json(arr(str({ max: 64 })), { version: 1 }) },
 	key: ["codingTools"],
 });
+
+/** Version 2: also each thing's values (`maxLines`, `maxBytes`); a row of version 1 takes Durable's defaults. */
+const Rows = evolveTable(RowsV1, (t) =>
+	t.add("maxLines", int({ default: DEFAULT_MAX_LINES })).add("maxBytes", int({ default: DEFAULT_MAX_BYTES })),
+);
 
 /**
  * The coding tools things' switches: one by thing, and the writes. Server code of this plugin only: it checks no
  * caller.
  */
 export const CodingToolsStore = toolsPlugin.local("coding-store", {
-	version: 1,
+	// 2: the values (`values`, `configure`; `set` takes them).
+	version: 2,
 	params: {},
 	members: {
 		/** Coding tools `codingTools`' switched-off tools the kind knows, in its order (none: no such thing). */
 		disabled: queries(Disabled, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
-		/** Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change), in the kind's order. */
-		set: method(obj({ codingTools: CodingToolsId, disabled: Disabled })),
+		/** Coding tools `codingTools`' values (none: no such thing). */
+		values: queries(CodingValues, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
+		/**
+		 * Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change), in the kind's order, and the
+		 * values given (each left out: as stored, or Durable's default for a new thing).
+		 */
+		set: method(obj({ codingTools: CodingToolsId, disabled: Disabled, ...CODING_CHANGE_FIELDS })),
 		/**
 		 * Switches tool `tool` of coding tools `codingTools` on or off in one commit, the others kept as stored then (two
 		 * switches at once both hold). Answers the switched-off tools written, in the kind's order.
 		 */
 		switchTool: method(obj({ codingTools: CodingToolsId, tool: CodingTool, on: bool() }), Disabled),
+		/** Changes the values given of coding tools `codingTools` in one commit, the others kept. Answers the values. */
+		configure: method(obj({ codingTools: CodingToolsId, change: CodingChange }), CodingValues),
 		/** Removes coding tools `codingTools`' row. Safe to repeat. */
 		remove: method(obj({ codingTools: CodingToolsId })),
 	},
@@ -64,6 +92,9 @@ const inKindOrder = (names: readonly string[]): CodingTool[] => CODING_TOOLS.fil
 /** A coding tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
 const NONE: readonly CodingTool[] = [];
 
+/** A coding tools thing's values while its row is not there: Durable's defaults. */
+const DEFAULTS: CodingValues = { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES };
+
 /** Coding tools `codingTools`' switched-off tools as stored now, in the kind's order (none: no row). */
 async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<P4Principal>): Promise<CodingTool[]> {
 	const store = await ctx.get(CodingToolsStore, {});
@@ -74,48 +105,7 @@ async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<P4Principal>)
 const WRITTEN: Applied = { kind: "written" };
 
 export default defineFacet((host) => {
-	host.serve(CodingToolsStore, (_params, self) => {
-		const rows = self.table(Rows);
-		const policy = policySnapshot(self);
-		/** Coding tools `codingTools`' switched-off tools as stored in `tx`, in the kind's order. */
-		const storedIn = async (tx: Tx, codingTools: CodingToolsId) =>
-			inKindOrder((await tx.get(rows, { codingTools }))?.disabled ?? NONE);
-		/** Writes coding tools `codingTools`' `disabled` over `from` (as stored), refused at the commit by a lock. */
-		const put = (tx: Tx, codingTools: CodingToolsId, from: CodingTool[], disabled: CodingTool[]) => {
-			tx.check(() =>
-				checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]),
-			);
-			tx.put(rows, { codingTools, disabled });
-		};
-		return {
-			disabled: self.queries(
-				rows,
-				{ map: ({ disabled }) => inKindOrder(disabled) },
-				{
-					// The key.
-					ofCodingTools: ({ codingTools }: { codingTools: CodingToolsId }) =>
-						query(Rows).where((row) => eq(row.codingTools, codingTools)),
-				},
-			),
-			set: ({ codingTools, disabled }, ctx) =>
-				self.tx(async (tx) => {
-					put(tx, codingTools, await storedIn(tx, codingTools), inKindOrder(disabled));
-					return null;
-				}, ctx),
-			switchTool: ({ codingTools, tool, on }, ctx) =>
-				self.tx(async (tx) => {
-					const off = await storedIn(tx, codingTools);
-					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
-					put(tx, codingTools, off, disabled);
-					return disabled;
-				}, ctx),
-			remove: ({ codingTools }, ctx) =>
-				self.tx(async (tx) => {
-					tx.delete(rows, { codingTools });
-					return null;
-				}, ctx),
-		};
-	});
+	serveCodingToolsStore(host);
 	thingServer(host, CodingToolsKind, {
 		implement: ({ thing: codingTools, self }) => {
 			const store = self.get(CodingToolsStore, {});
@@ -124,11 +114,21 @@ export default defineFacet((host) => {
 					const row = self.liveQuery(store.disabled.ofCodingTools, { codingTools }, { first: 1 });
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE);
 				},
+				// Each value a live query of its own, made only for a caller given that value.
+				maxLines: () => {
+					const row = self.liveQuery(store.values.ofCodingTools, { codingTools }, { first: 1 });
+					return self.derive([row], ([{ rows: found }]) => (found[0] ?? DEFAULTS).maxLines);
+				},
+				maxBytes: () => {
+					const row = self.liveQuery(store.values.ofCodingTools, { codingTools }, { first: 1 });
+					return self.derive([row], ([{ rows: found }]) => (found[0] ?? DEFAULTS).maxBytes);
+				},
 				switchTool: ({ tool, on }, ctx) => store.switchTool({ codingTools, tool, on }, ctx),
+				configure: (change, ctx) => store.configure({ codingTools, change }, ctx),
 			};
 		},
 		making: async ({ thing: codingTools, input }, ctx) => {
-			await (await ctx.get(CodingToolsStore, {})).set({ codingTools, disabled: input.disabled }, ctx);
+			await (await ctx.get(CodingToolsStore, {})).set({ codingTools, ...input }, ctx);
 		},
 		deleted: async (codingTools, ctx) => {
 			await (await ctx.get(CodingToolsStore, {})).remove({ codingTools }, ctx);
@@ -154,3 +154,87 @@ export default defineFacet((host) => {
 		},
 	});
 });
+
+/** Serves the coding tools things' store on `host` (also what a test of an older store opens). */
+export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
+	host.serve(CodingToolsStore, (_params, self) => {
+		const rows = self.table(Rows);
+		const policy = policySnapshot(self);
+		/** Coding tools `codingTools`' row as stored in `tx`: its tools in the kind's order (none, defaults: no row). */
+		const storedIn = async (tx: Tx, codingTools: CodingToolsId) => {
+			const row = await tx.get(rows, { codingTools });
+			return {
+				disabled: inKindOrder(row?.disabled ?? NONE),
+				maxLines: row?.maxLines ?? DEFAULTS.maxLines,
+				maxBytes: row?.maxBytes ?? DEFAULTS.maxBytes,
+			};
+		};
+		/**
+		 * Writes coding tools `codingTools`' `disabled` over `from` (as stored), refused at the commit by a lock, with
+		 * `values`.
+		 */
+		const put = (
+			tx: Tx,
+			codingTools: CodingToolsId,
+			from: CodingTool[],
+			disabled: CodingTool[],
+			values: CodingValues,
+		) => {
+			tx.check(() =>
+				checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]),
+			);
+			tx.put(rows, { codingTools, disabled, ...values });
+		};
+		return {
+			disabled: self.queries(
+				rows,
+				{ map: ({ disabled }) => inKindOrder(disabled), reads: ["disabled"] },
+				{
+					// The key.
+					ofCodingTools: ({ codingTools }: { codingTools: CodingToolsId }) =>
+						query(Rows).where((row) => eq(row.codingTools, codingTools)),
+				},
+			),
+			values: self.queries(
+				rows,
+				{ map: ({ maxLines, maxBytes }) => ({ maxLines, maxBytes }), reads: ["maxLines", "maxBytes"] },
+				{
+					// The key.
+					ofCodingTools: ({ codingTools }: { codingTools: CodingToolsId }) =>
+						query(Rows).where((row) => eq(row.codingTools, codingTools)),
+				},
+			),
+			set: ({ codingTools, disabled, maxLines, maxBytes }, ctx) =>
+				self.tx(async (tx) => {
+					const stored = await storedIn(tx, codingTools);
+					put(tx, codingTools, stored.disabled, inKindOrder(disabled), {
+						maxLines: maxLines ?? stored.maxLines,
+						maxBytes: maxBytes ?? stored.maxBytes,
+					});
+					return null;
+				}, ctx),
+			switchTool: ({ codingTools, tool, on }, ctx) =>
+				self.tx(async (tx) => {
+					const { disabled: off, ...values } = await storedIn(tx, codingTools);
+					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
+					put(tx, codingTools, off, disabled, values);
+					return disabled;
+				}, ctx),
+			configure: ({ codingTools, change }, ctx) =>
+				self.tx(async (tx) => {
+					const { disabled, ...stored } = await storedIn(tx, codingTools);
+					const values = {
+						maxLines: change.maxLines ?? stored.maxLines,
+						maxBytes: change.maxBytes ?? stored.maxBytes,
+					};
+					put(tx, codingTools, disabled, disabled, values);
+					return values;
+				}, ctx),
+			remove: ({ codingTools }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(rows, { codingTools });
+					return null;
+				}, ctx),
+		};
+	});
+}

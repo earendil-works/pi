@@ -224,7 +224,9 @@ An anchor saved while an answer streamed resolves to the committed row when the 
 
 #### The search index
 
-`pi.search` indexes committed user and assistant text while a worker is open; it does not start workers. The worker
+`pi.search` indexes committed user and assistant text while a worker is open; it does not start workers. A worker
+searches its own session's conversations through `SearchHistory` (`/v1/search`), which the context tools' `search`
+(`pi.context`) answers from. The worker
 (`plugins/search/worker.ts`, `catchUp`) reads each Durable page once per scan attempt and sends smaller batches.
 An oversized message goes alone, intact. An interrupted scan discards the in-memory page and resumes from SQLite's
 last acknowledged bookmark. A failed conversation does not block the others. Each wake gets one delayed retry without

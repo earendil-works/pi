@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { AddThing, Settings, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { CODING_TOOLS, type CodingTool, CodingToolsKind } from "../contract.ts";
+import { CODING_TOOLS, type CodingTool, CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
 
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
@@ -67,10 +67,13 @@ async function open(
 				// A flip lands as the store commits it: its tool alone, the others as they stand then.
 				standIn(CodingToolsKind, ({ self }) => ({
 					disabled: () => disabled.watch(self),
+					maxLines: () => standInValue(DEFAULT_MAX_LINES).watch(self),
+					maxBytes: () => standInValue(DEFAULT_MAX_BYTES).watch(self),
 					switchTool: async ({ tool, on }) => {
 						disabled.set(on ? disabled.value.filter((each) => each !== tool) : [...disabled.value, tool]);
 						return disabled.value;
 					},
+					configure: async () => ({ maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES }),
 				})),
 			],
 			answers: (call: StandInCall) => (call.method === "makeThing" ? { kind: "thing", thing: MADE } : undefined),
@@ -132,6 +135,9 @@ function Sheet({ override }: { readonly override: boolean }) {
 		/>
 	);
 }
+
+/** The values a make hands on when nobody changed them: Durable's limits. */
+const LIMITS = { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES };
 
 /** Makes from the open make form, once its Make is drawn: the `makeThing` call's input. */
 async function make(p: PageStandIns): Promise<unknown> {
@@ -202,7 +208,7 @@ describe("the coding tools' page side on stand-ins", () => {
 				),
 			);
 			await switchesShown(true);
-			assert.deepEqual(await make(p), { disabled: [] }, "made with every tool on");
+			assert.deepEqual(await make(p), { disabled: [], ...LIMITS }, "made with every tool on");
 			assert.deepEqual(p.errors, []);
 		});
 
@@ -217,7 +223,11 @@ describe("the coding tools' page side on stand-ins", () => {
 		await switchesShown(true, ["bash"]);
 		await flip(p, "write");
 		await switchesBecome(true, ["bash", "write"]);
-		assert.deepEqual(await make(p), { disabled: ["bash", "write"] }, "made with Pi's bash off and write off");
+		assert.deepEqual(
+			await make(p),
+			{ disabled: ["bash", "write"], ...LIMITS },
+			"made with Pi's bash off and write off",
+		);
 		assert.deepEqual(p.errors, []);
 	});
 
@@ -227,7 +237,11 @@ describe("the coding tools' page side on stand-ins", () => {
 		await switchesShown(true, ["bash"]);
 		await flip(p, "write");
 		await switchesBecome(true, ["bash", "write"]);
-		assert.deepEqual(await make(p), { disabled: ["bash", "write"] }, "made with Pi's bash off and write off");
+		assert.deepEqual(
+			await make(p),
+			{ disabled: ["bash", "write"], ...LIMITS },
+			"made with Pi's bash off and write off",
+		);
 		assert.deepEqual(p.errors, []);
 	});
 
@@ -247,7 +261,7 @@ describe("the coding tools' page side on stand-ins", () => {
 			document.querySelector("[data-tools-switches]") !== null,
 			"the form kept once its source stopped answering",
 		);
-		assert.deepEqual(await make(p), { disabled: ["bash", "write"] }, "made with the switches shown");
+		assert.deepEqual(await make(p), { disabled: ["bash", "write"], ...LIMITS }, "made with the switches shown");
 		assert.deepEqual(p.errors, []);
 	});
 

@@ -1,4 +1,5 @@
-// The model tools kind's tools for a session's agents (target §6, §8): `make`, `read` and `switch`. The tools the
+// The model tools kind's tools for a session's agents (target §6, §8): `make`, `config` and `switch`, as every agent
+// tools kind names them (no `configure`: model tools have no values). The tools the
 // switches give come with a thing held (`worker.ts`).
 // A switch writes in the store's commit (`switchTool`), so a script's switches all hold at once. A make on the
 // session's path changes the agent's own tools: everything that can fail is read before the write, and after the commit
@@ -53,8 +54,8 @@ export const AGENT_TOOLS: KindToolsDeclaration = {
 	description:
 		"Model tools: `generate_images` (make pictures with an image model) and `classify` (answer questions about " +
 		"JSON and images with a classifier/decision model, such as jev), over the image and classifier models of the " +
-		"session's model providers, which `models` lists; and the switches that give them (`make`, `read`, `switch`).",
-	tools: (objects) => [make(objects), read(), switchOne()],
+		"session's model providers, which `models` lists; and the switches that give them (`make`, `config`, `switch`).",
+	tools: (objects) => [make(objects), config(), switchOne()],
 };
 
 /** Gives the session's agents the model tools kind's tools (`self`: the tools plugin's object's). */
@@ -95,10 +96,10 @@ function make({ here, given }: SessionObjects) {
 	});
 }
 
-/** `read`: which tools model tools switch off. */
-function read() {
+/** `config`: which tools model tools switch off. */
+function config() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads which tools model tools switch off (${MODEL_TOOLS_FROM}).`,
 		parameters: obj({ modelTools: ModelToolsId }),
 		structuredOutputSchema: obj({ disabled: Disabled }),

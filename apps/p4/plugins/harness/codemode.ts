@@ -32,16 +32,21 @@ export function workerSandbox({ worker }: WorkerRuntime["codemode"]): CodemodeSa
 
 /**
  * The harness's code mode, the extension it installs first: Durable's, without `models.*` (models come only through
- * the session's logins), its sandbox made by `make` at the first script.
+ * the session's logins), its sandbox made by `make` at the first script, a script's default output budget
+ * `maxOutputTokens` now (the code mode thing in effect's; `undefined`: Durable's).
  */
-export function sessionCodemode(make: () => CodemodeSandboxBase): Extension {
+export function sessionCodemode(make: () => CodemodeSandboxBase, maxOutputTokens: () => number | undefined): Extension {
 	let sandbox: CodemodeSandboxBase | undefined;
-	// Durable reads `sandbox` at each script: a session that never runs one makes nothing and loads no wasm.
+	// Durable reads `sandbox` and `maxOutputTokens` at each script: a session that never runs one makes nothing and loads
+	// no wasm, and a budget changed applies from the next script.
 	return createCodemodeExtension({
 		models: false,
 		get sandbox() {
 			sandbox ??= make();
 			return sandbox;
+		},
+		get maxOutputTokens() {
+			return maxOutputTokens();
 		},
 	});
 }

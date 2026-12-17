@@ -39,6 +39,11 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Die Sicht des Eigentümers auf die Plugins: ihr Zustand, Anwenden und Neustart, für Menschen und Agenten.",
 		},
+		"pi.context": {
+			title: "Kontextwerkzeuge",
+			description:
+				"Die Werkzeuge der Agenten über ihren eigenen Kontext: frühere Nachrichten ihres Gesprächs durchsuchen und lesen, und an einen frischen Kontext übergeben.",
+		},
 		"pi.debug": {
 			title: "Sitzungsinfo",
 			description:

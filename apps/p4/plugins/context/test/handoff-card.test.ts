@@ -1,4 +1,4 @@
-// The history handoff card names the attempt; the committed marker, not the step, shows its note.
+// The handoff card names the attempt; the committed marker, not the step, shows its note.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,7 +19,7 @@ const CALL: ToolCall = {
 	diagnostics: [],
 };
 
-describe("the history handoff card", () => {
+describe("the handoff card", () => {
 	it("names the attempt without claiming it succeeded", () => {
 		assert.deepEqual(
 			HANDOFF_CARD.running?.({ ...CALL, status: "running" })?.verb,

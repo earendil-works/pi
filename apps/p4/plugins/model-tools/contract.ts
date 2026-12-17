@@ -8,6 +8,7 @@
 // Agents switch them only at Admin: it changes what agents may do. Data only: every facet imports it.
 
 import { admin, arr, bool, editor, type IdOf, method, obj, oneOf, str, viewer } from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { modelToolsPlugin } from "./plugin.ts";
 
@@ -31,6 +32,9 @@ export const Disabled = arr(ModelTool);
 
 /** The model tools: which are switched off (state), switched with Edit; Read shows them, Use gives them to agents. */
 export const ModelToolsKind = modelToolsPlugin.thing("tools", {
+	// One of the agent tools, under their heading in Settings. No members of its own: implementing it at version 1
+	// leaves the kind's contract as it was (a test pins it).
+	implements: AgentToolsV1,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },

@@ -2,7 +2,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { bool, num, obj, opt, type Static, str } from "@earendil-works/pi-schema";
 import { defineTool } from "../harness/define.ts";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "../harness/types.ts";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../truncate.ts";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatLimit } from "../truncate.ts";
 import { requireEnv } from "./env.ts";
 
 const MAX_TIMEOUT_SECONDS = 2_147_483_647 / 1000;
@@ -49,17 +49,38 @@ export interface BashExecution {
 
 export type BashPrepare = (execution: BashExecution, api: ToolExecutionApi, context: Context) => void | Promise<void>;
 
-export interface BashToolOptions {
+/** The most output a shell call returns, as its retained tail; past either, the whole output is spilled to a file. */
+export interface ShellOutputOptions {
+	/** Default `DEFAULT_MAX_LINES`. */
+	maxLines?: number;
+	/** Default `DEFAULT_MAX_BYTES`. */
+	maxBytes?: number;
+}
+
+export interface BashToolOptions extends ShellOutputOptions {
 	commandPrefix?: string;
 	prepare?: BashPrepare;
 }
 
-export interface PowerShellToolOptions {
+export interface PowerShellToolOptions extends ShellOutputOptions {
 	/** Lines run before each command. */
 	commandPrefix?: string;
 	prepare?: BashPrepare;
 	/** PowerShell programs to try in order; default `pwsh`, then `powershell`. A program that cannot start is skipped. */
 	programs?: readonly string[];
+}
+
+/** A shell call's output limits, the defaults filled in. */
+type ShellLimits = { readonly maxLines: number; readonly maxBytes: number };
+
+/** `options`' output limits, the defaults filled in. */
+function shellLimits(options: ShellOutputOptions | undefined): ShellLimits {
+	return { maxLines: options?.maxLines ?? DEFAULT_MAX_LINES, maxBytes: options?.maxBytes ?? DEFAULT_MAX_BYTES };
+}
+
+/** What a shell tool's description says of its output, within `limits`. */
+function outputLine({ maxLines, maxBytes }: ShellLimits): string {
+	return `Output is truncated to last ${maxLines} lines or ${formatLimit(maxBytes)} (whichever is hit first). If truncated, full output is saved to a temp file.`;
 }
 
 function validateTimeout(timeout: number | undefined): void {
@@ -98,6 +119,7 @@ async function runCommand(
 	commands: readonly (string | readonly string[])[],
 	execution: BashExecution,
 	timeout: number | undefined,
+	limits: ShellLimits,
 	api: ToolExecutionApi,
 	context: Context,
 ): Promise<ToolExecutionResult> {
@@ -112,7 +134,7 @@ async function runCommand(
 				inheritEnv: execution.inheritEnv,
 				...(timeout === undefined ? {} : { timeout }),
 				onOutput: (text, _context, info) => api.output(text, info.skipped),
-				spill: { afterBytes: DEFAULT_MAX_BYTES, afterLines: DEFAULT_MAX_LINES },
+				spill: { afterBytes: limits.maxBytes, afterLines: limits.maxLines },
 				// An environment may then omit output outside the retained tail and report the omission.
 				...(api.outputWindow === undefined ? {} : { window: api.outputWindow }),
 			},
@@ -147,22 +169,23 @@ async function runCommand(
 
 /**
  * Runs a command through the environment's shell. Its output streams to `api.output()`, where the Harness keeps the
- * tail within the default limits; the result content is that retained output. The retained window goes to the
+ * tail within the limits (`maxLines`, `maxBytes`; the defaults without them); the result content is that retained output. The retained window goes to the
  * environment, which may omit output outside it and report how much it omitted, so dropped counts stay exact. Output
  * beyond the limits is spilled to a file whose path is reported as a diagnostic. A nonzero exit is an error result with
  * the exit code; a timeout throws, which makes an error result that still carries the output and diagnostics.
  */
 export function createBashTool(options?: BashToolOptions): ToolRegistration<typeof bashSchema> {
+	const limits = shellLimits(options);
 	return defineTool({
 		name: "bash",
-		description: `Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.`,
+		description: `Execute a bash command in the current working directory. Returns combined stdout and stderr. ${outputLine(limits)} Optionally provide a timeout in seconds.`,
 		parameters: bashSchema,
 		structuredOutputSchema: shellStructuredOutputSchema,
-		outputLimits: { retain: "tail" },
+		outputLimits: { ...limits, retain: "tail" },
 		async execute(args, api, context) {
 			validateTimeout(args.timeout);
 			const execution = await prepareExecution(args.command, options, api, context);
-			return runCommand([execution.command], execution, args.timeout, api, context);
+			return runCommand([execution.command], execution, args.timeout, limits, api, context);
 		},
 	});
 }
@@ -178,12 +201,13 @@ const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "B
  */
 export function createPowerShellTool(options?: PowerShellToolOptions): ToolRegistration<typeof powershellSchema> {
 	const programs = options?.programs ?? ["pwsh", "powershell"];
+	const limits = shellLimits(options);
 	return defineTool({
 		name: "powershell",
-		description: `Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. Output is truncated to last ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.`,
+		description: `Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. ${outputLine(limits)} Optionally provide a timeout in seconds.`,
 		parameters: powershellSchema,
 		structuredOutputSchema: shellStructuredOutputSchema,
-		outputLimits: { retain: "tail" },
+		outputLimits: { ...limits, retain: "tail" },
 		async execute(args, api, context) {
 			validateTimeout(args.timeout);
 			const execution = await prepareExecution(args.command, options, api, context);
@@ -191,7 +215,7 @@ export function createPowerShellTool(options?: PowerShellToolOptions): ToolRegis
 			const commands = programs.map((program) => [program, ...POWERSHELL_ARGS, script]);
 			// pwsh spends ~25 ms of every start on telemetry, and this starts one per command.
 			const env = { POWERSHELL_TELEMETRY_OPTOUT: "1", ...execution.env };
-			return runCommand(commands, { ...execution, env }, args.timeout, api, context);
+			return runCommand(commands, { ...execution, env }, args.timeout, limits, api, context);
 		},
 	});
 }

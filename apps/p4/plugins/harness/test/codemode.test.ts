@@ -665,7 +665,7 @@ async function durableWith(
 	extensions: readonly Extension[],
 ): Promise<{ durable: Harness; close(): Promise<void> }> {
 	const registry = createRegistry();
-	registry.install(sessionCodemode(make));
+	registry.install(sessionCodemode(make, () => undefined));
 	for (const extension of extensions) registry.install(extension);
 	const models = createModels();
 	models.setProvider(FAUX.provider);

@@ -1,14 +1,30 @@
 // The coding tools kind (`pi.tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash on the machine
-// its conversation works on.
+// its conversation works on, and the most output read and bash return (`maxLines`, `maxBytes`). One of the agent
+// tools (`AgentToolsV1`): a place's Settings shows it under that heading.
 // A switch is no tick: Edit flips one tool in the store's commit (`switchTool`), so flips at once by several people or
-// calls all hold; there is no whole-list setter. `disabled` holds only the tools the kind knows (`CODING_TOOLS`,
-// Durable's, pinned by a test); a tool absent is on.
+// calls all hold; there is no whole-list setter, and `configure` changes only the values it is given. `disabled` holds
+// only the tools the kind knows (`CODING_TOOLS`, Durable's, pinned by a test); a tool absent is on.
 //
 // Agents switch them only at Admin: it changes what agents may do (a setup agent switches them; a session's own agents,
 // Editor of their session, don't). The tools act on the conversation's location, never on the thing. Data only: every
 // facet imports it.
 
-import { admin, arr, bool, editor, type IdOf, method, obj, oneOf, str, viewer } from "@earendil-works/p4/v1";
+import {
+	admin,
+	arr,
+	bool,
+	editor,
+	type IdOf,
+	int,
+	method,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	viewer,
+} from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { toolsPlugin } from "./plugin.ts";
 
@@ -31,8 +47,13 @@ export type CodingTool = (typeof CODING_TOOLS)[number];
 /** The coding tools switched off (absent: on). */
 export const Disabled = arr(CodingTool);
 
-/** The coding tools: which are switched off (state), switched with Edit; Read shows them, Use gives them to agents. */
-export const CodingToolsKind = toolsPlugin.thing("coding", {
+/**
+ * Version 1 of the coding tools: which are switched off (state), switched with Edit; Read shows them, Use gives them
+ * to agents. Kept as the history's base (a test holds it as an older holder).
+ */
+export const CodingToolsKindV1 = toolsPlugin.thing("coding", {
+	// No members of its own: implementing it at version 1 leaves the kind's contract as it was (a test pins it).
+	implements: AgentToolsV1,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
@@ -55,6 +76,46 @@ export const CodingToolsKind = toolsPlugin.thing("coding", {
 	input: obj({ disabled: Disabled }),
 	seed: { name: "Coding tools", input: { disabled: [] } },
 });
+
+/** The most lines read and bash return before the values say otherwise: Durable's own (a test pins it). */
+export const DEFAULT_MAX_LINES = 2000;
+
+/** The most bytes read and bash return before the values say otherwise: Durable's own (a test pins it). */
+export const DEFAULT_MAX_BYTES = 50 * 1024;
+
+/** The most lines read and bash return: bounded so one call can't fill a model's context. */
+export const MaxLines = int({ min: 100, max: 100_000 });
+
+/** The most bytes read and bash return: at least 4 KB, at most 10 MB. */
+export const MaxBytes = int({ min: 4 * 1024, max: 10 * 1024 * 1024 });
+
+/** The fields of a change of the coding tools' values (`CodingChange`), for a tool's parameters too. */
+export const CODING_CHANGE_FIELDS = { maxLines: opt(MaxLines), maxBytes: opt(MaxBytes) };
+
+/** A change of the coding tools' values: each field given replaces its own, each left out is kept. */
+export const CodingChange = obj(CODING_CHANGE_FIELDS);
+
+/** The coding tools' values: what read and bash return at most. */
+export const CodingValues = obj({ maxLines: MaxLines, maxBytes: MaxBytes });
+
+/** The coding tools' values (see `CodingValues`). */
+export type CodingValues = Static<typeof CodingValues>;
+
+/**
+ * The coding tools, version 2: also the most output read and bash return (`maxLines`, `maxBytes`, read with Read),
+ * changed with Edit (`configure`); a make may give them. Things made at version 1 read Durable's defaults (their rows
+ * take them as they migrate); version 1's holders see neither.
+ */
+export const CodingToolsKind = CodingToolsKindV1.evolve(
+	(e) =>
+		e
+			.addState("maxLines", int())
+			.addState("maxBytes", int())
+			.addMethod("configure", CodingChange, CodingValues)
+			.changeTick("read", { gives: ["disabled", "maxLines", "maxBytes"] })
+			.changeTick("edit", { gives: ["read", "switchTool", "configure"] }),
+	{ input: obj({ disabled: Disabled, ...CODING_CHANGE_FIELDS }) },
+);
 
 /** A coding tools thing's id. */
 export type CodingToolsId = IdOf<typeof CodingToolsKind>;

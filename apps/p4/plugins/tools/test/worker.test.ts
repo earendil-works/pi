@@ -215,7 +215,7 @@ describe("the coding tools' harness part", () => {
 	it("lets a session's own agents read and use the tools but not switch them; a setup agent with Admin switches", async () => {
 		const own = await n.thingIn(s1, "Own", { disabled: [] });
 		const worker: P4Principal = { kind: "worker", session: S1 };
-		assert.deepEqual(await n.granted(worker, s1, own), ["disabled", "read", "use"]);
+		assert.deepEqual(await n.granted(worker, s1, own), ["disabled", "maxBytes", "maxLines", "read", "use"]);
 		// A setup agent: session s2's agents with Admin at Pi.
 		const S2 = ids.session("s2");
 		await n.workspace(S2);

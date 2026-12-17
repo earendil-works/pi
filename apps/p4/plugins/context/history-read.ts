@@ -2,19 +2,18 @@
 
 import { Buffer } from "node:buffer";
 import { arr, checkValue, described, int, invalid, obj, oneOf, opt, type Static, str } from "@earendil-works/p4/v1";
+import { HistoryEntryId } from "@earendil-works/p4/v1/search";
 import type { ConversationId, EntryId, EntryRecord, Tx } from "@earendil-works/p4/v1/worker";
-import { HistoryEntryId } from "./own.ts";
+import { READ_TOOL, SEARCH_TOOL } from "./own.ts";
 
 /** Arguments to read selected entries, an ascending range, or the tail before the current context. */
 export const ReadParameters = obj({
 	mode: described(oneOf("items", "range", "tail"), "Read exact items, a range, or the tail before current context."),
 	entries: opt(
-		described(arr(HistoryEntryId, { max: 20 }), "Items mode: entry ids from history__search or history__read."),
+		described(arr(HistoryEntryId, { max: 20 }), `Items mode: entry ids from ${SEARCH_TOOL} or ${READ_TOOL}.`),
 	),
 	around: opt(described(int({ min: 0, max: 5 }), "Items mode: neighbors on each side, zero by default.")),
-	from: opt(
-		described(HistoryEntryId, "Range mode: first entry id to include, from history__search or history__read."),
-	),
+	from: opt(described(HistoryEntryId, `Range mode: first entry id to include, from ${SEARCH_TOOL} or ${READ_TOOL}.`)),
 	to: opt(described(HistoryEntryId, "Range mode: last entry id to include.")),
 	limit: opt(described(int({ min: 1, max: 50 }), "Range mode: maximum entries to scan, 20 by default.")),
 	cursor: opt(described(str({ max: 2000 }), "Range mode: pass next from the previous page.")),
@@ -64,7 +63,7 @@ async function items(
 	{ entries, around = 0 }: ReadParameters,
 ): Promise<ReadPage> {
 	const requested = new Set(entries);
-	if (requested.size === 0) throw invalid("args", "search: items needs entries");
+	if (requested.size === 0) throw invalid("args", "context: items needs entries");
 	const found = new Map<EntryId, EntryRecord>();
 	for (const id of requested) {
 		const [record] = (await tx.scanEntries({ conversationId, minEntryId: id, maxEntryId: id }, 1)).items;
@@ -92,7 +91,7 @@ async function items(
 async function range(tx: Tx, conversationId: ConversationId, args: ReadParameters): Promise<ReadPage> {
 	const cursor = args.cursor === undefined ? undefined : decodeCursor(args.cursor);
 	const from = cursor?.from ?? args.from;
-	if (from === undefined) throw invalid("args", "search: range needs from (or a cursor)");
+	if (from === undefined) throw invalid("args", "context: range needs from (or a cursor)");
 	const to = args.to ?? cursor?.to;
 	const limit = args.limit ?? 20;
 	const page = await tx.scanEntries(
@@ -116,5 +115,5 @@ function decodeCursor(cursor: string): RangeCursor {
 	} catch {
 		// All malformed cursors give the same guidance, without echoing their contents.
 	}
-	throw invalid("args", "search: invalid range cursor; pass the next value from history__read");
+	throw invalid("args", `context: invalid range cursor; pass the next value from ${READ_TOOL}`);
 }

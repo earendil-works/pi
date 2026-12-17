@@ -6,6 +6,7 @@ import { catalog as canvas } from "./catalogs/canvas.ts";
 import { catalog as chrome } from "./catalogs/chrome.ts";
 import { catalog as coding } from "./catalogs/coding.ts";
 import { catalog as commands } from "./catalogs/commands.ts";
+import { catalog as context } from "./catalogs/context.ts";
 import { catalog as control } from "./catalogs/control.ts";
 import { catalog as debug } from "./catalogs/debug.ts";
 import { catalog as environments } from "./catalogs/environments.ts";
@@ -25,7 +26,6 @@ import { catalog as preferences } from "./catalogs/preferences.ts";
 import { catalog as prompt } from "./catalogs/prompt.ts";
 import { catalog as providers } from "./catalogs/providers.ts";
 import { catalog as radius } from "./catalogs/radius.ts";
-import { catalog as search } from "./catalogs/search.ts";
 import { catalog as secrets } from "./catalogs/secrets.ts";
 import { catalog as sessions } from "./catalogs/sessions.ts";
 import { catalog as signIn } from "./catalogs/sign-in.ts";
@@ -45,6 +45,7 @@ export const catalogs = [
 	chrome,
 	coding,
 	commands,
+	context,
 	control,
 	debug,
 	documents,
@@ -64,7 +65,6 @@ export const catalogs = [
 	prompt,
 	providers,
 	radius,
-	search,
 	secrets,
 	sessions,
 	signIn,

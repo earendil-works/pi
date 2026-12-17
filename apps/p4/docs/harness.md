@@ -429,13 +429,20 @@ step together, queued follow-ups one next run: two subagents' reports are read i
 invalid notes are refused without coercion. Include the goal, current state, decisions, open items and relevant files.
 It answers “Handing off: a new context starts with your text.” At the end of the tool round, Durable writes a
 `pi.reset` entry and continues the same run in the same conversation, with the note as its first message and the earlier
-messages out of context. Earlier entries are still in the transcript. The harness installs this tool directly
-(`handoff.ts`): contributed direct tools are also callable from Code Mode, but a handoff must be called by the model.
+messages out of context. Earlier entries are still in the transcript. The context tools give it
+(`plugins/context/handoff.ts`, switched with their `handoff`): a direct tool whose `callers` are `["model"]`, which the
+harness keeps as given (`installedTool`), so a script never calls it; other direct tools are callable from Code Mode
+too.
 
 ### Code mode
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
-providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
+providers) and no `tool_search`. Whether the agents get it is the nearest code mode thing's (`pi.harness.codemode`, one
+of the agent tools, seeded on in Pi): on while that thing switches it on and the agents hold it with Use; off (or none
+held, a quiet place) it is left out of Durable's base selection (`settings.ts` `selection`), so no conversation has it,
+a subagent whose allowlist names it neither, and every tool behind it is out of reach with it, the code mode kind's own
+tools included: only a person switches it back on, in Settings. Its `maxOutputTokens` is a script's output budget when
+the script's options line sets none (`codemode-choice.ts`, read at each request and script). Tools behind code mode are deferred: the `codemode` section lists each namespace in one
 line, the model looks up its tools with `api("pi__markdown_documents__document")` and calls them from scripts
 (`await tools.pi__markdown_documents__document__read({ document })`, or dotted,
 `tools.pi.markdown_documents.document.read(...)`).
@@ -472,17 +479,18 @@ return (await tools.docs__read({ doc: "pi:recipes", section: tool.key })).text;
 
 ### Reading history in Code Mode
 
-When the Code Mode history tools are available, the `history` prompt section reminds the model to search and read
-originals rather than guess after compaction or handoff. Discover `history` with `api("history")`.
-`tools.history__search({ query })` finds the calling conversation's own user and assistant text. All keywords are
-required; quotes and punctuated terms such as `tx.draft` match phrases, and `word*` matches a prefix. Search stops
+The context tools (`pi.context`, one of the agent tools) give `search` and `read`. When code mode has both, the
+`history` prompt section reminds the model to search and read originals rather than guess after compaction or handoff.
+Discover them with `api("pi__context__tools")`. `tools.pi__context__tools__search({ query })` finds the calling conversation's own user and assistant text. All keywords are
+required; quotes and punctuated terms such as `tx.draft` match phrases, and `word*` matches a prefix; a search asking
+for no `limit` answers the context tools' `searchLimit` hits (10 unless changed). Search stops
 before the first entry still in the model's context after compaction or handoff, or searches the whole conversation
 when neither has happened. Pass `before` to use a different exclusive entry bound.
 If search returns `incomplete: true`, some entries in that range are not indexed yet; no matches does not mean no text.
 Without the source id, try one bounded read: `tail` after compaction or handoff, or `range` from a known starting id
 or cursor. If it does not yield the evidence, report uncertainty rather than guessing entry ids.
 
-`tools.history__read({ mode: "items", entries, around: 0 })` reads originals by entry id, without searching or waiting
+`tools.pi__context__tools__read({ mode: "items", entries, around: 0 })` reads originals by entry id, without searching or waiting
 for the index. `range` reads oldest first and returns `next` for `cursor`; `tail` reads just before the current context.
 A fork can read the prefix it inherited, which search does not index twice. Hits and quotes label inputs by their
 recorded sender, including whether the sending conversation was main at the time. These are bounded quotes, not

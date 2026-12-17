@@ -30,6 +30,19 @@ import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-d
 import { senderText } from "./own.ts";
 import { harnessPlugin } from "./plugin.ts";
 
+// The agent tools interface, under whose heading a place's Settings groups every kind giving the agents tools.
+export { AgentToolsV1 } from "./agent-tools-interface.ts";
+// Code mode: whether the agents get it, and a script's default output budget.
+export {
+	CODEMODE_CHANGE_FIELDS,
+	CodemodeChange,
+	CodemodeId,
+	CodemodeInput,
+	CodemodeKind,
+	CodemodeValues,
+	DEFAULT_MAX_OUTPUT_TOKENS,
+	MaxOutputTokens,
+} from "./codemode-kind.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 

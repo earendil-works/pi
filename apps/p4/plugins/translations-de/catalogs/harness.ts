@@ -1,6 +1,6 @@
 // German catalog for pi.harness.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/harness";
 
 export const catalog = {
@@ -9,12 +9,21 @@ export const catalog = {
 	messages: {
 		notAvailable: "Nicht verfügbar",
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
+		agentTools: "Agentenwerkzeuge",
+		codemodeTitle: "Code-Modus",
+		codemodeHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keinen Code-Modus.",
+		tickCodemodeRead: "Ansehen, ob der Code-Modus aktiv ist",
+		tickCodemodeUse: "Den Code-Modus verwenden, wenn er aktiv ist",
+		tickCodemodeEdit: "Den Code-Modus schalten und sein Budget ändern",
+		codemodeNote: "Skripte, mit denen die Agenten hier ihre Werkzeuge aufrufen.",
+		codemodeSwitch: "Code-Modus",
+		codemodeSwitchLine: "Ohne ihn erhalten die Agenten nur die Werkzeuge, die ihnen direkt angeboten werden.",
+		codemodeBudget: "Ausgabebudget",
+		codemodeBudgetLine: "Was ein Skript höchstens zurückgibt, wenn es selbst kein anderes Budget verlangt.",
+		tokens: (count: number) => `${formatNumber(count)} Token`,
 		cardArchivedPlace: "Einen Ort archiviert",
 		cardArchivedTimes: (count: number) => (count === 1 ? "Einen archiviert" : `${count} archiviert`),
 		cardArchiving: "Wird archiviert",
-		cardHandoff: "Kontextübergabe",
-		cardHandingOff: "Kontext wird übergeben",
-		cardHandoffTimes: (count: number) => (count === 1 ? "Kontextübergabe" : `${count} Kontextübergaben`),
 		cardMovedPlace: "Einen Ort verschoben",
 		cardMovedThing: "Ein Ding verschoben",
 		cardMovedTimes: (count: number) => (count === 1 ? "Eines verschoben" : `${count} verschoben`),

@@ -5,7 +5,8 @@
 // processor, `WorkerBusy`), the harness plugin's worker facet (built as a Pi builds it, unless a test passes it:
 // `harness`), a fixture that stands in for the sessions plugin (the holding, with the session's real objects held as
 // the worker and live, and the session's settings, set by the test) and a model provider (a kind whose part gives a
-// faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects restart, as after an
+// faux provider), and the test's facets. Every holding it publishes holds a stand-in of Pi's seeded code mode, on, as a
+// real session's does, unless the test gives code mode things of its own (`CODEMODE_OFF_HELD`: off). `reload` renews a plugin's facet object (its objects restart, as after an
 // edit); `stop` closes the worker and keeps its file, which a next world opens (`at`, with the first world's `server`
 // and `session`): a worker restart. Built-in plugins' tests use it (the harness's, the sessions', the environments',
 // the tools' and the prompt plugins': stand-in held things and settings the test sets); a plugin's part with an agent
@@ -38,7 +39,7 @@ import {
 	Workspace,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import type { InputAuthor } from "@earendil-works/p4/v1/harness";
+import { CodemodeKind, DEFAULT_MAX_OUTPUT_TOKENS, type InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
@@ -91,6 +92,33 @@ export const CHOICE = { provider: PROVIDER_ID, model: ids.model("m1"), thinking:
 
 /** The held model provider of the fixture. */
 export const PROVIDER = { thing: "provider-1" } as unknown as HeldThing;
+
+/**
+ * A stand-in of a code mode thing held with Use (`enabled` its switch): what the harness reads to decide code mode,
+ * its reference live and never changing.
+ */
+export function codemodeHeld(enabled: boolean): HeldThing {
+	const ref = {
+		state: { value: { kind: "live" } },
+		granted: new Set(["read", "use"]),
+		enabled: { value: enabled },
+		maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS },
+	};
+	// A stand-in: the harness reads only these members of the nearest code mode thing.
+	return {
+		thing: `codemode-${enabled}`,
+		kind: CodemodeKind.name,
+		depth: 0,
+		granted: ref.granted,
+		ref,
+	} as unknown as HeldThing;
+}
+
+/** Pi's seeded code mode as a stand-in: on. */
+const CODEMODE_ON_HELD = codemodeHeld(true);
+
+/** Code mode switched off, held: a holding with it leaves code mode out. */
+export const CODEMODE_OFF_HELD = codemodeHeld(false);
 
 /** What a test publishes as the holding: the held things by slot (the world adds the session's objects). */
 export type Held = { readonly things: Holding["things"] };
@@ -222,7 +250,10 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		if (held === undefined || pair === undefined) return undefined;
 		let holding = holdings.get(held);
 		if (holding?.here !== pair.here) {
-			holding = { ...pair, things: held.things };
+			const things = held.things.has(CodemodeKind.name)
+				? held.things
+				: new Map([...held.things, [CodemodeKind.name, [CODEMODE_ON_HELD]]]);
+			holding = { ...pair, things };
 			holdings.set(held, holding);
 		}
 		return holding;

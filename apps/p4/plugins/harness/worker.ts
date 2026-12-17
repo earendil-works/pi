@@ -2,15 +2,21 @@
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { serveAgentTools } from "./agent-tools.ts";
+import { CodemodeKind } from "./codemode-kind.ts";
+import { codemodeTools } from "./codemode-tools.ts";
 import { onlyContribution, pluginsByName, runSettings } from "./compose.ts";
 import { HarnessPlugins, HarnessSettings, HeldThings, SessionHarness, SessionSettings } from "./contract.worker.ts";
 import { serveInputs } from "./inputs.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { harnessRuntime } from "./runtime.ts";
 import { serveShownThings } from "./shown-things.ts";
+import { thingHarness } from "./thing-harness.ts";
 import { serveThingParts } from "./thing-parts.ts";
 
-export default defineFacet((host) => {
+/** Code mode's part: none. Its things are held for the runtime, which reads the nearest (`codemode-choice.ts`). */
+const NO_PART = {};
+
+export default defineFacet((host, self) => {
 	host.serve(HarnessPlugins, { compose: pluginsByName });
 	host.serve(HarnessSettings, { compose: runSettings });
 	host.serve(HeldThings, { compose: onlyContribution });
@@ -22,4 +28,6 @@ export default defineFacet((host) => {
 	serveAgentTools(host);
 	serveInputs(host);
 	serveShownThings(host);
+	thingHarness(self, CodemodeKind, () => NO_PART);
+	codemodeTools(self);
 });

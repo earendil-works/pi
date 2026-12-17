@@ -25,6 +25,7 @@ import { messages as backup } from "@earendil-works/p4/v1/backup";
 import { messages as canvas } from "@earendil-works/p4/v1/canvas";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
 import { messages as commands } from "@earendil-works/p4/v1/commands";
+import { messages as contextTools } from "@earendil-works/p4/v1/context";
 import { messages as control } from "@earendil-works/p4/v1/control";
 import { messages as debug } from "@earendil-works/p4/v1/debug";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
@@ -43,7 +44,6 @@ import { messages as preferences } from "@earendil-works/p4/v1/preferences";
 import { messages as prompt } from "@earendil-works/p4/v1/prompt";
 import { messages as providers } from "@earendil-works/p4/v1/providers";
 import { messages as radius } from "@earendil-works/p4/v1/radius";
-import { messages as search } from "@earendil-works/p4/v1/search";
 import { messages as secrets } from "@earendil-works/p4/v1/secrets";
 import { messages as sessions } from "@earendil-works/p4/v1/sessions";
 import { messages as signIn } from "@earendil-works/p4/v1/sign-in";
@@ -69,6 +69,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"chrome/messages.ts": chrome,
 	"coding/messages.ts": coding,
 	"commands/messages.ts": commands,
+	"context/messages.ts": contextTools,
 	"control/messages.ts": control,
 	"debug/messages.ts": debug,
 	"markdown-documents/messages.ts": documents,
@@ -88,7 +89,6 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"prompt/messages.ts": prompt,
 	"providers/messages.ts": providers,
 	"radius/messages.ts": radius,
-	"search/messages.ts": search,
 	"secrets/messages.ts": secrets,
 	"sessions/messages.ts": sessions,
 	"sign-in/messages.ts": signIn,

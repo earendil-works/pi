@@ -51,12 +51,14 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { AgentParts, type Owners, type Plugins, type Tables } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
+import { type CodemodeChoice, codemodeIn } from "./codemode-choice.ts";
 import { type ConversationKey, conversationId, type ExpandedMention, INPUT_ENTRY, inputDraft } from "./contract.ts";
 import {
 	type Deadline,
 	HarnessPlugins,
 	HarnessSettings,
 	HeldThings,
+	type Holding,
 	type OpenHarness,
 	type RunSettings,
 	SessionHarness,
@@ -64,7 +66,6 @@ import {
 } from "./contract.worker.ts";
 import { effectsOf } from "./effects.ts";
 import { follow } from "./follow.ts";
-import { HANDOFF } from "./handoff.ts";
 import { messages } from "./messages.ts";
 import { AppliedHolding, LOADING_MS } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
@@ -142,6 +143,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const owners = self.writable<Owners>({});
 	/** The tables last given to the parts: a new object only when one of them changed. */
 	let tables: Tables | undefined;
+	/** The holding last given to the parts (none: withdrawn), whose nearest code mode thing decides code mode. */
+	let chosen: Holding | undefined;
 	/**
 	 * Ends what `opened` holds: the pair's watches, the parts' watches and effects, the wakeups, Durable (the join), the
 	 * held objects. Under no caller's context: the close is owed whole, whoever started it and whoever stopped waiting
@@ -186,6 +189,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 						woken: wakeups.woken,
 						paired: () => apply(),
 						owners: (value) => owners.set(value),
+						codemode: () => codemodeIn(chosen),
 					},
 					opening,
 				);
@@ -216,7 +220,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		// Nothing starts once the work ended (no part is given, no effect runs).
 		if (over()) return;
 		const { parts: given, applied } = opened.value;
-		const chosen = applied.choose(holding.value);
+		chosen = applied.choose(holding.value);
 		if (chosen === undefined) given.withdraw();
 		else given.apply(chosen, tablesNow());
 	};
@@ -424,6 +428,8 @@ type Sources = {
 	readonly paired: () => void;
 	/** Told each value of the interfaces' owners (`ThingKindsView.interfaces`). */
 	readonly owners: (owners: Owners) => void;
+	/** Code mode for the agents now, read at each use. */
+	readonly codemode: () => CodemodeChoice;
 };
 
 /**
@@ -469,8 +475,12 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 				// default, `PI_ATTRIBUTION`): OpenRouter counts Roam's requests in pi's app and keeps that app's title.
 				identity: { client: "pi-roam" },
 				registry,
-				// The base selection is the harness's: every installed extension but the conversations' own replies.
-				settings: () => ({ ...sources.run.value, extensions: settings.selection(registry.snapshot()) }),
+				// The base selection is the harness's: every installed extension but the conversations' own replies, and
+				// code mode only while it is on.
+				settings: () => ({
+					...sources.run.value,
+					extensions: settings.selection(registry.snapshot(), sources.codemode().kind === "on"),
+				}),
 				// Where the conversation works now: a move applies from its next request or tool call.
 				env: async ({ conversationId }, ctx) => {
 					const at = await settings.location(conversationId, ctx);
@@ -482,7 +492,13 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			},
 			context,
 		);
-		codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
+		codemode = sessionCodemode(
+			() => workerSandbox(runtime.codemode),
+			() => {
+				const now = sources.codemode();
+				return now.kind === "on" ? now.maxOutputTokens : undefined;
+			},
+		);
 		// A subagent's tools allowlist is made of the tools installed now: a change of them is followed while there is
 		// one, but not the follower's own reply installs (the follow under way takes them). Counted after the install
 		// returns: a listener runs inside `install`, which may be inside a follow.
@@ -497,7 +513,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		// Held with the harness's context, released at its close: an interface's namespace takes its owner's description.
 		follow(hold(ThingKindsView, {}, context).interfaces, sources.owners, context);
 		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
-		const own = { before: [codemode, SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images)] };
+		const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			{
 				registry,

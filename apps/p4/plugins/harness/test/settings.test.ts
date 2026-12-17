@@ -627,7 +627,7 @@ describe("the installed extensions", () => {
 			t.registry.install(first);
 			return new WeakRef(first);
 		})();
-		assert.equal(t.settings.selection(t.registry.snapshot()).length, 1);
+		assert.equal(t.settings.selection(t.registry.snapshot(), true).length, 1);
 		await t.settings.follow(context);
 		t.registry.install(defineExtension({ name: "test.applied" }));
 		assert.ok(await collected([replaced]), "the replaced extension collected");

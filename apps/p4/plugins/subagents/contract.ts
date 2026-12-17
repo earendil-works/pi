@@ -7,6 +7,7 @@
 // Data only (`@earendil-works/p4/v1/subagents`): every facet imports it.
 
 import { admin, bool, editor, type IdOf, nul, obj, opt, str, viewer } from "@earendil-works/p4/v1";
+import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { subagentsPlugin } from "./plugin.ts";
 
@@ -15,6 +16,9 @@ export { messages } from "./messages.ts";
 
 /** The subagent tools as first shipped: Use gives the agents the `subagent` tool; no switch, no make. */
 const SubagentToolsKindV1 = subagentsPlugin.thing("tools", {
+	// One of the agent tools, under their heading in Settings. No members of its own: implementing it at version 1
+	// leaves the kind's contract as it was.
+	implements: AgentToolsV1,
 	version: 1,
 	override: true,
 	state: {},

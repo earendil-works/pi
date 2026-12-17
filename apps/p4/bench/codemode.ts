@@ -201,7 +201,12 @@ async function replay(file: string, calls: number): Promise<number> {
 	faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" })]);
 	const open = async () => {
 		const registry = createRegistry();
-		registry.install(sessionCodemode(() => workerSandbox({ worker: undefined })));
+		registry.install(
+			sessionCodemode(
+				() => workerSandbox({ worker: undefined }),
+				() => undefined,
+			),
+		);
 		registry.install(tools);
 		const models = createModels();
 		models.setProvider(faux.provider);

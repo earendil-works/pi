@@ -25,7 +25,7 @@ import {
 	standIn,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/p4/v1/tools";
 import { componentOf } from "@earendil-works/p4/v1/web";
 import {
 	ProviderChoice,
@@ -111,7 +111,13 @@ const KINDS: readonly StandIn[] = [
 		defaults: () => constant({ ...FIRST_DEFAULTS, model: CLAUDE }),
 		setFields: async () => ({ ...FIRST_DEFAULTS, model: CLAUDE }),
 	})),
-	standIn(CodingToolsKind, () => ({ disabled: () => constant(["bash" as const]), switchTool: async () => [] })),
+	standIn(CodingToolsKind, () => ({
+		disabled: () => constant(["bash" as const]),
+		maxLines: () => constant(DEFAULT_MAX_LINES),
+		maxBytes: () => constant(DEFAULT_MAX_BYTES),
+		switchTool: async () => [],
+		configure: async () => ({ maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES }),
+	})),
 	standIn(AgentsFilesKind, () => ({
 		serverGlobal: () => constant(true),
 		machineGlobal: () => constant(true),

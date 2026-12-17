@@ -36,7 +36,7 @@ import type {
 import type { HeldThing, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
-export { againWhen } from "./again-when.ts";
+export { againAll, againWhen } from "./again-when.ts";
 // The things a session's agent gets: its kinds' parts, the tools of acting kinds, the session's objects, a make as the
 // agents and a thing opened for one call.
 export {

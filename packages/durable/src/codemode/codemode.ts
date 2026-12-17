@@ -241,6 +241,12 @@ export type CodemodeToolOptions = {
 	readonly inlineBudget?: number;
 	/** Give scripts `models.*`: the model catalog, classifiers, and image generation. Default true. */
 	readonly models?: boolean;
+	/**
+	 * The token budget of a script's output when its options line sets no `max_output_tokens`; default
+	 * `DEFAULT_MAX_OUTPUT_TOKENS`. Read when a script starts (a getter may change it between scripts); a rerun keeps the
+	 * budget its script started with.
+	 */
+	readonly maxOutputTokens?: number;
 	/** @internal Host functions scripts call as globals. */
 	readonly globals?: readonly CodemodeGlobal[];
 };
@@ -495,7 +501,8 @@ class CodemodeCall {
 					tools,
 					pendingNamespaces: pending,
 					globals,
-					maxOutputTokens: sourceOptions.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+					maxOutputTokens:
+						sourceOptions.maxOutputTokens ?? this.options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
 					store: copyJson(store.values as JsonValue) as Record<string, JsonValue>,
 				};
 			}

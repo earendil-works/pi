@@ -1,10 +1,12 @@
-// The real search worker, SQLite and Code Mode: model-context boundaries, scope and incomplete indexing.
+// The context tools' history tools and handoff with the real search worker, SQLite and Code Mode, given by Pi's seeded
+// context tools: model-context boundaries, scope and incomplete indexing.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { binaryCodec, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { conversationKey, INPUT_ENTRY, type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
+import { SearchHistory } from "@earendil-works/p4/v1/search";
 import {
 	ids,
 	TEST_MODEL_PROVIDER,
@@ -15,10 +17,19 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxToolCall, type Message } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { SearchIndex } from "../own.server.ts";
-import { SearchFeed, SearchHistory } from "../own.ts";
+import { READ_TOOL, SEARCH_TOOL } from "../own.ts";
 
-const SEARCH = fileURLToPath(new URL("../", import.meta.url));
+/** The context plugin, and the search plugin whose worker feeds the index. */
+const PLUGINS = [
+	fileURLToPath(new URL("../", import.meta.url)),
+	fileURLToPath(new URL("../../search/", import.meta.url)),
+];
+
+/** How far the index scanned conversation `conversation` of `h`'s session, as the worker's own search reads it. */
+async function indexedThrough(h: TestHarness, conversation: ReturnType<typeof conversationKey>): Promise<number> {
+	const history = await h.host.get(SearchHistory, {}, context);
+	return (await history.search({ query: "indexed", conversation, limit: 1 }, context)).indexedThrough;
+}
 let server: TestServer | undefined;
 let harness: TestHarness | undefined;
 
@@ -53,12 +64,12 @@ function scriptResult(h: TestHarness): unknown {
 describe("Code Mode history", () => {
 	it("finds originals before compaction and after the model hands off to a fresh context", async () => {
 		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		const h = await testHarness(server, { plugins: PLUGINS }, context);
 		harness = h;
 		const { durable } = await h.harness(context);
 		const root = await durable.root(context);
 		const agent = await root.agent(context);
-		const names = ["history__search", "history__read"];
+		const names = [SEARCH_TOOL, READ_TOOL];
 		assert.ok(names.every((name) => agent.callable.some((tool) => tool.name === name)));
 		assert.ok(agent.tools.every(({ name }) => !names.includes(name)));
 		assert.ok(agent.tools.some(({ name }) => name === "handoff"));
@@ -72,10 +83,10 @@ describe("Code Mode history", () => {
 		h.respond([fauxAssistantMessage("Noted."), fauxAssistantMessage("Noted again.")]);
 		assert.equal((await h.ask(early, context)).status, "done");
 		assert.equal((await h.ask("Another topic.", context)).status, "done");
-		const index = await server.host.get(SearchIndex, {}, context);
-		const scope = { session: h.session, conversation: conversationKey(root.id) };
+		const history = await h.host.get(SearchHistory, {}, context);
+		const conversation = conversationKey(root.id);
 		const [hit] = await eventually(
-			async () => (await index.history({ ...scope, query: "zebrafish", limit: 10 }, context)).hits,
+			async () => (await history.search({ conversation, query: "zebrafish", limit: 10 }, context)).hits,
 			(hits) => hits.length === 1,
 		);
 		assert.ok(hit);
@@ -83,7 +94,7 @@ describe("Code Mode history", () => {
 		assert.deepEqual(
 			await script(
 				h,
-				"const r = await tools.history__read({ mode: 'tail' }); return { entries: r.entries, notes: r.notes };",
+				"const r = await tools.pi__context__tools__read({ mode: 'tail' }); return { entries: r.entries, notes: r.notes };",
 			),
 			{
 				entries: [],
@@ -107,17 +118,17 @@ describe("Code Mode history", () => {
 		assert.ok(current && current.id > marker.head);
 		assert.match(h.sections().get("history") ?? "", /earlier details.*still stored.*Search and read.*don't guess/);
 		await eventually(
-			() => index.bookmark(scope, context),
-			(at) => at !== null && at.through >= current.id,
+			() => indexedThrough(h, conversation),
+			(through) => through >= current.id,
 		);
 		const before = current.id + 1;
 		assert.deepEqual(
 			await script(
 				h,
 				`
-			const found = await tools.history__search({ query: 'zebra*' });
-			const all = await tools.history__search({ query: 'zebrafish', before: ${before} });
-			const read = await tools.history__read({ mode: 'items', entries: found.hits.map(h => h.entry), around: 0 });
+			const found = await tools.pi__context__tools__search({ query: 'zebra*' });
+			const all = await tools.pi__context__tools__search({ query: 'zebrafish', before: ${before} });
+			const read = await tools.pi__context__tools__read({ mode: 'items', entries: found.hits.map(h => h.entry), around: 0 });
 			return { boundary: found.before, incomplete: found.incomplete, notes: found.notes, found: found.hits.map(h => h.entry),
 				all: all.hits.map(h => h.entry).sort((a,b) => a-b), read: read.entries.map(e => [e.entry, e.role, e.text, !!e.author]) };
 		`,
@@ -144,9 +155,9 @@ describe("Code Mode history", () => {
 		const otherBefore = await other.context(context);
 		const handoff = "Continue after the handoff.\nGoal: verify the original plan.";
 		const recover = `
-			const found = await tools.history__search({ query: 'zebrafish' });
-			const original = await tools.history__read({ mode: 'items', entries: [${entry}, ${foreign.id}] });
-			const tail = await tools.history__read({ mode: 'tail', count: 20 });
+			const found = await tools.pi__context__tools__search({ query: 'zebrafish' });
+			const original = await tools.pi__context__tools__read({ mode: 'items', entries: [${entry}, ${foreign.id}] });
+			const tail = await tools.pi__context__tools__read({ mode: 'tail', count: 20 });
 			return { boundary: found.before, found: found.hits.some(e => e.entry === ${entry}),
 				originals: original.entries.map(e => e.text), tailBoundary: tail.boundary,
 				hasEarlier: tail.entries.some(e => e.entry === ${current.id}),
@@ -194,7 +205,7 @@ describe("Code Mode history", () => {
 
 	it("keeps handoff out of Code Mode and refuses invalid notes without resetting", async () => {
 		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		const h = await testHarness(server, { plugins: PLUGINS }, context);
 		harness = h;
 		const root = await (await h.harness(context)).durable.root(context);
 		const denied = await script(
@@ -242,7 +253,7 @@ describe("Code Mode history", () => {
 
 	it("only gives history guidance when Code Mode can search and read the earlier entries", async () => {
 		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		const h = await testHarness(server, { plugins: PLUGINS }, context);
 		harness = h;
 		const root = await (await h.harness(context)).durable.root(context);
 		const ask = async () => {
@@ -253,7 +264,7 @@ describe("Code Mode history", () => {
 		assert.equal(await ask(), true);
 		const agent = await root.agent(context);
 		const handoff = agent.tools.find(({ name }) => name === "handoff")!;
-		const read = agent.callable.find(({ name }) => name === "history__read")!;
+		const read = agent.callable.find(({ name }) => name === READ_TOOL)!;
 		await root.configure({ modelTools: [handoff] }, context);
 		assert.equal(await ask(), false, "no Code Mode");
 		await root.configure({ modelTools: null, tools: { remove: [read] } }, context);
@@ -262,7 +273,7 @@ describe("Code Mode history", () => {
 
 	it("labels recorded senders consistently in search hits and exact quotes", async () => {
 		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		const h = await testHarness(server, { plugins: PLUGINS }, context);
 		harness = h;
 		const root = await (await h.harness(context)).durable.root(context);
 		const conversation = conversationKey(root.id);
@@ -289,17 +300,16 @@ describe("Code Mode history", () => {
 			return placed;
 		}, context);
 		const through = entries.at(-1)!.entry;
-		const index = await server.host.get(SearchIndex, {}, context);
 		await eventually(
-			() => index.bookmark({ session: h.session, conversation }, context),
-			(at) => at !== null && at.through >= through,
+			() => indexedThrough(h, conversation),
+			(indexed) => indexed >= through,
 		);
 		assert.deepEqual(
 			await script(
 				h,
 				`
-			const found = await tools.history__search({ query: 'attributionprobe', before: ${through + 1} });
-			const read = await tools.history__read({ mode: 'items', entries: found.hits.map(h => h.entry), around: 0 });
+			const found = await tools.pi__context__tools__search({ query: 'attributionprobe', before: ${through + 1} });
+			const read = await tools.pi__context__tools__read({ mode: 'items', entries: found.hits.map(h => h.entry), around: 0 });
 			return { hits: found.hits.sort((a,b) => a.entry-b.entry), entries: read.entries };
 		`,
 			),
@@ -324,7 +334,13 @@ describe("Code Mode history", () => {
 					onMessage: (callback) =>
 						link.onMessage((bytes) => {
 							const message = binaryCodec.decode(bytes);
-							if (message.kind === "hold" && message.type === SearchFeed.name) return;
+							// The worker's holds of the search plugin's objects but its history search: its feed.
+							if (
+								message.kind === "hold" &&
+								message.type.startsWith("pi.search.") &&
+								message.type !== SearchHistory.name
+							)
+								return;
 							callback(bytes);
 						}),
 				},
@@ -332,7 +348,7 @@ describe("Code Mode history", () => {
 				ctx,
 			),
 		);
-		const h = await testHarness(t, { plugins: [SEARCH] }, context);
+		const h = await testHarness(t, { plugins: PLUGINS }, context);
 		harness = h;
 		const root = await (await h.harness(context)).durable.root(context);
 		const original = await root.commit(
@@ -348,10 +364,10 @@ describe("Code Mode history", () => {
 			await script(
 				h,
 				`
-			const docs = await api('history');
-			const found = await tools.history__search({ query: 'unindexed', before: ${original.id + 1} });
-			const item = await tools.history__read({ mode: 'items', entries: [${original.id}] });
-			const tail = await tools.history__read({ mode: 'tail', count: 1 });
+			const docs = await api('pi__context__tools');
+			const found = await tools.pi__context__tools__search({ query: 'unindexed', before: ${original.id + 1} });
+			const item = await tools.pi__context__tools__read({ mode: 'items', entries: [${original.id}] });
+			const tail = await tools.pi__context__tools__read({ mode: 'tail', count: 1 });
 			return {
 				hits: found.hits, incomplete: found.incomplete,
 				discoveryShowsGuidance: docs.includes('items for a known entry ID') || docs.includes('try one bounded read'),
@@ -378,7 +394,7 @@ describe("Code Mode history", () => {
 
 	it("continues a truncated range from the first omitted entry, retaining its upper bound", async () => {
 		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		const h = await testHarness(server, { plugins: PLUGINS }, context);
 		harness = h;
 		const root = await (await h.harness(context)).durable.root(context);
 		const [first, second] = await root.commit(async (tx) => {
@@ -396,8 +412,8 @@ describe("Code Mode history", () => {
 			await script(
 				h,
 				`
-			const page = await tools.history__read({ mode: 'range', from: ${first}, to: ${second} });
-			const next = await tools.history__read({ mode: 'range', cursor: page.next });
+			const page = await tools.pi__context__tools__read({ mode: 'range', from: ${first}, to: ${second} });
+			const next = await tools.pi__context__tools__read({ mode: 'range', cursor: page.next });
 			return { first: page.entries.map(e => [e.entry, e.text.length]), truncated: page.truncated,
 				second: next.entries.map(e => [e.entry, e.text.length]), more: !!next.next };
 		`,

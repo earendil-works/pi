@@ -1,4 +1,4 @@
-// The history handoff step; the reset marker shows the note only once it has been committed.
+// The handoff's step in the transcript; the reset marker shows the note only once it has been committed.
 
 import type { ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";

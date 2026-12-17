@@ -160,7 +160,9 @@ first apply; a release records none, its code changes by an upgrade).
   add, invite, manage and move dialogs, the person and group pages); `sign-in` (sign-ins by token, never a
   cookie, the owner link and the invite page); `auth` (external sign-in flows, attempts and their form, browser
   returns caught on Pi's own callback); `harness` (the agent's runtime on a session's worker: Durable with the
-  kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools);
+  kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools; the agent tools interface,
+  under whose heading a place's Settings groups every kind giving the agents tools, and code mode's kind);
+  `context` (the context tools: the agents' search and read of their conversation's earlier messages, and handoff);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
@@ -168,7 +170,7 @@ first apply; a release records none, its code changes by an upgrade).
   `markdown-documents` (Markdown documents the agents and people write and edit live at once, and a
   person's comments on one sent to the session's agent); `canvas` (shared boards people and agents sketch on together:
   items with a box, a rotation and a style, who has a board open through Chord's presence, cursors and what is being
-  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `model-tools` (the agents'
+  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, their output limits, and the file tools' cards); `model-tools` (the agents'
   `classify` and `generate_images` over the image and classifier models their model providers offer, with `models`
   listing them, by two switches; Pi ships none); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
@@ -217,7 +219,7 @@ first apply; a release records none, its code changes by an upgrade).
   restore, and what a restore carries over on top of
   the restored Pi);
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
-  at server startup and kept out of Radius backups);
+  at server startup and kept out of Radius backups; a person's session search and a worker's history search over it);
   `layout` (the pane grid); `preferences` (versioned personal values, their controls and the sections plugins add to the person's settings); `chrome` (the page's
   frame, the title bar and the app tiles, the person's settings, personal appearance and language); `home` (the home app: a
   fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
