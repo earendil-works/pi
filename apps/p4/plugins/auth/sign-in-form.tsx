@@ -18,8 +18,8 @@ import {
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { attemptNeeds } from "./attempt-needs.ts";
 import { AttemptSteps } from "./attempt-steps.tsx";
-import { reachesReturn } from "./browser-return.ts";
 import type { AttemptId, PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { DoesntWork } from "./doesnt-work.tsx";
@@ -49,7 +49,6 @@ export function SignInFormView({
 	const [picking, setPicking] = useState(false);
 	// The attempt whose "Doesn't work?" is unfolded: another attempt (Try again, another way) shows it folded.
 	const [helpFor, setHelpFor] = useState<AttemptId | undefined>(undefined);
-	const asked = shown?.status === "working" ? shown.prompt : null;
 	// "Doesn't work?"'s paste: taken, the ways fold while the flow finishes with it.
 	const answerFolding = async (prompt: PromptId, value: string) => {
 		const sent = await answer(prompt, value);
@@ -60,18 +59,7 @@ export function SignInFormView({
 	if (hold.kind === "unavailable") return <NotAvailable />;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
-	const ours = shown?.chose ?? undefined;
-	const waiting = shown?.status === "working" && shown.notices.some((notice) => notice.type === "auth_url");
-	// Off the default way (a way the person or "Doesn't work?" picked), a pasted code is the step itself: asked in place.
-	const offDefault = ours !== undefined && ours.option !== ours.default;
-	const pasted = asked?.type === "manual_code" ? asked : undefined;
-	// The address the browser goes back to, where this browser can't reach it: pasting it is the step itself too.
-	const address = waiting ? pasted?.returnTo : undefined;
-	const stranded = address !== undefined && !reachesReturn(address, location.origin) ? address : undefined;
-	const paste = pasted !== undefined && !offDefault && stranded === undefined ? pasted : undefined;
-	const inPlace = paste !== undefined ? null : asked;
-	const others = ours?.others ?? [];
-	const offersHelp = waiting && !offDefault && (paste !== undefined || others.length > 0);
+	const { asking, unreachable, paste, others, offersHelp } = attemptNeeds(shown, location.origin);
 	const helping = offersHelp && helpFor === shown?.attempt;
 	const words = label ?? t("signIn");
 	return (
@@ -97,14 +85,14 @@ export function SignInFormView({
 			) : null}
 			{shown === undefined || chosen === undefined ? null : (
 				<AttemptSteps
-					asking={inPlace}
+					asking={asking}
 					attempt={shown}
 					onAnswer={answer}
 					onRetry={(again) => retry(shown.method, again)}
 					pending={action.pending}
 					providerName={providerName}
-					repeatable={ours !== undefined}
-					unreachable={stranded === undefined ? undefined : new URL(stranded).host}
+					repeatable={shown.chose !== null}
+					unreachable={unreachable}
 				/>
 			)}
 			{shown !== undefined || chosen === undefined ? null : press === "row" ? (
