@@ -1,6 +1,6 @@
 # Pi Roam
 
-One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
+One Pi per person: a server on your machine with a worker per session, and the command `pi-roam` that runs it, built on
 Chord and Durable, to the target API (`docs/target-api.md`). This is its base (the server, the session workers, the
 command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps are plugins too. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
 Safari 26.2, Firefox 147 or newer), and says so in one without it.
@@ -8,38 +8,42 @@ Safari 26.2, Firefox 147 or newer), and says so in one without it.
 ## The command
 
 ```text
-p4                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in plugin,
-                   an owner link)
-p4 server          run the server in the foreground
-p4 status          whether it runs: its port, pid, data directory, version, start time and session workers
-p4 stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers it names)
-p4 restart         stop, then start in the background
-p4 apply           build the plugins changed since the start or the last apply, roll them out, and name the
-                   base files changed since the start ("restart needed": `p4 restart` applies them)
-p4 list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
-p4 paths           where the Pi keeps its files (--json: as one JSON object)
-p4 config [check]  its config files: each layer's sources, what they may show, problems and what each owner did with
-                   each entry; check reads everything again and waits for the owners (exit 1 on a problem); --json
-p4 plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
-                   outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
-                   here, then `p4 plugin install <folder>` after a start); the guide is docs/writing-plugins.md
-p4 plugin check    check a plugin's repository (the working folder by default) as Pi Roam would load it, no Pi asked:
-                   one line per finding (--json: the findings), exit 1 on an error
-p4 plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
-                   another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and plugins.on
-p4 plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
-p4 plugin install <source> [--yes]
-                   install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it found
-                   and asks first (--yes: doesn't)
-p4 plugin remove|update|retry [<source>]
-                   remove an added source, update one (or every source with an update), try one again
-p4 plugin check-updates|sources [--json]
-                   every plugin source with its version and state; check-updates asks their registries first
+pi-roam                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in
+                        plugin, an owner link)
+pi-roam server          run the server in the foreground
+pi-roam status          whether it runs: its port, pid, data directory, version, start time and session workers
+pi-roam stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers
+                        it names)
+pi-roam restart         stop, then start in the background
+pi-roam apply           build the plugins changed since the start or the last apply, roll them out, and name the base
+                        files changed since the start ("restart needed": `pi-roam restart` applies them)
+pi-roam list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
+pi-roam paths           where the Pi keeps its files (--json: as one JSON object)
+pi-roam config [check]  its config files: each layer's sources, what they may show, problems and what each owner did
+                        with each entry; check reads everything again and waits for the owners (exit 1 on a problem);
+                        --json
+pi-roam plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
+                        outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
+                        here, then `pi-roam plugin install <folder>` after a start); the guide is
+                        docs/writing-plugins.md
+pi-roam plugin check    check a plugin's repository (the working folder by default) as Pi Roam would load it, no Pi
+                        asked: one line per finding (--json: the findings), exit 1 on an error
+pi-roam plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
+                        another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and
+                        plugins.on
+pi-roam plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
+pi-roam plugin install <source> [--yes]
+                        install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it
+                        found and asks first (--yes: doesn't)
+pi-roam plugin remove|update|retry [<source>]
+                        remove an added source, update one (or every source with an update), try one again
+pi-roam plugin check-updates|sources [--json]
+                        every plugin source with its version and state; check-updates asks their registries first
 ```
 
 `--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps each kind
 of file where its system puts it (the layout every Pi tool shares:
-[pi-env's docs/paths.md](../../packages/env/docs/paths.md)); `p4 paths [--pi <name>] [--json]` says where:
+[pi-env's docs/paths.md](../../packages/env/docs/paths.md)); `pi-roam paths [--pi <name>] [--json]` says where:
 
 | What | macOS | Linux |
 | --- | --- | --- |
@@ -93,7 +97,7 @@ on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spel
 
 A Pi of the earlier layout (`~/.pi/p4/<name>`) is not moved for you: stop it, then move `pi.json` and `plugins/` to its
 config directory, `logs/` to its state directory, the vault's key folders (`~/.pi/p4/.<name>.secrets-key-*`) beside
-its data directory, and the rest to its data directory itself, as `p4 paths --pi <name>` names them; its cache can
+its data directory, and the rest to its data directory itself, as `pi-roam paths --pi <name>` names them; its cache can
 go. The Mac app then signs in once more (it keeps its website data per data directory). The agents' files in
 `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move by hand too, to `~/.config/pi` on each machine the
 agents work on.
@@ -113,7 +117,7 @@ answer at all names none: its workers end once it is gone, unless they are stuck
 
 The background server runs under a supervisor that starts it again after a crash (a server whose store failed exits
 with an error for that), and at once when the server asks for a restart (the owner's Restart on the Plugins page);
-what it prints is in `logs/server.log` in the state directory (`p4 paths` names it; `<dir>/logs/server.log` with
+what it prints is in `logs/server.log` in the state directory (`pi-roam paths` names it; `<dir>/logs/server.log` with
 `--dir`).
 
 ## Session workers
@@ -137,7 +141,7 @@ the real server with the built-in plugins and the plugins under test, workers as
 principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a runner's or a wrap's
 tests; `openPage`: a page test's server and headless browser, signed in as a person). The package ships the API's types
 and source, and the host packages' types, so a plugin outside this repository type-checks against an installed Pi Roam
-and runs its tests against it. `p4 apply` loads a changed plugin. An edit of the base (`src/`, the API's modules
+and runs its tests against it. `pi-roam apply` loads a changed plugin. An edit of the base (`src/`, the API's modules
 included) is never loaded live: the apply names its files as restart needed (a checkout's bases are recorded at the
 first apply; a release records none, its code changes by an upgrade).
 
@@ -241,4 +245,5 @@ From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `np
 start --pi <name>` runs a Pi from source under its supervisor (`server` in the foreground), the loop of
 `docs/developing.md`. A local release
 (Pi Roam built, packed and installed outside the repository as it would ship, then tested): from the repository root,
-`npm run release:p4:local -- --out /tmp/p4-release --force [--bench]`; the command is then `/tmp/p4-release/p4`.
+`npm run release:p4:local -- --out /tmp/pi-roam-release --force [--bench]`; the command is then
+`/tmp/pi-roam-release/pi-roam`.

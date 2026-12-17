@@ -9,7 +9,7 @@
 // the execute mode, it refuses before it touches the output directory or builds anything, and it checks pi-env's
 // tarball for them again. Then the release test runs against the install, and with `--bench` the skeleton's and the
 // harness's benches (the latter fails when a worker passed its 55 MiB budget). Run from the repository root:
-//   npm run release:p4:local -- --out /tmp/p4-release [--force] [--skip-test] [--bench]
+//   npm run release:p4:local -- --out /tmp/pi-roam-release [--force] [--skip-test] [--bench]
 
 import { execFileSync } from "node:child_process";
 import { lstat, mkdir, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";

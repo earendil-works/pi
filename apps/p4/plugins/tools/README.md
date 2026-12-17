@@ -74,8 +74,8 @@ device policy's, `/etc/pi/pi.json`), and a layer may lock it:
 
 A value without a lock is a default: a person's later change stands until the file's value changes. A lock fixes the
 switches and withholds Edit from everyone while it is in force; Settings shows the lock's line ("Set in pi.json", "Set
-by device policy") and no Disable here for it. Another coding tools thing below is then not applied. `p4 config check`
-reports each value and the lock.
+by device policy") and no Disable here for it. Another coding tools thing below is then not applied. `pi-roam config
+check` reports each value and the lock.
 
 ## More
 

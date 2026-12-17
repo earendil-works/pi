@@ -46,7 +46,7 @@ trace grows as it works; **Refresh** loads them at once.
 
 ## Configuration
 Off by default (`plugin.json`'s `"default": "off"`). An owner turns it on on the Plugins page, or with
-`p4 plugin on pi.debug` while the Pi runs (`pi.json`'s `plugins.on` for a stopped one).
+`pi-roam plugin on pi.debug` while the Pi runs (`pi.json`'s `plugins.on` for a stopped one).
 
 ## More
 `pi:sessions` and `pi:harness` ("What runs where": a session's worker, Durable, the prompt and extensions),

@@ -29,12 +29,12 @@ A plugin that fails is left out and reported; only a required one stops the star
 run without, and a third party's only when the device policy requires it or a required plugin requires it (target
 §21, "Required plugins").
 
-Any plugin that isn't required can be turned off (the Plugins page, `p4 plugin off`, the agents' switch tool, the Pi's
-`pi.json` `plugins.off`) and on again, without a restart: off, it is never built or loaded on any host, and its things
-answer as an uninstalled kind's (target §21, "On and off"). Another plugin being off is no error of yours: what you hold
-of it waits `not_served`, and what you contribute to its registries waits unread (no host reports it). So `requires` is
-for what your plugin can't work without at all: it shapes the switch's prompts (turning yours on offers its
-requirements; turning one of them off offers yours too) and never keeps anything from loading.
+Any plugin that isn't required can be turned off (the Plugins page, `pi-roam plugin off`, the agents' switch tool, the
+Pi's `pi.json` `plugins.off`) and on again, without a restart: off, it is never built or loaded on any host, and its
+things answer as an uninstalled kind's (target §21, "On and off"). Another plugin being off is no error of yours: what
+you hold of it waits `not_served`, and what you contribute to its registries waits unread (no host reports it). So
+`requires` is for what your plugin can't work without at all: it shapes the switch's prompts (turning yours on offers
+its requirements; turning one of them off offers yours too) and never keeps anything from loading.
 
 Where plugins come from: Pi Roam's shipped plugins, the device policy's sources (each of their plugins required), the
 owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
@@ -99,10 +99,10 @@ plugin, any other field breaking its rule. Each folder is a row with its manifes
 (`ServerRuntime.plugins.rows()`), and so is a shared copy of a folder name the Pi's own folder has too (Chord shadows
 it: shadowed by the Pi's own row, or by the Pi's own broken folder's path; its manifest read for its row, claiming no
 name); every signed-in person reads a chosen plugin's title and description by name (`PluginInfo`). When the files can't
-be read (out of descriptors), the start fails ("p4: the plugins could not be read: …") and an apply is refused before
-anything loads, its change kept for the next apply. A refused or shadowed folder is excluded in the selection's hook:
-listed, never built or run on any host (one that ran before shows "refused · still running" until an Apply removes it).
-A refused folder of a root required as a whole but the built-ins' root (a test's tested root, an admin's folder of
+be read (out of descriptors), the start fails ("pi-roam: the plugins could not be read: …") and an apply is refused
+before anything loads, its change kept for the next apply. A refused or shadowed folder is excluded in the selection's
+hook: listed, never built or run on any host (one that ran before shows "refused · still running" until an Apply removes
+it). A refused folder of a root required as a whole but the built-ins' root (a test's tested root, an admin's folder of
 repositories) fails the start, naming it; a refused one of Pi Roam's built-in plugins is judged by its name with the
 required set (a required plugin refused fails the start, any other is excluded).
 
@@ -158,10 +158,10 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   Pi Roam's). TypeScript checks another plugin's contract (a `.ts` under `node_modules`) with the importer's options, so
   every plugin shares these. Its tests run with `--import @earendil-works/p4/v1/testing/register`
   ([testing.md](testing.md) "Commands"), which strips the types of another plugin's contract installed from npm.
-  `p4 plugin new <folder> --name <name> --description <text>` (or the agents' `pi__control__plugins__new`) writes such a
-  repository with its scripts, run in this order: `npm install --ignore-scripts`, `npm run format`, `npm run check`
-  (TypeScript, Biome and `p4 plugin check`, which holds the repository to these rules), `npm test`, `npm run test:page`
-  ([writing-plugins.md](writing-plugins.md)).
+  `pi-roam plugin new <folder> --name <name> --description <text>` (or the agents' `pi__control__plugins__new`) writes
+  such a repository with its scripts, run in this order: `npm install --ignore-scripts`, `npm run format`, `npm run
+  check` (TypeScript, Biome and `pi-roam plugin check`, which holds the repository to these rules), `npm test`, `npm run
+  test:page` ([writing-plugins.md](writing-plugins.md)).
 - **Everything a plugin imports is its own copy, but the host packages.** A built-in plugin's contract, a file
   imported by relative path (a repository's `shared/`) or a package bundled from the dependencies is a second module
   instance in each importer, frozen at its build; an edit rebuilds every importer. So plugins share identity only
@@ -444,10 +444,11 @@ thing named by key, a folder as typed); `convert` resolves a field to its stored
 `leftOut` with a value-free reason, or `waiting` on a seeded thing not made yet), `read` answers the seed's fields as
 stored, `apply` writes the fields given through the kind's own store writes and answers each (`written`, `overtaken`,
 `failed` with whether a retry helps), never waiting on an effect the same lock gates; a kind whose `convert` or
-`apply` gives reasons of its plugin's own hands over its `messages`, so `p4 config` and agents read them in words. The things layer pushes a field
-when the file's value changes (a person's later change stands), and while a lock is requested or in force it refuses
-a divergent write at its commit: **every store write of a value field calls `checkLocks` in `tx.check`**, with the
-field's value before and after, through `policySnapshot(self)` declared in the store's factory:
+`apply` gives reasons of its plugin's own hands over its `messages`, so `pi-roam config` and agents read them in words.
+The things layer pushes a field when the file's value changes (a person's later change stands), and while a lock is
+requested or in force it refuses a divergent write at its commit: **every store write of a value field calls
+`checkLocks` in `tx.check`**, with the field's value before and after, through `policySnapshot(self)` declared in the
+store's factory:
 
 ```ts
 // tools/server.ts (shortened): the factory declares the handle; the write reads `from` in its transaction
@@ -842,7 +843,7 @@ watches, checks and parses it (target §28). Name it `<plugin name>.json` (or `<
 const AcmeFile = defineConfigFile({
   name: "acme.tools.json", format: "jsonc",
   schema: obj({ servers: opt(map(unknown())) }),       // raw entries arrive whole: you check each one and report it
-  display: { "/servers/*": "present" },                // what `p4 config` may show; "value" only over typed parts
+  display: { "/servers/*": "present" },                // what `pi-roam config` may show; "value" only over typed parts
   reporters: [acmePlugin.id("keeper")],
 });
 self.contribute(ConfigFiles, [AcmeFile]);
@@ -855,7 +856,7 @@ contribute(host, acmePlugin.id("keeper"), (own) => {
 });
 ```
 
-- **Report every generation**, an empty `entries` included: `p4 config check` waits for it. Texts are value-free
+- **Report every generation**, an empty `entries` included: `pi-roam config check` waits for it. Texts are value-free
   (never a URL, a header, an argument): config files hold credentials. Show a value you validated only through
   `effective: shownValue(value, schema)` with a schema typed throughout.
 - **Never remove on `unreadable`:** an entry goes only when a `read` layer lacks it or its layer is `absent`.

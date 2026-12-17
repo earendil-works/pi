@@ -2,7 +2,7 @@
 
 The owner's view of plugins: their state, Apply and restart, for people and agents; and the plugin sources (npm, git, a
 folder): looked up, installed, updated, removed and retried, their updates checked (`pi.control.sources`). This doc
-says what the owner, `p4` and a session's agents can do with the Pi's plugins, and who may.
+says what the owner, `pi-roam` and a session's agents can do with the Pi's plugins, and who may.
 
 ## What it adds
 
@@ -15,8 +15,8 @@ says what the owner, `p4` and a session's agents can do with the Pi's plugins, a
   at the server's start), reading registries and remotes only, never installing.
 - **The agents' tools** (namespace `pi__control__plugins`, behind code mode, in every conversation), over
   `pi.control.agent-plugins`, admitted for a session's own worker only, and their cards in the transcript.
-- **Server commands** for `p4`, the owner's alone over the data directory's socket: `stop`, `apply`, `config`,
-  `config-check`, `plugin-switch`, `plugin-list`, the plugin sources' (`p4 plugin
+- **Server commands** for `pi-roam`, the owner's alone over the data directory's socket: `stop`, `apply`, `config`,
+  `config-check`, `plugin-switch`, `plugin-list`, the plugin sources' (`pi-roam plugin
   install|remove|update|retry|check-updates|sources`) and `plugin-new`.
 
 ## For agents
@@ -25,25 +25,25 @@ says what the owner, `p4` and a session's agents can do with the Pi's plugins, a
 at each call:
 
 - `apply({})`: builds the plugins whose files changed and loads them on the server and in every session's worker (this
-  one too: the call goes on), as `p4 apply`; the pages get the new web scripts. Answers
+  one too: the call goes on), as `pi-roam apply`; the pages get the new web scripts. Answers
   `{ kind: "applied", plugins, record }`: the plugins it added, changed or removed (`name (path)`), and the record:
   each step's hosts with what failed and Chord's `file:line:column: text` lines, and `restartNeeded` with the base
   files changed. A failure is an error result, its value still the record. Not run again after a crash.
 - `restart({})`: restarts the server, which loads changed base files; the main agent's only (a subagent restarts no
   server). Your run goes on after it, and the call answers `{ restarted: true }` only after the restart (at most 2
   minutes). Refused, the server running on, where no
-  supervisor runs it (`p4 server`) or where it would not start on the checkout as it is (packages not installed as
+  supervisor runs it (`pi-roam server`) or where it would not start on the checkout as it is (packages not installed as
   `package-lock.json` says, built files older than their sources, code not loading): the error says what to run
   (`npm ci --ignore-scripts`, `npm run build`). After a restart whose new server died before serving, it says how
   many starts died, their exits and the server's log.
 - `config({ check? })`: the server's config files (`pi.json`, `mcp.json`, `models.json`, `keybindings.json` and the
-  plugins' own) as `p4 config` prints them: per file its layers, its sources, the values it lets show (others
+  plugins' own) as `pi-roam config` prints them: per file its layers, its sources, the values it lets show (others
   `(set)`), its problems, each owner's entries with why. `check: true` reads every file again and waits for every
   owner's report. Nothing of a credential is shown.
-- `list({})`: every plugin as `p4 plugin list --json` prints it: `name`, `title`, `description`, `origin` (earendil,
-  installed, yours), `switch` (`required`; `free`; `locked` and by what), `state` (off, off_pending, on_pending,
-  loaded, changed, failed, needs_install, refused, shadowed), `requires` and `needs` (those of them off).
-- `switch({ plugins, on, others? })`: turns plugins on or off, as the Plugins page's switch and `p4 plugin on|off`,
+- `list({})`: every plugin as `pi-roam plugin list --json` prints it: `name`, `title`, `description`, `origin`
+  (earendil, installed, yours), `switch` (`required`; `free`; `locked` and by what), `state` (off, off_pending,
+  on_pending, loaded, changed, failed, needs_install, refused, shadowed), `requires` and `needs` (those of them off).
+- `switch({ plugins, on, others? })`: turns plugins on or off, as the Plugins page's switch and `pi-roam plugin on|off`,
   rolled out to the server, every worker and the pages. Refused whole for a required, locked or unknown plugin, and for
   one other plugins need (off) or needing plugins that are off (on): name them too, or send `others: "leave"`. A
   refusal and an `owed` answer (written, not everywhere yet) are error results. Turning off a plugin this session runs
@@ -60,7 +60,7 @@ at each call:
   an update. `retry({ source })`: the install or link again (it fetches, installs and rolls out code).
 - `new({ folder, name, description, title? })`: writes a plugin repository into a new folder on the server's machine
   (plugin.json, a starter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config) and installs it
-  as a folder source, as `p4 plugin new`. Answers `{ kind: "made", folder, files, install, lines, failed }`, or
+  as a folder source, as `pi-roam plugin new`. Answers `{ kind: "made", folder, files, install, lines, failed }`, or
   `{ kind: "replaced", folder }` when the control object was replaced before it answered (the folder may have been
   made: check it, never make it again). Read `docs__read({ doc: "pi:writing-plugins" })` first.
 
@@ -71,7 +71,7 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   await tools.pi__control__plugins__restart({}); // answers { restarted: true } after the restart
 ```
 
-Never `p4 restart` from the agent's own shell: it stops the server and with it the worker running the command.
+Never `pi-roam restart` from the agent's own shell: it stops the server and with it the worker running the command.
 
 ## For people
 
@@ -107,9 +107,9 @@ Never `p4 restart` from the agent's own shell: it stops the server and with it t
   and live after it; such a switch is disabled on the page, "Set in pi.json"); `plugins.sources` lists plugin sources
   (a relative folder from the file's folder); `plugins.updateChecks` turns the update checks off or on. The device
   policy may add required sources and deny plugins.
-- `p4 apply`, `p4 restart`, `p4 stop`, `p4 config`, `p4 config check`, `p4 plugin list`, `p4 plugin on|off`,
-  `p4 plugin install|remove|update|retry|check-updates|sources`, `p4 plugin new`: the same as the page and the tools,
-  from a shell on the server's machine.
+- `pi-roam apply`, `pi-roam restart`, `pi-roam stop`, `pi-roam config`, `pi-roam config check`, `pi-roam plugin list`,
+  `pi-roam plugin on|off`, `pi-roam plugin install|remove|update|retry|check-updates|sources`, `pi-roam plugin new`: the
+  same as the page and the tools, from a shell on the server's machine.
 
 ## More
 

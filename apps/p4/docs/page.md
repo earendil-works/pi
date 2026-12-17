@@ -8,7 +8,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | File | What |
 | --- | --- |
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
-| `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`); once the plugins loaded and none fills it (the chrome's web facet failed to build, threw in this browser, or isn't installed), a notice (`no-root.tsx`) with the command line's repair (`p4 status`, the server's log, `p4 apply`, reload) instead of a blank page |
+| `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`); once the plugins loaded and none fills it (the chrome's web facet failed to build, threw in this browser, or isn't installed), a notice (`no-root.tsx`) with the command line's repair (`pi-roam status`, the server's log, `pi-roam apply`, reload) instead of a blank page |
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
 | `src/things/modal-routes.ts`, `modal-route-view.ts` | modal routes (`modalRouteView`, the `ModalRoutes` registry) and what the page draws over its main area (`useModalRouteView`); the chrome's `modal-route-host.tsx` draws it |
 | `src/api/v1/web/{held,held-store,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds and the page's store of references, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
@@ -199,7 +199,7 @@ switch (hold.kind) {
   `held.can.write`), not a wider hold. Each hook call records which members of `held.data` are got (in render, in an
   effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
   hides, each member read and never got is reported once (`reportWarning`, `/v1`):
-  `p4: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
+  `pi-roam: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
   component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
   stand-in the component's function and file; in the browser its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
@@ -365,9 +365,10 @@ const remove = (note: NoteId) =>
 `run` takes one call at a time. A second call while one is out (a double press, two presses in one turn) answers
 `{ kind: "busy" }` at once and runs nothing. Disabling a control on `action.pending` is for looks only; correctness
 doesn't depend on it. A busy answer is reported once per visit (`reportWarning`, as a member read and never used is),
-naming where `run` was called: `p4: <caller>: run answered busy: a call of this visit was still out. A call meant to
-overlap uses action.overlap.` A deliberate single write pressed twice says it once; a call meant to overlap written
-with `run` shows at its first refusal. Tests fail on it unless they allow the page's warnings ([testing.md](testing.md)).
+naming where `run` was called: `pi-roam: <caller>: run answered busy: a call of this visit was still out. A call meant
+to overlap uses action.overlap.` A deliberate single write pressed twice says it once; a call meant to overlap written
+with `run` shows at its first refusal. Tests fail on it unless they allow the page's warnings
+([testing.md](testing.md)).
 
 - **`run`, for a deliberate single write:** Save, Delete, Archive, Make, Remove, Sign out, Test. Pressed twice, it
   writes once.

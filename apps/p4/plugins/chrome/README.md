@@ -41,7 +41,7 @@ also gives the page its theme, language and text size.
     plugin updates.
   - The list groups plugins by origin (Earendil, Installed, Yours), failed first. A switch turns a plugin on or off,
     offering to switch the plugins it needs or that need it too. Apply delivers pending changes; Restart (only where a
-    supervisor runs the server, `p4 start`) restarts it after base files or device policy changed.
+    supervisor runs the server, `pi-roam start`) restarts it after base files or device policy changed.
   - A plugin's view (its ⋯): state, version, origin, why it is refused, its warnings, what it needs, failures per host,
     its folder, Check again, its README, Changelog and topics, and its Source section (Update, Retry, Remove, What's
     new).
@@ -62,8 +62,8 @@ also gives the page its theme, language and text size.
   says so before Install).
 - The theme this browser saw last is kept on the device, so a page draws it before its connection answers; the saved
   preference replaces it. The text size is kept per device too.
-- If the chrome fails to load, the page shows a notice instead: `p4 status` and the server's log say what failed; fix
-  it, `p4 apply`, reload.
+- If the chrome fails to load, the page shows a notice instead: `pi-roam status` and the server's log say what failed;
+  fix it, `pi-roam apply`, reload.
 - Planned for the title bar:
   [ERNDL-1749 p4 title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749).
 

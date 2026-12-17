@@ -9,7 +9,7 @@ own.
 This table is the one statement of the layout. Pi Roam (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
 `src/paths.ts`) implement it, and their tests check them against the shared fixture
 [`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
-scripts and agents ask the tool (`p4 paths`, `pi-env paths`). Three rows are outside the fixture: the agents' files
+scripts and agents ask the tool (`pi-roam paths`, `pi-env paths`). Three rows are outside the fixture: the agents' files
 (Pi Roam's prompt and mcp plugins, read on the machine the agents work on), the Mac app's own files (the app) and the
 command-line install (pi.dev's installer, `apps/p4/docs/install.md`). The uploads are in the fixture, computed by
 pi-env's client alone (`src/paths.ts`, for Pi Roam's machine kinds); the daemon only reports what places them.
@@ -42,7 +42,7 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
   relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same
   holds for `LOCALAPPDATA` (default `<home>\AppData\Local`); the config is `.config\pi` in the home, one tree with
   macOS's and Linux's default, made with its parents in one make. macOS reads no variable: an app started from Finder does not see a shell's
-  variables, and the Mac app and `p4` in Terminal must find one Pi in one place. Every other POSIX system follows
+  variables, and the Mac app and `pi-roam` in Terminal must find one Pi in one place. Every other POSIX system follows
   Linux.
 - **pi-env reads no `XDG_*` variable.** Its folders are the Linux defaults, whatever the variables say: its commands
   run from login shells, plain `ssh host command`s, cron and service managers, which set the variables differently or
@@ -55,10 +55,10 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
   `keybindings.json`; drop-ins by name after the file). Pi's tools never write there or into a Pi's config.
 - **The home** is the user's home folder (`HOME`; on Windows the profile folder), and every path derives from it: a
   test that sets `HOME` moves them all.
-- **One folder.** `p4 --dir <path>` keeps all of a Pi's kinds in that folder (its log in `logs/`, its cache in
+- **One folder.** `pi-roam --dir <path>` keeps all of a Pi's kinds in that folder (its log in `logs/`, its cache in
   `cache/`), `pi-env --state <dir>` all of pi-env's.
 - **A Pi's plugin sources** live in its data: `plugin-sources/` (one link per source, a plugin root) and
-  `plugin-copies/` (the fetched copies, outside every root), both private; `p4 paths` names them `sources` and
+  `plugin-copies/` (the fetched copies, outside every root), both private; `pi-roam paths` names them `sources` and
   `copies`.
 - **Config folders by reach.** What a person writes lives in the config family folder. What every Pi reads is at
   its top (`plugins/`); the agents' files are in `~/.config/pi`, the family folder's default place (below); what one

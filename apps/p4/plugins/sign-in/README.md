@@ -9,7 +9,7 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
   a label (the browser and system, "Chrome · Android") and when it was made and last used. A token is shown once and
   kept only as its hash; no cookie is ever set.
 - **The owner link** (provider `owner`, at `/_p4/sign-in/owner/`): a one-time link that signs in the machine's owner.
-  `p4` (or `p4 start`) prints a fresh one with the server's port, through the server command `owner-link`.
+  `pi-roam` (or `pi-roam start`) prints a fresh one with the server's port, through the server command `owner-link`.
 - **The invite page** (provider `invite`, at `/_p4/invite/`): where an invite link made in a place's Share leads. It
   makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
 - **Your sign-ins** (`MySignIns`): a person's own list, behind **Your settings** → **Sign-ins and security** →
@@ -20,7 +20,7 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
   (`RelayedIdentities`): how another plugin signs people in (the Radius plugin's sharing through Radius).
 
 ## For people
-- **The first sign-in**: run `p4` on the machine; open the owner link it prints in a browser there. A used or
+- **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or
   expired link in a browser still signed in says "You're already signed in as <name>." and offers **Continue to Pi**.
 - **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
   **Join**. Refused links say why: used up, expired, the place gone, the inviter no longer able to invite, the group
@@ -48,8 +48,9 @@ anyone who isn't an owner. Pi can't start without this plugin, and agents get no
   route lets in the owner and a person with a role here, and tells anyone else whom to ask for access.
 
 ## Configuration
-- `p4` and `p4 start` print the server's port and a fresh owner link; `p4 restore` prints the restored owner's link.
-- `p4 --pi <name>` and `p4 --dir <path>` choose the Pi whose link is printed.
+- `pi-roam` and `pi-roam start` print the server's port and a fresh owner link; `pi-roam restore` prints the restored
+  owner's link.
+- `pi-roam --pi <name>` and `pi-roam --dir <path>` choose the Pi whose link is printed.
 
 ## More
 `pi:target-api` §10 ("Signing in", "The sign-in plugin") and §20 ("A place's Settings": This Pi); `pi:names`

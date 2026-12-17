@@ -16,11 +16,11 @@ up, where, how a restore works and who may manage it.
   data, named `server-<device id>` at the target), each uploading what changed since its last upload.
 - **The catch-up**: starts the worker of every backed-up session not caught up with the current target, two at a
   time, since a worker uploads only while it runs; a first upload is a full copy.
-- **The restore**: makes a new Pi from a backup: on Home's restore card, or by `p4 restore`.
+- **The restore**: makes a new Pi from a backup: on Home's restore card, or by `pi-roam restore`.
 - **A restore's carry-over** (`pi.backup.restore-carry-overs`, a registry): what the new Pi's first start set up (the
   owner's browser sign-ins, the vault, sign-ins and logins, machines) is sealed before the restore and applied on top of
   the restored Pi after its restart.
-- **Server commands** for `p4 restore`: `backup-machines`, `backup-list`, `backup-restore`, the owner's.
+- **Server commands** for `pi-roam restore`: `backup-machines`, `backup-list`, `backup-restore`, the owner's.
 
 ## For people
 
@@ -68,12 +68,12 @@ up, where, how a restore works and who may manage it.
 - **Deleting a session** deletes its backup at the target (retried until it succeeds); another Pi restored from that
   backup keeps the session and uploads it whole again.
 - **Only a new Pi is restored** (no session anywhere, archived ones too): a restore replaces the Pi whole. Only a
-  supervised server restores (`p4 start`; a foreground `p4 server` would only stop at the restart). One restore at a
-  time. Nothing runs during it: the Pi takes no change until its restart or its end. Cancel, a reload of the backup
-  plugin or the process ending stop it before it is staged, nothing changed ("this Pi is still new"); once its mark is
-  being written nothing stops it. A restore that failed after marking the restored Pi and couldn't remove the mark is
-  stuck: the Pi takes no changes, and its next start may become the restored Pi. Changes made elsewhere during a
-  restore, outside the things layer (a preference, a sign-out), are not kept.
+  supervised server restores (`pi-roam start`; a foreground `pi-roam server` would only stop at the restart). One
+  restore at a time. Nothing runs during it: the Pi takes no change until its restart or its end. Cancel, a reload of
+  the backup plugin or the process ending stop it before it is staged, nothing changed ("this Pi is still new"); once
+  its mark is being written nothing stops it. A restore that failed after marking the restored Pi and couldn't remove
+  the mark is stuck: the Pi takes no changes, and its next start may become the restored Pi. Changes made elsewhere
+  during a restore, outside the things layer (a preference, a sign-out), are not kept.
 - **The recovery key**, typed on the restore card, is checked against the backup before anything is staged: a key that
   opens none of its logins refuses the restore. Without one the old logins are dropped after the restart.
 - A restore takes the server data a device left, then every session whose latest upload that device wrote. The
@@ -90,7 +90,7 @@ up, where, how a restore works and who may manage it.
   by id or by key, `{ "thing": "<kind>:<key>" }`, a seeded one by its kind alone as below; a Radius target names its
   organization, `{ "type": "radius", "settings": { "organization": … } }`), and a lock there (`"lock": true`) fixes
   the fields it names. `enabled: true` waits for a valid target. A malformed machine reference leaves the target out
-  with its reason, never the fields beside it. `p4 config` says what each field did.
+  with its reason, never the fields beside it. `pi-roam config` says what each field did.
 
   ```jsonc
   "kinds": {
@@ -111,11 +111,11 @@ up, where, how a restore works and who may manage it.
   An upload begins only then, one whose target changed while it waited is refused, and one still streaming stops (its
   next chunk or finish refused, nothing published) once backup turns off, a lock on it is being applied or another
   target is chosen.
-- **`p4 restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself, as
-  its page does: it starts the new Pi (or uses the one running), asks where the backup is unless `--from` (a folder on
-  this computer) or `--radius` says it, lists the Pis there newest first, takes whose (`--device`, else the only one,
-  else it asks), restores it and prints the restored owner's link. With `--from` it first refuses a data directory
-  that holds anything.
+- **`pi-roam restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,
+  as its page does: it starts the new Pi (or uses the one running), asks where the backup is unless `--from` (a folder
+  on this computer) or `--radius` says it, lists the Pis there newest first, takes whose (`--device`, else the only one,
+  else it asks), restores it and prints the restored owner's link. With `--from` it first refuses a data directory that
+  holds anything.
 
 ## More
 

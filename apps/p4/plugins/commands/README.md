@@ -56,7 +56,7 @@ holding keys or `{ key, args? }`, and an optional `$schema`:
   `/Library/Application Support/Pi/`), applied below the Pi's.
 
 An edit reaches every page as it is saved. A file that stops parsing keeps its last good content while the server
-runs. `p4 config check` reports skipped entries; `p4 config` shows a key by its text.
+runs. `pi-roam config check` reports skipped entries; `pi-roam config` shows a key by its text.
 
 ```jsonc
 {

@@ -147,8 +147,8 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
   can't delete or move it, nor change its address in Settings: edit the file. An administrator's entry wins over the
   Pi's of the same name. An entry may hold `url`, or `command`, `args` and a full `cwd` (run on This device);
   `"enabled": false` turns it off. `headers`, `oauth` and `env` aren't supported in this file yet, and Pi expands no
-  `${NAME}`. `p4 config` shows each server's name only; `p4 config check` says, without values, why an entry wasn't
-  applied.
+  `${NAME}`. `pi-roam config` shows each server's name only; `pi-roam config check` says, without values, why an entry
+  wasn't applied.
 - **The agents' `mcp.json`** (`~/.config/pi/mcp.json`, and a project's `.pi/mcp.json` behind its switch): read by a
   session's worker on each machine it works on. Its servers are programs or addresses for that session, not things
   (Settings, "mcp.json"). The files are untrusted: credentials (`auth`, `oauth`, `headers`, or in an address), placement

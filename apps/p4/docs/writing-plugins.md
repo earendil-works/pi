@@ -9,9 +9,9 @@ designed and not built yet.
 ## 1. Make it
 
 An agent with Work on This device: `pi__control__plugins__new({ folder, name, description })`. From a terminal:
-`p4 plugin new <folder> --name <name> --description <text> [--title <text>]`. Both write the repository into a new
+`pi-roam plugin new <folder> --name <name> --description <text> [--title <text>]`. Both write the repository into a new
 folder (an existing one is refused, as is one inside a plugin root, step 9) and add it to the running Pi as a plugin
-source; with no Pi running the command makes it and says to `p4 plugin install <folder>` after a start:
+source; with no Pi running the command makes it and says to `pi-roam plugin install <folder>` after a start:
 
 ```text
 reading-list/
@@ -43,7 +43,7 @@ In the repository's folder:
 ```sh
 npm install --ignore-scripts
 npm run format        # Biome writes Pi Roam's formatting (a long name reflows plugin.ts)
-npm run check         # tsc, Biome, p4 plugin check
+npm run check         # tsc, Biome, pi-roam plugin check
 npm test              # the server tests: node --import @earendil-works/p4/v1/testing/register --test "test/*.test.ts"
 npm run test:page     # the page tests (*.test.tsx) on page stand-ins
 ```
@@ -53,7 +53,7 @@ Pi Roam's own compiler options and rules. Keep them: TypeScript checks another p
 Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`.
 `--import @earendil-works/p4/v1/testing/register` strips the types of another plugin's contract installed from npm
 (plugins ship as source, and Node strips no file under `node_modules`); ESM only, so the package is `"type":
-"module"` (`pi:testing` "Commands", `docs/testing.md`). `p4 plugin check` reads the files only and says what
+"module"` (`pi:testing` "Commands", `docs/testing.md`). `pi-roam plugin check` reads the files only and says what
 breaks the rules of steps 1 and 8, each finding with its fix.
 
 ## 3. Change it
@@ -118,7 +118,7 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.
-- Elsewhere: `p4 plugin install npm:<name>`, or **Add plugin** on the Plugins page.
+- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page.
 
 ## 9. Where it lives
 
@@ -138,8 +138,8 @@ scaffold with it; the release's own command writes its version and tarballs:
 pin=$(node -p 'require("./apps/p4/package.json").dependencies["@earendil-works/pi-env"]')
 (cd /tmp && npm pack "@earendil-works/pi-env@$pin" && tar -xzf "earendil-works-pi-env-$pin.tgz")
 cp -a /tmp/package/bin/. packages/env/bin/
-npm run release:p4:local -- --out ~/p4-release --skip-test
-~/p4-release/p4 plugin new ~/code/reading-list --name acme.reading-list --description "…" --p4 ~/p4-release
+npm run release:p4:local -- --out ~/pi-roam-release --skip-test
+~/pi-roam-release/pi-roam plugin new ~/code/reading-list --name acme.reading-list --description "…" --p4 ~/pi-roam-release
 ```
 
 `--p4 <release folder>` writes the release's tarballs as the dev dependency and its workspace packages as `overrides`,

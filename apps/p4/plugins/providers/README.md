@@ -82,8 +82,8 @@ await tools.pi__sessions__session__edit({ model: { provider, model: models[0].mo
 - **A route change clears the key:** a new address or API drops the stored credential, so it never goes to another
   destination; a person signs in again for the address they see.
 - **Keys never leave the server:** keys and header values are resolved on the server for each request and go only to
-  the session's worker as that request's auth, in memory; `p4 config`, Settings, the reports and the agents see only
-  that a key or a header is set. Credentials are kept in Secrets.
+  the session's worker as that request's auth, in memory; `pi-roam config`, Settings, the reports and the agents see
+  only that a key or a header is set. Credentials are kept in Secrets.
 - **Models' catalogs:** a built-in provider's models are pi-ai's shipped list, with pi.dev's newer catalog of the
   provider over them, checked every 4 hours while held and at a Refresh; an OpenRouter or Radius login lists its own
   account's models. A compatible endpoint has no catalog.
@@ -131,11 +131,11 @@ wins over the Pi's of the same name. The file is read live, with comments.
   read it. A provider's header values take the same forms; a model's headers take plain values only (a secret header
   belongs on the provider). On Windows a command's own descendants may outlive its deadline.
 - **Shown nowhere.** Keys and header values are resolved on the server for each request and go only to the session's
-  worker as that request's auth, in memory; `p4 config`, Settings, the reports and the agents see only that an entry or
-  a header is set.
+  worker as that request's auth, in memory; `pi-roam config`, Settings, the reports and the agents see only that an
+  entry or a header is set.
 - **In the app** an owner may give a provider's key or a header the same `"$NAME"` / `"!command"` forms ("Key" in its
   Settings); a provider whose key or a header is one takes configuration changes from owners only.
-- `p4 config check` reports each entry: kept, refused with why, or held while a layer can't be read.
+- `pi-roam config check` reports each entry: kept, refused with why, or held while a layer can't be read.
 
 **Device policy** (`/etc/pi/pi.json`) may restrict who makes model providers, per kind or for the interface:
 

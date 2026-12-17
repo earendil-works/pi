@@ -13,8 +13,8 @@ They aren't installed: copy one into a plugin root (its own repository: one plug
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
 maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md)
-§2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`p4 plugin check`
-refuses a maker naming another plugin than its manifest). Or start from `p4 plugin new`, which writes
+§2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
+refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
 
 ---
@@ -715,7 +715,7 @@ thingServer(host, CodingToolsKind, {
   declared in the store's factory. A document write moves to `self.tx` + `tx.draft` to read `from`.
 - **`apply` never waits on an effect the same lock gates** (a pass, an upload): it writes the switch and answers.
 - **Reasons of your own** (a `leftOut` or `failed` with your plugin's message): hand over your `messages` in
-  `policy.value` (`messages,`), so `p4 config` and agents read them in words, not as keys.
+  `policy.value` (`messages,`), so `pi-roam config` and agents read them in words, not as keys.
 - **Effects follow the lock:** an effect acting on the stored values runs only while `effectsOpen(self, Kind.name)` is
   open and stops when it closes (backup's uploads, Radius's sync and link).
 - **The page:** a field a lock fixes is read only on the kind's Settings part, `useLockedFields(Kind.name, thing)`,

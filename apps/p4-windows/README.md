@@ -8,20 +8,20 @@ are packed as MSIX from the published app (below, "The package"; ERNDL-1387), an
 (below, "Updates"; ERNDL-1388).
 
 **The Pi is the default Pi on this PC, else a stand-in.** Once Pi Roam made the default Pi's data directory
-(`%LOCALAPPDATA%\Pi\pis\default`: `p4` started it once), the app shows that Pi: it asks the Pi's server for its
+(`%LOCALAPPDATA%\Pi\pis\default`: `pi-roam` started it once), the app shows that Pi: it asks the Pi's server for its
 origin and owner links over Pi Roam's command channel on Windows, the server's named pipe, and believes an answer only
 once the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`;
-Pi Roam's `apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi
-on this PC is chosen on the command line as p4 chooses it: `Pi.exe --pi dev` shows `p4 --pi dev`'s Pi,
-`Pi.exe --dir <path>` `p4 --dir <path>`'s (for a command line p4 refuses, the window says why in a dialog and closes;
-`Pi.Core/PiChoice.cs`), never the stand-in: the window waits for one that isn't running. The packaged app gets no
-command line from Start; its app execution alias gives it one: `pi-app --pi dev`. Restart to Update starts the new
-version on the same Pi. Without the default Pi, the app shows the host bridge's shared stand-in
-pages (`stand-in.html` with `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with
-`stand-in-signed-out.js`, from `apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the
-app's `StandIn` folder by the build), answered by `Pi/StandInChannel.cs`. The page is Pi Roam's real page bridge in a
-small page (the page with no sign-in: Pi Roam's signed-out script): a top bar marked for dragging with a control in it,
-and the values it applied. Remote Pis come first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a
+Pi Roam's `apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`pi-roam start` does).
+Another Pi on this PC is chosen on the command line as `pi-roam` chooses it: `Pi.exe --pi dev` shows `pi-roam --pi
+dev`'s Pi, `Pi.exe --dir <path>` `pi-roam --dir <path>`'s (for a command line `pi-roam` refuses, the window says why in
+a dialog and closes; `Pi.Core/PiChoice.cs`), never the stand-in: the window waits for one that isn't running. The
+packaged app gets no command line from Start; its app execution alias gives it one: `pi-app --pi dev`. Restart to Update
+starts the new version on the same Pi. Without the default Pi, the app shows the host bridge's shared stand-in pages
+(`stand-in.html` with `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with
+`stand-in-signed-out.js`, from `apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the app's
+`StandIn` folder by the build), answered by `Pi/StandInChannel.cs`. The page is Pi Roam's real page bridge in a small
+page (the page with no sign-in: Pi Roam's signed-out script): a top bar marked for dragging with a control in it, and
+the values it applied. Remote Pis come first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a
 window's channel (ERNDL-1088, its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other).
 
 **Signing in** is Pi Roam's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with

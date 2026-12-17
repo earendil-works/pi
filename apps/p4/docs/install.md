@@ -1,12 +1,12 @@
 # Installing Pi Roam from the command line (planned)
 
 How a person installs Pi Roam with one command, `curl … | sh`, from `dl.earendil.com`. The command can install the
-whole thing (the `p4` server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces and
-their manifest and the release workflow that builds and publishes them ("The build"), dl's manifest kind and the `sh`
-installer; not yet: the PowerShell installer and Radius's switch ([ERNDL-1827 Install Pi Roam from a
-terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the Windows
-app (`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and Linux
-first, then Windows.
+whole thing (the Pi Roam server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces
+and their manifest and the release workflow that builds and publishes them ("The build"), dl's manifest kind and the
+`sh` installer; not yet: the PowerShell installer and Radius's switch ([ERNDL-1827 Install Pi Roam from a
+terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the Windows app
+(`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and Linux first,
+then Windows.
 
 ## The two modes
 
@@ -18,9 +18,9 @@ curl -fsSL https://pi.dev/roam/install.sh | PI_ENV_CODE=CODE sh -s -- --machine 
 - **Machine only** (`--machine`): this machine's pi-env daemon, then `pi-env install` with the options it takes
   (`--gateway`, `--code`, `--code-stdin` or `PI_ENV_CODE`, `--name`; `packages/env/docs/agent.md`). This is what
   Radius's "Add machine" and "Re-enroll" commands run. No Node, no Pi Roam.
-- **Both** (the default): Node, pi-env and Pi Roam for this machine, the `p4` command on `PATH`, and the machine part as
-  above, from the same pi-env piece, so the enrolled agent and the server's daemons are one version at install time.
-  The machine part runs only when the command names it (`--gateway`, `--code`, `--code-stdin`, `PI_ENV_CODE` or
+- **Both** (the default): Node, pi-env and Pi Roam for this machine, the `pi-roam` command on `PATH`, and the machine
+  part as above, from the same pi-env piece, so the enrolled agent and the server's daemons are one version at install
+  time. The machine part runs only when the command names it (`--gateway`, `--code`, `--code-stdin`, `PI_ENV_CODE` or
   `--name`; `--gateway` alone is the device flow); otherwise the installer says how to enroll later and leaves the
   machine as it is, so a plain `curl … | sh` never waits on a browser.
 
@@ -53,8 +53,8 @@ small file:
   them to SSH hosts; a machine needs its own.
 - **p4:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's `.bin`
   links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and the
-  same for every platform; `bin/p4`, the launcher (`scripts/p4-launcher.sh`, below), which belongs to the build it
-  starts; and relative links where the platform's files were, into the build's folder ("On disk"):
+  same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
+  build it starts; and relative links where the platform's files were, into the build's folder ("On disk"):
   `node_modules/@earendil-works/pi-env/bin -> ../../../pi-env`, where `src/daemons.ts` finds the daemons, and for each
   platform with a Node piece `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
@@ -66,7 +66,7 @@ A file's name says what is in it, and a name never comes back with other bytes: 
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
 mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
 Node piece holds `bin/node`, `bin/esbuild` and `LICENSE`; a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on
-Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the p4 piece `bin/p4` and `node_modules/`, its
+Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the p4 piece `bin/pi-roam` and `node_modules/`, its
 links dangling until the installer makes the build's `node` and `pi-env` links. The archives are always made on one
 runner (Linux x64, `p4-build.yml`'s, below); on that runner an archive's bytes depend only on what it holds
 (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755 or 644, gzip
@@ -178,7 +178,7 @@ checks.
      (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the release's
      folder;
 2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
-   in the layout below, runs `p4` through its link (start, `apply`, a session's worker, stop; none of its processes
+   in the layout below, runs `pi-roam` through its link (start, `apply`, a session's worker, stop; none of its processes
    has `P4_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
    pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then
@@ -200,26 +200,30 @@ not used: a server started from there is the app's.
 install/
   node/node-v26.13.1-esbuild-0.28.2-darwin-arm64/bin/{node,esbuild}
   pi-env/1.9.0/pi-env-<system>/pi-env           every system's daemon
-  p4/202612140837/{bin/p4,node_modules/…}
+  p4/202612140837/{bin/pi-roam,node_modules/…}
   p4/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64
   p4/202612140837/pi-env -> ../../pi-env/1.9.0
   current                -> p4/202612140837
   previous               -> p4/202612131015          the build current named before
 ```
 
-- **The `p4` command** is a link in `~/.local/bin` to `current/bin/p4` (the installer offers to add the folder to
-  `PATH` in the shell's profile, as pi.dev's coding agent installer does). The launcher, a small `sh` script, follows
+- **The `pi-roam` command** is a link in `~/.local/bin` to `current/bin/pi-roam` (the installer offers to add the
+  folder to `PATH` in the shell's profile, as pi.dev's coding agent installer does). The installer removes an older
+  install's `~/.local/bin/p4`, the command's name before the rename, when it links into the install folder, never
+  another file; while a build still has `bin/p4` (an older install's, or a nightly's from before the rename, as pi.dev
+  ships the installer first), `pi-roam` links to that. The launcher, a small `sh` script, follows
   the links to its own path once, so it runs the build `current` named when it started: that build's `node/bin/node`
-  on `node_modules/@earendil-works/p4/dist/p4.js`. It sets no variable: Pi Roam finds the daemons and esbuild's binary
-  through the build's links (the p4 piece's, above), so nothing of the install reaches the agent's commands, which
-  inherit the server's environment (a project's own esbuild of another version would refuse an `ESBUILD_BINARY_PATH`
-  of this one). Node is never put on `PATH`: the person's own `node`, and what the agent's commands find, stay theirs.
-- **An update** (the installer run again; later `p4 upgrade`, which reads the same manifest) downloads and checks
+  on `node_modules/@earendil-works/p4/dist/pi-roam.js`. It sets no variable: Pi Roam finds the daemons and esbuild's
+  binary through the build's links (the p4 piece's, above), so nothing of the install reaches the agent's commands,
+  which inherit the server's environment (a project's own esbuild of another version would refuse an
+  `ESBUILD_BINARY_PATH` of this one). Node is never put on `PATH`: the person's own `node`, and what the agent's
+  commands find, stay theirs.
+- **An update** (the installer run again; later `pi-roam upgrade`, which reads the same manifest) downloads and checks
   every piece not there yet before it unpacks any, unpacks each into `install/.staging-<pid>` and renames it into
   place (a piece's folder is whole or absent; one already there is trusted, as its name never comes back with other
   bytes), then points `previous` at the old build and switches `current`: a new link beside it renamed over it (`mv
   -T`, `mv -h` on macOS; a plain `mv` would move it into the folder the old link names). A running server keeps the
-  paths it started with, its workers too, until `p4 restart`.
+  paths it started with, its workers too, until `pi-roam restart`.
 - **Pruning** keeps `current`'s build, `previous`'s, every build a running process runs from (a command line in `ps`
   naming `install/p4/<build>/`: the launcher resolves its real path, so every Pi's supervisor, server and workers name
   their build), and the pieces they point at; it removes the rest, and staging folders whose installer is gone. When
@@ -248,9 +252,9 @@ or `openssl`, and the enrollment code on standard input, never on a command line
 ## Open
 
 - **Signing the manifest.** The trust is TLS to dl and the SHA-256 the manifest gives, as Radius's script trusts
-  npm. An Ed25519 signature of the manifest is checked by `p4 upgrade` in Node easily; in `sh` only with OpenSSL 3,
-  which macOS lacks.
-- **Names:** the command (`p4` for now; `pi` is the coding agent) and the URL on pi.dev.
+  npm. An Ed25519 signature of the manifest is checked by `pi-roam upgrade` in Node easily; in `sh` only with OpenSSL
+  3, which macOS lacks.
+- **Names:** the URL on pi.dev.
 - **pi-env per system for the server:** "both" downloads all eight daemons; fetching a remote system's daemon from
   dl when an SSH host first needs it would leave seven out.
 - **Analytics** (ERNDL-1795): pi.dev counts the script's downloads; dl's downloads do not reach pi.dev.

@@ -16,13 +16,13 @@ session workers   one process per session, host Session({ session }): its own lo
 Beside them: the **supervisor** (restarts a crashed background server, 1 s doubled per crash in a row, at most 30 s:
 `src/supervisor.ts`; one that asked for a restart at once; a start that dies before it serves, once one served, again
 after 1, 2, 4, 8 and 16 s, then it gives up), the
-**`p4` command**, and **code-mode threads** inside a worker.
+**`pi-roam` command**, and **code-mode threads** inside a worker.
 
 | `src/` | What |
 | --- | --- |
 | `start-check.ts` | whether a restart would start: a checkout's lockfile installed, the built files its bases load not older than their sources, its server's and workers' entries loading (`ServerRuntime.startCheck`) |
 | `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `restore`) |
-| `stall-watch.ts` | `p4 server`'s watch on its own event loop: a check 5 s late or more is logged |
+| `stall-watch.ts` | `pi-roam server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, the config folder's and plugin roots' checks (`checkConfigDir`, `checkPluginRoots`), the port a Pi picked (`<data>/port.json`), `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `config/` | the config reader (target §28): `openConfig` before the server starts, one publisher per declared file (`publisher.ts`: settle, generations, held values), each observation walking and reading every source (`observation.ts`, `walk.ts`, `trust.ts`, `formats.ts`, `os-policy.ts`), the watch plan on Chord's file watcher (`watch-plan.ts`), `pi.json`'s schemas and rules (`pi-config.ts`), what may be shown (`display.ts`), the declarations and `configFile` (`config-file.ts`, `/v1/server`), where a value came from (`config-origin.ts`) |
@@ -108,28 +108,29 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   stays the lock; the link holds no state, and each use makes it again when it is missing or leads elsewhere
   (`shortLink`). Its folder is private to the user, as the data directory is. The Mac app connects to the long path
   itself (an oversized `sockaddr_un`).
-- **`p4 list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
+- **`pi-roam list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
   started once (their data folder holds `server/`) or whose sockets something holds, by name: state, port, data directory. Its states
   (`PiState`, `stateOf`) are `running`, `starting`, `stopped`, `notAnswering`, `supervisorNotAnswering`, `unproven` and
   `supervisorUnproven` (a process holding the server's or the supervisor's channel could not prove it is this Pi's),
-  and `unknown` for a Pi p4 could not ask (its data directory not private, an answer it does not understand: the error
-  where the directory goes). The text says each by its label (`STATE_LABELS`: "not answering", …), free to change.
-  `--json` prints the same Pis in the same order as one object for programs, version 1, its states the codes, stable:
-  `{ "v": 1, "pis": [{ "name", "state", "port"?, "dataDir" }] }`, `port` left out while a Pi has none (the text's
-  `-`); an `unknown` Pi is `{ "name", "state": "unknown", "dataDir", "error" }`, its error made well formed (an answer
-  quoted in it is cut at a length, which can split a character: valid JSON has no lone surrogate); no Pi, `"pis": []`. `dataDir` is the data directory's real path once `existingDataDir` accepted it (also
-  for a Pi that fails after, its picked port malformed), else the path as built from the name: a directory it resolved
-  and then refused (not private), its error naming the real path. No Pis' data folder is no Pi; one p4 cannot read
-  fails the command (exit 1), as text and as JSON: an empty list would say every Pi is gone.
-- **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
-  still running.
-- **`p4 plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release>]`** makes a plugin
+  and `unknown` for a Pi `pi-roam` could not ask (its data directory not private, an answer it does not understand: the
+  error where the directory goes). The text says each by its label (`STATE_LABELS`: "not answering", …), free to change.
+  `--json` prints the same Pis in the same order as one object for programs, version 1, its states the codes, stable: `{
+  "v": 1, "pis": [{ "name", "state", "port"?, "dataDir" }] }`, `port` left out while a Pi has none (the text's `-`); an
+  `unknown` Pi is `{ "name", "state": "unknown", "dataDir", "error" }`, its error made well formed (an answer quoted in
+  it is cut at a length, which can split a character: valid JSON has no lone surrogate); no Pi, `"pis": []`. `dataDir`
+  is the data directory's real path once `existingDataDir` accepted it (also for a Pi that fails after, its picked port
+  malformed), else the path as built from the name: a directory it resolved and then refused (not private), its error
+  naming the real path. No Pis' data folder is no Pi; one `pi-roam` cannot read fails the command (exit 1), as text and
+  as JSON: an empty list would say every Pi is gone.
+- **`pi-roam stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and
+  workers still running.
+- **`pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release>]`** makes a plugin
   repository (`src/plugin-kit/`): the folder as typed checked, the target checked against every Pi's plugin roots, then,
   by the server's status, the running Pi's control plugin asked (`plugin-new`: `ServerRuntime.newPlugin`, then the
   sources' add), or made in the command's process when none runs (`--p4`: always, against a local release's tarballs).
-  **`p4 plugin check [<folder>] [--json]`** checks a repository's files against the rules a Pi holds it to, no Pi asked
-  (`checkPluginRepository`).
-- **`p4 restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,
+  **`pi-roam plugin check [<folder>] [--json]`** checks a repository's files against the rules a Pi holds it to, no Pi
+  asked (`checkPluginRepository`).
+- **`pi-roam restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,
   as its page does: it starts the new Pi (or uses the one running), asks where the backup is unless `--from` (a folder
   on this computer) or `--radius` says it (a folder on this computer; the owner's Radius account: the Radius plugin's
   `radius-status` and `radius-login`, the device code printed; or a folder on a machine: the owner's machines read by
@@ -144,16 +145,16 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `<state directory>/logs/server.log` for a background
   server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
-- **Stalls:** `p4 server` checks its event loop every second (`watchStalls`, `src/stall-watch.ts`) and logs "the event
-  loop was blocked for N s" when a check runs 5 s or more late (a long synchronous handler, a GC over a heap swapped
-  out on a loaded machine; measured on the monotonic clock). Its own heartbeat counts such a pause as no silence; the
-  peers of its links do not: its pages close their links past 30 s of it, its session workers past 5 minutes
-  (`SERVER_SILENCE_MS`, below). The log says why a page or a worker lost its link.
+- **Stalls:** `pi-roam server` checks its event loop every second (`watchStalls`, `src/stall-watch.ts`) and logs "the
+  event loop was blocked for N s" when a check runs 5 s or more late (a long synchronous handler, a GC over a heap
+  swapped out on a loaded machine; measured on the monotonic clock). Its own heartbeat counts such a pause as no
+  silence; the peers of its links do not: its pages close their links past 30 s of it, its session workers past 5
+  minutes (`SERVER_SILENCE_MS`, below). The log says why a page or a worker lost its link.
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
-  supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server` only
+  supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `pi-roam server` only
   stops: `ServerRuntime.supervised` says which (the server has its supervisor's IPC channel), and the owner's Restart on
   the Plugins page (`pi.control.plugins`' `restart()`) is offered and accepted only where it is true. A restart for a
-  base change (that Restart, the agents' tool, `p4 restart`) first asks `ServerRuntime.startCheck` and is refused,
+  base change (that Restart, the agents' tool, `pi-roam restart`) first asks `ServerRuntime.startCheck` and is refused,
   the server running on, where the checkout would not start (below, "Apply and restart"). Each start first
   takes the data staged to replace the Pi's (`stagedDir`): once marked complete (`completeStaged`, written last) each
   staged entry (`server/`, `workers/`, a restore's carry-over file) replaces its namesake; unmarked staged data is
@@ -182,8 +183,8 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   `refused`). When the route does not take the link (stopped meanwhile, server closing) it calls `refused()`, and the
   runner stops that worker as a stop, not a crash.
 - **The used runner** is the one `WorkerRunners` contribution (the runner plugin's `LocalRunner`) with the
-  `WorkerRunnerWraps` composed over it in plugin order. The route, the status's pids (`p4 stop`), the apply's workers
-  step and `testServer.workers` all ask it (`ServerRuntime.runner`).
+  `WorkerRunnerWraps` composed over it in plugin order. The route, the status's pids (`pi-roam stop`), the apply's
+  workers step and `testServer.workers` all ask it (`ServerRuntime.runner`).
 - **`LocalRunner`** forks one process per session (`<data directory>/workers/<id>`), one operation at a time per
   session, and kills a start not ready in 60 s (`START_MS`, `plugins/runner/local-runner.ts`). A crash fails the session
   until `retry` or an apply; a stop suspends it until `retry`.
@@ -220,7 +221,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
-| the base | **Restart needed:** the apply changes nothing of it and names the files; while a file the page's base read changed, it publishes no page scripts either (its `web` host fails `base code changed: restart first`, then those files; the page plugins stay changed): scripts built against the new `/v1` would fail on the page's old base. `p4 restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
+| the base | **Restart needed:** the apply changes nothing of it and names the files; while a file the page's base read changed, it publishes no page scripts either (its `web` host fails `base code changed: restart first`, then those files; the page plugins stay changed): scripts built against the new `/v1` would fail on the page's old base. `pi-roam restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
 | a base's recording that hangs | **Base not compared** past its deadline (3 minutes); the rollout goes on |
 | a release | shipped plugins are installed (never watched), no base is compared: only an upgrade changes them |
@@ -231,7 +232,7 @@ things layer among it) and Chord; no plugin's file, a built-in's contract includ
 among them: an edit of one applies with a restart that no apply names.
 
 **A restart never starts a checkout that would not start** (`src/start-check.ts`; target §21 "Plugins"). Before it
-restarts, the control plugin (and `p4 restart`) asks `ServerRuntime.startCheck`, which answers in a few seconds:
+restarts, the control plugin (and `pi-roam restart`) asks `ServerRuntime.startCheck`, which answers in a few seconds:
 
 - **installed:** `package-lock.json`'s packages are what npm installed (`node_modules/.package-lock.json`, written by
   every `npm ci` and `npm install`): same version, source, integrity and link, none more or fewer, but a package
@@ -247,18 +248,19 @@ restarts, the control plugin (and `p4 restart`) asks `ServerRuntime.startCheck`,
 Refused, the error lists each problem with what to run, and the server keeps running. A release is always ready.
 A restart is refused the same way while the device policy over plugins has a problem the start would refuse
 (`startCheck`'s `policy`: the server's live view of the file, read again once the checkout's check answered, so a file
-gone bad meanwhile still refuses it). `p4 restart` reads and compiles the config itself as a start does, so it also
+gone bad meanwhile still refuses it). `pi-roam restart` reads and compiles the config itself as a start does, so it also
 refuses a config the start would refuse for another reason (an unreadable device policy `pi.json`, an untrusted
 config folder): the running server can't see those through its reader, which keeps the last good file.
 What no check sees (a start step failing: a store, a migration, a port) the supervisor meets: once a start of it
 served, a start that dies before it serves is started again, the same command line (a checkout's files are what is on
 disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1); starting it
 again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones (`FAILED_STARTS`,
-`ServerRuntime.failedStarts`): `p4 status`' "failed starts" row and the agents' restart answer say them, with the log.
-A plugin that isn't required and fails at the start (on the server, or in the page's first build) is left out and
-told once to the log (`plugin_failed`: `p4: plugin_failed: pi.ssh on the server: <lines>`, by its manifest's name);
-the status's `failing` names the plugins failing now on the server and in the page, and `p4 start`, `p4 restart` and
-`p4 status` print it with the log's path (`failing: pi.ssh (the Plugins page, or …/server.log)`) while it isn't empty.
+`ServerRuntime.failedStarts`): `pi-roam status`' "failed starts" row and the agents' restart answer say them, with the
+log. A plugin that isn't required and fails at the start (on the server, or in the page's first build) is left out and
+told once to the log (`plugin_failed`: `pi-roam: plugin_failed: pi.ssh on the server: <lines>`, by its manifest's name);
+the status's `failing` names the plugins failing now on the server and in the page, and `pi-roam start`, `pi-roam
+restart` and `pi-roam status` print it with the log's path (`failing: pi.ssh (the Plugins page, or …/server.log)`) while
+it isn't empty.
 
 **The start result** (`src/start-result.ts`). A server tells its supervisor over IPC `{ kind: "listening", port }` once
 it listens (the picked port kept first: only that message counts as served) or `{ kind: "start-failed", failure }`
@@ -268,17 +270,17 @@ the place in it, why), a busy port, the required plugins' (`plugins`: a required
 without a facet its job needs, or one that failed to start, by name; what it threw only to the log), or "the server
 failed to start; see the log" (the error itself only to the log).
 The supervisor keeps a start's failure in the Pi's state folder, `start.json` (`{ "v": 1, "at", "failure" }`, version
-1, stable: the Mac app reads it from `p4 paths --json`'s `state`), before it releases its socket, and removes it once a
-start listens; a start that said nothing leaves none. `p4 start` (`untilRunning`) waits while the server answers
-`starting` and prints each new step of it (`ServerStatus`'s `step`: "opening the store", "loading the plugins"; a
-long step says itself), fails with the kept failure's lines and the log once the supervisor is gone, and after 30 s
-with no answer at all (`START_MS`) says it is still starting, never that it failed. `p4 status` of a stopped Pi prints
-a kept failure. A foreground `p4 server` prints the problems to stderr and exits 1.
+1, stable: the Mac app reads it from `pi-roam paths --json`'s `state`), before it releases its socket, and removes it
+once a start listens; a start that said nothing leaves none. `pi-roam start` (`untilRunning`) waits while the server
+answers `starting` and prints each new step of it (`ServerStatus`'s `step`: "opening the store", "loading the plugins";
+a long step says itself), fails with the kept failure's lines and the log once the supervisor is gone, and after 30 s
+with no answer at all (`START_MS`) says it is still starting, never that it failed. `pi-roam status` of a stopped Pi
+prints a kept failure. A foreground `pi-roam server` prints the problems to stderr and exits 1.
 
-**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
-the agents' `pi__control__plugins__apply`).
-One at a time; a requester's abort counts only before the rollout's first step; recorded in
-`server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
+**One apply path:** `ServerRuntime.apply`, behind `pi-roam apply`, `ControlPlugins`' `apply()` and `testServer.apply`
+(and the agents' `pi__control__plugins__apply`). One at a time; a requester's abort counts only before the rollout's
+first step; recorded in `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds
+`ControlPlugins`.
 
 **One ordering point for what runs** (`src/plugin-changes.ts`, `PluginChanges`): Apply, a switch
 (`ServerRuntime.plugins.change({ kind: "switch", request })`) and a plugin source's publication
@@ -295,21 +297,22 @@ discovery chose it as switched. An enable is paid once, for each kind of its fac
 script that reached every host of the kind (a kind's first set too), or, not built by it, the kind runs its folder; a
 removal once no kind runs its folder and a removal the rollout shipped reached every host of each kind of its facets.
 Each listed plugin's switch from the selection's inputs now, whatever is owed or delivered, is published at each
-commit and each installed discovery (`ServerRuntime.plugins.projection`): the Plugins page, `p4 plugin list` and the
-agents' list show it, so a committed switch shows at once, also one whose rollout failed. A caller aborted before its turn drops its change (nothing written);
-from its turn on a change runs in the server's own context: `publish` (its checks, the transaction, the links), the
-repositories it published owed (`ServerRuntime.plugins.owed`, followed), a rollout of everything owed, and an answer
-(`ChangeAnswer`): `delivered`, or `owed` with the record and why. What is owed is kept in memory: a restart forgets
-it, and pays it, since the start loads what is listed. A repository is paid by a rollout (this change's, a later one's
-or an Apply's) that stopped at no step and delivered each of its plugins (Chord names `<repository>` or under
-`<repository>/`), per kind: every facet of theirs it built is a script (a failed build is never paid, also where no
-host of its kind runs, so no host failed) that reached every host of its kind (the rollout's evidence, `deliveryOf`,
-`src/delivery.ts`), and no kind still runs one of theirs it removed or rebuilt without a facet of that kind (the record
-of what each kind runs after the rollout, `src/applied-plugins.ts`: a kind whose step failed keeps the old facet, a
-kind that never ran the plugin has nothing to remove). A change's rollout is a targeted apply (`Applying.applyOnly`,
-Chord's `applyOnly`, recorded as `ApplyRecord.scope`: a switch's plugins, a publication's sources): it builds and
-removes only what is owed, the owed plugins' folders (every copy claiming the name, and any a kind runs under it) and
-every plugin under an owed repository, never another pending edit; Apply ships everything and pays what it delivered.
+commit and each installed discovery (`ServerRuntime.plugins.projection`): the Plugins page, `pi-roam plugin list` and
+the agents' list show it, so a committed switch shows at once, also one whose rollout failed. A caller aborted before
+its turn drops its change (nothing written); from its turn on a change runs in the server's own context: `publish` (its
+checks, the transaction, the links), the repositories it published owed (`ServerRuntime.plugins.owed`, followed), a
+rollout of everything owed, and an answer (`ChangeAnswer`): `delivered`, or `owed` with the record and why. What is owed
+is kept in memory: a restart forgets it, and pays it, since the start loads what is listed. A repository is paid by a
+rollout (this change's, a later one's or an Apply's) that stopped at no step and delivered each of its plugins (Chord
+names `<repository>` or under `<repository>/`), per kind: every facet of theirs it built is a script (a failed build is
+never paid, also where no host of its kind runs, so no host failed) that reached every host of its kind (the rollout's
+evidence, `deliveryOf`, `src/delivery.ts`), and no kind still runs one of theirs it removed or rebuilt without a facet
+of that kind (the record of what each kind runs after the rollout, `src/applied-plugins.ts`: a kind whose step failed
+keeps the old facet, a kind that never ran the plugin has nothing to remove). A change's rollout is a targeted apply
+(`Applying.applyOnly`, Chord's `applyOnly`, recorded as `ApplyRecord.scope`: a switch's plugins, a publication's
+sources): it builds and removes only what is owed, the owed plugins' folders (every copy claiming the name, and any a
+kind runs under it) and every plugin under an owed repository, never another pending edit; Apply ships everything and
+pays what it delivered.
 
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
 machine each recording takes about 0.4 s, the worst in the gates 50 s): a Node base's scan past it has its base child
@@ -386,7 +389,7 @@ and awaited, the killer too, at their deadline (30 s for metadata, 10 minutes fo
 goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log. A staging
 that throws is a failed attempt like any other, one its caller stopped none. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
-one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `p4 paths` names them
+one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `pi-roam paths` names them
 `sources` and `copies`); Pi Roam deletes only a link with a reserved name (never its target) and a copy
 holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
 logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
@@ -425,19 +428,20 @@ every record's link, dropped ones too), then the sweep, and only then is the lis
 (`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is
 logged, sweeps nothing and leaves the list `starting` until the next start. After the start, `pi.json` is
 followed: each generation makes the list again, republished and reported (`pi.plugin-sources`, a reporter
-`PiConfigFile` declares, so `p4 config check` waits for it: each `/plugins/sources/<i>` applied, held, waiting or not
-applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now reported
-again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
-dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record goes through
-`submit` (one change per source in a batch: a second is refused before anything installs, and never takes a copy
-the first keeps; stopped before its turn, it discards every copy of its batch once, those it didn't reach too): a staged copy's dependencies installed first (never a folder source's),
-then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
-list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
-`against` as the staging began, its `pi.json` generation the entry's now in both directions (a file's entry gone or
-come); a follow of a source current already takes nothing staged; a folder source read again in place, refused when it no longer reads as its preview
-showed: its plugins, their manifests, its peers; a copy refused unless still whole, `copyHolds`) and judges the batch's plugins with the plugins
-found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
-under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
+`PiConfigFile` declares, so `pi-roam config check` waits for it: each `/plugins/sources/<i>` applied, held, waiting or
+not applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now
+reported again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
+dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record
+goes through `submit` (one change per source in a batch: a second is refused before anything installs, and never takes a
+copy the first keeps; stopped before its turn, it discards every copy of its batch once, those it didn't reach too): a
+staged copy's dependencies installed first (never a folder source's), then at its turn of `ServerRuntime.plugins.change`
+its `publish` checks each change again against one snapshot of the list then (still listed or not, the record's
+revision, the request, admission, the `pi.json` generation, the staging's `against` as the staging began, its `pi.json`
+generation the entry's now in both directions (a file's entry gone or come); a follow of a source current already takes
+nothing staged; a folder source read again in place, refused when it no longer reads as its preview showed: its plugins,
+their manifests, its peers; a copy refused unless still whole, `copyHolds`) and judges the batch's plugins with the
+plugins found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones
+in under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
 more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the
 transaction's check, an app's own change too), and flips their links. From its turn's start the publication owns the
 staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). A failed flip keeps the
@@ -448,15 +452,15 @@ change still stands (the record's layer and request the effective ones). On Wind
 removal, a drop, a relink) waits for the next start, recorded as the pending change with the layer it is for. A link
 already pointing where it should is no change. Only repositories whose link changed are owed; the queue's rollout
 delivers them. The owner's way to them is the control plugin's `pi.control.sources` (target-api §21, "Plugin
-sources"), with `p4 plugin install|remove|update|retry|check-updates|sources` and the agents' tools on top; `p4 plugin
-new` and the agents' `new` add a scaffolded repository through the same add (`ServerRuntime.newPlugin`, then `add`:
-`plugins/control/new-plugin.ts`). The rest (the selection's part): [ERNDL-1737 Install plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737),
-planned. The start installs and links the device policy's own sources before discovery (`SourcesBase.prepare`),
-refusing the start (`SourcesRefused`) for one it can't install with no earlier copy of the device policy's serving; a
-provisional one (or a standing pending update the start linked) that would break the set goes back to its earlier
-copy before anything loads, and one whose plugins
-fail to load is marked so the next start serves the earlier copy. The
-Plugins page's source parts are the chrome's (target-api §21, "Plugin sources").
+sources"), with `pi-roam plugin install|remove|update|retry|check-updates|sources` and the agents' tools on top;
+`pi-roam plugin new` and the agents' `new` add a scaffolded repository through the same add (`ServerRuntime.newPlugin`,
+then `add`: `plugins/control/new-plugin.ts`). The rest (the selection's part): [ERNDL-1737 Install plugins from npm, git
+or a local folder](https://linear.app/earendil/issue/ERNDL-1737), planned. The start installs and links the device
+policy's own sources before discovery (`SourcesBase.prepare`), refusing the start (`SourcesRefused`) for one it can't
+install with no earlier copy of the device policy's serving; a provisional one (or a standing pending update the start
+linked) that would break the set goes back to its earlier copy before anything loads, and one whose plugins fail to load
+is marked so the next start serves the earlier copy. The Plugins page's source parts are the chrome's (target-api §21,
+"Plugin sources").
 
 ## The API surface
 
@@ -507,9 +511,9 @@ The base's own tests in `test/` add:
 | Tool | For |
 | --- | --- |
 | `test/topology.ts` | server and workers as hosts in one process with the real `serverCoreFacet`, `admitRoute`, `workerCoreFacet`; `client`, `reload`, `count`. No fork, IPC or apply |
-| `test/command.test.ts` | `p4` as processes on a temporary home: crashes, stale sockets, hung servers |
-| `npm run release:p4:local -- --out /tmp/p4-release --force` (repository root) | the installed package, a third-party plugin on the installed API; it needs every system's pi-env daemon in `packages/env/bin/` first, prebuilt (CI's `env-daemons` artifacts, or a released pi-env's `bin/`), and refuses otherwise; CI runs it on Linux in `.github/workflows/p4-release.yml`, with daemons built from the commit |
-| `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of Pi Roam as `p4 server`, its base files edited, applied |
+| `test/command.test.ts` | `pi-roam` as processes on a temporary home: crashes, stale sockets, hung servers |
+| `npm run release:p4:local -- --out /tmp/pi-roam-release --force` (repository root) | the installed package, a third-party plugin on the installed API; it needs every system's pi-env daemon in `packages/env/bin/` first, prebuilt (CI's `env-daemons` artifacts, or a released pi-env's `bin/`), and refuses otherwise; CI runs it on Linux in `.github/workflows/p4-release.yml`, with daemons built from the commit |
+| `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of Pi Roam as `pi-roam server`, its base files edited, applied |
 
 Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SESSIONS`, `ANN`, `launch`, `launchPi`,
 `childrenOf`, `temporaryHome`, `homeEnv`, `envWithHome`, `withoutXdg`), `test/until.ts` (`eventually`, `collected`; `within` is `/v1/testing`'s), `test/mutate.ts` (the mutation check; the base's own rules in `test/mutations.ts`).

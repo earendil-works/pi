@@ -21,14 +21,14 @@ open build/dd/Build/Products/Debug/Pi.app
 Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
 foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
 stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
-`~/Library/Application Support/Pi/pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no variable
-moves it); the window's switcher and the Dock's menu list this Mac's other Pis, as
-`p4 list --json` gives them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To
-show the Pis of another home, launch the app with `CFFIXED_USER_HOME=<home>`: every p4 the app runs gets its home folder
-as `HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
-one with `p4`, a named Pi's cover the command that starts it. It lists the Pis with its checkout's p4, from source
-(after `npm ci --ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`, else
-Homebrew's. The packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi",
+`~/Library/Application Support/Pi/pis/default`, where Pi Roam on macOS keeps it: `packages/env/docs/paths.md`; no
+variable moves it); the window's switcher and the Dock's menu list this Mac's other Pis, as `pi-roam list --json` gives
+them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To show the Pis of
+another home, launch the app with `CFFIXED_USER_HOME=<home>`: every `pi-roam` the app runs gets its home folder as
+`HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
+one with `pi-roam`, a named Pi's cover the command that starts it. It lists the Pis with its checkout's `pi-roam`, from
+source (after `npm ci --ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`,
+else Homebrew's. The packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi",
 below). The menu bar item and what happens once the windows are closed: "The menu bar item" and "In the background",
 below.
 
@@ -46,12 +46,12 @@ xcrun swift-format lint --strict -r PiKit App UITests AppTests scripts   # the S
 xcrun swift-format format -i -r PiKit App UITests AppTests scripts         # applies the format
 ```
 
-The UI tests start their own p4 from this checkout's source, one per test class (`UITests/Support/P4.swift`; after `npm
-ci --ignore-scripts && npm run build` at the root), on the Node `P4_NODE` names, else Homebrew's: the tests' runner has
-launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>` in its environment, to ⌘U as `P4_NODE` in the
-scheme's or the test plan's environment. Each p4 runs in a home of its own, `/tmp/p4ui-XXXX`, with the Pis the class
+The UI tests start their own Pi Roam from this checkout's source, one per test class (`UITests/Support/P4.swift`; after
+`npm ci --ignore-scripts && npm run build` at the root), on the Node `P4_NODE` names, else Homebrew's: the tests' runner
+has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>` in its environment, to ⌘U as `P4_NODE` in
+the scheme's or the test plan's environment. Each runs in a home of its own, `/tmp/p4ui-XXXX`, with the Pis the class
 names (`P4.start(pis:)`: the default Pi and `dev`), and the app is launched with it (`CFFIXED_USER_HOME`), so it shows
-and lists that home's Pis. p4 ends with the tests' runner, also when the run is interrupted or killed; the runner is
+and lists that home's Pis. It ends with the tests' runner, also when the run is interrupted or killed; the runner is
 unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
 test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and leaves nothing
 behind. Not in the UI tests: windows coming back on their Pis after a quit (SwiftUI's state restoration). The tests
@@ -228,7 +228,7 @@ switch off (the menu bar item's switches, "The menu bar item"): one start per Pi
 (`LocalPiState.swift`, run by `LocalPi.swift`, one per Pi of This Mac by its identity: `LocalPis.swift`) beside the
 window's, which it leaves as it is: that table is shared with the Windows app, and a start is the Pi's, which all its
 windows share. A Pi of the Radius account is never started by the app; a Debug build starts none (its covers say how to
-start one with `p4`).
+start one with `pi-roam`).
 
 - **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`,
   `Relaunch.swift`). From a read-only volume (its mounted disk image, or a path macOS translocated it to) it first
@@ -251,38 +251,37 @@ start one with `p4`).
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
   `~/Library/Application Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
   are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
-  and runs the copy's `p4 start` (`p4 --pi <name> start` for a named Pi), as a person's `p4` starts it. All of a run's
-  starts share the one copy. It runs in the login shell's
-  environment (`LoginEnvironment.swift`: the agent's tools find what the person's Terminal finds), read while the
-  runtime is copied, with the app's home folder as `HOME`, from the home folder; its output, which carries an owner
-  link, is never read. The copy is made once per run and shared with the p4 that lists this Mac's Pis
-  (`RuntimeCopies.swift`). `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge. The
-  supervisor has a session of its own, so the Pi outlives the app's quit; the app stops a Pi when the person switches
-  it off or answers Stop as the app quits (`p4 [--pi <name>] stop`, at most 30 s; "In the background", below). Every
-  program it runs is bounded, in a process group of its own that a deadline ends whole (`ChildProcess.swift`).
+  and runs the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it.
+  All of a run's starts share the one copy. It runs in the login shell's environment (`LoginEnvironment.swift`: the
+  agent's tools find what the person's Terminal finds), read while the runtime is copied, with the app's home folder as
+  `HOME`, from the home folder; its output, which carries an owner link, is never read. The copy is made once per run
+  and shared with the `pi-roam` that lists this Mac's Pis (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that
+  is starting and leaves a supervisor that runs in charge. The supervisor has a session of its own, so the Pi outlives
+  the app's quit; the app stops a Pi when the person switches it off or answers Stop as the app quits (`pi-roam [--pi
+  <name>] stop`, at most 30 s; "In the background", below). Every program it runs is bounded, in a process group of its
+  own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
-  start says why (the app's own reasons in its words, details in its log; p4's last line as p4 said it), with Try
-  Again, and Show Log for the log p4's line names (the app hardcodes no path of the Pi's files); a Pi that does not
+  start says why (the app's own reasons in its words, details in its log; `pi-roam`'s last line as it said it), with Try
+  Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
   answer gets Start Pi. A named Pi's cover, before any start of it, says what the directory says of it (stopped, with
   Start Pi). A start that ended ends the windows' wait for the Pi at once (that wait's second counts no more).
 
 `AppTests/LaunchTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,
 `/private/tmp/p4app-XXXX` (`CFFIXED_USER_HOME`), whose default Pi is the one it starts, the app copies its runtime into
-that home, starts p4 from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log says it
-attached). It prints how long each step took. A second case starts a named Pi: a Pi `dev` of that home, started
-once and stopped, picked in the menu bar item's menu, opens its window at once, starts from the copy and shows its
-page (it prints how long). Both launch the app with the question whether to keep the Pi servers running stopped
+that home, starts Pi Roam from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log
+says it attached). It prints how long each step took. A second case starts a named Pi: a Pi `dev` of that home, started
+once and stopped, picked in the menu bar item's menu, opens its window at once, starts from the copy and shows its page
+(it prints how long). Both launch the app with the question whether to keep the Pi servers running stopped
 (`-askToKeepPiRunning NO`, the arguments domain), so ⌘Q quits at once, the Pis kept running, and nothing registers a
-login item. When the test ends, also when its run is interrupted or killed, a wrapper
-kills that home's own processes (the app, the Pi running from the copy) and removes it
-(`AppTests/Support/PackagedApp.swift`); it keeps the home, and the test fails, when a launch under way never brought its
-app or the lookup of the processes failed, as they may still come or run. It refuses to run while another app with the
-bundle id of the app under test runs (a Debug build, another packaged one): the launch would end it or fail. XCTest
-points the app's `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH` at the test products, which an ad hoc app without the
-hardened runtime honours: the test empties both, and runs in derived data of its own (`build/apptests`), with no Debug
-products. A window off screen (another app in full screen) shows no page, as WebKit draws nothing there: the wait fails,
-with the app's log, the Pi's server log and a screenshot attached.
+login item. When the test ends, also when its run is interrupted or killed, a wrapper kills that home's own processes
+(the app, the Pi running from the copy) and removes it (`AppTests/Support/PackagedApp.swift`); it keeps the home, and
+the test fails, when a launch under way never brought its app or the lookup of the processes failed, as they may still
+come or run. It refuses to run while another app with the bundle id of the app under test runs (a Debug build, another
+packaged one): the launch would end it or fail. XCTest points the app's `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH` at
+the test products, which an ad hoc app without the hardened runtime honours: the test empties both, and runs in derived
+data of its own (`build/apptests`), with no Debug products. A window off screen (another app in full screen) shows no
+page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi's server log and a screenshot attached.
 
 ## CI
 
@@ -473,10 +472,10 @@ Each window shows one Pi and can be switched to another in place:
 
 - **The directory of Pis** (`PiDirectory.swift`, which the app's delegate owns and the windows read from the
   environment): its sources' Pis (`Pi.swift`: an identity, a state, routes best first), merged by identity. Two sources:
-  - This Mac (`ThisMacSource.swift`): `p4 list --json` run by the app's p4 (`P4Command.swift`: a Release app's runtime
-    copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one the app
-    starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's command
-    `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
+  - This Mac (`ThisMacSource.swift`): `pi-roam list --json` run by the app's `pi-roam` (`P4Command.swift`: a Release
+    app's runtime copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one
+    the app starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's
+    command `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
     (`radiusServers`) for the Pi once it stopped; a Pi that says it has none is forgotten, one that cannot say keeps
     what was kept. This source keeps them as it alone knows each Pi's data directory and state.
   - Radius (`RadiusSource.swift`): the own Pis of the Radius account the default Pi is signed in to, asked of the
@@ -555,7 +554,7 @@ Each window shows one Pi and can be switched to another in place:
   Sign In to Radius… (in the person's browser), that the Pi is offline, "Waiting for <name>…" while Radius does not know
   its status, or that it isn't in the Radius account (the account answered without it, or no longer has Pi). The default
   Pi's cover says where the app's start of it is, and so does a named Pi's once a start of it was asked; before, a
-  stopped named Pi's has Start Pi (a Debug build: the command that starts it, `p4 --pi dev`, and Copy).
+  stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --pi dev`, and Copy).
 
 ## The menu bar item
 
@@ -590,15 +589,15 @@ Quit Pi Roam                    ⌘Q
   switch's area), or Return while it is highlighted, brings forward the window showing the Pi, else opens one, the app
   brought forward (a click in the menu bar does not activate it) and back into the Dock from the background; ⌥ opens a
   new window; a Pi of this Mac that does not run is switched on. The switch on starts the Pi as such a pick does, off
-  stops it (`p4 [--pi <name>] stop`), the choice remembered ("In the background"), and does nothing else: no window
+  stops it (`pi-roam [--pi <name>] stop`), the choice remembered ("In the background"), and does nothing else: no window
   opens or comes forward, the app is not activated, the Dock stays as it is, and the menu stays open, as Wi-Fi's does
   after its switch (measured), the switch showing the change in place; a click anywhere else on a row, on another item
   or outside the menu closes it, as AppKit's menus do. The switch's area, the switch and the space beside it, is no part
   of the row's click: a click on a disabled switch opens nothing either; while the app's start or stop runs, the switch
   shows where it goes and is disabled. A Debug build starts and stops no Pi: its switches are disabled, their help the
-  command (`p4 --pi dev`, `p4 --pi dev stop`). For VoiceOver a row is a button named after the Pi, its state the value,
-  and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label hidden is a "toggle button"
-  to accessibility, so the row's is represented by one with its label).
+  command (`pi-roam --pi dev`, `pi-roam --pi dev stop`). For VoiceOver a row is a button named after the Pi, its state
+  the value, and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label hidden is a
+  "toggle button" to accessibility, so the row's is represented by one with its label).
 - **The default Pi's Radius account** (Radius sign-in is per Pi: other Pis sign in from their window's Settings →
   Radius), read with `radius-status` as the default Pi comes up, as the app becomes active (the person coming back from
   the browser) and as a menu opens (`RadiusAccountSignIn.swift`, its table `RadiusAccountSignInState.swift`): **Sign In
@@ -638,9 +637,9 @@ The person decides whether the item is there: a ⌘-drag out of the menu bar rem
 AppKit then sets `isVisible` to false), **Show in Menu Bar** in the app menu brings it back. Both go through the user
 default `showsMenuBarItem` (on by default), which the item follows; `autosaveName` keeps its place. Every item is also
 elsewhere (HIG: the system may hide the item, people may remove it): the Pis in the switcher and the Dock's menu (a
-pick there switches a Pi on; off is `p4 [--pi <name>] stop` in Terminal, or Stop as the app quits), the sign-in in the
-default Pi's Settings → Radius, the rest in the app menu (`AppCommands.swift`, `UpdateCommands.swift`), whose Quit Pi
-is the app's own (SwiftUI's has no Quit and Keep Windows to keep: measured).
+pick there switches a Pi on; off is `pi-roam [--pi <name>] stop` in Terminal, or Stop as the app quits), the sign-in in
+the default Pi's Settings → Radius, the rest in the app menu (`AppCommands.swift`, `UpdateCommands.swift`), whose Quit
+Pi is the app's own (SwiftUI's has no Quit and Keep Windows to keep: measured).
 
 ## In the background
 
@@ -657,8 +656,8 @@ starts or does not answer, as the directory last saw it):
   the person quits (Quit Pi, ⌘Q, in the app menu, or Quit Pi Roam in the menu bar item's); never for a quit they did
   not choose there (the system's at logout, an update's restart, the move to Applications), which leaves the Pis
   running. **Keep Running** leaves them on: a closed last window leaves the app running with no Dock icon (an
-  accessory app, the menu bar item its face), a quit quits. **Stop** stops every Pi of This Mac that runs (`p4 [--pi
-  <name>] stop`, all at once), then the app quits; it changes no switch, so the next launch starts the default Pi
+  accessory app, the menu bar item its face), a quit quits. **Stop** stops every Pi of This Mac that runs (`pi-roam
+  [--pi <name>] stop`, all at once), then the app quits; it changes no switch, so the next launch starts the default Pi
   again. The checkbox stops the asking (`askToKeepPiRunning`) and remembers the answer (`keepPiServersRunning`), which
   then applies without asking; with the question stopped and no answer kept, the Pis keep running.
 - **Back from the background:** a window opening from the menu bar item, or the app opened again (the Dock, Finder,
@@ -792,8 +791,8 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   (`SignInGroup.swift`); the page that posts it stays until its post ends.
 - A Pi picked in a menu starts when the directory last saw it stopped, not answering or unknown: one stopped in
   Terminal since its last refresh opens on a cover with Start Pi. A switch turned off, and the Stop answer, stop the
-  Pi whoever started it (`p4 stop`, Terminal's `p4 start` too); the Stop answer stops the Pis on as the directory last
-  saw them, so one started in Terminal since its last refresh runs on.
+  Pi whoever started it (`pi-roam stop`, Terminal's `pi-roam start` too); the Stop answer stops the Pis on as the
+  directory last saw them, so one started in Terminal since its last refresh runs on.
 - The menu bar item's rows are measured to match AppKit's items and Wi-Fi's rows on macOS 27 (title inset, height,
   highlight); AppKit gives no metrics to follow, so a later macOS that moves its items' titles leaves the rows where
   they are.
