@@ -241,7 +241,7 @@ export type SourceListing = Static<typeof SourceListing>;
 /**
  * How a plugin source stands on the page: ready; being looked up, fetched, installed, published or removed; committed
  * but not on disk yet (`pending`: a link that failed to change, a change Windows makes at the next start); its last
- * attempt failed; its folder gone; refused by device policy; its copy asking for another p4; a folder source whose
+ * attempt failed; its folder gone; refused by device policy; its copy asking for another Pi Roam version; a folder source whose
  * dependencies changed (run npm install there, then restart).
  */
 export const SourceState = union([

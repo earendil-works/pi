@@ -20,7 +20,7 @@ export type OpenPageOptions = {
 	readonly shipped?: readonly string[];
 	/** Built-in plugins left out, as `testServer` takes them: the chrome, for a test plugin with its own page root. */
 	readonly leaveOut?: readonly string[];
-	/** A copy of the built-in plugins to run on, as `testServer` takes it (a page plugin beside them); p4's own by default. */
+	/** A copy of the built-in plugins to run on, as `testServer` takes it (a page plugin beside them); Pi Roam's own by default. */
 	readonly builtIn?: string;
 	/**
 	 * Whom the page is signed in as: a person, or what makes one on the started server before the page signs in

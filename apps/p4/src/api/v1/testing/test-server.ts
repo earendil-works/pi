@@ -371,7 +371,7 @@ export type TestServerOptions = {
 	 * `plugins` load so too: they are named `pi.test-model-provider` and `pi.test-places`.
 	 */
 	readonly shipped?: readonly string[];
-	/** A copy of the built-in plugins that the test edits and applies; p4's own by default. */
+	/** A copy of the built-in plugins that the test edits and applies; Pi Roam's own by default. */
 	readonly builtIn?: string;
 	/**
 	 * A checkout records its bases by default. For applies that only exercise plugins, "installed" skips recording
@@ -409,7 +409,7 @@ export type TestServerOptions = {
 	readonly sharedRoot?: string;
 };
 
-/** A test's server: p4's real one, on its own data directory. */
+/** A test's server: Pi Roam's real one, on its own data directory. */
 export type TestServer = {
 	readonly dataDir: string;
 	/** This device's home on this server (the server option `home`): a folder in its own temporary root. */
@@ -469,7 +469,7 @@ export type TestServer = {
 };
 
 /**
- * Starts p4's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
+ * Starts Pi Roam's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
  * forked as real processes. This device's home is a folder in a temporary root of its own (kept across a restart),
  * so its sessions never work in the real home; its close removes that root and the data directory, nothing beside

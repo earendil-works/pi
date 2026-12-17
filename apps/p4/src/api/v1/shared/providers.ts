@@ -60,7 +60,7 @@ function configuredOrigin(variable: string, fallback: string): string {
 /**
  * Radius `provider` reading an OAuth credential that records no gateway as the default gateway's. pi-ai records the
  * issuing gateway in a Radius credential (`gateway`) and refuses another gateway's, but passes one without (it cannot
- * know where it came from). In p4 each such credential came from the default gateway (the base passed none to pi-ai's
+ * know where it came from). In Pi Roam each such credential came from the default gateway (the base passed none to pi-ai's
  * Radius provider then), so with `P4_RADIUS_GATEWAY` set it is refused (sign in again) instead of sent there.
  */
 function withDefaultIssuer(provider: Provider): Provider {

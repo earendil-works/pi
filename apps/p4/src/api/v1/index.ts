@@ -853,7 +853,7 @@ export {
 export { Problem } from "./shared/problem.ts";
 export { type WithTicks, withTicks } from "./shared/with-ticks.ts";
 
-/** Defines a facet of p4: its factories get p4's principals. */
+/** Defines a facet of Pi Roam: its factories get Pi Roam's principals. */
 export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {
 	return chordFacet<P4Principal>(setup);
 }

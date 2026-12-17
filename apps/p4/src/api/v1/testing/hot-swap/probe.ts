@@ -91,7 +91,7 @@ export type HotSwapProbeOptions = {
 };
 
 /**
- * What p4's own runs take besides (`test/hot-swap-*.test.ts`): the built-in plugins marked too (a copy), marked facets
+ * What Pi Roam's own runs take besides (`test/hot-swap-*.test.ts`): the built-in plugins marked too (a copy), marked facets
  * left out (`<plugin>/<kind>`, each with why), a control's change of a facet's source at a generation, the plugins the
  * `alone` lane applies (all marked by default), a look at the page after each step, and where its folders go.
  */
@@ -146,7 +146,7 @@ export function hotSwapProbe(options: HotSwapProbeOptions, context: Context): Pr
 	return hotSwapRun(options, context);
 }
 
-/** `hotSwapProbe` with p4's own run options (`HotSwapRunOptions`). */
+/** `hotSwapProbe` with Pi Roam's own run options (`HotSwapRunOptions`). */
 export async function hotSwapRun(options: HotSwapRunOptions, context: Context): Promise<HotSwapReport> {
 	const applies = options.applies ?? 3;
 	// The bar keeps the generation an apply replaced until the next apply: only the second apply on checks anything.
@@ -668,7 +668,7 @@ class ProbeRun {
 	}
 
 	/**
-	 * The host a rollout step's host is: p4's steps are `server` (the server), `workers` (a worker, by its session) and
+	 * The host a rollout step's host is: Pi Roam's steps are `server` (the server), `workers` (a worker, by its session) and
 	 * `web` (the page's scripts, published); `undefined` for any other (another session's worker, an unknown step).
 	 */
 	#hostOf(step: string, host: string): HostProbe["name"] | undefined {

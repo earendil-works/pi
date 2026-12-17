@@ -13,8 +13,8 @@ const { getTestContext } = nodeTest as typeof nodeTest & { getTestContext(): Tes
 
 /**
  * Whether to install test hooks: a `node --test` child, a `node --test --test-isolation=none` run (the files in this
- * process: p4's grouped stand-ins), or the file p4 runs directly; not a script it starts, nor the parent of `node --test`
- * children (which loads its imports too).
+ * process: Pi Roam's grouped stand-ins), or the file Pi Roam runs directly; not a script it starts, nor the parent of
+ * `node --test` children (which loads its imports too).
  */
 export function isTestFile(): boolean {
 	if (process.env.NODE_TEST_CONTEXT !== undefined) return true;

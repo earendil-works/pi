@@ -31,10 +31,10 @@ export const AppliedHost = union([
 /** What one host of an apply did (see `AppliedHost`). */
 export type AppliedHost = Static<typeof AppliedHost>;
 
-/** p4's bases: the page's base bundle, the server's own code, the session workers' base. */
+/** Pi Roam's bases: the page's base bundle, the server's own code, the session workers' base. */
 export const ServerBase = oneOf("web", "server", "worker");
 
-/** p4's bases (see `ServerBase`). */
+/** Pi Roam's bases (see `ServerBase`). */
 export type ServerBase = Static<typeof ServerBase>;
 
 /**
@@ -344,7 +344,8 @@ export function shownVersion(artifact: Artifact): string {
 
 /**
  * What a plugin source's last update check found: nothing newer, an update (and a newer version beside it that this
- * p4 can't run), only a newer version this p4 can't run (`needs`: the p4 version range it asks for), or a failed check.
+ * Pi can't run), only a newer version this Pi can't run (`needs`: the Pi Roam version range it asks for), or a failed
+ * check.
  */
 export const UpdateCheck = union([
 	obj({ kind: lit("current") }),

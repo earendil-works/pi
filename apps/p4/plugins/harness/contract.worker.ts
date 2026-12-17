@@ -113,7 +113,7 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
 /**
  * Durable's run settings for the session, read at each use. Each top-level field has one owner: the first contribution
  * by plugin name that sets it; another that sets it too is reported and that field of it left out. An object field
- * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. A field none sets: p4's queue modes
+ * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. A field none sets: Pi Roam's queue modes
  * (`steeringMode` and `followUpMode` `"all"`: queued inputs join together), else Durable's defaults.
  */
 export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
