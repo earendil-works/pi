@@ -10,8 +10,8 @@
 // worker; when that pipe closes (the system closes the worker's end, however it ended) it kills every group still
 // running. Only what left the group is not reached.
 //
-// Windows has no process groups and `taskkill /T` can't find a tree whose root exited: a program there needs pi-env's
-// daemon (its job object).
+// Never on Windows, which has no process groups (`taskkill /T` misses a process whose parent exited): This device
+// there runs its programs in pi-env's daemon, a job object each (`local-mode.ts`).
 
 import { type ChildProcess, type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Socket } from "node:net";
@@ -35,12 +35,9 @@ export class NodeProcesses {
 
 	/**
 	 * Starts `options.argv` in folder `cwd`: resolves once it runs, rejects when it can't start (the folder or the
-	 * program missing), on Windows, and after `close()`.
+	 * program missing), and after `close()`.
 	 */
 	async start(cwd: string, options: MachineProcessOptions): Promise<MachineProcess> {
-		if (process.platform === "win32") {
-			throw new Error("environments: a program on This device needs pi-env's daemon on Windows");
-		}
 		if (this.#closed) throw new Error("environments: This device's programs were closed");
 		const [program, ...args] = options.argv;
 		if (program === undefined) throw new Error("environments: no program to start (empty argv)");
@@ -52,7 +49,6 @@ export class NodeProcesses {
 			env: { ...process.env, ...options.env },
 			stdio: ["pipe", "pipe", "pipe"],
 			detached: true,
-			windowsHide: true,
 		});
 		// Told at once, before the program runs any code of its own: a worker dying from here on takes it along.
 		if (child.pid !== undefined) this.#watchdog.watch(child.pid);
@@ -166,7 +162,6 @@ class Watchdog {
 		const child = spawn("sh", ["-c", WATCHDOG], {
 			stdio: ["pipe", "ignore", "ignore"],
 			detached: true,
-			windowsHide: true,
 		});
 		this.#child = child;
 		// A write once it ended fails on the pipe: its exit starts the next one.

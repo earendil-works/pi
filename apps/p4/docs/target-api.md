@@ -2460,11 +2460,14 @@ contract, checked in the types and again at runtime, in the declaration and in e
   machine, name, ctx)` (in `scratchRootOf(host)`, `scratch` beside the uploads folder; its parents with it, placed;
   one already there taken as it is), and places a typed location with `placedLocation(workspace,
   location, ctx)` (below). A host is valid until the keeper drops its connection (a
-  closed pi-env connection never works again): reach again for each use, never keep one. This device runs on Node by
-  default, for speed (`LocalExecutionEnv`: `listFiles` through this machine's pi-env daemon where `piEnvDaemons` finds
-  one, else `NodeExecutionEnv` without it), and wholly through the daemon with `PI_ROAM_LOCAL_PI_ENV=1`
-  (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote machines' path anywhere); the flag
-  without a daemon throws in the environments plugin's setup, so the server refuses to start. The providers plugin
+  closed pi-env connection never works again): reach again for each use, never keep one. This device's files
+  are Node's (the daemon's file calls copy Node's, a round trip slower): `LocalExecutionEnv`, with `listFiles`, file
+  search, programs and kept terminals through this machine's pi-env daemon where `piEnvDaemons` finds one, else
+  `NodeExecutionEnv` without it. On Windows its commands go through the daemon too (`LocalExecutionEnv` with `commands:
+  "daemon"`: a job object per command ends all it started, which Node can't there), so Windows needs a daemon. With
+  `PI_ROAM_LOCAL_PI_ENV=1` it runs wholly through the daemon (`RemoteExecutionEnv`, on the server and on the worker, so
+  tests run the remote machines' path anywhere). A mode that needs a daemon and has none throws in the environments
+  plugin's setup, so the server refuses to start (`local-mode.ts` has the modes' table). The providers plugin
   similarly has per-kind sign-in and model code. Secrets resolves Pi's primary `VaultV1` thing through its kind's
   server-only `VaultBackends` contribution. Installing a vault does not select it (section 15). Native handles and
   secrets never enter the remote interface. An uninstalled kind's contribution goes with its plugin, so the lookup

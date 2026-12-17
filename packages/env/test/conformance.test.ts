@@ -43,3 +43,17 @@ registerEnvConformance(
 	},
 	windows ? { shell: [gitBash, "-c"], symlinks: false, listFiles: true } : { listFiles: true },
 );
+
+registerEnvConformance(
+	{ describe, expect, it },
+	"LocalExecutionEnv with the daemon's commands",
+	async (use) => {
+		const cwd = mkdtempSync(join(tmpdir(), "pi-env-local-commands-conformance-"));
+		try {
+			await use(new LocalExecutionEnv({ connection, cwd, commands: "daemon", watch: { pollIntervalMs: 100 } }));
+		} finally {
+			rmSync(cwd, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
+		}
+	},
+	windows ? { shell: [gitBash, "-c"], symlinks: false, listFiles: true } : { listFiles: true },
+);

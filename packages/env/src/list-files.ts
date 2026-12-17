@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import {
 	type ExecutionEnv,
+	type ExecutionError,
 	err,
 	FileError,
 	type FileKind,
@@ -11,8 +12,11 @@ import {
 	type ListFilesOptions,
 	ok,
 	type Result,
+	type ShellExecOptions,
+	type ShellExecResult,
 } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { DaemonCommands } from "./commands.ts";
 import type { Connection } from "./connection.ts";
 import { abortResult, toFileError } from "./errors.ts";
 import { openFileSearchOver } from "./file-search.ts";
@@ -75,22 +79,54 @@ export async function listFilesOver(
 }
 
 export type LocalExecutionEnvOptions = ConstructorParameters<typeof NodeExecutionEnv>[0] & {
-	/** A connection to this machine's daemon, `new Connection({ command: [localDaemon()] })`, for `listFiles` and `openFileSearch`. */
+	/** A connection to this machine's daemon, `new Connection({ command: [localDaemon()] })`. */
 	connection: Connection;
+	/**
+	 * Who runs `exec`'s commands: Node (the default), or the daemon, which ends everything a command started also on
+	 * Windows, where Node can't (a job object per command; Node's `taskkill /T` misses processes whose parent exited).
+	 */
+	commands?: "node" | "daemon";
 };
 
 /**
- * `NodeExecutionEnv` with `listFiles` and `openFileSearch` through a pi-env daemon on the same machine, so local and remote environments
- * list files with the same code. Everything else is `NodeExecutionEnv`'s. The connection belongs to the caller, who
- * closes it; several environments may share it.
+ * `NodeExecutionEnv` with `listFiles` and `openFileSearch` through a pi-env daemon on the same machine, so local and
+ * remote environments list files with the same code, and with `commands: "daemon"` its commands too. Everything else
+ * is `NodeExecutionEnv`'s. The connection belongs to the caller, who closes it; several environments may share it.
  */
 export class LocalExecutionEnv extends NodeExecutionEnv implements ExecutionEnv {
 	readonly #connection: Connection;
+	/** The daemon's commands, with `commands: "daemon"`. */
+	readonly #commands: DaemonCommands | undefined;
 
 	constructor(options: LocalExecutionEnvOptions) {
-		const { connection, ...node } = options;
+		const { connection, commands, ...node } = options;
 		super(node);
 		this.#connection = connection;
+		this.#commands = commands === "daemon" ? new DaemonCommands(connection, node) : undefined;
+	}
+
+	async exec(
+		command: string | readonly string[],
+		options: ShellExecOptions | undefined,
+		context: Context,
+	): Promise<Result<ShellExecResult, ExecutionError>> {
+		if (this.#commands === undefined) return super.exec(command, options, context);
+		const cwd = options?.cwd || this.cwd;
+		return this.#commands.exec(
+			command,
+			options,
+			async () => {
+				const resolved = await this.absolutePath(cwd, context);
+				if (!resolved.ok) throw resolved.error;
+				return resolved.value;
+			},
+			context,
+		);
+	}
+
+	async cleanup(context: Context): Promise<void> {
+		this.#commands?.cleanup();
+		await super.cleanup(context);
 	}
 
 	async listFiles(

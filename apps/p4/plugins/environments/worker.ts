@@ -62,7 +62,7 @@ import { environmentsPlugin } from "./plugin.ts";
 type Machine = InterfaceHeld<typeof MachineV1>;
 
 export default defineFacet((host, self) => {
-	const mode = localMode(piEnvDaemons().local);
+	const mode = localMode(piEnvDaemons().local, process.platform);
 	host.serve(MachineEnvs, { compose: envsByKind });
 	host.serve(MachineProcesses, { compose: theStarter });
 	host.serve(MachineFetches, { compose: theFetcher });

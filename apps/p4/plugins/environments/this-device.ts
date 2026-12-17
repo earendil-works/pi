@@ -1,7 +1,8 @@
 // This device's connector on the server (`MachineHosts`, target §7): the server's own file system from `/`.
 // Pi's data and state directories are hidden (the log can carry what failed; the config, the owner's plugins, is not),
-// placed at each connect as the paths compared with them are. Wholly through the daemon, a connect waits for its
-// `hello`, so a daemon that can't start makes This device unavailable. Its HTTP requests are the server's own, the
+// placed at each connect as the paths compared with them are. Where its commands go through the daemon (Windows, wholly
+// through it under the flag), a connect waits for its `hello`, so a daemon that can't start makes This device
+// unavailable. Its HTTP requests are the server's own, the
 // plain fetch, in every mode. The keeper closes what a connect opened.
 
 import { realpath } from "node:fs/promises";
