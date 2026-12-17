@@ -150,7 +150,7 @@ export class SelectionHook {
 		const changed = captured === undefined ? undefined : changedIdentity(captured, sourced);
 		if (changed !== undefined)
 			throw new CaptureMoved(
-				`p4: ${targetWords(changed)} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
+				`pi-roam: ${targetWords(changed)} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
 			);
 		const switches = selectionOf(claimedPlugins(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };

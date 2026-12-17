@@ -272,7 +272,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			if (context.abortSignal?.aborted === true) throw error;
 			if (over()) return;
 			const why = bound.abortSignal?.aborted === true ? `not ready in ${READY_MS} ms` : "failed";
-			reportError(`p4 harness: ${runtime.value.session}: ${waiting} ${why}`, error, BACKGROUND_CONTEXT);
+			reportError(`pi-roam harness: ${runtime.value.session}: ${waiting} ${why}`, error, BACKGROUND_CONTEXT);
 		} finally {
 			clearTimeout(timer);
 			cancel();
@@ -478,7 +478,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 				},
 				conversationCreated: settings.created,
 				onWake: sources.woken,
-				onReport: (report) => reportError(`p4 harness: ${runtime.session}`, report, BACKGROUND_CONTEXT),
+				onReport: (report) => reportError(`pi-roam harness: ${runtime.session}`, report, BACKGROUND_CONTEXT),
 			},
 			context,
 		);

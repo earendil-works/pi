@@ -286,7 +286,10 @@ describe("judgements", () => {
 				return fail === undefined ? judge.apply(this, args) : Promise.reject(fail);
 			},
 		);
-		await assert.rejects(plugins.scripts("server", context), /p4: the plugins could not be read: out of descriptors/);
+		await assert.rejects(
+			plugins.scripts("server", context),
+			/pi-roam: the plugins could not be read: out of descriptors/,
+		);
 		await pluginFolder("gamma", "server.ts");
 		await plugins.build([], context);
 		assert.deepEqual(

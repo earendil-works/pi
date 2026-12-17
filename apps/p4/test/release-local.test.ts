@@ -1,9 +1,10 @@
 // The output directory of a local release (`scripts/release-local.ts`): what the script refuses before it removes
-// anything, and that `--force` removes only what a previous run made; and the daemons it requires in pi-env's `bin/` and its tarball,
-// checked before anything is removed.
+// anything, and that `--force` removes only what a previous run made (its command's link only when it is that link,
+// `p4` of a run before the rename too); the repository's lock naming p4's command as its package.json does; and the
+// daemons it requires in pi-env's `bin/` and its tarball, checked before anything is removed.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, parse } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -66,11 +67,41 @@ describe("a local release's output directory", () => {
 		await prepareOutput(out, false);
 		for (const name of ["tarballs", "install", "kept"]) await mkdir(join(out, name));
 		await writeFile(join(out, "install", "old"), "");
-		await symlink("install", join(out, "p4"));
+		await symlink(join("install", "node_modules", ".bin", "pi-roam"), join(out, "pi-roam"));
 		await assert.rejects(prepareOutput(out, false), /holds a release \(pass --force to replace it\)/);
 		assert.deepEqual(await readdir(join(out, "install")), ["old"]);
 		await prepareOutput(out, true);
 		assert.deepEqual((await readdir(out)).sort(), [".p4-release", "kept"]);
+	});
+
+	it("replaces a release from before the rename with --force, its command's link `p4` with it", async (t) => {
+		const out = await tempDir(t);
+		await prepareOutput(out, false);
+		await mkdir(join(out, "install"));
+		await symlink(join("install", "node_modules", ".bin", "p4"), join(out, "p4"));
+		await prepareOutput(out, true);
+		assert.deepEqual(await readdir(out), [".p4-release"]);
+	});
+
+	it("keeps with --force what only shares a command link's name: a folder `pi-roam/`, a link elsewhere", async (t) => {
+		const out = await tempDir(t);
+		await prepareOutput(out, false);
+		await mkdir(join(out, "pi-roam"));
+		await writeFile(join(out, "pi-roam", "notes.txt"), "mine");
+		await symlink("elsewhere", join(out, "p4"));
+		await prepareOutput(out, true);
+		assert.deepEqual((await readdir(out)).sort(), [".p4-release", "p4", "pi-roam"]);
+		assert.deepEqual(await readdir(join(out, "pi-roam")), ["notes.txt"]);
+	});
+});
+
+describe("the repository's lock", () => {
+	// A release's install lock copies p4's entry from it (release-lock.ts), so its command links by the lock's bin.
+	it("names p4's command as p4's package.json does", async () => {
+		const read = async (path: string) => JSON.parse(await readFile(join(REPOSITORY, path), "utf8"));
+		const lock = (await read("package-lock.json")) as { packages: Record<string, { bin?: unknown }> };
+		const manifest = (await read("apps/p4/package.json")) as { bin?: unknown };
+		assert.deepEqual(lock.packages["apps/p4"]?.bin, manifest.bin);
 	});
 });
 

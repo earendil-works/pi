@@ -1,9 +1,9 @@
-// The bodies of the `p4 plugin` commands (`src/plugin-kit/commands.ts`): `check` prints one line per finding and exits
-// 1 on an error, 0 on warnings alone or none; `--json` prints the findings; a folder that isn't there exits 1. `new`
-// against a stand-in Pi: no Pi, made here; a Pi running, `plugin-new` asked with the checked request and its lines
-// printed; a reply lost after the request is "may have been made", never written here as well; `--p4` writes a local
-// release's tarballs; a folder as typed that names no new folder, a parent missing, a folder in a plugin root of the
-// selected Pi (made or not, no Pi data at all) refused before anything is asked or written. The real socket and
+// The bodies of the `pi-roam plugin` commands (`src/plugin-kit/commands.ts`): `check` prints one line per finding and
+// exits 1 on an error, 0 on warnings alone or none; `--json` prints the findings; a folder that isn't there exits 1.
+// `new` against a stand-in Pi: no Pi, made here; a Pi running, `plugin-new` asked with the checked request and its
+// lines printed; a reply lost after the request is "may have been made", never written here as well; `--p4` writes a
+// local release's tarballs; a folder as typed that names no new folder, a parent missing, a folder in a plugin root of
+// the selected Pi (made or not, no Pi data at all) refused before anything is asked or written. The real socket and
 // control plugin: `command.test.ts`.
 
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ import { NO_PLUGIN_POLICY } from "../src/plugin-policy.ts";
 /** The example plugin, the scaffold's output: a repository with no finding. */
 const HELLO = fileURLToPath(new URL("../examples/hello", import.meta.url));
 
-describe("p4 plugin check", () => {
+describe("pi-roam plugin check", () => {
 	it("exits 0 with no findings on the example, 1 with each error's line, 0 on a warning alone; --json", async (t) => {
 		assert.deepEqual(await pluginCheckCommand(HELLO, false, version(), context), {
 			output: `${HELLO}: no findings\n`,
@@ -47,7 +47,7 @@ describe("p4 plugin check", () => {
 			},
 		]);
 		assert.deepEqual(await pluginCheckCommand(join(dir, "gone"), false, version(), context), {
-			output: `p4: ${join(dir, "gone")} is no folder\n`,
+			output: `pi-roam: ${join(dir, "gone")} is no folder\n`,
 			code: 1,
 		});
 		assert.deepEqual(JSON.parse((await pluginCheckCommand(join(dir, "gone"), true, version(), context)).output), [
@@ -102,7 +102,7 @@ const RUNNING: Reply<ServerAnswer> = {
 	},
 };
 
-describe("p4 plugin new", () => {
+describe("pi-roam plugin new", () => {
 	it("makes the repository here with no Pi, saying how to install it; a dashed name warns", async (t) => {
 		const dir = await scratch(t);
 		const { pi, asked } = standInPi(dir, undefined);
@@ -115,7 +115,7 @@ describe("p4 plugin new", () => {
 			output: [
 				`made ${join(dir, "reading-list")}`,
 				"warning: reading-list reads reading_list in a kind's tool names: acme__reading_list__counter__increment",
-				`start the Pi, then: p4 plugin install ${join(dir, "reading-list")}`,
+				`start the Pi, then: pi-roam plugin install ${join(dir, "reading-list")}`,
 				"",
 			].join("\n"),
 			code: 0,
@@ -160,7 +160,7 @@ describe("p4 plugin new", () => {
 		const { pi, asked } = standInPi(dir, [RUNNING, { kind: "none" }]);
 		const run = await pluginNewCommand({ folder: "polls", name: "acme.polls", description: "P." }, pi, context);
 		assert.deepEqual(run, {
-			output: `p4: no answer from the Pi: the folder may have been made: ${join(dir, "polls")}\n`,
+			output: `pi-roam: no answer from the Pi: the folder may have been made: ${join(dir, "polls")}\n`,
 			code: 1,
 		});
 		assert.equal(asked.length, 2);

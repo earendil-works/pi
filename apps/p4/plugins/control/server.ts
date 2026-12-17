@@ -17,13 +17,13 @@ import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
 import { serveSourcesStore } from "./sources-store.ts";
 
 /**
- * What `p4 plugin on|off` says to change in the command a refusal answered: the names to add, or `--only`; never a
+ * What `pi-roam plugin on|off` says to change in the command a refusal answered: the names to add, or `--only`; never a
  * whole command, which would lose the caller's `--pi` or `--dir`. And what restarts.
  */
 const COMMAND_HINTS: Omit<SwitchHints, "named"> = {
 	also: (_named, more) => `add ${more.join(" ")} to the command`,
 	alone: "add --only to the command",
-	restartBy: "p4 restart",
+	restartBy: "pi-roam restart",
 };
 
 export default defineFacet((host) => {
@@ -33,8 +33,8 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "stop",
 			run: async () => {
-				// The close may end the socket before this answer reaches the caller: `p4 stop` waits for the server to be
-				// gone, never for the answer.
+				// The close may end the socket before this answer reaches the caller: `pi-roam stop` waits for the server
+				// to be gone, never for the answer.
 				runtime.value.stop();
 				return "stopping";
 			},
@@ -47,11 +47,11 @@ export default defineFacet((host) => {
 			run: async (ctx) => {
 				const before = runtime.value.plugins.rows();
 				const { record } = await runtime.value.apply(ctx);
-				return applyAnswer(record, "p4 restart", namedBy(runtime.value.plugins.rows(), before));
+				return applyAnswer(record, "pi-roam restart", namedBy(runtime.value.plugins.rows(), before));
 			},
 		});
 	});
-	// The config report and its check (`p4 config`, `p4 config check`): never an error's text on the socket.
+	// The config report and its check (`pi-roam config`, `pi-roam config check`): never an error's text on the socket.
 	contribute(host, controlPlugin.id("config"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(ServerCommands, {
@@ -67,14 +67,15 @@ export default defineFacet((host) => {
 			run: (ctx) => configAnswer(() => runtime.value.config.check(ctx), ctx),
 		});
 	});
-	// `p4 plugin on|off` (args a `SwitchRequest`, checked: the socket is a trust boundary) and `p4 plugin list`.
+	// `pi-roam plugin on|off` (args a `SwitchRequest`, checked: the socket is a trust boundary) and `pi-roam plugin
+	// list`.
 	contribute(host, controlPlugin.id("plugin-switch"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(ServerCommands, {
 			name: "plugin-switch",
 			run: async (ctx, args) => {
 				const problem = checkValue(SwitchRequest, args);
-				if (problem !== undefined) return { ok: false, lines: [`p4: not a switch: ${problem}`] };
+				if (problem !== undefined) return { ok: false, lines: [`pi-roam: not a switch: ${problem}`] };
 				// Checked above.
 				const request = args as SwitchRequest;
 				const before = runtime.value.plugins.rows();

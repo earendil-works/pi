@@ -1,8 +1,8 @@
-// `p4 plugin install|remove|update|retry|check-updates|sources` (`src/source-command.ts`) over a stand-in Pi socket:
-// an install asks with its preview first and installs the looked-up ticket on a yes; `--yes` installs the source at
-// once, a relative folder from the working folder; without a terminal and without `--yes` it is refused; a stopped Pi
-// says how else to add a source; a change exits 1 when its answer failed; the rows print the answer's lines, or its
-// rows as JSON.
+// `pi-roam plugin install|remove|update|retry|check-updates|sources` (`src/source-command.ts`) over a stand-in Pi
+// socket: an install asks with its preview first and installs the looked-up ticket on a yes; `--yes` installs the
+// source at once, a relative folder from the working folder; without a terminal and without `--yes` it is refused; a
+// stopped Pi says how else to add a source; a change exits 1 when its answer failed; the rows print the answer's lines,
+// or its rows as JSON.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -58,7 +58,7 @@ const PREVIEW = {
 
 const INSTALLED = { kind: "installed", lines: ["installed npm:@acme/polls 1.2.0"], failed: false };
 
-describe("p4 plugin install", () => {
+describe("pi-roam plugin install", () => {
 	it("asks with the preview, then installs the looked-up ticket", async () => {
 		const { pi, asked, questions } = standIn({ "plugin-look-up": PREVIEW, "plugin-install": INSTALLED });
 		const run = await installCommand("npm:@acme/polls", false, pi);
@@ -95,19 +95,19 @@ describe("p4 plugin install", () => {
 	it("is refused without a terminal and without --yes, and on a stopped Pi", async () => {
 		const quiet = standIn({}, { interactive: false });
 		assert.deepEqual(await installCommand("npm:@acme/polls", false, quiet.pi), {
-			output: "p4: not interactive: add --yes\n",
+			output: "pi-roam: not interactive: add --yes\n",
 			code: 1,
 		});
 		assert.deepEqual(quiet.asked, []);
 		const stopped = standIn({}, { dataDir: undefined });
 		assert.deepEqual(await installCommand("npm:@acme/polls", true, stopped.pi), {
-			output: "p4: not running: start it, or list the source in pi.json's plugins.sources\n",
+			output: "pi-roam: not running: start it, or list the source in pi.json's plugins.sources\n",
 			code: 1,
 		});
 	});
 });
 
-describe("p4 plugin remove, update, retry", () => {
+describe("pi-roam plugin remove, update, retry", () => {
 	it("prints the change's lines and exits 1 when it failed; the source sent as written, with the working folder", async () => {
 		const failedChange = { kind: "changed", lines: ["pending npm:@acme/polls: restart"], failed: true };
 		const { pi, asked } = standIn({ "plugin-remove": failedChange, "plugin-update": { lines: [], failed: false } });
@@ -123,7 +123,7 @@ describe("p4 plugin remove, update, retry", () => {
 	});
 });
 
-describe("p4 plugin check-updates and sources", () => {
+describe("pi-roam plugin check-updates and sources", () => {
 	it("prints the answer's lines; the rows with --json", async () => {
 		const sources = [{ source: "npm:@acme/polls" }];
 		const answer = { v: 1, sources, lines: ["npm:@acme/polls  1.2.0  update available: 1.3.0"] };

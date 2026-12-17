@@ -169,12 +169,12 @@ describe("which discovered plugins load", () => {
 
 	it("refuses a discovery that can't be judged: nothing for Chord to install", async () => {
 		const failing = {
-			judge: () => Promise.reject(new Error("p4: out of descriptors")),
+			judge: () => Promise.reject(new Error("pi-roam: out of descriptors")),
 			adopt: () => {},
 		};
 		await assert.rejects(
 			new SelectionHook(failing, NO_INPUTS).select(FOUND, context),
-			/p4: the plugins could not be read: p4: out of descriptors/,
+			/pi-roam: the plugins could not be read: pi-roam: out of descriptors/,
 		);
 	});
 });

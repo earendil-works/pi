@@ -1,9 +1,9 @@
-// What of a config file may be shown (`p4 config`, `check`, the agents' tool, problems, the start result): nothing of
-// a value unless its declaration's `display` says so, by JSON pointer pattern (`*`: one key). "present" shows only that
-// it is set (and its key); "value" shows the value, allowed only where the schema types it throughout (no `unknown()`,
-// no open object inside it); a function shows the safe label it answers. A pointer no pattern covers is cut back to
-// the deepest one that is (`/` for the file). The base's own texts for schema errors are written per keyword, never
-// pi-schema's message. Owners show values they validated through `shownValue`.
+// What of a config file may be shown (`pi-roam config`, `check`, the agents' tool, problems, the start result): nothing
+// of a value unless its declaration's `display` says so, by JSON pointer pattern (`*`: one key). "present" shows only
+// that it is set (and its key); "value" shows the value, allowed only where the schema types it throughout (no
+// `unknown()`, no open object inside it); a function shows the safe label it answers. A pointer no pattern covers is
+// cut back to the deepest one that is (`/` for the file). The base's own texts for schema errors are written per
+// keyword, never pi-schema's message. Owners show values they validated through `shownValue`.
 
 import type { Schema } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
@@ -257,7 +257,7 @@ function leafOf(value: JsonValue, at: string, shown: ConfigDisplay[string]): Sho
 		return { at, value: shown(value) };
 	} catch (error) {
 		// The log gets where and the error's kind, never its message: it may quote the value.
-		reportError(`p4: the display label of ${at} failed`, error instanceof Error ? error.name : typeof error);
+		reportError(`pi-roam: the display label of ${at} failed`, error instanceof Error ? error.name : typeof error);
 		return { at, value: HIDDEN_LABEL };
 	}
 }

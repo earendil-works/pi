@@ -48,14 +48,14 @@ export type ServerRequest =
 
 /**
  * What the server answers its `status`: still starting (no port yet), or running. `workers`: the pids of its session
- * workers' processes, each the leader of a process group of its own (`p4 stop`'s kill ends them too).
+ * workers' processes, each the leader of a process group of its own (`pi-roam stop`'s kill ends them too).
  */
 export type ServerStatus =
 	| {
 			readonly kind: "starting";
 			readonly pid: number;
 			readonly workers: readonly number[];
-			/** What the start does now, value-free ("loading the plugins"): `p4 start` prints each new one. */
+			/** What the start does now, value-free ("loading the plugins"): `pi-roam start` prints each new one. */
 			readonly step?: string;
 	  }
 	| {
@@ -245,7 +245,7 @@ export async function checkSocketPaths(dataDir: string): Promise<void> {
 			? "and XDG_RUNTIME_DIR names no folder for a short link to it"
 			: `and so is its short link ${linked}`;
 	throw new Error(
-		`p4: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows, ${why}; use a data directory with a shorter path`,
+		`pi-roam: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows, ${why}; use a data directory with a shorter path`,
 	);
 }
 
@@ -264,7 +264,8 @@ export async function socketAddress(path: string): Promise<string> {
  */
 export async function shortLink(dir: string): Promise<string> {
 	const folder = await linkFolder();
-	if (folder === undefined) throw new Error(`p4: no folder for a short link to ${dir}: XDG_RUNTIME_DIR is not set`);
+	if (folder === undefined)
+		throw new Error(`pi-roam: no folder for a short link to ${dir}: XDG_RUNTIME_DIR is not set`);
 	await checkPrivate(dirname(folder));
 	await mkdir(folder, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
 		// Something else there by that name: refused below.
@@ -273,7 +274,7 @@ export async function shortLink(dir: string): Promise<string> {
 	// Its parent is the user's alone: a folder there that is no directory of the user's was not made by p4.
 	const found = await lstat(folder);
 	if (!found.isDirectory() || found.uid !== process.getuid!()) {
-		throw new Error(`p4: ${folder} is not a directory of this user's; remove it`);
+		throw new Error(`pi-roam: ${folder} is not a directory of this user's; remove it`);
 	}
 	await chmod(folder, 0o700);
 	const link = linkIn(folder, dir);
@@ -298,7 +299,7 @@ async function checkPrivate(dir: string): Promise<void> {
 	const { uid, mode } = await stat(dir);
 	if (uid === process.getuid!() && (mode & 0o077) === 0) return;
 	throw new Error(
-		`p4: ${dir} is not private to this user (mode ${(mode & 0o777).toString(8)}); it can hold no short link`,
+		`pi-roam: ${dir} is not private to this user (mode ${(mode & 0o777).toString(8)}); it can hold no short link`,
 	);
 }
 
@@ -328,7 +329,7 @@ function darwinUserTemp(): Promise<string> {
 		({ stdout }) => {
 			const said = stdout.trim();
 			// A trust boundary: another program's output.
-			if (!said.startsWith("/")) throw new Error(`p4: getconf DARWIN_USER_TEMP_DIR said "${said}"`);
+			if (!said.startsWith("/")) throw new Error(`pi-roam: getconf DARWIN_USER_TEMP_DIR said "${said}"`);
 			return said;
 		},
 	);
@@ -392,7 +393,7 @@ function answered(line: string, path: string): Turn {
 	try {
 		return { kind: "reply", reply: { kind: "answered", answer: JSON.parse(line) } };
 	} catch {
-		throw new Error(`p4: ${path} answered no JSON`);
+		throw new Error(`pi-roam: ${path} answered no JSON`);
 	}
 }
 
@@ -472,7 +473,7 @@ async function known<A>(
 	const reply = await exchange(path, request, ms);
 	if (reply.kind !== "answered") return reply;
 	if (is(reply.answer)) return { kind: "answered", answer: reply.answer };
-	throw new Error(`p4: ${path} answered ${JSON.stringify(reply.answer).slice(0, 200)}`);
+	throw new Error(`pi-roam: ${path} answered ${JSON.stringify(reply.answer).slice(0, 200)}`);
 }
 
 /**
@@ -518,7 +519,7 @@ async function guardOf(path: string, context: Context) {
 	} catch (error) {
 		if (!deadline.aborted || context.abortSignal?.aborted === true) throw error;
 		throw new Error(
-			`p4: the take guard of ${path} stayed held for ${GUARD_MS / 1000} s: another process holds it (on Linux and Android any local user can)`,
+			`pi-roam: the take guard of ${path} stayed held for ${GUARD_MS / 1000} s: another process holds it (on Linux and Android any local user can)`,
 		);
 	}
 }
@@ -530,7 +531,7 @@ async function heldAt(path: string): Promise<boolean> {
 		throw error;
 	});
 	if (found === undefined) return false;
-	if (!found.isSocket()) throw new Error(`p4: ${path} is not a socket; remove it if no p4 runs there`);
+	if (!found.isSocket()) throw new Error(`pi-roam: ${path} is not a socket; remove it if no Pi runs there`);
 	const address = await socketAddress(path);
 	return new Promise<boolean>((resolve, reject) => {
 		const socket = connect(address);
@@ -708,5 +709,5 @@ export function applyNotDone(dataDir: string, waited: number, status: ServerStat
 		waiting === null
 			? "the server does not say what it waits on"
 			: `it waits on ${waiting.on} since ${new Date(waiting.since).toISOString()}`;
-	return `p4: the apply on ${dataDir} did not finish within ${waited / 60_000} min; ${what}`;
+	return `pi-roam: the apply on ${dataDir} did not finish within ${waited / 60_000} min; ${what}`;
 }

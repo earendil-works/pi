@@ -106,7 +106,7 @@ export function useCollabText<S extends string>(
 			edit: (args, ctx) => {
 				const edit = (current().write as unknown as Writing | undefined)?.[`${short}Edit`];
 				// Write withdrawn while an edit waited: refused as the server would refuse it.
-				if (edit === undefined) throw forbidden("p4: this text may no longer be written");
+				if (edit === undefined) throw forbidden("pi-roam: this text may no longer be written");
 				return edit(args, ctx);
 			},
 		};
@@ -123,7 +123,7 @@ export function useCollabText<S extends string>(
 		const close = (session: TextSession) =>
 			session
 				.close()
-				.catch((error: unknown) => reportError("p4: closing a shared text", error))
+				.catch((error: unknown) => reportError("pi-roam: closing a shared text", error))
 				.finally(end);
 		let session: TextSession | undefined;
 		TextSession.open(port, undefined, nextFrame, context).then(
@@ -170,4 +170,4 @@ type Reading = Readonly<Record<string, unknown>>;
 type Writing = Readonly<Record<string, TextPort["edit"]>>;
 
 /** Why a session's context ends: its editor went. */
-const GONE = new Error("p4: the text's editor went");
+const GONE = new Error("pi-roam: the text's editor went");

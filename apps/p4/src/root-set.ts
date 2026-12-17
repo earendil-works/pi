@@ -138,7 +138,7 @@ export function rootSetOf(input: RootSetInput): RootSet {
 	});
 	const kindOf = (root: string): RootKind => {
 		const kind = kinds.get(root);
-		if (kind === undefined) throw new Error(`p4: ${root} is no plugin root of this start: restart p4`);
+		if (kind === undefined) throw new Error(`pi-roam: ${root} is no plugin root of this start: restart the Pi`);
 		return kind;
 	};
 	const linked = (link: string): PluginSource => {

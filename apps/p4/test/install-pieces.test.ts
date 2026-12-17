@@ -127,7 +127,7 @@ async function nodeModules(dir: string): Promise<string> {
 	const files: Record<string, string> = {
 		".package-lock.json": "{}",
 		"@earendil-works/p4/package.json": "{}",
-		"@earendil-works/p4/dist/p4.js": "#!/usr/bin/env node\n",
+		"@earendil-works/p4/dist/pi-roam.js": "#!/usr/bin/env node\n",
 		"@earendil-works/pi-env/package.json": "{}",
 		"@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env": "\x7fELF",
 		"@esbuild/darwin-arm64/bin/esbuild": "\xcf\xfa\xed\xfe",
@@ -170,12 +170,12 @@ describe("the p4 piece", () => {
 		]);
 		assert.deepEqual(entries.map(shown), [
 			"bin/",
-			`bin/p4 755 ${join(dir, "launcher")}`,
+			`bin/pi-roam 755 ${join(dir, "launcher")}`,
 			"node_modules/",
 			"node_modules/@earendil-works/",
 			"node_modules/@earendil-works/p4/",
 			"node_modules/@earendil-works/p4/dist/",
-			`node_modules/@earendil-works/p4/dist/p4.js 755 ${join(modules, "@earendil-works/p4/dist/p4.js")}`,
+			`node_modules/@earendil-works/p4/dist/pi-roam.js 755 ${join(modules, "@earendil-works/p4/dist/pi-roam.js")}`,
 			`node_modules/@earendil-works/p4/package.json 644 ${join(modules, "@earendil-works/p4/package.json")}`,
 			"node_modules/@earendil-works/pi-env/",
 			`node_modules/@earendil-works/pi-env/package.json 644 ${join(modules, "@earendil-works/pi-env/package.json")}`,
@@ -205,7 +205,7 @@ describe("the p4 piece", () => {
 		for (const bytes of native) assert.throws(() => check(file("x"), bytes), /native file/);
 		assert.throws(() => check(file("addon.node"), Buffer.from("text")), /native file/);
 		assert.throws(() => check(file("a.json"), Buffer.from('{"x":"file:/tmp/p4-pieces-x/release/t.tgz"}')), /names/);
-		check(file("p4.js"), Buffer.from("#!/usr/bin/env node\n"));
+		check(file("pi-roam.js"), Buffer.from("#!/usr/bin/env node\n"));
 		check(file("image.wasm"), Buffer.from("\0asm"));
 	});
 });

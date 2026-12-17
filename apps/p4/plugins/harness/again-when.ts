@@ -28,7 +28,8 @@ export function againWhen<T, D>(
 		// Decided now, on the values the part was just given with: a change while the watches attach still counts.
 		for (const source of watchables) {
 			watch(source, decides(source.value)).catch((error: unknown) => {
-				if (context.abortSignal?.aborted !== true) reportError("p4 harness: againWhen", error, BACKGROUND_CONTEXT);
+				if (context.abortSignal?.aborted !== true)
+					reportError("pi-roam harness: againWhen", error, BACKGROUND_CONTEXT);
 			});
 		}
 		return () => cancel("the part was given again");

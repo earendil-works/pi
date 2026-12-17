@@ -85,7 +85,7 @@ export function systemOf(platform: NodeJS.Platform, arch: NodeJS.Architecture): 
 /** The variable's directory through links: a trust boundary (the environment), refused loudly when it is none. */
 function namedDirectory(named: string): string {
 	if (named === "" || statOf(named)?.isDirectory() !== true) {
-		throw new Error(`p4: P4_PI_ENV_DAEMONS names no directory: "${named}"`);
+		throw new Error(`pi-roam: P4_PI_ENV_DAEMONS names no directory: "${named}"`);
 	}
 	return realpathSync(named);
 }

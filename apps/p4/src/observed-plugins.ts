@@ -208,8 +208,8 @@ export class ObservedPlugins implements Plugins {
 	}
 
 	/**
-	 * The current set of `kind` (the first use's discovery refused: "p4: the plugins could not be read: …"): the set's
-	 * first use is `kind`'s baseline of what runs (the server's at the start, before anything loads), named by its
+	 * The current set of `kind` (the first use's discovery refused: "pi-roam: the plugins could not be read: …"): the
+	 * set's first use is `kind`'s baseline of what runs (the server's at the start, before anything loads), named by its
 	 * discovery's judgement (the file's head). A caller takes a kind's set through here while the kind has no baseline.
 	 */
 	async scripts(kind: string, context: Context): Promise<readonly PluginScript[]> {
@@ -415,7 +415,7 @@ export class ObservedPlugins implements Plugins {
 /** The plugins' files could not be read: what the selection's hook refuses a discovery with (a start fails with it). */
 export function unread(error: unknown): Error {
 	const why = error instanceof Error ? error.message : String(error);
-	return new Error(`p4: the plugins could not be read: ${why}`, { cause: error });
+	return new Error(`pi-roam: the plugins could not be read: ${why}`, { cause: error });
 }
 
 /** The name each folder of `snapshot` claims, for the applied record: by its root and real path, looked up in one map. */

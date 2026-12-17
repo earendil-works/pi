@@ -198,7 +198,7 @@ export const PluginStateStore = pluginState.local("store", {
 /** A publication judged against a `pi.json` generation that is no longer the newest. */
 export class PiConfigMoved extends Error {
 	constructor() {
-		super("p4: pi.json changed while the plugin sources were being published");
+		super("pi-roam: pi.json changed while the plugin sources were being published");
 		this.name = "PiConfigMoved";
 	}
 }
@@ -300,7 +300,7 @@ type StoredRow = { readonly [column: string]: unknown };
 /** A bad cell or catalog record: fails the start, naming the table. */
 class StoredTableError extends Error {
 	constructor(table: string, why: string) {
-		super(`p4: the server store's table ${table}: ${why}`);
+		super(`pi-roam: the server store's table ${table}: ${why}`);
 	}
 }
 

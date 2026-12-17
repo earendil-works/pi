@@ -524,7 +524,10 @@ describe("useCodeColors' tokenizing", () => {
 			render("a");
 			await waitFor(() => assert.equal(page.errors.length, 2));
 			for (const error of page.errors)
-				assert.match(String(error), /p4 web: the code colors could not load: Error: the grammar's chunk failed/);
+				assert.match(
+					String(error),
+					/pi-roam web: the code colors could not load: Error: the grammar's chunk failed/,
+				);
 			assert.deepEqual(
 				answers.map((each) => each.lines.length),
 				[0],

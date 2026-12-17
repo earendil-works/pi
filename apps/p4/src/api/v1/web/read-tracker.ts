@@ -101,7 +101,7 @@ export class ReadTracker {
 			if (told.has(key)) continue;
 			told.add(key);
 			reportWarning(
-				`p4: ${name} reads "${member}" but never uses it: it re-renders on every change to it. Drop it from read.`,
+				`pi-roam: ${name} reads "${member}" but never uses it: it re-renders on every change to it. Drop it from read.`,
 				BACKGROUND_CONTEXT,
 			);
 		}
@@ -147,7 +147,7 @@ export function namedHolder(name: string): Holder {
  * warning).
  */
 export function siteHolder(contract: string): Holder {
-	return { kind: "site", site: new Error("p4: where a hold was taken"), contract };
+	return { kind: "site", site: new Error("pi-roam: where a hold was taken"), contract };
 }
 
 /** A holder's name: its registration's, else its call site's first frame outside the hooks. */

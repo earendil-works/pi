@@ -103,8 +103,8 @@ describe("the base's registries", () => {
 		}
 		assert.deepEqual(seen, ["c opened", "a ended", "d ended"]);
 		assert.equal(reported.length, 2);
-		assert.match(reported[0]!, /p4: b's link hook: Error: b's hook/);
-		assert.match(reported[1]!, /p4: c's link hook: Error: c's disposer/);
+		assert.match(reported[0]!, /pi-roam: b's link hook: Error: b's hook/);
+		assert.match(reported[1]!, /pi-roam: c's link hook: Error: c's disposer/);
 	});
 
 	// Opus S3 and Fable S2, ERNDL-1295 review round 1: `disposerOf` is made apart from `linkOpened` so an open link's
@@ -314,7 +314,7 @@ describe("the server", () => {
 	});
 
 	// Astra, review round 4 (open point b of round 3): a command while the plugins load answers `starting`, the answer
-	// `p4 stop` asks again on; only a stand-in pinned that side.
+	// `pi-roam stop` asks again on; only a stand-in pinned that side.
 	it("answers a command while its plugins load with `starting`, and runs it once they did", async (t) => {
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();

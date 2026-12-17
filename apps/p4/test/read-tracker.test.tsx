@@ -32,7 +32,7 @@ const INFO = ["info"] as const;
 /** The warning a probe that never uses `info` gets, by its component's name. */
 function unused(component: string): RegExp {
 	return new RegExp(
-		`warning: p4: ${component} \\(.*\\) reads "info" but never uses it: it re-renders on every change to it\\. Drop it from read\\.$`,
+		`warning: pi-roam: ${component} \\(.*\\) reads "info" but never uses it: it re-renders on every change to it\\. Drop it from read\\.$`,
 	);
 }
 

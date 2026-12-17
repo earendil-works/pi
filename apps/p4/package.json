@@ -1,7 +1,7 @@
 {
 	"name": "@earendil-works/p4",
 	"version": "1.10.0",
-	"description": "Pi Roam: one Pi per person (the server, its command `p4`, and the API plugins import)",
+	"description": "Pi Roam: one Pi per person (the server, its command `pi-roam`, and the API plugins import)",
 	"type": "module",
 	"repository": {
 		"type": "git",
@@ -9,7 +9,7 @@
 		"directory": "apps/p4"
 	},
 	"bin": {
-		"p4": "dist/p4.js"
+		"pi-roam": "dist/pi-roam.js"
 	},
 	"exports": {
 		"./v1": {

@@ -124,7 +124,7 @@ export class AllRefused extends Error {
 	}[];
 
 	constructor(outcomes: AllRefused["outcomes"]) {
-		super("p4: every plugin source change was refused");
+		super("pi-roam: every plugin source change was refused");
 		this.outcomes = outcomes;
 	}
 }

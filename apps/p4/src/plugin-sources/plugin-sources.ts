@@ -159,7 +159,7 @@ export type SourcesOptions = {
 	readonly piFile: string;
 	/** The server's log. */
 	log(line: string): void;
-	/** Says what the start does now (`p4 start` waits while a step is said): a device policy source's install. */
+	/** Says what the start does now (`pi-roam start` waits while a step is said): a device policy source's install. */
 	step(step: string): void;
 };
 
@@ -171,7 +171,7 @@ export class SourcesRefused extends Error {
 	readonly problems: readonly string[];
 
 	constructor(problems: readonly string[]) {
-		super(`p4: device policy's plugin sources can't be installed: ${problems.join("; ")}`);
+		super(`pi-roam: device policy's plugin sources can't be installed: ${problems.join("; ")}`);
 		this.name = "SourcesRefused";
 		this.problems = problems;
 	}
@@ -1058,7 +1058,7 @@ export class SourcesBase implements PluginSources {
 	/** The binding; every caller runs after the plugins loaded. */
 	#bound(): SourcesBinding {
 		const binding = this.#binding;
-		if (binding === undefined) throw new Error("p4: plugin sources are used before the plugins loaded");
+		if (binding === undefined) throw new Error("pi-roam: plugin sources are used before the plugins loaded");
 		return binding;
 	}
 

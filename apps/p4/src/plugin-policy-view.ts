@@ -124,7 +124,7 @@ export class PluginsPolicyView {
 				this.#report(state, change);
 			}
 		} catch (error) {
-			reportError("p4: the device policy's pending change", error, context);
+			reportError("pi-roam: the device policy's pending change", error, context);
 		} finally {
 			this.#judging?.resolve();
 			this.#judging = undefined;
@@ -155,7 +155,8 @@ function shownChange(change: PluginPolicyChange): PluginsPolicy["change"] {
 		case "changed":
 			return { kind: "changed", fields: [...change.fields], origins: [...change.origins] };
 		case "invalid":
-			// Each problem's place cut back as `p4 config` shows it: the pointer kept inside names what an owner may not see.
+			// Each problem's place cut back as `pi-roam config` shows it: the pointer kept inside names what an owner may
+			// not see.
 			return {
 				kind: "invalid",
 				problems: change.problems.map((problem) => problemText({ ...problem, at: shownPiPointer(problem.at) })),

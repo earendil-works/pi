@@ -3,10 +3,11 @@
 // base code bundled, one bundle per process (`main.js`, the command and the server; `worker.js`, a session worker, its
 // image processor on its own thread; `codemode-worker.js`, a code-mode script's worker thread; `supervisor.js`; the
 // base, Chord and `ws` inlined where used, so no process loads TypeScript, and a worker or the supervisor none of the
-// server's code), the launcher `p4.js`, and the API modules compiled one by one with their declarations (`api/v1/`,
-// and what they import of the base), which import Chord from the package's dependency: what a plugin's type check and
-// editor resolve. The page's entry (`src/web/page.js`) is compiled with them, so an install's page imports the same
-// compiled modules `/v1/web` does: one copy of each in the page. `package.json` names the rest that ships (`files`).
+// server's code), the launcher `pi-roam.js`, and the API modules compiled one by one with their declarations
+// (`api/v1/`, and what they import of the base), which import Chord from the package's dependency: what a plugin's type
+// check and editor resolve. The page's entry (`src/web/page.js`) is compiled with them, so an install's page imports
+// the same compiled modules `/v1/web` does: one copy of each in the page. `package.json` names the rest that ships
+// (`files`).
 // Run: npm run build (in apps/p4)
 
 import { execFileSync } from "node:child_process";
@@ -77,8 +78,8 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	checkLean(worker, "worker.js");
 	checkLean(codemode, "codemode-worker.js");
 	checkLean(supervisor, "supervisor.js");
-	await writeFile(join(dist, "p4.js"), LAUNCHER);
-	await chmod(join(dist, "p4.js"), 0o755);
+	await writeFile(join(dist, "pi-roam.js"), LAUNCHER);
+	await chmod(join(dist, "pi-roam.js"), 0o755);
 	// The API modules and the page's entry, compiled against the workspace's sources: their declarations name Chord's
 	// types through the package (`import("@earendil-works/chord")`), as an install resolves them.
 	const tsc = join(REPOSITORY, "node_modules", "typescript", "bin", "tsc");
@@ -205,12 +206,12 @@ export function bundleOptions(dist: string) {
 }
 
 /**
- * The launcher, `dist/p4.js`. No static import: ES modules are linked before any of them runs, so on a Node too old
- * for p4 a builtin it lacks (`node:sqlite` before 22.13, `enableCompileCache` before 22.1) would fail the whole graph
- * before a check could speak. It loads everything with `import()`: first the minimum-Node check (`minimum-node.js`,
- * a bundle of no imports), then Node's compile cache, so the bundle is compiled once and read from the cache
- * afterwards. Node's warning that `node:sqlite` is experimental is not for p4's users: experimental warnings are
- * dropped where they are emitted, and every other warning goes Node's own way (its printer, `--no-warnings`,
+ * The launcher, `dist/pi-roam.js`. No static import: ES modules are linked before any of them runs, so on a Node too
+ * old for p4 a builtin it lacks (`node:sqlite` before 22.13, `enableCompileCache` before 22.1) would fail the whole
+ * graph before a check could speak. It loads everything with `import()`: first the minimum-Node check
+ * (`minimum-node.js`, a bundle of no imports), then Node's compile cache, so the bundle is compiled once and read from
+ * the cache afterwards. Node's warning that `node:sqlite` is experimental is not for p4's users: experimental warnings
+ * are dropped where they are emitted, and every other warning goes Node's own way (its printer, `--no-warnings`,
  * `--redirect-warnings`, the listeners others added). The source path passes `--disable-warning=ExperimentalWarning`
  * instead; a command's `#!` line takes no flags portably.
  */

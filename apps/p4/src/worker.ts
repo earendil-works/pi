@@ -67,7 +67,11 @@ function runWorker(): void {
 		if (stopping) return false;
 		stopping = true;
 		setTimeout(() => {
-			reportError("p4 worker", new Error(`its close did not finish within ${FORCED_EXIT_MS / 1000} s`), context);
+			reportError(
+				"pi-roam worker",
+				new Error(`its close did not finish within ${FORCED_EXIT_MS / 1000} s`),
+				context,
+			);
 			process.exit(1);
 		}, FORCED_EXIT_MS).unref();
 		return true;
@@ -82,7 +86,7 @@ function runWorker(): void {
 				failed.push(error);
 			}
 		}
-		if (failed.length > 0) reportError("p4 worker: its close failed", failed, context);
+		if (failed.length > 0) reportError("pi-roam worker: its close failed", failed, context);
 		process.exit(failed.length === 0 ? 0 : 1);
 	};
 	/** Stops the worker (`shutdown`, its link's close, a signal). */
@@ -189,7 +193,7 @@ async function open(
 		store,
 		heartbeat: { close: SERVER_SILENCE_MS },
 		onError: (error) => {
-			if (!aboutExcluded(error, excluded())) reportError(`p4 worker ${message.session}`, error, context);
+			if (!aboutExcluded(error, excluded())) reportError(`pi-roam worker ${message.session}`, error, context);
 		},
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);
@@ -243,7 +247,7 @@ export function workerEnding(session: SessionId, close: () => void): Pick<Worker
 			void Promise.allSettled(runs).then((settled) => {
 				for (const each of settled) {
 					if (each.status === "rejected")
-						reportError(`p4 worker ${session}: its end failed`, each.reason, context);
+						reportError(`pi-roam worker ${session}: its end failed`, each.reason, context);
 				}
 				close();
 			});
@@ -261,7 +265,7 @@ export function workerEnding(session: SessionId, close: () => void): Pick<Worker
 
 /** An error nothing handles: printed (the server's log gets it), and the worker exits 1. */
 function fatal(error: unknown): void {
-	reportError("p4 worker: fatal", error, context);
+	reportError("pi-roam worker: fatal", error, context);
 	process.exit(1);
 }
 

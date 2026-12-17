@@ -26,7 +26,7 @@ export type Files = {
 	 * compiled `dist/src/web/page.js` (it imports the compiled API modules, so the page holds one copy of each).
 	 */
 	readonly web: string;
-	/** Node's arguments that run the `p4` command. */
+	/** Node's arguments that run the `pi-roam` command. */
 	readonly command: readonly string[];
 	/** Node's arguments that run the background server's supervisor (`supervisor.ts`). */
 	readonly supervisor: readonly string[];
@@ -63,7 +63,7 @@ export function filesOf(file: string): Files {
 		plugins: join(root, "plugins"),
 		worker: { entry: join(dist, "worker.js"), execArgv: [BUILT_FLAG, ...WORKER_V8_FLAGS] },
 		web: join(dist, "src", "web", "page.js"),
-		command: [join(dist, "p4.js")],
+		command: [join(dist, "pi-roam.js")],
 		supervisor: [join(dist, "supervisor.js")],
 		checkout: undefined,
 	};
@@ -116,7 +116,7 @@ export const WORKER = FILES.worker;
 /** The page's entry of this install. */
 export const WEB_ENTRY = FILES.web;
 
-/** Node's arguments that run the `p4` command of this install. */
+/** Node's arguments that run the `pi-roam` command of this install. */
 export const COMMAND = FILES.command;
 
 /** Node's arguments that run the background server's supervisor. */

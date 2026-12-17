@@ -141,11 +141,11 @@ export function pinnedDaemons(listing: readonly string[]): { readonly system: st
 	});
 }
 
-/** The entries of the p4 piece: `bin/p4` (the launcher) and `node_modules/`, as docs/install.md lays it out. */
+/** The entries of the p4 piece: `bin/pi-roam` (the launcher) and `node_modules/`, as docs/install.md lays it out. */
 export async function p4Entries(nodeModules: string, launcher: string, esbuild: EsbuildPackages): Promise<TarEntry[]> {
 	const entries: TarEntry[] = [
 		{ kind: "folder", path: "bin" },
-		{ kind: "file", path: "bin/p4", source: launcher, executable: true },
+		{ kind: "file", path: "bin/pi-roam", source: launcher, executable: true },
 		{ kind: "folder", path: "node_modules" },
 	];
 	await walk(nodeModules, "node_modules", entries);
@@ -405,7 +405,7 @@ async function p4Piece(
 	if (installed.version !== esbuild.version) {
 		throw new Error(`install-pieces: the release installed esbuild ${installed.version}, not ${esbuild.version}`);
 	}
-	const entries = await p4Entries(nodeModules, join(P4, "scripts", "p4-launcher.sh"), esbuild.packages);
+	const entries = await p4Entries(nodeModules, join(P4, "scripts", "pi-roam-launcher.sh"), esbuild.packages);
 	const file = `p4-${build}.tar.gz`;
 	const written = await writeTarGz(join(files, file), entries, p4FileCheck([release, await realpath(release)]));
 	return { file, ...written };

@@ -139,7 +139,8 @@ export async function restorePi(
 		if (error.code === "ENOENT") return [];
 		throw error;
 	});
-	if (there.length > 0) throw new RestoreRefused(`p4: ${dataDir} is not empty: a restore writes a new Pi only`, []);
+	if (there.length > 0)
+		throw new RestoreRefused(`pi-roam: ${dataDir} is not empty: a restore writes a new Pi only`, []);
 	const stores = await storesAt(remote, context);
 	const from = chosen(stores, device);
 	// Sync state no upload reads afterwards (the server store's: the new Pi uploads under its own device; every store's
@@ -158,7 +159,7 @@ export async function restorePi(
 		);
 		// Offered only with a published history, so an empty pull is a backup emptied meanwhile: no Pi to restore.
 		if (pulled === LOG_START) {
-			throw new RestoreRefused(`p4: the backup of device ${from} holds nothing`, devicesIn(stores));
+			throw new RestoreRefused(`pi-roam: the backup of device ${from} holds nothing`, devicesIn(stores));
 		}
 		const target = targetIdIn(serverStore);
 		const sessions: string[] = [];
@@ -204,11 +205,13 @@ function chosen(stores: Stores, device: string | undefined): string {
 	const devices = devicesIn(stores);
 	if (device !== undefined) {
 		if (devices.includes(device)) return device;
-		throw new RestoreRefused(`p4: no backup of device ${device} here`, devices);
+		throw new RestoreRefused(`pi-roam: no backup of device ${device} here`, devices);
 	}
 	if (devices.length === 1) return devices[0]!;
 	throw new RestoreRefused(
-		devices.length === 0 ? "p4: no Pi's backup here" : "p4: several Pis' backups here: choose one with --device",
+		devices.length === 0
+			? "pi-roam: no Pi's backup here"
+			: "pi-roam: several Pis' backups here: choose one with --device",
 		devices,
 	);
 }

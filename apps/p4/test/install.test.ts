@@ -46,7 +46,7 @@ describe("p4's files", () => {
 					join(root, "plugins"),
 					join(dist, "worker.js"),
 					join(dist, "src", "web", "page.js"),
-					[join(dist, "p4.js")],
+					[join(dist, "pi-roam.js")],
 					[join(dist, "supervisor.js")],
 				],
 				file,

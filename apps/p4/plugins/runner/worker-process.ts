@@ -376,7 +376,7 @@ export class WorkerProcess {
 					report: uncrossedReport(message.report),
 				});
 				if (message.report.failed.length > 0) {
-					reportError(`p4 runner: ${this.#session}: plugins failed`, message.report.failed, this.#context);
+					reportError(`pi-roam runner: ${this.#session}: plugins failed`, message.report.failed, this.#context);
 				}
 				return;
 			case "closed":

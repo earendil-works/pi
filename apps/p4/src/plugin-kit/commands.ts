@@ -1,8 +1,8 @@
-// The bodies of `p4 plugin check` and `p4 plugin new`, which the command's `p4 plugin` dispatch (`src/bin.ts`) calls
-// with its arguments: what they print and their exit code, so the dispatch only writes them out. `new` checks the
-// folder as typed, makes it absolute, checks the target, then chooses how before anything is written: through the
-// running Pi (its control plugin's `plugin-new`: the scaffold and the install as the agents' tool runs them), else in
-// its own process (no Pi running, or `--p4`), saying how to install it.
+// The bodies of `pi-roam plugin check` and `pi-roam plugin new`, which the command's `pi-roam plugin` dispatch
+// (`src/bin.ts`) calls with its arguments: what they print and their exit code, so the dispatch only writes them out.
+// `new` checks the folder as typed, makes it absolute, checks the target, then chooses how before anything is written:
+// through the running Pi (its control plugin's `plugin-new`: the scaffold and the install as the agents' tool runs
+// them), else in its own process (no Pi running, or `--p4`), saying how to install it.
 
 import { readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -28,8 +28,8 @@ import type { P4Source } from "./templates.ts";
 export type CommandRun = { readonly output: string; readonly code: number };
 
 /**
- * `p4 plugin check [<folder>] [--json]`: the repository in `folder` (the working folder's by default) checked against
- * p4 `version`, one line per finding (`error  <path>: <text>`), or the findings as JSON; exit 1 on an error.
+ * `pi-roam plugin check [<folder>] [--json]`: the repository in `folder` (the working folder's by default) checked
+ * against p4 `version`, one line per finding (`error  <path>: <text>`), or the findings as JSON; exit 1 on an error.
  */
 export async function pluginCheckCommand(
 	folder: string,
@@ -41,7 +41,7 @@ export async function pluginCheckCommand(
 	if (real === undefined) {
 		const text = `${folder} is no folder`;
 		return {
-			output: json ? `${JSON.stringify([{ level: "error", path: folder, text }])}\n` : `p4: ${text}\n`,
+			output: json ? `${JSON.stringify([{ level: "error", path: folder, text }])}\n` : `pi-roam: ${text}\n`,
 			code: 1,
 		};
 	}
@@ -57,7 +57,9 @@ function line({ level, path, text }: CheckFinding): string {
 	return `${level.padEnd(7)} ${path}: ${text}\n`;
 }
 
-/** What `p4 plugin new` is asked: the folder as typed, the plugin's name, description and title, a local release. */
+/**
+ * What `pi-roam plugin new` is asked: the folder as typed, the plugin's name, description and title, a local release.
+ */
 export type NewCommandArgs = {
 	readonly folder: string;
 	readonly name: string;
@@ -67,7 +69,7 @@ export type NewCommandArgs = {
 	readonly p4?: string;
 };
 
-/** How `p4 plugin new` reaches the selected Pi and this machine. */
+/** How `pi-roam plugin new` reaches the selected Pi and this machine. */
 export type NewCommandPi = {
 	/** The selected Pi's folders: its plugin roots and data folder are avoided, its server asked. */
 	readonly dirs: PiDirs;
@@ -92,9 +94,9 @@ const NEW_MS = 30 * 60_000;
 const STATUS_MS = 5000;
 
 /**
- * `p4 plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release>]`: the repository made
- * and, through a running Pi, installed as a folder source (`made <folder>`, then the install's lines; exit 1 when it
- * failed); with no Pi running, or `--p4`, made here (`made <folder>` and how to install it). A reply lost after the
+ * `pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release>]`: the repository
+ * made and, through a running Pi, installed as a folder source (`made <folder>`, then the install's lines; exit 1 when
+ * it failed); with no Pi running, or `--p4`, made here (`made <folder>` and how to install it). A reply lost after the
  * request was sent is never taken for no Pi: the folder may have been made, and nothing is asked or written again.
  */
 export async function pluginNewCommand(args: NewCommandArgs, pi: NewCommandPi, context: Context): Promise<CommandRun> {
@@ -166,7 +168,7 @@ async function offline(
 	const lines = [
 		`made ${made.folder}`,
 		...(dashed === undefined ? [] : [`warning: ${dashed}`]),
-		`start the Pi, then: p4 plugin install ${made.folder}`,
+		`start the Pi, then: pi-roam plugin install ${made.folder}`,
 	];
 	return { output: lines.map((line) => `${line}\n`).join(""), code: 0 };
 }
@@ -185,7 +187,7 @@ async function releaseSource(release: string, pi: NewCommandPi): Promise<P4Sourc
 	const p4 = manifest.dependencies?.["@earendil-works/p4"];
 	const overrides = Object.entries(manifest.overrides ?? {});
 	if (typeof p4 !== "string" || overrides.some(([, spec]) => typeof spec !== "string"))
-		throw new Error(`p4: ${path} is no local release's install: npm run release:p4:local -- --out <folder>`);
+		throw new Error(`pi-roam: ${path} is no local release's install: npm run release:p4:local -- --out <folder>`);
 	return {
 		kind: "release",
 		root: pi.root,
@@ -197,5 +199,5 @@ async function releaseSource(release: string, pi: NewCommandPi): Promise<P4Sourc
 
 /** A refusal's run: its line, exit 1. */
 function failed(why: string): CommandRun {
-	return { output: `p4: ${why}\n`, code: 1 };
+	return { output: `pi-roam: ${why}\n`, code: 1 };
 }

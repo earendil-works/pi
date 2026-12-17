@@ -52,7 +52,7 @@ function configuredOrigin(variable: string, fallback: string): string {
 	const url = URL.canParse(configured) ? new URL(configured) : undefined;
 	const loopback = url !== undefined && LOOPBACK.has(url.hostname);
 	if (url === undefined || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
-		throw new Error(`p4: ${variable} must be an https: origin, not ${configured}`);
+		throw new Error(`pi-roam: ${variable} must be an https: origin, not ${configured}`);
 	}
 	return url.origin;
 }

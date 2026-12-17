@@ -914,7 +914,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a P4_PI_ENV_DAEMONS naming no directory throws",
 		file: "src/daemons.ts",
-		find: "throw new Error(`p4: P4_PI_ENV_DAEMONS names no directory",
+		find: "throw new Error(`pi-roam: P4_PI_ENV_DAEMONS names no directory",
 		replace: "return named;\n\t\tvoid new Error(`",
 		tests: ["test/daemons.test.ts"],
 		fails: "a variable naming no directory throws",
@@ -1777,8 +1777,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a picked port that is no port number is refused",
 		file: "src/files.ts",
-		find: 'if (!(typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535)) {\n\t\tthrow new Error(`p4: ',
-		replace: "if (false) {\n\t\tthrow new Error(`p4: ",
+		find: 'if (!(typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535)) {\n\t\tthrow new Error(`pi-roam: ',
+		replace: "if (false) {\n\t\tthrow new Error(`pi-roam: ",
 		tests: ["test/files.test.ts"],
 		fails: "a picked port of 0 is refused",
 	},
@@ -1929,15 +1929,15 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "kept before the supervisor ended",
 	},
 	{
-		rule: "p4 start says why a start failed, from the failure the supervisor kept",
+		rule: "pi-roam start says why a start failed, from the failure the supervisor kept",
 		file: "src/bin.ts",
-		find: "if (kept === undefined) return `p4: the server did not start: it exited; see ",
-		replace: "if (true) return `p4: the server did not start: it exited; see ",
+		find: "if (kept === undefined) return `pi-roam: the server did not start: it exited; see ",
+		replace: "if (true) return `pi-roam: the server did not start: it exited; see ",
 		tests: ["test/command.test.ts"],
 		fails: "the start says why it failed",
 	},
 	{
-		rule: "p4 config check exits 1 on a problem, an entry not applied or held, or an owner not heard",
+		rule: "pi-roam config check exits 1 on a problem, an entry not applied or held, or an owner not heard",
 		file: "src/bin.ts",
 		find: "if (check && !clean(output)) process.exitCode = 1;",
 		replace: "if (false) process.exitCode = 1;",
@@ -3338,7 +3338,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start whose plugins could not be read says so",
 		file: "src/observed-plugins.ts",
-		find: "`p4: the plugins could not be read: ",
+		find: "`pi-roam: the plugins could not be read: ",
 		replace: "`",
 		tests: ["test/plugins-judgement.test.ts"],
 		fails: "the start says the plugins could not be read, and why",

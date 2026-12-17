@@ -23,14 +23,14 @@ describe("an apply that gave no answer", () => {
 		} as const;
 		assert.equal(
 			applyNotDone("/data", 5 * 60_000, status),
-			"p4: the apply on /data did not finish within 5 min; it waits on rollout: workers since 2026-12-08T12:52:00.000Z",
+			"pi-roam: the apply on /data did not finish within 5 min; it waits on rollout: workers since 2026-12-08T12:52:00.000Z",
 		);
 	});
 
 	it("says the server doesn't say, when its status doesn't", () => {
 		assert.equal(
 			applyNotDone("/data", 5 * 60_000, { kind: "silent" }),
-			"p4: the apply on /data did not finish within 5 min; the server does not say what it waits on",
+			"pi-roam: the apply on /data did not finish within 5 min; the server does not say what it waits on",
 		);
 	});
 });

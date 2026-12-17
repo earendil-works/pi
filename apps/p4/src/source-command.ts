@@ -1,5 +1,5 @@
-// `p4 plugin install|remove|update|retry|check-updates|sources` (target §21, "Plugin sources"): the command's side of
-// the control plugin's source commands over the Pi's socket. An install asks first (its preview, then "Install?"),
+// `pi-roam plugin install|remove|update|retry|check-updates|sources` (target §21, "Plugin sources"): the command's side
+// of the control plugin's source commands over the Pi's socket. An install asks first (its preview, then "Install?"),
 // `--yes` skips the question, and without a terminal and without `--yes` it is refused. Only a running server installs:
 // a stopped Pi says how else to add a source. The exit is 1 when the answer says it failed (`sourceAnswer`'s rule).
 
@@ -41,7 +41,7 @@ type Answered =
 	| { readonly kind: "answer"; readonly value: unknown }
 	| { readonly kind: "failed"; readonly why: string };
 
-/** `p4 plugin install <source> [--yes]`: the preview and the question (`yes`: none), then the install. */
+/** `pi-roam plugin install <source> [--yes]`: the preview and the question (`yes`: none), then the install. */
 export async function installCommand(source: string, yes: boolean, pi: SourcePi): Promise<CommandRun> {
 	if (!yes && !pi.interactive) return failed(NOT_INTERACTIVE);
 	if (yes)
@@ -62,7 +62,7 @@ export async function installCommand(source: string, yes: boolean, pi: SourcePi)
 	);
 }
 
-/** `p4 plugin remove|update|retry [<source>]`: the change and its lines. */
+/** `pi-roam plugin remove|update|retry [<source>]`: the change and its lines. */
 export async function changeCommand(
 	name: "plugin-remove" | "plugin-update" | "plugin-retry",
 	source: string | undefined,
@@ -72,7 +72,7 @@ export async function changeCommand(
 	return changeRun(await command(pi, name, source === undefined ? {} : { source, base: pi.cwd }, CHANGE_MS));
 }
 
-/** `p4 plugin check-updates|sources [--json]`: every source with its version and state (`check`: checked now). */
+/** `pi-roam plugin check-updates|sources [--json]`: every source with its version and state (`check`: checked now). */
 export async function rowsCommand(check: boolean, json: boolean, pi: SourcePi): Promise<CommandRun> {
 	const answered = await command(
 		pi,
@@ -120,7 +120,7 @@ function changeRun(answered: Answered): CommandRun {
 
 /** A failure's run: its line, exit 1. */
 function failed(why: string): CommandRun {
-	return { output: `p4: ${why}\n`, code: 1 };
+	return { output: `pi-roam: ${why}\n`, code: 1 };
 }
 
 /** A preview as the command reads it (the control plugin's `SourcePreview`). */

@@ -56,12 +56,12 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 				},
 			},
 		});
-		// `p4` asks it over the data directory's socket, which only the owner's processes reach.
+		// `pi-roam` asks it over the data directory's socket, which only the owner's processes reach.
 		self.contribute(ServerCommands, {
 			name: "owner-link",
 			run: async () => {
 				const listening = runtime.value.listening();
-				if (listening === undefined) throw new Error("p4: the server does not listen yet");
+				if (listening === undefined) throw new Error("pi-roam: the server does not listen yet");
 				return ownerLink.renew(`http://127.0.0.1:${listening.port}`);
 			},
 		});

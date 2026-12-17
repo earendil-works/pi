@@ -94,7 +94,7 @@ export class PolicyRefused extends Error {
 	readonly problems: readonly PluginPolicyProblem[];
 
 	constructor(problems: readonly PluginPolicyProblem[]) {
-		super(`p4: device policy over plugins can't apply: ${problems.map(problemText).join("; ")}`);
+		super(`pi-roam: device policy over plugins can't apply: ${problems.map(problemText).join("; ")}`);
 		this.name = "PolicyRefused";
 		this.problems = problems;
 	}
@@ -245,8 +245,8 @@ export function policyReport(
 }
 
 /**
- * The `/plugins/*` report of `state` with no server running (`p4 config` offline): its fields as the next start would
- * compile them, `applied`, and its problems; no discovery, so no denied name is judged against the plugins.
+ * The `/plugins/*` report of `state` with no server running (`pi-roam config` offline): its fields as the next start
+ * would compile them, `applied`, and its problems; no discovery, so no denied name is judged against the plugins.
  */
 export async function offlinePolicyReport(
 	state: PluginsConfigState,
@@ -671,7 +671,7 @@ const SHOWN_SCHEMAS: Readonly<Record<PolicyField, Schema>> = {
 	deny: arr(str()),
 };
 
-/** `field`'s value in `policy` as `p4 config` shows it, if its schema takes it. */
+/** `field`'s value in `policy` as `pi-roam config` shows it, if its schema takes it. */
 function shownField(field: PolicyField, policy: PluginPolicy): ShownValue | undefined {
 	const value = fieldValue(field, policy);
 	return value === undefined ? undefined : shownValue(value, SHOWN_SCHEMAS[field]);

@@ -80,7 +80,7 @@ export function useLineColors(
 		const show = (colors: CodeColors) => setColored({ code, language, colors });
 		const start = (tokenize: Tokenize, free: number) =>
 			void colorCode(run, tokenize, free, kept, show).catch((error: unknown) =>
-				reportError("p4 web: code could not be colored", error, BACKGROUND_CONTEXT),
+				reportError("pi-roam web: code could not be colored", error, BACKGROUND_CONTEXT),
 			);
 		// The first block at once only for code not colored before: other lines shown of the same code (a scroll, a jump
 		// to a hunk) take the page tasks' shared time, the lines above them unpainted work.
@@ -94,7 +94,7 @@ export function useLineColors(
 					if (loaded.kind === "ready" && !run.stopped) start(loaded.tokenize, 0);
 				},
 				(error: unknown) => {
-					if (!run.stopped) reportError("p4 web: the code colors could not load", error, BACKGROUND_CONTEXT);
+					if (!run.stopped) reportError("pi-roam web: the code colors could not load", error, BACKGROUND_CONTEXT);
 				},
 			);
 		return () => {

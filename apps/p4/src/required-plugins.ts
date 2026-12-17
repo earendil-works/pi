@@ -85,7 +85,7 @@ export class RequiredRefused extends Error {
 	readonly problems: readonly string[];
 
 	constructor(problems: readonly string[]) {
-		super(`p4: ${problems.join("; ")}`);
+		super(`pi-roam: ${problems.join("; ")}`);
 		this.name = "RequiredRefused";
 		this.problems = problems;
 	}
@@ -343,5 +343,5 @@ export function requiredFailed(
 		problems.push(line);
 		lines.push(line);
 	}
-	return new RequiredFailed(problems, `p4: ${lines.join("; ")}`, error);
+	return new RequiredFailed(problems, `pi-roam: ${lines.join("; ")}`, error);
 }
