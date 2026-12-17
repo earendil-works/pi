@@ -2,8 +2,8 @@
 // check` judges it, by Node's resolution: an exact subpath wins over a pattern, the pattern with the longest prefix
 // before its `*` (then the longest key) over the others, the capture put in at every `*` of the target, conditions
 // taken in their order (a `null` excludes only where it is reached), fallback arrays tried in order. A file counts as
-// exposed when some consumer's conditions (Node's `import` and `require`, a browser build's) reach it. What can't be
-// resolved is said, never guessed.
+// exposed when some consumer's conditions (Node's for `import` and `require`, a browser build's) reach it. What can't
+// be resolved is said, never guessed.
 
 /** What a package exposes: its files by path relative to it, the exact targets naming no file, what can't be resolved. */
 export type Exposed = {
@@ -19,12 +19,21 @@ export type PackageFiles = {
 	below(dir: string): Promise<readonly string[]>;
 };
 
-/** The condition sets a consumer resolves with: Node importing, Node requiring, a browser build. */
+/**
+ * The condition sets a consumer resolves with: Node importing and requiring (its defaults, `module-sync` among them
+ * since Node 22.10), a browser build.
+ */
 const CONSUMERS: readonly ReadonlySet<string>[] = [
-	new Set(["node", "import"]),
-	new Set(["node", "require"]),
+	new Set(["node", "import", "module-sync"]),
+	new Set(["node", "require", "module-sync"]),
 	new Set(["browser", "import", "module"]),
 ];
+
+/**
+ * The capture a pattern key's fixed target (`"./alias/*": "./own.ts"`) is resolved with: any subpath the pattern takes
+ * reaches that target unless a more specific key wins, so one unlikely capture stands for them all.
+ */
+const ANY_CAPTURE = "p4-plugin-check";
 
 /** What `exports` (parsed `package.json`'s field, unchecked) exposes, its files read through `files`. */
 export async function exposedFiles(exports: unknown, files: PackageFiles): Promise<Exposed> {
@@ -42,6 +51,10 @@ export async function exposedFiles(exports: unknown, files: PackageFiles): Promi
 			if (stars === 0) {
 				requests.add(key);
 				if (!target.includes("*") && !(await files.isFile(target.slice(2)))) missing.push(`${key}: ${target}`);
+				continue;
+			}
+			if (!target.includes("*")) {
+				requests.add(key.replace("*", ANY_CAPTURE));
 				continue;
 			}
 			for (const capture of await captures(target, files)) requests.add(key.replace("*", capture));

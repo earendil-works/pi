@@ -182,6 +182,15 @@ describe("pi-roam plugin check", () => {
 			["error package.json: exports expose own.ts: own files are the plugin's alone, export its contracts only"],
 			"a browser build's conditions count too",
 		);
+		// A pattern key's fixed target, and Node 26's default `module-sync` condition (Astra's recheck): each reaches
+		// own.ts as Node resolves `acme-polls/alias/x`.
+		for (const alias of [
+			{ "./alias/*": "./own.ts" },
+			{ "./alias/x": { "module-sync": "./own.ts", default: "./contract.ts" } },
+		])
+			assert.deepEqual(await check(t, { ...exportsOf({ "./contract": "./contract.ts", ...alias }), ...own }), [
+				"error package.json: exports expose own.ts: own files are the plugin's alone, export its contracts only",
+			]);
 		assert.deepEqual(await check(t, exportsOf({ "./lib/": "./lib/" })), [
 			"warning contract.ts: not in package.json's exports: other plugins can't import it (\"./contract.ts\")",
 			'warning package.json: exports ./lib/: "./lib/" can\'t be resolved by the check',
