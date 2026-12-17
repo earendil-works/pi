@@ -696,7 +696,7 @@ it("offers the committed address only on a fresh projection, even while the draf
 async function openInline(
 	test: TestContext,
 	data: Partial<RequestView>,
-	options: PageOptions = {},
+	{ viewport = DESKTOP, ...options }: PageOptions & { viewport?: Viewport } = {},
 	initialEntry?: string,
 ) {
 	const conversations = await conversationStandIn(DEPLOY_FIX, context, ["read"]);
@@ -715,7 +715,7 @@ async function openInline(
 	const world = fixture([
 		initialEntry === undefined ? ready : { ...ready, conversation: { ...origin, entry: initialEntry } },
 	]);
-	const shown = await world.open(DESKTOP, START, {
+	const shown = await world.open(viewport, START, {
 		agents: agentsStandIn([DEPLOY_FIX]),
 		conversations: [conversations],
 		...options,
@@ -724,6 +724,35 @@ async function openInline(
 	const card = within(await present('[data-transcript-entry="pi.things.request"]'));
 	return { world, shown, card, ready };
 }
+
+/** The card keeps its waiting label while the full form repeats only its icon and title. */
+async function checkRequestSheet(title: string, frame: "modal" | "drawer") {
+	const sheet = within(await present(`[data-sheet-frame="${frame}"]`));
+	const heading = await sheet.findByRole("heading", { name: title });
+	const icon = heading.previousElementSibling;
+	assert.ok(icon?.matches('[aria-hidden="true"]') && icon.querySelector("svg"));
+	assert.ok(sheet.queryByText("Waiting for an answer") === null);
+	return sheet;
+}
+
+it("shows the MCP sign-in icon and its waiting text in the transcript", async (test) => {
+	const waiting = "Waiting for a person to sign in";
+	const { shown, card } = await openInline(
+		test,
+		{
+			type: "pi.mcp.sign-in",
+			workspace: DEPLOY_FIX,
+			input: { server: ids.thing("github"), workspace: DEPLOY_FIX },
+			waiting,
+			canAnswer: false,
+		},
+		{ builtIns: ["mcp"] },
+	);
+	await card.findByText(waiting);
+	const title = card.getByText("Sign in");
+	assert.ok(title.previousElementSibling?.querySelector("svg"));
+	assert.deepEqual(shown.errors, []);
+});
 
 it("uses one plugin form for the stored entry and the Inbox, and rejects stale or malformed form data", async (test) => {
 	const review = plugin("test.inbox-fixture").request("review", {
@@ -875,6 +904,8 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	await card.findByText("Waiting for an answer");
 	await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
 	await shown.screen.findByText(/makes this session private/);
+	const sheet = await checkRequestSheet("Role", "modal");
+	assert.ok(card.getByText("Waiting for an answer"));
 	const where = await shown.screen.findByRole("button", { name: /Where.*p3/ });
 	assert.deepEqual(answerCalls(shown), []);
 	await shown.user.click(where);
@@ -903,6 +934,7 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 		},
 	]);
 	await card.findByText(/Anna granted Viewer/);
+	await sheet.findByText("Settled");
 	assert.ok(card.getByText("Editor access for an agent"));
 	// An Admin of the asked workspace may lack Share at the granted workspace.
 	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at } }]);
@@ -958,7 +990,7 @@ it("uses the chosen kind's real Make form and submits through Request.answer onl
 	const { shown, card, world, ready } = await openInline(
 		test,
 		{ type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) },
-		{ builtIns: ["html-widgets"], p3Makes: [WidgetKind.name], kinds: [WidgetKind] },
+		{ viewport: PHONE, builtIns: ["html-widgets"], p3Makes: [WidgetKind.name], kinds: [WidgetKind] },
 	);
 	await card.findByRole("heading", { name: "Make Widget" });
 	await shown.user.click(await card.findByRole("button", { name: "Make…" }));
@@ -966,7 +998,8 @@ it("uses the chosen kind's real Make form and submits through Request.answer onl
 	const name = shown.screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
 	assert.equal(name.value, prefill.name);
 	assert.equal(field.value, prefill.input.html);
-	assert.ok(within(await present("[data-sheet-frame]")).getByRole("heading", { name: "Make Widget" }));
+	const sheet = await checkRequestSheet("Make", "drawer");
+	assert.ok(sheet.getByRole("heading", { name: "Make Widget" }));
 	const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
 	assert.ok(!make.disabled);
 	await shown.user.clear(field);

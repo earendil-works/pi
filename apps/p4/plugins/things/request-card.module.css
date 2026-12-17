@@ -2,6 +2,7 @@
 
 .card {
 	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-large);
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 }

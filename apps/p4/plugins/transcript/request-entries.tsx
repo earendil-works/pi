@@ -94,7 +94,7 @@ function RequestStatus({ entry }: { readonly entry: { readonly data: JsonValue }
 
 function ReplyCard({ label, answer }: { readonly label: string; readonly answer?: string }) {
 	return (
-		<Card className={styles.card} data-reveal-border="">
+		<Card className={styles.card} data-reveal-border="" padded={false}>
 			<Stack align="center" direction="row" gap="small">
 				<ReplyIcon aria-hidden="true" className={styles.icon} />
 				<Text className={styles.label} render={<span />}>

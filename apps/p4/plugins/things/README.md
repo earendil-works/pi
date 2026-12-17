@@ -20,8 +20,9 @@ and the forms people answer an agent's requests with.
 - **The person page** (view `pi.things.person`) and **the group page** (view `pi.things.group`).
 - **This Pi's overviews** (owners, on Global's Settings): All people, All groups, All invite links.
 - **Commands on a shown target** (`TargetCommands`): Copy link, Share…, Copy invite link….
-- **Request forms**: the cards and sheets people answer an agent's requests with, in the transcript and the Inbox:
-  Question, Give role and Make.
+- **Request forms** for Question, Give role and Make, and the shared cards and sheets for plugin requests.
+  The transcript card shows the waiting label. A sheet opened from that card repeats the request icon and title
+  and shows the outcome when it arrives. The Inbox shows the waiting label in the detail view.
 - The page's shared parts other plugins draw with: rows, sheets, pickers, confirm popovers, "Not available", the
   title row, what an app shows for a place it can't show.
 

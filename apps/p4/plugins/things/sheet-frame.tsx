@@ -8,12 +8,16 @@ import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
 import { CloseIcon, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { CommandScopeProvider, type SheetFrameProps, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
-import type { ComponentType, ReactElement, ReactNode } from "react";
+import { type ComponentType, createContext, type ReactElement, type ReactNode, useContext } from "react";
 import styles from "./sheet-frame.module.css";
+
+/** A decorative icon for this frame's title only. Nested pickers keep their own titles. */
+export const SheetTitleIcon = createContext<ReactNode>(null);
 
 /** A sheet's frame: a modal on a wide viewport, a full-screen drawer on a phone. */
 export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const text = useMessageText();
+	const icon = useContext(SheetTitleIcon);
 	const narrow = useNarrowViewport();
 	// The sheet is a modal command scope on its popup: a press inside walks on to the page-level scope, never into the
 	// view under it, and while it is open a press whose focus is elsewhere starts here.
@@ -25,13 +29,22 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const content = (Title: FrameTitle, Close: FrameClose) => (
 		<>
 			<Stack align="center" direction="row" gap="auto">
-				<Title>{title}</Title>
+				{icon ? (
+					<Stack align="center" direction="row" gap="small">
+						{icon}
+						<Title>{title}</Title>
+					</Stack>
+				) : (
+					<Title>{title}</Title>
+				)}
 				<Close render={<IconButton aria-label={close} className={styles.close} data-sheet-close="" />}>
 					<CloseIcon />
 				</Close>
 			</Stack>
 			<div className={styles.body}>
-				<CommandScopeProvider scope={scope}>{children}</CommandScopeProvider>
+				<CommandScopeProvider scope={scope}>
+					<SheetTitleIcon.Provider value={null}>{children}</SheetTitleIcon.Provider>
+				</CommandScopeProvider>
 			</div>
 		</>
 	);

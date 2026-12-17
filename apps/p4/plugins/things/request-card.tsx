@@ -18,6 +18,7 @@ import { AskRole } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentProps, ReactNode } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./request-card.module.css";
+import { SheetTitleIcon } from "./sheet-frame.tsx";
 
 const statusMessage = {
 	open: "requestOpen",
@@ -67,15 +68,16 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	const label = title === undefined ? t("requestTitle") : typeof title === "string" ? title : text(title);
 	const shown = view?.available ? view : undefined;
 	const status = shown?.outcome?.kind ?? "open";
+	const icon = shown && Icon && (
+		<span aria-hidden="true" className={styles.icon}>
+			<Icon />
+		</span>
+	);
 	return (
-		<Card className={styles.card} data-reveal-border="">
+		<Card className={styles.card} data-reveal-border="" padded={false}>
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Stack align="center" direction="row" gap="small">
-					{shown && Icon && (
-						<span aria-hidden="true" className={styles.icon}>
-							<Icon />
-						</span>
-					)}
+					{icon}
 					<Text className={styles.label} render={<span />}>
 						{shown ? label : t("requestAsked")}
 						{shown && shown.workspace !== at.session && ` · ${shown.place.replace(/^Root › /, "")}`}
@@ -95,11 +97,13 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 			)}
 			{state.renderForm(() => sheet.open("request"))}
 			{sheet.isOpen("request") ? (
-				<SheetFrame title={label} onClose={sheet.close}>
-					<Stack align="stretch">
-						<RequestSheet state={state} />
-					</Stack>
-				</SheetFrame>
+				<SheetTitleIcon.Provider value={icon}>
+					<SheetFrame title={label} onClose={sheet.close}>
+						<Stack align="stretch">
+							<RequestSheet state={state} />
+						</Stack>
+					</SheetFrame>
+				</SheetTitleIcon.Provider>
 			) : null}
 		</Card>
 	);
@@ -117,6 +121,9 @@ function sheetStatus({ view, canAnswer }: ReturnType<typeof useRequest>): keyof 
 export function RequestSheetView({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
 	const { t } = useMessages(page);
 	const { view } = state;
+	const status = sheetStatus(state);
+	// The Inbox supplies its own requester row. In the transcript the card already shows the waiting label.
+	const showStatus = requester !== undefined || status !== "open";
 
 	return (
 		<>
@@ -128,7 +135,7 @@ export function RequestSheetView({ state, requester, navigation }: ComponentProp
 						<Heading level={2} size={4}>
 							{state.renderDescription(view)}
 						</Heading>
-						<StatusChip status={sheetStatus(state)} waiting={view.waiting} render={<output />} />
+						{showStatus && <StatusChip status={status} waiting={view.waiting} render={<output />} />}
 					</div>
 
 					{requester ?? (
