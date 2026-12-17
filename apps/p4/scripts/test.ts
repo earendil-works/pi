@@ -24,8 +24,9 @@
 //   `concurrencyFor` picks from this machine's CPUs (as this process may use them) and memory.
 // - --changed (with browser tests asked for): run the browser files the change needs (`test-changes.ts`): every one
 //   when it changes the base, Chord, Durable, shared test code or p4's dependencies, else those of the plugins it
-//   changes and their importers; a browser file left out still runs its other cases. The change: --range <a..b>, else
-//   the merge base with origin/main to the working tree. It prints which browser files run and why.
+//   changes and their importers. The three hot-swap lanes run only for a change to hot swap. A browser file left out
+//   still runs its other cases. The change: --range <a..b>, else the merge base with origin/main to the working tree.
+//   It prints which browser files run and why.
 // - --record: write this run's timings of the files that passed back into the timings file (`npm run test:timings`
 //   records a whole run). The file is this checkout's own (gitignored): without it every file counts as unknown.
 //
@@ -56,7 +57,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import { browserSelection, changedFiles, perChange } from "./test-changes.ts";
+import { browserSelection, changedFiles } from "./test-changes.ts";
 import {
 	type Concurrency,
 	concurrencyFor,
@@ -287,17 +288,13 @@ function selectBrowserFiles(): string[] {
 			return undefined;
 		}
 	};
-	const selection = browserSelection(changedFiles(values.range), browserFiles, read);
-	if (selection.kind === "all") {
-		const every = browserFiles.filter(perChange);
-		console.log(`p4 tests: every browser file but the hot-swap probe's (${every.length}): ${selection.why}`);
-		return every;
+	const { files, allExceptLanes } = browserSelection(changedFiles(values.range), browserFiles, read);
+	console.log(`p4 tests: ${files.size} of ${browserFiles.length} browser files:`);
+	if (allExceptLanes !== undefined) console.log(`  all ordinary browser files: ${allExceptLanes}`);
+	for (const [file, why] of files) {
+		if (why !== allExceptLanes) console.log(`  ${file}: ${why}`);
 	}
-	console.log(
-		`p4 tests: ${selection.files.size} of ${browserFiles.length} browser files, for the plugins the range changes:`,
-	);
-	for (const [file, why] of selection.files) console.log(`  ${file}: ${why}`);
-	return [...selection.files.keys()];
+	return [...files.keys()];
 }
 
 /**

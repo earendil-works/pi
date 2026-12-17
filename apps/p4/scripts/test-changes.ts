@@ -5,8 +5,8 @@
 //   Chord, Durable, p4's shared test code (`test/` but its test files, `test/plugins/`) or p4's dependencies (its
 //   `package.json`, the lockfile); else the browser files of each plugin the range changes, its own (`plugins/<p>/test/`)
 //   and every one that imports that plugin's code (through relative imports or `@earendil-works/p4/v1/<p>`, followed
-//   through the files they import), and a browser file the range changes itself. Never the hot-swap probe's files
-//   (`test/hot-swap-*.test.ts`, minutes each): the whole suite runs them (testing.md "Hot swap").
+//   through the files they import), and a browser file the range changes itself. The three hot-swap lanes, instead,
+//   run only for a change to hot swap itself (testing.md "Hot swap").
 // - Chord's suite: when the range changes `packages/chord`, a workspace package Chord depends on (its `package.json`'s
 //   dependencies, peer and dev dependencies, followed through theirs), or the lockfile.
 //
@@ -22,13 +22,11 @@ import { parseArgs } from "node:util";
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const P4 = join(REPO, "apps", "p4");
 
-/**
- * Which browser files a range runs: all of them (but the hot-swap probe's, `perChange`), or some, each with why; `why`
- * names what decided.
- */
-export type BrowserSelection =
-	| { readonly kind: "all"; readonly why: string }
-	| { readonly kind: "some"; readonly files: ReadonlyMap<string, string> };
+/** Each selected browser file and why. A reason shared by every file but the hot-swap lanes prints just once. */
+export type BrowserSelection = {
+	readonly files: ReadonlyMap<string, string>;
+	readonly allExceptLanes: string | undefined;
+};
 
 /**
  * The files (repository paths) a range changes. Without `range`: from the merge base with origin/main to the working
@@ -47,7 +45,7 @@ export function changedFiles(range: string | undefined): string[] {
 	];
 }
 
-/** Changes under these run every browser file: the base, Chord, Durable, p4's dependencies. */
+/** Changes under these run every ordinary browser file: the base, Chord, Durable, p4's dependencies. */
 const EVERYTHING = [
 	/^apps\/p4\/src\//,
 	/^packages\/chord\//,
@@ -56,13 +54,31 @@ const EVERYTHING = [
 	/^package-lock\.json$/,
 ];
 
-/** The hot-swap probe's browser files (its lanes and controls, minutes each): only the whole suite runs them. */
-const WHOLE_SUITE_ONLY = /^test\/hot-swap-[^/]*\.test\.ts$/;
+/** The three expensive lanes over the built-ins. The probe's controls are an ordinary browser file. */
+const HOT_SWAP_LANE = /^apps\/p4\/test\/hot-swap-(together|idle|alone)\.test\.ts$/;
 
-/** Whether a change's selection may take browser file `file` (a path relative to apps/p4): all but the probe's. */
-export function perChange(file: string): boolean {
-	return !WHOLE_SUITE_ONLY.test(file);
-}
+/** Changes to hot swap itself, independent of the ordinary browser rules (even a run of every other file). */
+const HOT_SWAP = [
+	// The base: facet kinds and hosts, discovery and selection, apply and delivery, page remount.
+	/^apps\/p4\/src\/(app|server|worker|root-set|repository-discovery|observed-plugins)\.ts$/,
+	/^apps\/p4\/src\/(plugin-(selection|manifest|files|switches)|selection-hook|required-plugins|captured-identity)\.ts$/,
+	/^apps\/p4\/src\/(applying|apply-records|applied-plugins|base-code(-changes)?|delivery|plugin-changes|recheck)\.ts$/,
+	/^apps\/p4\/src\/web\/(page\.tsx|(page-facet|web-modules)\.ts)$/,
+	/^apps\/p4\/src\/api\/v1\/(shared\/control|web\/remount|testing\/(facet-cache|plugin-facet))\.ts$/,
+	// Chord: build and evaluation, host staging and reload, scripts published to the page and shipped to workers.
+	/^packages\/chord\/src\/node\/plugins\//,
+	/^packages\/chord\/src\/host\/(facet|host|staging|reload-cycle|old-work|readiness|object|attempt)\.ts$/,
+	/^packages\/chord\/src\/node\/surfaces\/(current|published|served|surface-build|web)\.ts$/,
+	/^packages\/chord\/src\/surfaces\/(client|loaded|registered|reloads|scripts)\.ts$/,
+	/^packages\/chord\/src\/web\/(page|scripts|styles)\.ts$/,
+	/^packages\/chord\/src\/node\/workers\/(control|runs)\.ts$/,
+	// The session runner, the probe, its test plugins and the lanes' shared helper.
+	/^apps\/p4\/plugins\/runner\//,
+	/^apps\/p4\/src\/api\/v1\/testing\/hot-swap\//,
+	/^apps\/p4\/test\/plugins\/hot-swap-[^/]+\//,
+	/^apps\/p4\/test\/hot-swap-built-ins\.ts$/,
+	HOT_SWAP_LANE,
+];
 
 /**
  * The browser files (paths relative to apps/p4) that `changed` (repository paths) runs, with why; `source` reads a file
@@ -74,22 +90,32 @@ export function browserSelection(
 	source: (path: string) => string | undefined,
 ): BrowserSelection {
 	const everything = changed.find((file) => EVERYTHING.some((pattern) => pattern.test(file)) || sharedTestCode(file));
-	if (everything !== undefined) return { kind: "all", why: `${everything} changed` };
+	const allExceptLanes = everything === undefined ? undefined : `${everything} changed`;
+	const hotSwap = changed.find((file) => HOT_SWAP.some((pattern) => pattern.test(file)));
 	const plugins = new Set(
 		changed.flatMap((file) => /^apps\/p4\/plugins\/([^/]+)\//.exec(file)?.[1] ?? []).filter((name) => name !== ""),
 	);
 	const files = new Map<string, string>();
 	const direct = new Map<string, readonly string[]>();
-	for (const file of browserFiles.filter(perChange)) {
+	for (const file of browserFiles) {
+		const path = `apps/p4/${file}`;
+		if (HOT_SWAP_LANE.test(path)) {
+			if (hotSwap !== undefined) files.set(file, `hot swap: ${hotSwap} changed`);
+			continue;
+		}
+		if (allExceptLanes !== undefined) {
+			files.set(file, allExceptLanes);
+			continue;
+		}
 		const own = /^plugins\/([^/]+)\/test\//.exec(file)?.[1];
-		if (changed.includes(`apps/p4/${file}`)) files.set(file, "changed");
+		if (changed.includes(path)) files.set(file, "changed");
 		else if (own !== undefined && plugins.has(own)) files.set(file, `its plugin ${own} changed`);
 		else {
 			const via = importsOf(file, source, direct).find((imported) => plugins.has(pluginOf(imported) ?? ""));
 			if (via !== undefined) files.set(file, `imports ${via} (plugin ${pluginOf(via)} changed)`);
 		}
 	}
-	return { kind: "some", files };
+	return { files, allExceptLanes };
 }
 
 /** Whether `file` (a repository path) is p4's shared test code: under `test/`, but not a test file itself. */
@@ -105,8 +131,8 @@ function pluginOf(file: string): string | undefined {
 /**
  * Every file of p4's plugins and shared test code `file` imports, followed through theirs: relative imports, and p4's
  * plugin contracts by their package name (`@earendil-works/p4/v1/<p>`, `/v1/server/<p>`, `/v1/worker/<p>`,
- * `/v1/web/<p>`). The base (`src/`, the `/v1…` entry points) is not followed: a change there runs every browser file
- * anyway. `direct` keeps each file's own imports across calls.
+ * `/v1/web/<p>`). The base (`src/`, the `/v1…` entry points) is not followed: a change there runs every ordinary
+ * browser file anyway. `direct` keeps each file's own imports across calls.
  */
 export function importsOf(
 	file: string,

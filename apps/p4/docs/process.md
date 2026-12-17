@@ -38,6 +38,8 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
   ([data.md](data.md)). Your own Pi's data is the old store your next start opens.
 - **Hot swap:** nothing your code starts outlives it (a listener, a timer, a subscription, a value kept from another
   plugin's registry): [plugins.md](plugins.md) §7, checked by `hotSwapProbe` ([testing.md](testing.md) "Hot swap").
+  A landing's `--changed` run takes the `together`, `idle` and `alone` lanes only for changes to plugin loading,
+  facet builds or applies in the base or Chord, the runner plugin, the probe, its test plugins or the lanes themselves.
 - **Docs change with the code**, in the same commit. A doc found wrong or silent is fixed in the commit that shows it.
   Docs cite a file and a name (a function, a type, a test's title), never line numbers: lines move with every commit.
   Comments and docs say why, never history (issue keys, review rounds).
