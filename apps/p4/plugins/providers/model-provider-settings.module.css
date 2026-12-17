@@ -10,6 +10,12 @@
 	overflow-y: auto;
 }
 
+/* The configuration rows (config-sheets.tsx) as wide as the part, as its other row lists are (a Stack's own child is
+ * as wide as its content otherwise: narrower than the part in a wide column). */
+.config {
+	align-self: stretch;
+}
+
 .error {
 	color: var(--semantic-color-text-negative);
 }

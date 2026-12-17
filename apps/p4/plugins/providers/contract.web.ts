@@ -89,6 +89,27 @@ export type ModelPickerHandle = {
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
 /**
+ * What `ProviderMark` takes: the provider's type (pi's, a built-in kind's `providerType`; `"radius"` also for the
+ * Radius plugin's models provider), its name (its first letter is the mark of a type with no logo; omitted: the
+ * built-in type's name), whether the mark is read out under that name, and its size.
+ */
+export type ProviderMarkProps = {
+	readonly providerType: string;
+	readonly name?: string;
+	/** Read out as an image named `name`; omitted, the mark is hidden from assistive tech (its name stands beside it). */
+	readonly labelled?: boolean;
+	/** A CSS length, its width and height; omitted, the place's `--provider-mark-size`, else the icon size. */
+	readonly size?: string;
+};
+
+/**
+ * A model provider's mark (`provider-marks.tsx`): its logo, single-colour in the text colour where it stands (models.dev's
+ * logos, vendored), Radius's symbol in the logo's four colours, OpenRouter's glyph in its grape (its cloud colourway on
+ * dark); for a type with no logo the first letter of its name, in the same box.
+ */
+export const ProviderMark = providersWeb.component<ProviderMarkProps>("provider-mark");
+
+/**
  * What `ModelCommands` takes: the choice its holder can change (`value`), the models (`undefined` while loading), and
  * how the holder takes a change (`onChange`, as the picker's: the composer's shows at once).
  */
