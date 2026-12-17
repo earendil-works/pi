@@ -24,7 +24,6 @@ import {
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useMemo } from "react";
 import { type Landing, useGlobalStage } from "./global-stage.tsx";
-import { markTypeOf } from "./mark-type.ts";
 import { messages } from "./messages.ts";
 import type { MapProps } from "./step-props.ts";
 import { modelName } from "./steps/defaults.tsx";
@@ -74,7 +73,6 @@ export function GlobalBox({ pi, step, track, placed, children }: GlobalBoxProps)
 							arrival={landing.kind === "landed" && landing.thing === thing.thing ? landing.arrival : "none"}
 							caption={captionOf(own, thing)}
 							key={thing.thing}
-							mark={markTypeOf(thing.kind)}
 							size={BOX_SQUARE}
 							thing={thing}
 						/>

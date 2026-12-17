@@ -1,15 +1,19 @@
 // The providers' marks (`provider-marks.tsx`, the `ProviderMark` token) on page stand-ins, drawn through the token as
-// other plugins draw it: a type with a logo draws it (hidden, its name beside it; read out under the built-in type's
-// name when labelled), every type of the approved set has one, Radius draws its four-colour symbol, and a type with no
-// logo draws the first letter of its name. A built-in kind's icon is its mark, the brain icon for a type with no logo.
+// other plugins draw it, by kind: a built-in kind with a logo draws it (hidden, its name beside it; read out under the
+// built-in name when labelled), every type of the approved set has one, a built-in kind with no logo and a compatible
+// endpoint draw the first letter of their name, and another plugin's kind draws the icon its plugin registered (the
+// Radius plugin's models provider: Radius's four-colour symbol). A built-in kind's icon is its mark, the brain icon
+// for a type with no logo.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName } from "@earendil-works/p4/v1";
+import { RadiusModels } from "@earendil-works/p4/v1/radius";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, NeurologyIcon, useComponent } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { builtInKindOf, CompatibleKind } from "../contract.ts";
 import { ProviderMark, type ProviderMarkProps } from "../contract.web.ts";
 import { ProviderMarkView, providerIcon } from "../provider-marks.tsx";
 
@@ -36,8 +40,12 @@ const WITH_LOGOS = [
 	"cloudflare-workers-ai",
 	"meta",
 	"vercel-ai-gateway",
-	"radius",
 ];
+
+/** Built-in provider type `providerType`'s kind. */
+function kindOf(providerType: string): KindName {
+	return builtInKindOf(providerType)!.name;
+}
 
 /** The marks of `marks`, each drawn through the token, as another plugin draws one. */
 function Marks({ marks }: { readonly marks: readonly ProviderMarkProps[] }) {
@@ -46,7 +54,7 @@ function Marks({ marks }: { readonly marks: readonly ProviderMarkProps[] }) {
 	return (
 		<>
 			{marks.map((props) => (
-				<Mark key={props.providerType} {...props} />
+				<Mark key={props.kind} {...props} />
 			))}
 		</>
 	);
@@ -57,12 +65,13 @@ describe("the provider marks", () => {
 	afterEach(() => page?.close(context));
 
 	/** The page with `marks` drawn, once they are. */
-	async function drawn(marks: readonly ProviderMarkProps[]): Promise<PageStandIns> {
+	async function drawn(marks: readonly ProviderMarkProps[], builtIns: readonly string[] = []): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
 				tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" },
 				as: { person: ids.person("anna"), name: "Anna", owner: true },
 				components: [componentOf(ProviderMark, ProviderMarkView)],
+				builtIns,
 			},
 			context,
 		);
@@ -72,7 +81,7 @@ describe("the provider marks", () => {
 	}
 
 	it("draws a type's logo, hidden beside its name, read out under the built-in name when labelled", async () => {
-		const shown = await drawn([{ providerType: "anthropic" }, { providerType: "mistral", labelled: true }]);
+		const shown = await drawn([{ kind: kindOf("anthropic") }, { kind: kindOf("mistral"), labelled: true }]);
 		const anthropic = document.querySelector('[data-provider-mark="anthropic"]');
 		assert.equal(anthropic?.tagName.toLowerCase(), "svg");
 		assert.equal(anthropic?.getAttribute("aria-hidden"), "true");
@@ -80,17 +89,27 @@ describe("the provider marks", () => {
 		assert.ok(shown.screen.getByRole("img", { name: "Mistral" }) !== null, "labelled: its built-in name");
 	});
 
-	it("has a logo for every type of the approved set, Radius in its four colours", async () => {
-		await drawn(WITH_LOGOS.map((providerType) => ({ providerType })));
+	it("has a logo for every type of the approved set", async () => {
+		await drawn(WITH_LOGOS.map((type) => ({ kind: kindOf(type) })));
 		for (const type of WITH_LOGOS)
 			assert.equal(document.querySelector(`[data-provider-mark="${type}"]`)?.tagName.toLowerCase(), "svg", type);
-		assert.equal(document.querySelectorAll('[data-provider-mark="radius"] path').length, 4);
 	});
 
-	it("draws the first letter of the name for a type with no logo", async () => {
-		await drawn([{ providerType: "acme-gateway", name: "acme" }, { providerType: "groq" }]);
-		assert.equal(document.querySelector('[data-provider-mark="acme-gateway"]')?.textContent, "A");
+	it("draws the first letter of the name for a built-in kind with no logo and a compatible endpoint", async () => {
+		await drawn([{ kind: CompatibleKind.name, name: "acme" }, { kind: kindOf("groq") }, { kind: kindOf("radius") }]);
+		assert.equal(document.querySelector(`[data-provider-mark="${CompatibleKind.name}"]`)?.textContent, "A");
 		assert.equal(document.querySelector('[data-provider-mark="groq"]')?.textContent, "G", "the built-in name's");
+		assert.equal(document.querySelector('[data-provider-mark="radius"]')?.textContent, "R", "no brand of another's");
+	});
+
+	it("draws another plugin's kind by the icon its plugin registered: Radius's symbol for its models", async () => {
+		await drawn([{ kind: RadiusModels.name }], ["things", "radius"]);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelectorAll(`[data-provider-mark="${RadiusModels.name}"] [data-radius-symbol] path`).length,
+				4,
+			),
+		);
 	});
 
 	it("gives a built-in kind its mark as its icon, the brain icon for a type with no logo", async () => {

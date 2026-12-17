@@ -15,7 +15,7 @@ import { Button } from "@earendil-works/elanor-react";
 import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import type { RadiusAccount } from "@earendil-works/p4/v1/radius";
+import { type RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	AddIcon,
@@ -45,7 +45,6 @@ import { useCraftWay } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { M, reducedMotion, rise, sink } from "./motion.ts";
 import { ProviderChoice, type SignedIn } from "./provider-choice.tsx";
-import { markTypeOf } from "./provider-mark.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
 import { type Steps, useScript } from "./script.ts";
 import { type Link, LinkWire, MapWires } from "./wires.tsx";
@@ -69,7 +68,7 @@ type Phase = "first" | "choose" | "landing" | "connected" | "restore";
 type ActKind = "choose" | "defaults" | "restore";
 
 /** The provider that landed in the slot, and how it came (flown in from its card, or appearing in place). */
-type Landed = { readonly thing: GlobalThing; readonly mark: string; readonly arrival: "flight" | "appear" };
+type Landed = { readonly thing: GlobalThing; readonly arrival: "flight" | "appear" };
 
 /** Everything the first run draws (each script step patches it). */
 type View = {
@@ -185,7 +184,6 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 				await step.commit({ phase: "landing" });
 				await step.wait(reducedMotion() ? 250 : M.signedHold);
 				const provider = await live.provider(step);
-				const mark = markTypeOf(provider.kind);
 				const slot = parts.slot();
 				if (slot === null) return;
 				const flies = !live.narrow.current && !reducedMotion() && signedIn.source !== null;
@@ -211,7 +209,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 					void sink(parts.act(), 300);
 					const receiving = setTimeout(() => setView((was) => ({ ...was, receiving: true })), 300);
 					try {
-						ghost = await flyMark(signedIn.source, landingBox(slot, mark));
+						ghost = await flyMark(signedIn.source, landingBox(slot, provider.kind));
 					} finally {
 						clearTimeout(receiving);
 					}
@@ -221,7 +219,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 				// under a mark in flight).
 				void swapCaption(step, { caption: "added" });
 				const lock: Partial<View> = {
-					landed: { thing: provider, mark, arrival: flies ? "flight" : "appear" },
+					landed: { thing: provider, arrival: flies ? "flight" : "appear" },
 					receiving: false,
 					ask: undefined,
 				};
@@ -320,7 +318,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 	const center: FloorCenter =
 		view.landed === undefined
 			? { kind: "slot", receiving: view.receiving }
-			: { kind: "provider", thing: view.landed.thing, mark: view.landed.mark, arrival: view.landed.arrival };
+			: { kind: "provider", thing: view.landed.thing, arrival: view.landed.arrival };
 	const active = new Set<ThingId>();
 	if (view.act === "defaults" && view.landed !== undefined) {
 		active.add(view.landed.thing.thing);
@@ -330,7 +328,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 		view.caption === "adding"
 			? { kind: "adding", named, others: view.others }
 			: view.caption === "added" && view.landed !== undefined
-				? { kind: "added", name: view.landed.thing.name, mark: view.landed.mark }
+				? { kind: "added", name: view.landed.thing.name, mark: view.landed.thing.kind }
 				: undefined;
 	return (
 		<div
@@ -385,7 +383,7 @@ export function FirstRun({ pi, things, providers, radius, entering }: FirstRunPr
 						pi={pi}
 						radius={radius}
 						defaults={defaults}
-						signedInRadius={view.landed?.mark === "radius"}
+						signedInRadius={view.landed?.thing.kind === RadiusModels.name}
 					/>
 				)}
 				{narrow ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}

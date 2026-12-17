@@ -6,10 +6,10 @@
 // makes its own models provider once the Pi is signed in (no Radius card without the Radius plugin's thing). `onSignedIn`
 // hands the flight its source, the card's mark.
 
-import type { IdOf, WorkspaceId } from "@earendil-works/p4/v1";
+import type { IdOf, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { type AttemptId, flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProviderV5 } from "@earendil-works/p4/v1/providers";
-import { RadiusAccount } from "@earendil-works/p4/v1/radius";
+import { RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
 import {
 	AddThing,
 	CheckIcon,
@@ -166,7 +166,7 @@ function RadiusCard({
 							</span>
 						</span>
 					}
-					mark={<Mark name={t("radius")} providerType="radius" />}
+					mark={<Mark kind={RadiusModels.name} name={t("radius")} />}
 					markRef={mark}
 					models={models}
 					name={t("radius")}
@@ -204,7 +204,7 @@ function BuiltInCard({
 					action={t("signInOpenRouter")}
 					description={undefined}
 					line={undefined}
-					mark={<Mark name={make.name} providerType="openrouter" />}
+					mark={<Mark kind={make.kind} name={make.name} />}
 					markRef={mark}
 					models={models}
 					name={make.name}
@@ -227,6 +227,7 @@ function useMade(pi: WorkspaceId, providerType: string, onSignedIn: (signedIn: S
 	const name = BUILT_IN_PROVIDERS.find((provider) => provider.providerType === providerType)?.name;
 	if (Kind === undefined || name === undefined) return undefined;
 	return {
+		kind: Kind.name,
 		flow: flowOf(Kind),
 		name,
 		run: (attempt: AttemptId, source: HTMLElement | null) =>
@@ -392,19 +393,19 @@ function CommonRow({
 	if (make === undefined) return null;
 	return (
 		<Press flow={make.flow} name={make.name} onDone={(attempt) => make.run(attempt, mark.current)}>
-			{(press) => <CommonRowFace markRef={mark} name={make.name} press={press} providerType={providerType} />}
+			{(press) => <CommonRowFace kind={make.kind} markRef={mark} name={make.name} press={press} />}
 		</Press>
 	);
 }
 
 /** A common provider's row in each state of its sign-in (see `CommonRow`). */
 function CommonRowFace({
-	providerType,
+	kind,
 	name,
 	press,
 	markRef,
 }: {
-	readonly providerType: string;
+	readonly kind: KindName;
 	readonly name: string;
 	readonly press: SignInPressState;
 	/** The mark itself, without its tile: what flies to the slot once signed in. */
@@ -418,7 +419,7 @@ function CommonRowFace({
 	const letter = (
 		<span aria-hidden="true" className={styles.letter}>
 			<span className={styles.rowMark} ref={markRef}>
-				<Mark name={name} providerType={providerType} />
+				<Mark kind={kind} name={name} />
 			</span>
 		</span>
 	);

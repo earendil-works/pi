@@ -4,8 +4,10 @@
 // to the slot's), its length following the distance. Opening an app: the page grows out of the tile (a surface clipped
 // to the tile, the clip widening to the whole view) while Home sinks.
 
+import type { KindName } from "@earendil-works/p4/v1";
 import styles from "./flight.module.css";
 import { EASE_IN_OUT, M, reducedMotion, sink } from "./motion.ts";
+import { type MarkShape, markShapeOf } from "./provider-mark.tsx";
 import type { SquareSize } from "./thing-square.tsx";
 
 /** A box on the screen, in CSS pixels. */
@@ -27,13 +29,13 @@ export function scrollerOf(element: Element): Element {
 }
 
 /**
- * Where provider type `mark`'s mark sits once landed in `slot`: centred, at its landed size in a square of `size` (none:
- * an unsized square's) (`flyMark`'s target).
+ * Where the mark of a provider thing of kind `kind` sits once landed in `slot`: centred, at its landed size in a square
+ * of `size` (none: an unsized square's) (`flyMark`'s target).
  */
-export function landingBox(slot: Element, mark: string, size?: SquareSize): Box {
+export function landingBox(slot: Element, kind: KindName, size?: SquareSize): Box {
 	const at = slot.getBoundingClientRect();
 	const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-	const landed = landedSize(mark, size);
+	const landed = landedSize(markShapeOf(kind), size);
 	const width = landed.width * rem;
 	const height = landed.height * rem;
 	return { left: at.left + at.width / 2 - width / 2, top: at.top + at.height / 2 - height / 2, width, height };
@@ -46,10 +48,13 @@ const OPENROUTER_ASPECT = 730 / 1024;
 const SIZED_MARK: Readonly<Record<SquareSize, number>> = { small: 1, medium: 1.375, large: 2 };
 
 /**
- * How large provider type `mark`'s mark is in its landed square of `size`, in rem (thing-square.module.css): a sized
+ * How large a mark of shape `mark` is in its landed square of `size`, in rem (thing-square.module.css): a sized
  * square's one mark size, an unsized square's per mark.
  */
-function landedSize(mark: string, size: SquareSize | undefined): { readonly width: number; readonly height: number } {
+function landedSize(
+	mark: MarkShape,
+	size: SquareSize | undefined,
+): { readonly width: number; readonly height: number } {
 	const unsized = mark === "radius" ? 1.75 : mark === "openrouter" ? 2 : 1.375;
 	const width = size === undefined ? unsized : SIZED_MARK[size];
 	return { width, height: mark === "openrouter" ? width * OPENROUTER_ASPECT : width };

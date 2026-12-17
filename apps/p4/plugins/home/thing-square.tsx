@@ -13,7 +13,7 @@ import { AddIcon, CheckIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { type CSSProperties, type KeyboardEvent, type LiHTMLAttributes, type ReactNode, type Ref, useId } from "react";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
-import { Mark } from "./provider-mark.tsx";
+import { Mark, markShapeOf } from "./provider-mark.tsx";
 import styles from "./thing-square.module.css";
 
 /**
@@ -231,12 +231,11 @@ export function SlotSquare({ label, receiving, slotRef, size }: SlotSquareProps)
 export type ProviderArrival = "none" | "flight" | "appear";
 
 /**
- * What a provider's square takes: the provider, its provider type (`markTypeOf`), its ring, arrival and press, and as
+ * What a provider's square takes: the provider (its kind gives its mark), its ring, arrival and press, and as
  * `ThingSquare`'s its face's `view-transition-name` (`morph`), its caption and its size.
  */
 export type ProviderSquareProps = {
 	readonly thing: GlobalThing;
-	readonly mark: string;
 	readonly active: boolean;
 	readonly arrival: ProviderArrival;
 	readonly onOpen?: () => void;
@@ -246,7 +245,7 @@ export type ProviderSquareProps = {
 };
 
 /** A model provider's square: its own mark on the canvas, arriving as `arrival` says. */
-export function ProviderSquare({ thing, mark, active, arrival, onOpen, morph, caption, size }: ProviderSquareProps) {
+export function ProviderSquare({ thing, active, arrival, onOpen, morph, caption, size }: ProviderSquareProps) {
 	return (
 		<Cell
 			caption={caption}
@@ -255,7 +254,7 @@ export function ProviderSquare({ thing, mark, active, arrival, onOpen, morph, ca
 				"data-active": active ? "" : undefined,
 				"data-arrival": arrival,
 				"data-light": "lit",
-				"data-mark": mark,
+				"data-mark": markShapeOf(thing.kind),
 			}}
 			press={{
 				"aria-label": thing.name,
@@ -274,7 +273,7 @@ export function ProviderSquare({ thing, mark, active, arrival, onOpen, morph, ca
 				data-face=""
 				style={morph === undefined ? undefined : { viewTransitionName: morph }}
 			>
-				<Mark name={thing.name} providerType={mark} />
+				<Mark kind={thing.kind} name={thing.name} />
 			</span>
 		</Cell>
 	);

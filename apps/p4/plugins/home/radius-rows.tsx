@@ -7,7 +7,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
-import { RadiusAccount } from "@earendil-works/p4/v1/radius";
+import { RadiusAccount, RadiusModels } from "@earendil-works/p4/v1/radius";
 import {
 	ChevronRightIcon,
 	CloudIcon,
@@ -63,7 +63,7 @@ export function RadiusRows({ pi, place }: { readonly pi: WorkspaceId; readonly p
 		<section aria-labelledby="home-radius-label" className={styles.group} data-home-radius={place}>
 			<div className={styles.head}>
 				<span aria-hidden="true" className={styles.mark}>
-					<Mark name={t("radius")} providerType="radius" />
+					<Mark kind={RadiusModels.name} name={t("radius")} />
 				</span>
 				<h3 className={styles.label} id="home-radius-label">
 					{place === "back" ? t("radius") : t("alsoWithRadius")}

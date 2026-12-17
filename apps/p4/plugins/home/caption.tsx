@@ -3,7 +3,7 @@
 // either marks both in blue); once one landed, what was added and that everything below inherits it. Each line has a
 // swatch: the slot's, a thing's, or the provider's mark. The caption is a polite live region, so each change is read.
 
-import type { ThingId } from "@earendil-works/p4/v1";
+import type { KindName, ThingId } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { Fragment, type Ref } from "react";
 import styles from "./caption.module.css";
@@ -14,7 +14,7 @@ import { Mark } from "./provider-mark.tsx";
 /** What the caption says (see the file's head); `others` hides the second line until its moment. */
 export type CaptionLine =
 	| { readonly kind: "adding"; readonly named: readonly GlobalThing[]; readonly others: boolean }
-	| { readonly kind: "added"; readonly name: string; readonly mark: string };
+	| { readonly kind: "added"; readonly name: string; readonly mark: KindName };
 
 /** What the caption takes (see `Caption`). */
 export type CaptionProps = {
@@ -73,7 +73,7 @@ export function Caption({ line, hot, onHot, captionRef, othersRef }: CaptionProp
 			) : (
 				<div className={styles.key}>
 					<span aria-hidden="true" className={styles.markKey}>
-						<Mark name={line.name} providerType={line.mark} />
+						<Mark kind={line.mark} name={line.name} />
 					</span>
 					<p>
 						{t("addedLead")} <b>{line.name}</b>

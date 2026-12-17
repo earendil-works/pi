@@ -1,49 +1,32 @@
-// The model providers' marks (`ProviderMark`, contract.web.ts): a logo from `provider-logos.ts` (models.dev's, MIT, in
-// the text colour), Radius's symbol (elanor.earendil.com/brand, the page's four logo tokens), OpenRouter's glyph (its
-// brand page's `glyph-grape.svg`, its cloud colourway on dark), else the first letter of the provider's name in the
-// same box. Sized by `size`, else by the place's `--provider-mark-size`. Each built-in kind's icon (`providerIcon`,
-// web.tsx) is its mark at the icon size, so the add sheet, the make sheet, the provider's page and Global's lists show
-// it; a type with no logo keeps the model providers' brain icon there.
+// The model providers' marks (`ProviderMark`, contract.web.ts), by the provider thing's kind: a built-in kind's logo
+// from `provider-logos.ts` (models.dev's, MIT, in the text colour) or OpenRouter's glyph (its brand page's
+// `glyph-grape.svg`, its cloud colourway on dark); another plugin's kind its own icon (as its plugin registered it: no
+// plugin draws another's brand, Radius's symbol is the Radius plugin's); else the first letter of the provider's name
+// in the same box. Sized by `size`, else by the place's `--provider-mark-size`. Each built-in kind's icon
+// (`providerIcon`, web.tsx) is its mark at the icon size, so the add sheet, the make sheet, the provider's page and
+// Global's lists show it; a type with no logo keeps the model providers' brain icon there.
 
-import { NeurologyIcon } from "@earendil-works/p4/v1/web";
+import type { KindName } from "@earendil-works/p4/v1";
+import { NeurologyIcon, useKindIcon } from "@earendil-works/p4/v1/web";
 import type { ComponentType, CSSProperties } from "react";
+import { BUILT_IN_MODEL_PROVIDERS, builtInKindOf, CompatibleKind } from "./contract.ts";
 import type { ProviderMarkProps } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { LOGOS } from "./provider-logos.ts";
 import styles from "./provider-marks.module.css";
 
-/** The mark of provider type `providerType` (see the file's head). */
-export function ProviderMarkView({ providerType, name, labelled, size }: ProviderMarkProps) {
-	const named = name ?? BUILT_IN_PROVIDERS.find((provider) => provider.providerType === providerType)?.name;
+/** The mark of a provider thing of kind `kind` (see the file's head). */
+export function ProviderMarkView({ kind, name, labelled, size }: ProviderMarkProps) {
+	const iconOf = useKindIcon();
+	const builtIn = BUILT_IN_OF_KIND.get(kind);
+	const named = name ?? builtIn?.name;
 	// Read out only when asked and named; else hidden, its name beside it.
 	const label = labelled === true ? named : undefined;
 	const shared = {
-		"data-provider-mark": providerType,
+		"data-provider-mark": builtIn?.providerType ?? kind,
 		style: size === undefined ? undefined : ({ "--provider-mark-size": size } as CSSProperties),
 	};
-	if (providerType === "radius")
-		return (
-			<svg
-				{...shared}
-				aria-hidden={label === undefined}
-				aria-label={label}
-				className={styles.mark}
-				role="img"
-				viewBox="0 0 560 560"
-			>
-				<path
-					className={styles.yellow}
-					d="M560 461.005L461.005 560L333.019 432.014C372.288 406.005 406.005 372.288 432.014 333.019L560 461.005Z"
-				/>
-				<path className={styles.blue} d="M140 560H0V140H140V560Z" />
-				<path className={styles.coral} d="M560 0V140H140V0H560Z" />
-				<path
-					className={styles.cyan}
-					d="M490 140C490 333.3 333.3 490 140 490V350C255.98 350 350 255.98 350 140H490Z"
-				/>
-			</svg>
-		);
-	if (providerType === "openrouter")
+	if (builtIn?.providerType === "openrouter")
 		return (
 			<svg
 				{...shared}
@@ -59,7 +42,7 @@ export function ProviderMarkView({ providerType, name, labelled, size }: Provide
 				/>
 			</svg>
 		);
-	const logo = LOGOS[providerType];
+	const logo = builtIn === undefined ? undefined : LOGOS[builtIn.providerType];
 	if (logo !== undefined)
 		return (
 			<svg
@@ -75,6 +58,20 @@ export function ProviderMarkView({ providerType, name, labelled, size }: Provide
 				))}
 			</svg>
 		);
+	if (builtIn === undefined && kind !== CompatibleKind.name) {
+		const Icon = iconOf(kind);
+		return (
+			<span
+				{...shared}
+				aria-hidden={label === undefined}
+				aria-label={label}
+				className={`${styles.mark} ${styles.icon}`}
+				role="img"
+			>
+				<Icon />
+			</span>
+		);
+	}
 	return (
 		<span
 			{...shared}
@@ -83,19 +80,24 @@ export function ProviderMarkView({ providerType, name, labelled, size }: Provide
 			className={`${styles.mark} ${styles.letter}`}
 			role="img"
 		>
-			{(named ?? providerType).slice(0, 1).toUpperCase()}
+			{(named ?? kind).slice(0, 1).toUpperCase()}
 		</span>
 	);
 }
+
+/** Each built-in kind's entry of `BUILT_IN_PROVIDERS`, by the kind's name. */
+const BUILT_IN_OF_KIND: ReadonlyMap<KindName, (typeof BUILT_IN_PROVIDERS)[number]> = new Map(
+	BUILT_IN_MODEL_PROVIDERS.map((Kind, at) => [Kind.name, BUILT_IN_PROVIDERS[at]!]),
+);
 
 /**
  * Built-in provider type `providerType`'s kind icon: its mark at the icon size (where the place sizes its icons, at
  * theirs), the brain icon for a type with no logo. Made once per kind, as the facet registers its page.
  */
 export function providerIcon(providerType: string): ComponentType {
-	if (providerType !== "radius" && providerType !== "openrouter" && LOGOS[providerType] === undefined)
-		return NeurologyIcon;
-	const Icon = () => <ProviderMarkView providerType={providerType} />;
+	const kind = builtInKindOf(providerType)?.name;
+	if (kind === undefined || (providerType !== "openrouter" && LOGOS[providerType] === undefined)) return NeurologyIcon;
+	const Icon = () => <ProviderMarkView kind={kind} />;
 	Icon.displayName = `ProviderIcon(${providerType})`;
 	return Icon;
 }

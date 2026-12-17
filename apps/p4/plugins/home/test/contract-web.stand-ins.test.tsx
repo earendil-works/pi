@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type KindName, type ThingId } from "@earendil-works/p4/v1";
+import { RadiusModels } from "@earendil-works/p4/v1/radius";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { AddIcon, SettingsIcon, useComponent } from "@earendil-works/p4/v1/web";
@@ -47,7 +48,7 @@ const DEFAULTS = thing("t-defaults", "pi.sessions.defaults", "Session defaults")
 const BACKUP = thing("t-backup", "pi.backup.backup", "Backup", "Not set up");
 const TOOLS = thing("t-tools", "pi.tools.coding-tools", "Coding tools");
 const SKILLS = thing("t-skills", "pi.prompt.skills", "Skills");
-const OPENROUTER = thing("t-openrouter", "pi.providers.model-provider", "OpenRouter");
+const OPENROUTER = thing("t-openrouter", "pi.providers.openrouter", "OpenRouter");
 
 /** A mark's flight from `source` into `slot` through the token, counting its landings. */
 function Flying({
@@ -61,7 +62,7 @@ function Flying({
 }) {
 	const Fly = useComponent(MarkFlight);
 	if (Fly === undefined) return null;
-	return <Fly mark="radius" onLanded={() => count.n++} size="large" slot={slot} source={source} />;
+	return <Fly kind={RadiusModels.name} onLanded={() => count.n++} size="large" slot={slot} source={source} />;
 }
 
 /** Global's things as a group, drawn through the tokens. */
@@ -76,7 +77,7 @@ function Group() {
 			<Square active hot={false} light={LIT} onOpen={() => {}} thing={DEFAULTS} />
 			<Square active={false} hot={false} light={LIT} thing={BACKUP} />
 			<Slot label="A model provider" receiving={false} />
-			<Provider active={false} arrival="none" mark="openrouter" morph="provider-morph" thing={OPENROUTER} />
+			<Provider active={false} arrival="none" morph="provider-morph" thing={OPENROUTER} />
 			<Square active={false} hot={false} light={LIT} morph="tools-morph" thing={TOOLS} tone="copy" />
 			<Square active={false} hot={false} light={LIT} thing={SKILLS} tone="disabled" />
 		</Squares>
@@ -104,7 +105,7 @@ function Captioned() {
 				thing={DEFAULTS}
 			/>
 			<Square active={false} caption={{ title: "Backup", line: "Off" }} hot={false} light={LIT} thing={BACKUP} />
-			<Provider active arrival="none" mark="openrouter" size="small" thing={OPENROUTER} />
+			<Provider active arrival="none" size="small" thing={OPENROUTER} />
 		</Squares>
 	);
 }
@@ -280,10 +281,10 @@ describe("Home's page contract", () => {
 		document.documentElement.style.fontSize = "16px";
 		const slot = document.createElement("li");
 		const rem = 16;
-		assert.equal(landingBox(slot, "anthropic", "large").width, 2 * rem);
-		assert.equal(landingBox(slot, "radius", "small").width, rem);
-		assert.equal(landingBox(slot, "radius").width, 1.75 * rem, "unsized: the mark's own");
-		assert.equal(landingBox(slot, "openrouter", "large").height, 2 * rem * (730 / 1024));
+		assert.equal(landingBox(slot, "pi.providers.anthropic" as KindName, "large").width, 2 * rem);
+		assert.equal(landingBox(slot, RadiusModels.name, "small").width, rem);
+		assert.equal(landingBox(slot, RadiusModels.name).width, 1.75 * rem, "unsized: the mark's own");
+		assert.equal(landingBox(slot, OPENROUTER.kind, "large").height, 2 * rem * (730 / 1024));
 	});
 
 	it("flies a mark once into its slot, calls onLanded once, and takes its copy away once unmounted", async () => {

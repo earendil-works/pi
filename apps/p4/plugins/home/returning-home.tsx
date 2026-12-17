@@ -48,7 +48,7 @@ import type { GlobalThing } from "./global-things.ts";
 import { useCraftWay, useWelcomeParts } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { M, reducedMotion, rise, sink } from "./motion.ts";
-import { Mark, markTypeOf } from "./provider-mark.tsx";
+import { Mark } from "./provider-mark.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
 import styles from "./returning-home.module.css";
 import { SquareGroup } from "./square-group.tsx";
@@ -118,7 +118,6 @@ export function ReturningHome({ pi, things, providers, radius }: ReturningHomePr
 									active={activeId === thing.thing}
 									arrival="none"
 									key={thing.thing}
-									mark={markTypeOf(thing.kind)}
 									onOpen={() => setAct(MODELS_ACT)}
 									thing={thing}
 								/>
@@ -365,7 +364,7 @@ function ModelsRows({
 				{providers.map((provider) => (
 					<div className={rows.row} data-home-provider={provider.thing} key={provider.thing}>
 						<span aria-hidden="true" className={rows.mark} data-brand="">
-							<Mark name={provider.name} providerType={markTypeOf(provider.kind)} />
+							<Mark kind={provider.kind} name={provider.name} />
 						</span>
 						<span className={rows.key}>{provider.name}</span>
 						<span className={rows.value}>{t("modelsCount", countOf(models, provider.thing))}</span>

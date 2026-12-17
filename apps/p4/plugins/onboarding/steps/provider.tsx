@@ -29,7 +29,6 @@ import { ProviderMark, useSessionModels } from "@earendil-works/p4/v1/web/provid
 import { useCallback, useEffect, useState } from "react";
 import { Bolded } from "../bolded.tsx";
 import { type Flight, type Landing, NO_LANDING, type Stage, useGlobalStage } from "../global-stage.tsx";
-import { markTypeOf } from "../mark-type.ts";
 import { messages } from "../messages.ts";
 import { FADE_MS, reducedMotion, SIGNED_HOLD_MS } from "../motion.ts";
 import type { StepProps } from "../step-props.ts";
@@ -191,7 +190,7 @@ function MarkLanding({
 	if (Fly === undefined) return null;
 	return (
 		<Fly
-			mark={markTypeOf(provider.kind)}
+			kind={provider.kind}
 			onLanded={() => still(() => ({ kind: "landed", thing: provider.thing, arrival: "flight" }))}
 			size={BOX_SQUARE}
 			slot={flight.slot}
@@ -229,7 +228,7 @@ function Connected({
 						key={provider.thing}
 						label={
 							<span className={styles.provider}>
-								<ProviderMark name={provider.name} providerType={markTypeOf(provider.kind)} />
+								<ProviderMark kind={provider.kind} name={provider.name} />
 								{provider.name}
 							</span>
 						}

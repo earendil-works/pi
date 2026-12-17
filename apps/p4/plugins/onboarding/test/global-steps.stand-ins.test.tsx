@@ -179,8 +179,8 @@ function LocationStandIn(props: LocationPickerProps) {
 const DEVICE = ids.thing("device", ThisDevice);
 
 /** A provider's mark. */
-function MarkStandIn({ providerType }: ProviderMarkProps) {
-	return <i data-provider-mark={providerType} />;
+function MarkStandIn({ kind }: ProviderMarkProps) {
+	return <i data-provider-mark={kind} />;
 }
 
 /** The moves a step made: Next's count, the tracks chosen. */

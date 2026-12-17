@@ -1,6 +1,6 @@
-// Home's provider marks (`provider-mark.tsx`) on page stand-ins: the providers plugin's `ProviderMark` where it is on
-// the page, else the first letter of the provider's name; a provider thing's kind names its type (a built-in kind's,
-// Radius's models provider as Radius, any other kind its own name).
+// Home's provider marks (`provider-mark.tsx`) on page stand-ins: the providers plugin's `ProviderMark` for the provider
+// thing's kind where it is on the page, else the first letter of the provider's name; how Home sizes a kind's mark
+// (Radius's models provider and OpenRouter by their own sizes, any other kind alike).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -12,12 +12,14 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/p
 import { componentOf } from "@earendil-works/p4/v1/web";
 import { ProviderMark, type ProviderMarkProps } from "@earendil-works/p4/v1/web/providers";
 import { waitFor } from "@testing-library/dom";
-import { Mark, markTypeOf } from "../provider-mark.tsx";
+import { Mark, markShapeOf } from "../provider-mark.tsx";
 
-/** A stand-in for the providers plugin's mark: its type and name, as data. */
-function StandInMark({ providerType, name }: ProviderMarkProps) {
-	return <span data-stand-in-mark={providerType}>{name}</span>;
+/** A stand-in for the providers plugin's mark: its kind and name, as data. */
+function StandInMark({ kind, name }: ProviderMarkProps) {
+	return <span data-stand-in-mark={kind}>{name}</span>;
 }
+
+const ANTHROPIC = builtInKindOf("anthropic")!.name;
 
 describe("home's provider marks", () => {
 	let page: PageStandIns | undefined;
@@ -36,23 +38,24 @@ describe("home's provider marks", () => {
 		return page;
 	}
 
-	it("draws the providers plugin's mark for the type", async () => {
+	it("draws the providers plugin's mark for the kind", async () => {
 		const shown = await open(true);
-		shown.render(<Mark name="Anthropic" providerType="anthropic" />);
+		shown.render(<Mark kind={ANTHROPIC} name="Anthropic" />);
 		await waitFor(() =>
-			assert.equal(document.querySelector('[data-stand-in-mark="anthropic"]')?.textContent, "Anthropic"),
+			assert.equal(document.querySelector(`[data-stand-in-mark="${ANTHROPIC}"]`)?.textContent, "Anthropic"),
 		);
 	});
 
 	it("draws the name's first letter while the providers plugin's mark is absent", async () => {
 		const shown = await open(false);
-		shown.render(<Mark name="deepSeek" providerType="deepseek" />);
+		shown.render(<Mark kind={builtInKindOf("deepseek")!.name} name="deepSeek" />);
 		await waitFor(() => assert.equal(shown.screen.getByText("D").getAttribute("aria-hidden"), "true"));
 	});
 
-	it("names a provider thing's type by its kind", () => {
-		assert.equal(markTypeOf(builtInKindOf("openai-codex")!.name), "openai-codex");
-		assert.equal(markTypeOf(RadiusModels.name), "radius");
-		assert.equal(markTypeOf("acme.endpoint" as KindName), "acme.endpoint");
+	it("sizes Radius's and OpenRouter's marks by their own, any other kind's alike", () => {
+		assert.equal(markShapeOf(RadiusModels.name), "radius");
+		assert.equal(markShapeOf(builtInKindOf("openrouter")!.name), "openrouter");
+		assert.equal(markShapeOf(ANTHROPIC), "logo");
+		assert.equal(markShapeOf("acme.endpoint" as KindName), "logo");
 	});
 });

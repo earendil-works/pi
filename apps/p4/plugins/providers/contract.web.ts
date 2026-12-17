@@ -4,7 +4,7 @@
 // hold's states, so a reader says a refusal or a failure instead of waiting for good. `firstOffered` is the one rule for
 // the model a new session uses while Session defaults name none.
 
-import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import {
 	type CommandResult,
@@ -93,12 +93,12 @@ export type ModelPickerHandle = {
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
 /**
- * What `ProviderMark` takes: the provider's type (pi's, a built-in kind's `providerType`; `"radius"` also for the
- * Radius plugin's models provider), its name (its first letter is the mark of a type with no logo; omitted: the
- * built-in type's name), whether the mark is read out under that name, and its size.
+ * What `ProviderMark` takes: the provider thing's kind (whose mark it draws), its name (its first letter is the mark of a
+ * kind with no logo or icon of its own; omitted: the built-in kind's name), whether the mark is read out under that
+ * name, and its size.
  */
 export type ProviderMarkProps = {
-	readonly providerType: string;
+	readonly kind: KindName;
 	readonly name?: string;
 	/** Read out as an image named `name`; omitted, the mark is hidden from assistive tech (its name stands beside it). */
 	readonly labelled?: boolean;
@@ -107,9 +107,10 @@ export type ProviderMarkProps = {
 };
 
 /**
- * A model provider's mark (`provider-marks.tsx`): its logo, single-colour in the text colour where it stands (models.dev's
- * logos, vendored), Radius's symbol in the logo's four colours, OpenRouter's glyph in its grape (its cloud colourway on
- * dark); for a type with no logo the first letter of its name, in the same box.
+ * A model provider's mark by its kind (`provider-marks.tsx`): a built-in kind's logo, single-colour in the text colour
+ * where it stands (models.dev's logos, vendored), OpenRouter's glyph in its grape (its cloud colourway on dark); another
+ * plugin's kind the icon its plugin registered for it (the Radius plugin's models provider: Radius's symbol); else the
+ * first letter of its name, in the same box.
  */
 export const ProviderMark = providersWeb.component<ProviderMarkProps>("provider-mark");
 

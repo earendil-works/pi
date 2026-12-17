@@ -19,8 +19,6 @@ export type FloorCenter =
 	| {
 			readonly kind: "provider";
 			readonly thing: GlobalThing;
-			/** Its provider type (`markTypeOf`). */
-			readonly mark: string;
 			readonly arrival: ProviderArrival;
 	  };
 
@@ -59,7 +57,6 @@ export function Floor({ things, center, stage, named, hot, onHot, active, slotLa
 							active={active.has(center.thing.thing)}
 							arrival={center.arrival}
 							key="slot"
-							mark={center.mark}
 							thing={center.thing}
 						/>
 					);
