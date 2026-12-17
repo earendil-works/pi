@@ -243,7 +243,10 @@ describe("subagents on the page, on stand-ins", () => {
 		const { page, conversations, subagent, agent } = await opened(host, DESKTOP);
 		const first = await subagent("helper");
 		/** A call of the subagent tool, its result keeping the conversation it resolved, as the tool writes it. */
-		const call = (args: Record<string, unknown>, conversation: ConversationKey) =>
+		const call = (
+			args: { action: "spawn"; name: string; task: string } | { action: "send"; to: string; message: string },
+			conversation: ConversationKey,
+		) =>
 			conversations.writes.call(
 				{
 					tool: SUBAGENT_TOOL,
@@ -367,7 +370,7 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		await present(`${host.root} [data-composer]`);
 		const reviewer = await subagent("reviewer");
 		const files = "pi.files.pane";
-		/** Whether Files is open in the area shown (its chip in the strip). */
+		/** Whether Files is open in the area shown (its tab in the strip). */
 		const open = () => document.querySelector(`[data-coding-chip="side:${files}"]`) !== null;
 		await present("[data-coding-add]");
 		// Main's area: Files open over its transcript, from the strip's "+".
@@ -384,7 +387,7 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		await waitFor(() =>
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}/~side/pi.files.pane`), "Files in the subagent's area"),
 		);
-		assert.deepEqual(movesSince(moves), ["push"], "one step");
+		assert.deepEqual(movesSince(moves), ["push", "traverse", "push"], "the + sheet closes, then one step");
 		// Back: its transcript, its Files still open in its area; Main in the list: main's area as it was, Files open there.
 		page.back();
 		await waitFor(() => assert.ok(open(), "its transcript, its Files still open in its area"));

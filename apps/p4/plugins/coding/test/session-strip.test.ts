@@ -1,8 +1,9 @@
 // A session's area on a phone (`session-strip.tsx`; target §20 "The session frame"), from documents made in Deploy fix and
-// the cards of `test/plugins/coding-side`, in a browser: many views stay readable (each chip at least 88 px) in a row
-// that scrolls between Chat and the "+" with Things · N, all pinned, the shown chip scrolled into view as it changes,
-// and a view opened unseen scrolled into view with its dot; the transcript hidden by the stylesheet while a view shows,
-// shown again with Chat. The strip's steps, chips and history moves on page stand-ins:
+// the cards of `test/plugins/coding-side`, in a browser: tabs scroll between pinned Chat and the two
+// opening buttons. Chat and the start composer use the column's inset alone; documents keep the screen inset.
+// At 320 px a clipped tab never leaves a stray close button next to Chat. The shown tab and a new
+// unseen one scroll into view, and the transcript hides while a view shows. A double tap never closes a newly selected
+// tab, and a frame sharing the screen with a second frame can still close its tab. Steps and history on stand-ins:
 // `session-strip.stand-ins.test.tsx` (ERNDL-1768). Shots at 400 px, with 1, 3 and 8 open views. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -10,6 +11,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import {
 	address,
@@ -20,13 +22,100 @@ import {
 	visible,
 	writeCall,
 } from "../../../test/coding-area.ts";
-import { at } from "../../../test/page-tools.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
+import { at, pathTo, press } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 
 /** The transcript's pane id. */
 const CHAT = "transcript";
 
 describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
-	it("keeps many views readable in a row that scrolls between Chat and Things · N, the shown chip and a new unseen one scrolled into view", async () => {
+	it("leaves Chat and the start composer to the transcript column, keeping the inset on other views", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			const checkSides = async (selector: string, inset: number) => {
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().width > 0`,
+				);
+				const { x, width } = await browser.box(selector);
+				assert.deepEqual([x, PHONE.width - x - width], [inset, inset], selector);
+			};
+			await w.page.open("/?app=pi.coding.app");
+			await checkSides("[data-coding-start] [data-composer-field]", 12);
+			const doc = await makeDocument(w, "Release notes");
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await checkSides("[data-coding-strip]", 0);
+			await checkSides("[data-transcript-spacer='top']", 12);
+			await checkSides("[data-coding-session] [data-composer-field]", 12);
+			await press(w, "[data-coding-recall]");
+			await press(w, `[data-coding-recall-item='${doc}']`);
+			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 16);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("does not slide a close button under the second tap when switching tabs", async () => {
+		const { w, deployFix } = await areaWorld(PHONE);
+		try {
+			const { page } = w;
+			const { browser } = page;
+			const first = await makeDocument(w, "Release notes");
+			const more = await makeDocument(w, "More");
+			await page.open(address(deployFix, ["~thing", first]));
+			await press(w, "[data-coding-recall]");
+			await press(w, `[data-coding-recall-item='${more}']`);
+			await at(page, address(deployFix, ["~thing", more]));
+			await browser.click(`[data-coding-chip='${thingPane(first)}'] [role=tab]`);
+			await at(page, address(deployFix, ["~thing", first]));
+			const tab = `[data-coding-chip='${thingPane(more)}']`;
+			await browser.settled(tab);
+			const box = await browser.box(tab);
+			const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			for (let tap = 0; tap < 2; tap++) {
+				await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+				await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				if (tap === 0) await at(page, address(deployFix, ["~thing", more]));
+			}
+			assert.deepEqual(await browser.box(tab), box, "the tab stayed put");
+			assert.equal(await visible(page, `${tab} [data-coding-chip-close]`), true, "More is still selected");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("keeps × reachable with both actions in a frame sharing the phone with another frame", async () => {
+		const w = await codingWorld(PHONE, "light", "owner", ["test/plugins/coding-frame-probe"]);
+		try {
+			await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: w.p3, name: "Second", input: {}, by: BY },
+					ctx,
+				),
+			);
+			const first = await makeDocument(w, "Release notes");
+			await makeDocument(w, "More");
+			await w.page.open(pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app"));
+			const frame = `[data-coding-session='${w.deployFix}']`;
+			await press(w, `${frame} [data-coding-recall]`);
+			await press(w, `[data-coding-recall-item='${first}']`);
+			const { browser } = w.page;
+			const close = `${frame} [data-coding-chip-close]`;
+			await browser.settled(close);
+			assert.equal(await visible(w.page, `${frame} [data-coding-add]`), true);
+			assert.equal(await visible(w.page, `${frame} [data-coding-recall]`), true);
+			await browser.click(close);
+			await browser.wait(`document.querySelector("${frame} [data-coding-chip='${CHAT}'][data-active]") !== null`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("keeps many views readable between Chat and the opening buttons, scrolling the shown and unseen tabs into view", async () => {
 		const { w, deployFix } = await areaWorld(PHONE);
 		try {
 			const { page } = w;
@@ -57,15 +146,28 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.equal(widths.length, 8);
 			assert.ok(
-				widths.every((width) => width >= 88),
-				`chips keep their min width: ${widths.join(", ")}`,
+				widths.every((width) => width >= 104),
+				`tabs keep their min width: ${widths.join(", ")}`,
 			);
-			assert.equal(await page.browser.evaluate(inView(thingPane(things[7]!))), true, "the shown chip is in view");
+			assert.equal(await page.browser.evaluate(inView(thingPane(things[7]!))), true, "the shown tab is in view");
 			assert.equal(await page.browser.evaluate(inView(CHAT)), true, "Chat pinned");
-			assert.equal(await visible(page, "[data-coding-strip] [data-coding-things]"), true, "Things · N pinned");
+			assert.equal(await visible(page, "[data-coding-strip] [data-coding-recall]"), true, "Layers pinned");
 			assert.equal(await visible(page, "[data-coding-strip] [data-coding-add]"), true, "the + pinned");
 			assert.equal(await visible(page, "[data-coding-area] [data-composer]"), false, "the transcript hidden");
-			// The shown view changes to the first one, out of sight at the row's start: its chip scrolls into view.
+			// A narrower viewport still fits the whole tab and its close button alongside the pinned controls.
+			await page.browser.size({ ...PHONE, width: 320 });
+			await page.browser.wait(inView(thingPane(things[7]!)));
+			for (const selector of [
+				"[data-coding-chip='transcript'] [role=tab]",
+				"[data-coding-chip][data-active] [role=tab]",
+				"[data-coding-chip-close]",
+				"[data-coding-add]",
+				"[data-coding-recall]",
+			]) {
+				const { width, height } = await page.browser.box(selector);
+				assert.ok(width >= 48 && height >= 48, `${selector}: ${width} × ${height}`);
+			}
+			// The shown view changes to the first one, out of sight at the row's start.
 			await page.browser.evaluate(
 				`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", things[0]!]))})`,
 			);
@@ -73,7 +175,17 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-coding-chip='${thingPane(things[0]!)}'][data-active]") !== null`,
 			);
 			await page.browser.wait(inView(thingPane(things[0]!)));
-			// The agent opens a ninth unseen from Chat: its chip scrolls into view with its dot.
+			// Scroll the title away but leave the space for its × in view. It must not be a close target.
+			await page.browser.evaluate(`(() => {
+				const row = document.querySelector("[data-coding-strip-views]");
+				const tab = row.querySelector("[data-active]");
+				row.scrollLeft = tab.getBoundingClientRect().width - 40;
+			})()`);
+			await page.browser.wait(
+				`!document.querySelector("[data-coding-chip-close]")?.checkVisibility({ visibilityProperty: true })`,
+			);
+			await page.browser.size(PHONE);
+			// The agent opens a ninth unseen from Chat: its tab scrolls into view with its dot.
 			await writeCall(w, "thing_open", things[8]!);
 			await page.browser.click(`[data-coding-chip='${CHAT}'] button[role='tab']`);
 			await at(page, address(deployFix));
@@ -86,6 +198,14 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(inView(thingPane(things[8]!)));
 			await page.browser.settled("[data-coding-strip]");
 			await page.browser.screenshot(join(SHOTS, "session-strip-400-9-unseen.png"));
+			// A finger on the tabs moves only the row, not the pinned buttons or the selected view.
+			const row = await page.browser.box("[data-coding-strip-views]");
+			const y = row.y + row.height / 2;
+			await page.browser.swipe(row.x + 24, y, row.x + row.width - 24, y);
+			await page.browser.wait(`!(${inView(thingPane(things[8]!))})`);
+			assert.deepEqual(await page.browser.box("[data-coding-strip-views]"), row, "pinned controls stayed put");
+			assert.equal(await page.browser.evaluate(inView(CHAT)), true);
+			await at(page, address(deployFix));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -93,11 +213,11 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-/** An expression: whether the chip of `pane` lies wholly inside the strip's visible box, past the views' fading edges. */
+/** Whether the whole tab fits inside the scroller (Chat: inside the strip). */
 function inView(pane: string): string {
 	return `(() => {
 		const chip = document.querySelector("[data-coding-chip='${pane}']")?.getBoundingClientRect();
-		const row = document.querySelector("[data-coding-strip]").getBoundingClientRect();
+		const row = document.querySelector("${pane === CHAT ? "[data-coding-strip]" : "[data-coding-strip-views]"}").getBoundingClientRect();
 		return chip !== undefined && chip.left >= row.left - 1 && chip.right <= row.right + 1;
 	})()`;
 }

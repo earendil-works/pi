@@ -174,8 +174,10 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view
-  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
-  Back from a view landing on Chat (target §20, "The session's area"). The area hands the grid its whole stored tree
+  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of tabs,
+  Back from a view landing on Chat (target §20, "The session's area"). Chat stays pinned as the open views scroll;
+  "+" and Layers offer the same choices as on desktop, each in its own bottom sheet, only while it has something
+  to offer. The area hands the grid its whole stored tree
   (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
   (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
   while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order

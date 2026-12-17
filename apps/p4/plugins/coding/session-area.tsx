@@ -3,7 +3,7 @@
 // is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and
 // panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
 // (`add-view.tsx`) and a button bringing back one of the session's things there (`recall-things.tsx`). On a phone one
-// view shows at a time under the session's strip (`session-strip.tsx`), its views followed by a "+" chip. A side entry
+// view shows at a time under the session's strip (`session-strip.tsx`), with the same two choices. A side entry
 // renders over its piece; a thing is shown where it lives where the reader is let in there, else seen from the session
 // (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view, else its Settings face), "Not
 // available" (naming nothing) while the reader may not see it. A view's title is its entry's name for it from what the
@@ -32,7 +32,7 @@ import {
 import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneGroupId, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { AddViewButton, AddViewChip, addable } from "./add-view.tsx";
+import { AddViewButton, addable } from "./add-view.tsx";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
@@ -47,8 +47,7 @@ import { useThingPlace } from "./thing-place.ts";
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
  * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things` its
- * groups' recall buttons offer on a desktop, `transcript` the transcript with its composer, and `stripEnd` what the
- * phone's strip ends with (Things · N).
+ * recall buttons offer, and `transcript` the transcript with its composer.
  */
 export const SessionArea = memo(function SessionArea({
 	session,
@@ -58,7 +57,6 @@ export const SessionArea = memo(function SessionArea({
 	menu,
 	things,
 	transcript,
-	stripEnd,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
@@ -67,7 +65,6 @@ export const SessionArea = memo(function SessionArea({
 	readonly menu: readonly SidePart[];
 	readonly things: SessionThingRows;
 	readonly transcript: ReactNode;
-	readonly stripEnd?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -142,10 +139,10 @@ export const SessionArea = memo(function SessionArea({
 			{moves.narrow ? (
 				<SessionStrip
 					act={act}
-					add={offered.length === 0 ? undefined : <AddViewChip entries={offered} onAdd={act.add} />}
-					end={stripEnd}
+					entries={offered}
 					focused={focused}
 					panes={panes}
+					things={recalled}
 					tree={grid.tree}
 				/>
 			) : (
@@ -167,10 +164,7 @@ export const SessionArea = memo(function SessionArea({
  * What the views' own components report by pane (a thing's name, from its `ThingName`; whether a thing's view keeps
  * mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
  */
-function useReported<T>(): {
-	readonly of: ReadonlyMap<PaneId, T>;
-	readonly set: (pane: PaneId, value: T | undefined) => void;
-} {
+function useReported<T>() {
 	const [of, setOf] = useState<ReadonlyMap<PaneId, T>>(new Map());
 	const set = useCallback(
 		(pane: PaneId, value: T | undefined) =>

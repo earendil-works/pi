@@ -251,7 +251,7 @@ function FrameBody({
 							items={parts.header}
 							session={session}
 							subagent={subagent}
-							things={moves.narrow ? undefined : thingsButton}
+							things={thingsButton}
 						/>
 					) : (
 						<SessionTitle conversation={shown} session={session} subagent={subagent} />
@@ -262,7 +262,6 @@ function FrameBody({
 						menu={parts.menu}
 						moves={moves}
 						session={session}
-						stripEnd={thingsButton}
 						things={things}
 						transcript={conversation}
 					/>

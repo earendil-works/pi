@@ -1,0 +1,31 @@
+/* The phone strip's pickers: one list, only the rows scroll. Elanor's Drawer keeps its safe bottom inset. */
+.action {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+}
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	inline-size: 100%;
+	max-block-size: 75dvh;
+	border: none;
+	border-radius: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+}
+
+.choices {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-small));
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.item {
+	justify-content: flex-start;
+	text-align: start;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	inline-size: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}

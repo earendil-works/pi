@@ -37,7 +37,7 @@ export function SessionHeader({
 	readonly conversation: ConversationKey | undefined;
 	readonly subagent: boolean;
 	readonly items: readonly HeaderPart[];
-	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
+	/** Things · N while the session has things to manage. */
 	readonly things: ReactNode;
 }) {
 	const held = useWorkspace(session, INFO);

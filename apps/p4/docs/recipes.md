@@ -1089,8 +1089,8 @@ self.contribute(SessionParts, [
 ```
 
 - `header` items show in the session's header, every plugin's, in plugin order. Each `side` entry is offered in the
-  "+" menu after each pane's tabs (on a phone, the "+" chip after the strip's views; one with one tab only while it
-  isn't open) and opens as a view of the session's area as its placement says, from the pane whose "+" the person
+  "+" menu after each pane's tabs (on a phone the "+" opens a bottom sheet after the strip's tabs). An entry with one
+  tab is offered only while it isn't open. A pick opens a view as its placement says, from the pane whose "+" the person
   used (below it, or beside it: a tab of the pane right of it, else a new pane to its right), else from the transcript, or wherever the person drags it. An entry that only opens at something (the File pane, at a file)
   takes `opens: "open"`: not in the menu; `placement` `"below"` opens it the first time under the transcript,
   `"grouped"` with its own other tabs, else in a pane of its own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
@@ -1104,8 +1104,8 @@ self.contribute(SessionParts, [
 - To open it from inside the session (a tool card's "open beside"): `useSessionSide()?.open(FilesPane, spot)`, or a
   thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus;
   `{ pending: true }` opens it as the area's pending tab (in italics, as a code editor's preview tab): the next pending
-  open takes its place, in place while it is shown, until the person keeps it with a double-click on its tab (a double
-  tap on its chip). The Files pane opens a tapped file so, and a double-clicked one kept. The pending tab is the pane
+  open takes its place, in place while it is shown, until the person keeps it with a double-click or double tap
+  on its tab. The Files pane opens a tapped file so, and a double-clicked one kept. The pending tab is the pane
   grid's own (`PaneGroup.pending` in its tree): any host of `PaneLayout` opens one with `openPending` (`/v1/web/layout`)
   and the grid draws and keeps it.
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
