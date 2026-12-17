@@ -271,3 +271,5 @@ or `openssl`, and the enrollment code on standard input, never on a command line
   `/_p4/signed-in` and `/_p4/sign-in/radius/`), Radius's shell has moved, and the `/_p4/invite/` links made before the
   upgrade expired (7 days unless made longer, `src/things/invites.ts`): the server drops `/_p4/` (`OLD_BASE_PREFIX`,
   both `baseRoutes`, `asRequested`, `underOldPrefix`), and the host bridge's rule and conformance case for `/_p4/` go.
+  The link's subprotocol: the server answers the first name a link offers, `p4` or `pi-roam` alike (it checks no name),
+  and the page offers `p4` (`LINK_PROTOCOL`) only so that the name changes with step 2, where it offers `pi-roam`.

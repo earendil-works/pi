@@ -116,7 +116,11 @@ export function forgetSignIn(token: string): void {
 	if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
 }
 
-/** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
+/**
+ * The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). The
+ * server answers whichever name a link offers first, `pi-roam` too; the page offers `p4` only so that the name changes
+ * with step 2 of the rename (`docs/install.md`, "Open").
+ */
 export const LINK_PROTOCOL = "p4";
 
 /** The prefix of the subprotocol that carries a page's token: `pi.token.<token>`. */
