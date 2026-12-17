@@ -8877,6 +8877,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [POLICY_LOCKS],
 		fails: "an older request: fenced",
 	},
+	{
+		rule: "a link to share waits for the Pi's public origin",
+		file: "src/things/public-href.ts",
+		find: 'const origin = hold.kind === "ready" ? hold.held.data.origin : undefined;',
+		replace: 'const origin = hold.kind === "ready" ? hold.held.data.origin : null;',
+		tests: ["test/public-href.test.tsx"],
+		fails: "nothing before the public origin answered",
+	},
 ];
 
 await mutate(MUTATIONS);

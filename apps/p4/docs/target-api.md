@@ -4393,7 +4393,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `{ origin, joinUrl }`; the Radius plugin's while remote access is on, [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)), `<joinUrl>/<id>.<secret>`
   with the token in the path; else the base's invite address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's
   secret after `#` (the page adds its origin); the secret kept only hashed. The page reads the public origin through
-  `PublicOrigin` (`/v1`, `usePublicHref` in `/v1/web`) for the addresses it copies; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
+  `PublicOrigin` (`/v1`) for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
+  `PublicOrigin` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
+  one, a framing host's, as it is; a path at the public origin, at the page's own where the answer is `null`), so Copy
+  link (the target command and the coding rail's item) is offered only once that function is there and never copies
+  the page's local address on a Pi that has a public one; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
   a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
   who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
   `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
@@ -7223,7 +7227,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   | 20 | New in W… | A place. |
   | 30 | Rename | In place, in the sheet's head on a phone or a rename-only `RowSheet` on a desktop. |
   | 40 | Move… | Never for a thing the reader isn't let in on. |
-  | 50 | Copy link | A place. |
+  | 50 | Copy link | A place, once the Pi's public origin is known (`usePublicHref`, section 10). |
   | 60 | Share… | A place. |
   | 65 | Disable here or Enable here | A thing from above. |
   | 90 | Settings | |
@@ -9203,7 +9207,7 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   reported and renders nothing more. The chrome's own: `Me`, Pi (an app drawn at home, with no path, reads it there) and
   the owner's `pi.control.plugins`; the things layer's: `DefaultApp`, so home reads the install's default without a
   fetch. The things plugin holds `PublicOrigin` for Copy link, so every view and the coding rail share the page's
-  first-wave hold through `usePublicHref`.
+  first-wave hold through `usePublicHref` (Copy link offered once it answered, section 10).
 - **The type:** Elanor's Niphra fonts (Sans, Serif, Mono), served by the base at `/fonts/elanor/` from the pinned
   `elanor-fonts` package. For now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to the brand's
   sans (`--primitive-font-family-sans-serif`, Niphra Sans), a deliberate override of the pi brand's serif UI token, as

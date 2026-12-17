@@ -302,7 +302,8 @@ list of places is counted separately: nothing drawn waits for its answer.
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
   The things plugin holds `PublicOrigin` this way: Copy link in a view or the coding rail reads the same live
-  reference through `usePublicHref()` without fetching it on each open.
+  reference through `usePublicHref()` without fetching it on each open. The hook answers `undefined` until that
+  answer is in, and Copy link is offered only then (the command menu, open meanwhile, offers it once it is).
 - A hold whose params come from another answer is a wave later: hold side by side what needs no answer. A workspace's
   Settings face asks for its lists, the kinds that group them and the file policy that decides Hide in one wave.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page

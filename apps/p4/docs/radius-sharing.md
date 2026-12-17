@@ -89,7 +89,9 @@ plugin's; a second is reported), and every address p4 hands to someone else is m
   the page completes with `location.origin`.
 - The page's Copy link of a workspace or thing (the command and the coding rail's) uses the Pi's public origin,
   read through `PublicOrigin` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
-  host's link base the host's address is kept.
+  host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicOrigin` answered, and
+  Copy link is offered only then: a link made before could name the page's loopback address on a Pi that has a
+  Radius one. Only an answer of `null` (no public origin) makes it the page's own.
 
 When the server answers a relative link and the page is on a loopback address, the invite sheet says the link works
 only on this device and draws `PublicAddressSetup` (`/v1/web/things`, a component token), which the radius plugin

@@ -163,6 +163,7 @@ describe("the page hooks' identity on page stand-ins", () => {
 			useSelection: "ready",
 			useLocate: "ready",
 			useMe: "person",
+			usePublicHref: "defined",
 		});
 		assertSame(await quietRound(page!));
 	});

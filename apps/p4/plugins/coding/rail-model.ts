@@ -169,8 +169,11 @@ export function isSelected(row: RailRow, selection: RailSelection | undefined): 
 export type RailActs = {
 	readonly setSwitches: (switches: RailSwitches) => void;
 	readonly toggle: (workspace: WorkspaceId, open: boolean) => void;
-	/** Copies a link's `href` as a full address. */
-	readonly copyLink: (href: string) => Promise<void>;
+	/**
+	 * Copies a link's `href` as a full address; `undefined` until the Pi's public origin is known (`usePublicHref`): no
+	 * Copy link item meanwhile.
+	 */
+	readonly copyLink: ((href: string) => Promise<void>) | undefined;
 	/**
 	 * Leaving `session` before it is archived or deleted: where the main area shows it (or a thing in it), opens session
 	 * `next` in its place (no history step, so Back never returns to it); elsewhere nothing.
@@ -873,17 +876,19 @@ function workspaceItems(
 	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 	if (rename !== undefined && row.workspaceKind !== Pi.name)
 		items.push(renameItem(row, (name, ctx) => rename.setName({ name }, ctx)));
-	items.push({
-		order: SLOT.copyLink,
-		item: {
-			id: "pi.coding.copy-link",
-			title: m("copyLink"),
-			icon: "link",
-			danger: false,
-			kind: "run",
-			run: () => act.copyLink(inputs.links.href(target)),
-		},
-	});
+	const copyLink = act.copyLink;
+	if (copyLink !== undefined)
+		items.push({
+			order: SLOT.copyLink,
+			item: {
+				id: "pi.coding.copy-link",
+				title: m("copyLink"),
+				icon: "link",
+				danger: false,
+				kind: "run",
+				run: () => copyLink(inputs.links.href(target)),
+			},
+		});
 	const isRoot = row.workspace === root;
 	if (!isRoot && own.may.share)
 		items.push({

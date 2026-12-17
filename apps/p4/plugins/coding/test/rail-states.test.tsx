@@ -5,7 +5,8 @@
 // one with rows and the root never; a fixed thing's menu starts with saying so (target §20); a plugin action answering
 // after its menu was dismissed closes no menu opened since; a menu Back closed lets go of the levels it held; the start
 // opener changing with a move in the app renders no row. A row's menu over the model it is given (not the app frame's)
-// runs its item, at both widths.
+// runs its item, at both widths; Copy link is offered only once the frame has the Pi's public origin (`RailActs`'
+// `copyLink`), in the menu open meanwhile too.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -178,6 +179,54 @@ describe("the rail's menu", () => {
 		// The late answer's continuations are microtasks, React's render a task: two macrotask turns run them all.
 		for (let turn = 0; turn < 2; turn++) await new Promise((settle) => setImmediate(settle));
 		assert.equal(more()?.getAttribute("aria-expanded"), "true", "the late answer closed the menu opened since");
+	});
+});
+
+describe("the rail's Copy link", () => {
+	// Astra, review 2: a link copied before `PublicOrigin` answered named the page's own address.
+	it("offers Copy link only once the public origin is known, in the menu open meanwhile", async () => {
+		const fixture = railFixtures.tree();
+		// The frame's acts while `usePublicHref` answers nothing, and once it answered.
+		const pending = modelOf(fixture, { act: { ...fixture.inputs.act, copyLink: undefined } });
+		const known = modelOf(fixture);
+		let answer: () => void = () => {};
+		function Answering() {
+			const [model, setModel] = useState(pending);
+			answer = () => setModel(known);
+			return <RailViewImpl model={model} />;
+		}
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				components: ROW_VIEW,
+				facets: [{ name: "coding-texts", facet: TEXTS }],
+				viewport: DESKTOP,
+			},
+			context,
+		);
+		page.render(<Answering />);
+		const more = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(`[data-coding-item="${RAIL.project}"] [data-coding-more]`);
+			assert.ok(found !== null, "the project's ⋯");
+			return found;
+		});
+		await page.user.click(more);
+		const copy = "[data-coding-action='pi.coding.copy-link']";
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-action='pi.coding.settings']") !== null));
+		assert.ok(document.querySelector(copy) === null, "no Copy link before the public origin is known");
+		answer();
+		const offered = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(copy);
+			assert.ok(found !== null, "Copy link in the menu open meanwhile");
+			return found;
+		});
+		await page.user.click(offered);
+		await waitFor(() =>
+			assert.deepEqual(fixture.calls, [
+				{ act: "copyLink", arg: fixtureHref({ kind: "workspace", workspace: RAIL.project }) },
+			]),
+		);
+		assert.deepEqual(page.errors, []);
 	});
 });
 

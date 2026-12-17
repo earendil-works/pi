@@ -239,7 +239,7 @@ export function useRailModel(
 		() => ({
 			setSwitches,
 			toggle,
-			copyLink: (href) => navigator.clipboard.writeText(publicHref(href)),
+			copyLink: publicHref === undefined ? undefined : (href) => navigator.clipboard.writeText(publicHref(href)),
 			leave: (session, next) => {
 				if (frame.selected()?.workspace === session) links.replace({ kind: "workspace", workspace: next });
 			},
