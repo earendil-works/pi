@@ -1,11 +1,12 @@
 // What an MCP server reaches under device policy (`store.ts`, `sign-ins.ts`, target §4 "Policy"), on one test server
 // reading a device policy folder of the test's own (each case its own servers; a case that writes the policy puts it
-// back after it): a live transport change never makes a document, writes nothing for the same transport, and refuses
-// a keeper's change decided from a file's state no longer current; one to an address the policy doesn't allow is
-// refused, nothing written, and the thing's fact still the old address once its mark is settled; an allowed one is
-// written and settled at the new address; a source request bound to a document made again since is `gone`; a thing
-// a change left marked is recovered from its document; no connection runs and no sign-in is selected where the policy
-// holds the server back, and the connection tries again once it relaxes.
+// back after it): a live transport change never makes a document, writes nothing for the same transport, and refuses a
+// keeper's change decided from a file's state no longer current; one to an address the policy doesn't allow is refused,
+// nothing written, and the thing's fact still the old address once its mark is settled; an allowed one is written and
+// settled at the new address; a pending make's document (no live thing yet) is left untouched; a source request bound
+// to a document made again since is `gone`; a thing a change left marked is recovered from its document; no connection
+// runs and no sign-in is selected where the policy holds the server back, and the connection tries again once it
+// relaxes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -128,6 +129,19 @@ describe("a live transport change (`setTransport`)", () => {
 		const moved = await s.servers.get(thing, context);
 		assert.deepEqual([moved?.transport, moved?.token], [B, ""], "another address: signed out");
 		assert.deepEqual((await judged(thing))?.runs, { kind: "url", url: B.url }, "settled at the new address");
+	});
+
+	it("leaves a pending make's document untouched: no live thing yet, `gone`", async () => {
+		const s = await store();
+		const pending = ids.thing("pending", McpServerKind) as McpServerId;
+		// The document a make writes before its thing's row commits.
+		await s.make({ server: pending, transport: A, source: "" }, context);
+		assert.equal(
+			await s.setTransport({ server: pending, transport: B, writer: CALLER }, context),
+			"gone",
+			"no live thing to change yet",
+		);
+		assert.deepEqual((await s.servers.get(pending, context))?.transport, A, "its document untouched");
 	});
 
 	it("is `gone` for a source request bound to a document made again since", async () => {

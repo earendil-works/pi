@@ -5,7 +5,8 @@
 // connects once the source signs in; its address and sign-in are the source's (no new transport, no sign-in of its
 // own); Read shows what it is signed in through; its deletion is told to the source. Under device policy (a pi.json
 // state the test publishes): a move both policies refused is made once the new address is let in, with no
-// connection; a connection waiting for a refused move says the policy refused it and connects once the source comes
+// connection; through the wire, a caller's change answers while another holder is revoked during its mark, and a caller
+// that cancels still has what committed settled; a connection waiting for a refused move says the policy refused it and connects once the source comes
 // back; a move skipped while its workspace was archived is made once restored, opened or not, its old address allowed
 // or not.
 
@@ -25,6 +26,7 @@ import {
 	type PluginFacet,
 	type Source,
 	until,
+	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type ServerConfig, ServerRuntime, ThingBlocks, Things } from "@earendil-works/p4/v1/server";
@@ -286,6 +288,71 @@ describe("a server signed in through a source", () => {
 		} finally {
 			await next.close();
 		}
+	});
+});
+
+describe("a change of what a server runs, through the wire (mark, write, settle)", () => {
+	/** A server made by Ann in Pi at the fake server's address, no source; Ann an Editor. */
+	async function annsServer() {
+		const ann = await k.person("Ann");
+		const server = (await k.thingIn(k.pi, "Plain", { transport: { kind: "http", url: http.url } })) as McpServerId;
+		return { ann, server };
+	}
+
+	it("answers the caller's change while another holder is revoked during its mark, and lets that one in again", async () => {
+		const { ann, server } = await annsServer();
+		const ben = await k.person("Ben");
+		const next = await httpMcp();
+		try {
+			const holders = await k.holders([ben], k.pi, server);
+			const benRef = holders.held[0]!.ref;
+			const seen: string[] = [];
+			const watch = await benRef.state.watch(context);
+			watch.start(async (call) => {
+				if (call.kind === "value") seen.push(call.value.kind);
+			});
+			await k.holding(ann, k.pi, server, (ref, ctx) =>
+				withTicks(ref, "edit")!.setTransport({ transport: { kind: "http", url: next.url } }, ctx),
+			);
+			await until(benRef.state, (state) => state.kind === "live", within("Ben let in again", context));
+			assert.ok(
+				seen.some((kind) => kind !== "live"),
+				`the other holder revoked during the change's mark: ${seen.join(", ")}`,
+			);
+			await watch.stop();
+			await holders.release();
+		} finally {
+			await next.close();
+		}
+	});
+
+	it("settles what committed though the caller cancels its change", async (t) => {
+		const { ann, server } = await annsServer();
+		const caller = withCancel(context);
+		// The change's turn on the server's line: the caller cancels as it starts, its mark already the store's.
+		const run = KeyedLine.prototype.run;
+		t.mock.method(KeyedLine.prototype, "run", function (
+			this: KeyedLine<McpServerId>,
+			...args: Parameters<typeof run>
+		) {
+			if (args[0] === server) caller.cancel(new Error("the caller went"));
+			return run.apply(this, args);
+		} as typeof run);
+		await assert.rejects(
+			k.holding(ann, k.pi, server, (ref) =>
+				withTicks(ref, "edit")!.setTransport(
+					{ transport: { kind: "http", url: "https://elsewhere.example/mcp" } },
+					caller.context,
+				),
+			),
+		);
+		t.mock.restoreAll();
+		const row = await (await k.host.get(Things, {}, context)).judgedRow({ thing: server }, context);
+		assert.deepEqual(
+			[row?.runsState, row?.runs],
+			[1, { kind: "url", url: http.url }],
+			"its mark settled with what committed, the caller gone",
+		);
 	});
 });
 
