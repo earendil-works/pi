@@ -7,7 +7,7 @@
 // done. The rows and reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
 
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies } from "@earendil-works/chord/plugins";
 import {
@@ -43,6 +43,7 @@ import {
 import { type CandidateChange, judgeCandidates, type RequiredCheck } from "./candidates.ts";
 import { CommandFailed, shown } from "./commands.ts";
 import {
+	completeCopies,
 	convergeLinks,
 	copyPackage,
 	copyState,
@@ -294,20 +295,21 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/**
-	 * The device policy's requests whose provisional copy the last start linked and failed to load (`loadFailed` in its
-	 * `copy.json`, its link still pointing at it): read before the links converge, not tried again at this start.
+	 * The device policy's requests whose provisional copy an earlier start linked and failed to load (`loadFailed` in its
+	 * `copy.json`), not tried again at this start. Read from every copy, not only the one linked now: a start that
+	 * stopped before its commit (another source refused) relinked the earlier copy, and the failed one stays on disk
+	 * until a startup commit records its request failed and sweeps it.
 	 */
 	async #readFailedLoads(): Promise<void> {
-		const { root, copies } = this.#options;
-		for (const view of this.#list.sources) {
-			if (view.layer !== "admin") continue;
-			const target = await linkTarget(root, view.link);
-			if (target === undefined) continue;
-			const id = basename(dirname(target));
-			if (target !== copyPackage(copies, id)) continue;
-			const state = await copyState(copies, id);
-			if (state.kind !== "complete" || !state.record.loadFailed || state.record.request !== view.request) continue;
-			this.#failedLoads.set(view.source, { request: view.request, why: "it failed to load at the last start" });
+		const waiting = this.#list.sources.filter(({ layer, case: kind }) => layer === "admin" && kind !== "current");
+		if (waiting.length === 0) return;
+		const copies = await completeCopies(this.#options.copies);
+		for (const view of waiting) {
+			const failed = copies.some(
+				({ record }) => record.source === view.source && record.loadFailed && record.request === view.request,
+			);
+			if (failed)
+				this.#failedLoads.set(view.source, { request: view.request, why: "it failed to load at the last start" });
 		}
 	}
 

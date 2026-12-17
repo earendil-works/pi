@@ -358,6 +358,32 @@ describe("the admin's installed sources", () => {
 	});
 
 	// Opus, ERNDL-1737 final review (M1): a Retry kept the request's failedRequest, so its lost copy was never recovered.
+	// Final review (Astra 4a): the mark was read only through the link, which a start stopped before its commit had
+	// already pointed back at the earlier copy: the next start tried the failed request again.
+	it("keeps a failed load's mark through a start another source stopped before its commit", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("marked", sourcePlugin("acme.marked"), temp);
+		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+		const first = await started(t, at);
+		const [view] = (await readyListing(first)).sources;
+		await first.stop(context);
+		await repository.commit({
+			"server.ts":
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("boom"); });\n',
+		});
+		await policy(at.admin, { sources: [repository.source] });
+		await assert.rejects(started(t, at));
+		const other = await gitRepository("other", sourcePlugin("acme.other"), temp);
+		other.unreachable();
+		await policy(at.admin, { sources: [repository.source, other.source] });
+		await assert.rejects(started(t, at), SourcesRefused);
+		await policy(at.admin, { sources: [repository.source] });
+		const fallback = await started(t, at);
+		assert.deepEqual((await readyListing(fallback)).sources[0]?.running, view?.running, "the earlier copy serves");
+	});
+
 	it("retried, then its copy lost (a restored backup), is recovered exactly at the next start", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
