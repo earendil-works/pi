@@ -1720,11 +1720,12 @@ or a thing; removing a place or a thing."):
 
 ### The control plugin's tools: apply, restart, config and plugin sources
 
-Problem: a person tells the agent of a session in Pi Roam to change a plugin ("make the document view show the date"), and the
-agent edits its files; the change must reach what runs, and an edit of Pi's own code needs a restart, without the person
-leaving for a shell. Rule: the agents get what `p4 apply` and `p4 restart` do from a shell on the server's machine, with
-the same power: only while the session's agents hold Work on This device, that machine. Installed in every conversation,
-behind code mode, the namespace `pi__control__plugins` ("Apply your edits of Pi's plugins … and restart the server …"):
+Problem: a person tells the agent of a session in Pi Roam to change a plugin ("make the document view show the date"),
+and the agent edits its files; the change must reach what runs, and an edit of Pi's own code needs a restart, without
+the person leaving for a shell. Rule: the agents get what `p4 apply` and `p4 restart` do from a shell on the server's
+machine, with the same power: only while the session's agents hold Work on This device, that machine. Installed in every
+conversation, behind code mode, the namespace `pi__control__plugins` ("Apply your edits of Pi's plugins … and restart
+the server …"):
 
 ```ts
 // a script, after the agent edited plugins/markdown-documents/document-view.tsx
@@ -6050,7 +6051,8 @@ preferenceSection(self, { name: "keys", title: messages.message("editorTitle"), 
 ## 17. Export and import (to be decided)
 
 [ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238). It is decided in its first
-version, outside Pi Roam's current steps. Settled is the boundary: two `thingServer` hooks, both or neither (a TypeScript union):
+version, outside Pi Roam's current steps. Settled is the boundary: two `thingServer` hooks, both or neither (a
+TypeScript union):
 
 ```ts
 exported(thing: string, out: ArchiveOut, ctx: Ctx): Promise<void>;                      // JSON parts and streamed entries
@@ -8876,10 +8878,10 @@ server's status, asks the running Pi (`plugin-new`: made, installed and rolled o
 lines, exit 1 when it failed; a reply lost after the request says the folder may have been made and writes nothing
 here), or makes it in its own process when none runs, saying to `p4 plugin install` it after a start; `--p4` always
 makes it here against a local release's tarballs (its `install/package.json`: Pi Roam's spec and its workspace packages'
-as `overrides`), before Pi Roam is on npm; `p4 plugin check [<folder>] [--json]` reads a repository's files only and lists what breaks the
-rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer range and dependencies, the
-README's title), exit 1 on an error (built: `checkPluginRepository`, `src/plugin-kit/check.ts`, behind the command's
-`p4 plugin <verb>` dispatch, `pluginCommand` in `src/bin.ts`). The
+as `overrides`), before Pi Roam is on npm; `p4 plugin check [<folder>] [--json]` reads a repository's files only and
+lists what breaks the rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer range
+and dependencies, the README's title), exit 1 on an error (built: `checkPluginRepository`, `src/plugin-kit/check.ts`,
+behind the command's `p4 plugin <verb>` dispatch, `pluginCommand` in `src/bin.ts`). The
 example `examples/hello` is the scaffold's output, kept equal and tested.
 
 **A restart never starts a checkout that would not start.** A checkout's server restarts on the files on disk now: an

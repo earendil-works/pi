@@ -241,9 +241,9 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
 - `Package/sdk.ps1`: makeappx, makepri and signtool come from the `Microsoft.Windows.SDK.BuildTools` package
   `Pi.csproj` pins, found where Pi's last restore put it (`project.assets.json`), so every machine packs with the same
   tools, Windows SDK installed or not; a tool's output, stderr included, is shown when it fails.
-- `Package/logos.sh` makes `Package/Assets` from the macOS app's logo: each logo at scale 100, 200 and 400, the app list's at
-  every target size, plated, unplated and light unplated, as Microsoft's app icon guide asks (without the unplated
-  ones the taskbar puts the icon on an accent-coloured plate).
+- `Package/logos.sh` makes `Package/Assets` from the macOS app's logo: each logo at scale 100, 200 and 400, the app
+  list's at every target size, plated, unplated and light unplated, as Microsoft's app icon guide asks (without the
+  unplated ones the taskbar puts the icon on an accent-coloured plate).
 - The version is `YYYY.MMDD.HHMM.0`, the commit's UTC minute, its parts written as numbers (09:05 on 8 January 2027
   is `2027.108.905.0`). `tools/vm package` takes HEAD's commit's minute, or now's when the app's files differ from
   HEAD's.

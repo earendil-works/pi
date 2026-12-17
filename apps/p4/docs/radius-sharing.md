@@ -3,8 +3,9 @@
 How people other than the owner reach a Pi through Radius: invite links that work from anywhere, Radius accounts that
 see the Pi they were given a role on, and access that ends in Radius the moment it ends in the Pi. Radius stays
 optional: without it everything here falls back to the Pi's own address, as today. The Radius side of this work is
-`plans/plan-pi-sharing.md` in the Radius repository; the two are built and landed together. Pi Roam connects with a new host protocol, `pi-server.host.v6`, which selects this
-model at Radius; p2 stays on v5 and keeps Radius's email shares and Radius-held invites.
+`plans/plan-pi-sharing.md` in the Radius repository; the two are built and landed together. Pi Roam connects with a new
+host protocol, `pi-server.host.v6`, which selects this model at Radius; p2 stays on v5 and keeps Radius's email shares
+and Radius-held invites.
 
 Built: steps 1 to 4 of "Build order" (the Pi's Radius addresses, `PublicAddresses`, absolute invite links and Copy
 link, the invite sheet's note; Radius identities: `RelayedIdentities`, Rule 2, the relay's sign-in route for users,
