@@ -1,4 +1,4 @@
-# Recipes: doing things with p4
+# Recipes: doing things with Pi Roam
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
@@ -1455,9 +1455,9 @@ export async function setUpHome(
 ```
 
 - The make runs the kind's `making` and checks the input against the kind's schema, as any make. `Project` is the
-  coding plugin's workspace kind (`/v1/coding`; its `making` adds the project's fixed "Session defaults"): p4 has no
-  generic one, so a place to hold things is some plugin's kind, yours ([a workspace kind](#i-want-a-workspace-kind)) or
-  a built-in's through its `/v1/<plugin>` contract. Another repository's kind comes through its package
+  coding plugin's workspace kind (`/v1/coding`; its `making` adds the project's fixed "Session defaults"): Pi Roam has
+  no generic one, so a place to hold things is some plugin's kind, yours ([a workspace kind](#i-want-a-workspace-kind))
+  or a built-in's through its `/v1/<plugin>` contract. Another repository's kind comes through its package
   (`@acme/team/contract`, [`plugins.md`](plugins.md) §1), never a path into its folder.
 - Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
 - Server code is no party: it makes and reads (`answerOf`, `archivedOf`), and deletes, renames and names a thing it
@@ -3575,7 +3575,7 @@ See: [`testing.md`](testing.md).
 Page stand-ins (`/v1/testing/page`) render your page code, unchanged, in jsdom on a real page host against a server
 you seed: milliseconds a case. Test files are `*.test.tsx`, run with the register loaded first:
 `node --conditions=source --import @earendil-works/p4/v1/testing/page --test ./test/counter-view.test.tsx` (a plugin
-outside p4 installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, p4's optional peers).
+outside Pi Roam installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, Pi Roam's optional peers).
 
 ```tsx
 // rc-counter/test/counter-view.test.tsx
@@ -3755,7 +3755,7 @@ See: [`testing.md`](testing.md) "The rules"; target
 
 ### I want to test against a real server, with a model
 
-`testServer({ plugins })` (`/v1/testing`) starts p4's real server in the test's process on a fresh data directory,
+`testServer({ plugins })` (`/v1/testing`) starts Pi Roam's real server in the test's process on a fresh data directory,
 the built-in plugins and yours loaded, session workers forked as real processes. `host.root(fn)` runs code as the
 server; `client(principal)` is a link signed in as a person, as their page is. `person` makes a person (put into the
 workspaces `in` names) and `owner` names the machine's owner: the principals to sign in as. `testModelProvider` makes a

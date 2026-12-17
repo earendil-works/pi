@@ -2,9 +2,9 @@
 
 A plugin is a folder with a `plugin.json`, a `plugin.ts` and its facets, in a repository of its own that you install
 into a Pi and may publish on npm. This guide is the path from nothing to a shared plugin; each step names the tool or
-command and the doc to read next. A doc is named by its id for the agents' docs tool and by its file in p4's folder:
-`pi:plugins` (`docs/plugins.md`), so every pointer works with the docs plugin off. Parts marked "planned" are designed
-and not built yet.
+command and the doc to read next. A doc is named by its id for the agents' docs tool and by its file in Pi Roam's
+folder: `pi:plugins` (`docs/plugins.md`), so every pointer works with the docs plugin off. Parts marked "planned" are
+designed and not built yet.
 
 ## 1. Make it
 
@@ -42,15 +42,15 @@ In the repository's folder:
 
 ```sh
 npm install --ignore-scripts
-npm run format        # Biome writes p4's formatting (a long name reflows plugin.ts)
+npm run format        # Biome writes Pi Roam's formatting (a long name reflows plugin.ts)
 npm run check         # tsc, Biome, p4 plugin check
 npm test              # the server tests: node --import @earendil-works/p4/v1/testing/register --test "test/*.test.ts"
 npm run test:page     # the page tests (*.test.tsx) on page stand-ins
 ```
 
 `tsconfig.json` extends `@earendil-works/p4/tsconfig.plugin.json` and `biome.json` `@earendil-works/p4/biome.plugin.json`:
-p4's own compiler options and rules. Keep them: TypeScript checks another plugin's contract with your options. Tests
-resolve p4 from `node_modules` as anyone who installs it does, without `--conditions=source`.
+Pi Roam's own compiler options and rules. Keep them: TypeScript checks another plugin's contract with your options.
+Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`.
 `--import @earendil-works/p4/v1/testing/register` strips the types of another plugin's contract installed from npm
 (plugins ship as source, and Node strips no file under `node_modules`); ESM only, so the package is `"type":
 "module"` (`pi:testing` "Commands", `docs/testing.md`). `p4 plugin check` reads the files only and says what
@@ -61,7 +61,7 @@ breaks the rules of steps 1 and 8, each finding with its fix.
 Edit, then apply: `pi__control__plugins__apply({})`, or **Apply** on the Plugins page. A folder source is watched; an
 edit is pending until applied. Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
 the shape and its rules in `pi:plugins` §1, names in `pi:names`. A whole plugin to compare against: `examples/hello` in
-p4's folder, the scaffold's output, checked and tested on every change of p4.
+Pi Roam's folder, the scaffold's output, checked and tested on every change of Pi Roam.
 
 ## 4. Grow it
 
@@ -102,7 +102,7 @@ admin" shows it whole).
 What a third party's test may use and which tier proves what: `pi:testing` "What runs where: the tiers"
 (`docs/testing.md`). A kind's server: `kindServer` from `/v1/testing` (the starter's `test/server.test.ts`); its view:
 page stand-ins from `/v1/testing/page` (`test/counter-view.test.tsx`); an agent tool: `testHarness`; end to end:
-`testServer`. Chord directly and p4's shared `test/` helpers are the built-ins' only.
+`testServer`. Chord directly and Pi Roam's shared `test/` helpers are the built-ins' only.
 
 ## 7. Data changes after shipping
 
@@ -117,7 +117,7 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
   React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
-- Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in p4.
+- Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.
 - Elsewhere: `p4 plugin install npm:<name>`, or **Add plugin** on the Plugins page.
 
 ## 9. Where it lives
@@ -127,14 +127,14 @@ the Pi's own root `~/.config/pi/server/<name>/plugins/` or the family root `~/.c
 machine loads it; the Pi's own copy of a name wins) is loaded by Apply, which delivers every pending edit, not only
 yours.
 
-## 10. Before p4 is on npm, and against a checkout
+## 10. Before Pi Roam is on npm, and against a checkout
 
 Until `@earendil-works/p4` is published, `npm install` can't resolve it. Make a local release from a checkout and
 scaffold with it; the release's own command writes its version and tarballs:
 
 ```sh
 # once, in the checkout: every system's pi-env daemon in packages/env/bin/, from the published pi-env at the version
-# p4 pins (apps/p4/package.json's "@earendil-works/pi-env"), which the release refuses to build without
+# Pi Roam pins (apps/p4/package.json's "@earendil-works/pi-env"), which the release refuses to build without
 pin=$(node -p 'require("./apps/p4/package.json").dependencies["@earendil-works/pi-env"]')
 (cd /tmp && npm pack "@earendil-works/pi-env@$pin" && tar -xzf "earendil-works-pi-env-$pin.tgz")
 cp -a /tmp/package/bin/. packages/env/bin/

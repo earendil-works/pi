@@ -8,8 +8,8 @@ build`. Which of these a change runs before it lands: [process.md](https://githu
 
 Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
 machine `npm run build:daemon` in `packages/env` (cargo); elsewhere prebuilt only, never cargo: `P4_PI_ENV_DAEMONS`
-set to a directory laid out as pi-env's `bin/` (the published pi-env's `bin/` at the version p4 pins); set, it is the
-only place looked at. A test that needs one and finds none fails, saying so; no test builds one. A change to This
+set to a directory laid out as pi-env's `bin/` (the published pi-env's `bin/` at the version Pi Roam pins); set, it is
+the only place looked at. A test that needs one and finds none fails, saying so; no test builds one. A change to This
 device or Files runs the environments and Files suites a second time with `P4_LOCAL_PI_ENV=1`: This device then goes
 wholly through the daemon, the path remote machines take. A test that pins a mode sets the variable around its
 server's start itself.
@@ -23,7 +23,7 @@ server's start itself.
 | `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (this checkout's own, gitignored) |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> npm test -- <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
 | `npm run test:page`; one file: `npm test -- ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
-| a third party's plugin repository: `node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"`; its page tests with `--import @earendil-works/p4/v1/testing/page` (which loads the register first) | p4 installed as the repository's dev dependency, resolved as anyone who installs it gets it: no `--conditions=source`, so `/v1*` load from p4's `dist`. Node strips types from no file under `node_modules`, and plugins ship as source, so a test importing another plugin's contract from npm needs the register's hook: it strips the types of an ESM `.ts` (a `type: module` package) or `.mts` there; CommonJS TypeScript fails in Node's own loader, with or without it (`test/testing-register.test.ts`). A facet importing either register is refused at its build (`test/plugin-api-boundary.test.ts`) |
+| a third party's plugin repository: `node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"`; its page tests with `--import @earendil-works/p4/v1/testing/page` (which loads the register first) | Pi Roam installed as the repository's dev dependency, resolved as anyone who installs it gets it: no `--conditions=source`, so `/v1*` load from Pi Roam's `dist`. Node strips types from no file under `node_modules`, and plugins ship as source, so a test importing another plugin's contract from npm needs the register's hook: it strips the types of an ESM `.ts` (a `type: module` package) or `.mts` there; CommonJS TypeScript fails in Node's own loader, with or without it (`test/testing-register.test.ts`). A facet importing either register is refused at its build (`test/plugin-api-boundary.test.ts`) |
 | `npm run test:examples` | the example plugin's tests (`examples/hello`: `p4 plugin new`'s output, which `npm run examples:write` regenerates; `test/plugin-scaffold.test.ts` keeps it equal), the server tests with the register hook, the page tests with the page register |
 | `P4_LOCAL_PI_ENV=1 npm test -- plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
@@ -43,7 +43,7 @@ file except for slow cases and grouped stand-ins. What it does:
   beside the main pool from the start, one job per file (`<file>.slow`, `--test-name-pattern`); the rest of the
   file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
   `--name` or `--serial` there's no separate slow job (`--record` refuses `--name`).
-- **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
+- **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
   builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
   available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
   the command's start limit.
@@ -52,7 +52,7 @@ file except for slow cases and grouped stand-ins. What it does:
 - **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
   stand-in runs, but of the browser files only those the change needs. All ordinary browser files run for a change
   to the base (`src/` except the page stand-ins in `src/api/v1/testing/page/`), Chord, Durable, the browser harness
-  (`test/browser*.ts`), the runner (`scripts/test.ts`, `test-plan.ts`, `test-changes.ts`, `test-temp.ts`) or p4's
+  (`test/browser*.ts`), the runner (`scripts/test.ts`, `test-plan.ts`, `test-changes.ts`, `test-temp.ts`) or Pi Roam's
   dependencies (`package.json`, the lockfile). Otherwise: each changed browser file, each changed plugin's own browser
   files (`plugins/<p>/test/`) and those importing a changed plugin or test helper, directly or through other files
   (relative imports and `/v1` package paths). For the shared test code (`test/` and the page stand-ins), the graph
@@ -83,7 +83,7 @@ file except for slow cases and grouped stand-ins. What it does:
   took a second or more per plugin, against 30 to 100 ms elsewhere (the vanilla files: 18 minutes and 20,500 CPU-s
   before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
   `node --test <file>`. The mutation runner (`test/mutate.ts`, rule 12) uses the same helper (`scripts/test-temp.ts`):
-  its copy of p4 and the tests it launches use one temporary folder per run, removed at exit.
+  its copy of Pi Roam and the tests it launches use one temporary folder per run, removed at exit.
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
   A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile
@@ -132,9 +132,9 @@ in [base.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/base.md
 | | built-in plugin's test | third party's test |
 | --- | --- | --- |
 | `/v1*`, `/v1/testing`, its own files | yes | yes |
-| by relative path: the shared helpers under `apps/p4/test/` (`test/until.ts`, `test/page-tools.ts`, `test/sessions-server.ts`, `test/harness-world.ts`, ...: built on `/v1*`, `src/` and p4's own test plugins, never on a plugin's files); never another plugin's files (`test/api-surface.test.ts`) | yes | no |
+| by relative path: the shared helpers under `apps/p4/test/` (`test/until.ts`, `test/page-tools.ts`, `test/sessions-server.ts`, `test/harness-world.ts`, ...: built on `/v1*`, `src/` and Pi Roam's own test plugins, never on a plugin's files); never another plugin's files (`test/api-surface.test.ts`) | yes | no |
 | Chord directly | `NodeSqliteDatabase`, for a plan test | no |
-| Testing Library (`@testing-library/dom`, `@testing-library/user-event`), with page stand-ins | yes | yes (optional peers of p4: the plugin's repository installs them with `jsdom`) |
+| Testing Library (`@testing-library/dom`, `@testing-library/user-event`), with page stand-ins | yes | yes (optional peers of Pi Roam: the plugin's repository installs them with `jsdom`) |
 | another plugin's contract installed from npm (`.ts` under `node_modules`) | no (a built-in imports another's contract through `/v1/<plugin>`) | yes, with `--import @earendil-works/p4/v1/testing/register` ("Commands") |
 
 | Tier | Helper | What is real | Who has it |
@@ -167,7 +167,7 @@ every page holds it from its start, and on a Pi only the chrome serves it.
 For which plugins to keep and which to copy, see [Fast tests](#fast-tests).
 
 **A `builtIn` copy** (a copy of `apps/p4/plugins/` a test edits) is the server's built-in root and also where its
-contracts come from: `testServer` writes p4's contract patterns (`@earendil-works/p4/v1/<plugin>`,
+contracts come from: `testServer` writes Pi Roam's contract patterns (`@earendil-works/p4/v1/<plugin>`,
 `/v1/<facet>/<plugin>`) into the copy's `package.json`, rebased onto it, and builds against that. So the copy's plugins
 import the copy's contracts: an edit of a copied contract marks the plugins that import it, and every build finds them
 in a root watched from the start. Without that, they would import the checkout's, outside every root: an edit of the
@@ -265,8 +265,8 @@ plugin's contract.
    - A client's `get` waits the host's default 60 s: across slow work (an apply, a runner reload, a worker's start
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`
      (`plugins/runner/test/runner-e2e.test.ts`, "a reload of the runner plugin").
-   - A case whose work is builds (a launched copy of p4, an apply building plugins), measured to pass in seconds alone
-     and to need over 120 s under the whole suite's load, runs as `it(name, BUILDS, fn)` with `const BUILDS = {
+   - A case whose work is builds (a launched copy of Pi Roam, an apply building plugins), measured to pass in seconds
+     alone and to need over 120 s under the whole suite's load, runs as `it(name, BUILDS, fn)` with `const BUILDS = {
      timeout: 600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`
      (`plugins/runner/test/runner-e2e.test.ts`, `BUILDS`).
    - **Slow cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the backup's ordinary
@@ -291,7 +291,7 @@ plugin's contract.
     plugin, where a rule is subtle), run beside your other work, never holding up a commit:
     - Add a `Mutation` (`{ rule, file, find, replace, tests, fails, types? }`) to your plugin's `test/mutations.ts`
       (model: `test/things/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
-      its own copy of p4, so several run side by side.
+      its own copy of Pi Roam, so several run side by side.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
       General"`); a failure elsewhere counts as `ELSEWHERE`, not caught. A `fails` text the passing run prints is refused.

@@ -1,11 +1,11 @@
-# p4: start here
+# Pi Roam: start here
 
-p4 is one Pi per person: a server on the person's machine, one worker process per session, and everything else as
+Pi Roam is one Pi per person: a server on the person's machine, one worker process per session, and everything else as
 plugins, built on Chord (`packages/chord`: objects, admission, tables, lists, reload) and Durable (`packages/durable`:
 the agent's runtime). A plugin runs as facets on three hosts: the server (`server.ts`), a session's worker
-(`worker.ts`) and the page (`web.tsx`), and imports p4 only through its API: the base's entry points and the built-in
-plugins' contracts (`plugins.md` §1). A plugin is a folder of a repository, named by its `plugin.json` (its maker
-`plugin("<name>")` repeats the name; the built-ins `pi.<plugin>`); a repository is one plugin or the folders its
+(`worker.ts`) and the page (`web.tsx`), and imports Pi Roam only through its API: the base's entry points and the
+built-in plugins' contracts (`plugins.md` §1). A plugin is a folder of a repository, named by its `plugin.json` (its
+maker `plugin("<name>")` repeats the name; the built-ins `pi.<plugin>`); a repository is one plugin or the folders its
 `package.json` lists in `chord.plugins` (`plugins.md` §1, "Layouts"). The things layer
 (`src/things`, in the base) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a
 thing; the World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
@@ -120,7 +120,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   `app-route.ts`, `rail-model.ts`, `settings-route.tsx` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
-### A plugin in its own repository (outside p4's checkout, shared on npm)
+### A plugin in its own repository (outside Pi Roam's checkout, shared on npm)
 - **Docs:** `writing-plugins.md` (about 3k), then the row above for what the plugin does; core where it sends you.
 - **Recipes:** "I want the smallest plugin: a counter" (the starter `p4 plugin new` writes, renamed).
 - **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
@@ -194,7 +194,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is
 `SHIPPED_DOCS` in `src/shipped-docs.ts`): `pi-roam.md`, `writing-plugins.md`, `plugins.md`, `recipes.md` (with `recipes/`), `names.md`,
 `testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, and by section `things.md`, `sessions.md`,
-`target-api.md`. They ship in p4's package and must stand alone: a link between them names another shipped doc
+`target-api.md`. They ship in Pi Roam's package and must stand alone: a link between them names another shipped doc
 (`[plugins.md](plugins.md)`, read as `pi:plugins`) or a recipe's file; a link to any other doc of this folder is its
 repository address (`https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md`).
 `test/shipped-docs.test.ts` holds both on the packed files.

@@ -57,7 +57,7 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
   definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's
   duplicate report. Ticks, members, columns, message keys, tool names and command names stay short.
 
-**The manifest, `plugin.json`.** Plain JSON (no comments), read by p4 without running the plugin's code:
+**The manifest, `plugin.json`.** Plain JSON (no comments), read by Pi Roam without running the plugin's code:
 
 ```json
 {
@@ -75,36 +75,36 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 | Field | Rule |
 | --- | --- |
 | `name` | required; a plugin name (above), at most 128 characters: every name the plugin makes is `<name>.<short>`, and a view id is at most 256 |
-| `version` | required outside Pi's own plugins (at most 256 characters, npm's bound), absent in them: p4's version is theirs |
+| `version` | required outside Pi's own plugins (at most 256 characters, npm's bound), absent in them: Pi Roam's version is theirs |
 | `title` | required, at most 200 characters (a thing's name bound: titles sit in the same rows and headings) |
 | `description` | required, one or two sentences, at most 600 characters (the agents' docs list shows it as the plugin's summary) |
-| `icon` | optional, a Material name of p4's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
+| `icon` | optional, a Material name of Pi Roam's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
 | `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice. A plugin it can't work without is one whose running code it uses: a component it draws its own parts inside, a registry it waits on. A type import, a schema from a contract or a contribution to another plugin's registry is no requirement |
 | `default` | optional, `"on"` (the default) or `"off"` |
 
 The file is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its
-bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) holds the bounds, one definition for p4's
-reader and the scaffold's check. Its `$schema`, `p4-plugin.schema.json` (generated with p4's other schemas, `npm run
-generate:schemas`), lets an editor flag what the reader refuses or warns on, but for what depends on where the file sits
-(a missing `version`, a name under `pi` or `earendil`) and its size. The manifest sits at the plugin's folder (beside
-`package.json` in layouts A and B below, in each plugin's folder in C to E), with `README.md`, `CHANGELOG.md` and
-`docs/`; the maker `plugin.ts` sits beside the facet files (`src/` in layout B). A built-in's is `pi.<folder>`, with no
-version. Pi's shipped plugins are the only ones that may take a name under `pi` or `earendil`. p4 judges every folder at
-each discovery, before anything reads its rows, by the first rule that applies: a single file, no `plugin.json`, a
-manifest it can't read or whose name is bad, a name under `pi` or `earendil` outside the shipped plugins, a copy in the
-shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder also has (shadowed: listed, no problem), a
-name another folder also claims (all of them refused: nobody takes a name silently, and a folder whose manifest is half
-saved keeps its last name while the Pi runs), a maker naming another plugin, any other field breaking its rule. Each
-folder is a row with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`), and so is a shared copy of a
-folder name the Pi's own folder has too (Chord shadows it: shadowed by the Pi's own row, or by the Pi's own broken
-folder's path; its manifest read for its row, claiming no name); every signed-in person reads a
-chosen plugin's title and description by name (`PluginInfo`). When the files can't be read (out of descriptors), the
-start fails ("p4: the plugins could not be read: …") and an apply is refused before anything loads, its change kept for
-the next apply. A refused or shadowed folder is excluded in the selection's hook: listed, never built or run on any
-host (one that ran before shows "refused · still running" until an Apply removes it). A refused folder of a root
-required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) fails the start, naming it;
-a refused one of Pi's own plugins is judged by its name with the required set (a required plugin refused fails the
-start, any other is excluded).
+bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) holds the bounds, one definition for
+Pi Roam's reader and the scaffold's check. Its `$schema`, `p4-plugin.schema.json` (generated with Pi Roam's other
+schemas, `npm run generate:schemas`), lets an editor flag what the reader refuses or warns on, but for what depends on
+where the file sits (a missing `version`, a name under `pi` or `earendil`) and its size. The manifest sits at the
+plugin's folder (beside `package.json` in layouts A and B below, in each plugin's folder in C to E), with `README.md`,
+`CHANGELOG.md` and `docs/`; the maker `plugin.ts` sits beside the facet files (`src/` in layout B). A built-in's is
+`pi.<folder>`, with no version. Pi's shipped plugins are the only ones that may take a name under `pi` or `earendil`.
+Pi Roam judges every folder at each discovery, before anything reads its rows, by the first rule that applies: a single
+file, no `plugin.json`, a manifest it can't read or whose name is bad, a name under `pi` or `earendil` outside the
+shipped plugins, a copy in the shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder also has
+(shadowed: listed, no problem), a name another folder also claims (all of them refused: nobody takes a name silently,
+and a folder whose manifest is half saved keeps its last name while the Pi runs), a maker naming another plugin, any
+other field breaking its rule. Each folder is a row with its manifest, warnings and verdict
+(`ServerRuntime.plugins.rows()`), and so is a shared copy of a folder name the Pi's own folder has too (Chord shadows
+it: shadowed by the Pi's own row, or by the Pi's own broken folder's path; its manifest read for its row, claiming no
+name); every signed-in person reads a chosen plugin's title and description by name (`PluginInfo`). When the files can't
+be read (out of descriptors), the start fails ("p4: the plugins could not be read: …") and an apply is refused before
+anything loads, its change kept for the next apply. A refused or shadowed folder is excluded in the selection's hook:
+listed, never built or run on any host (one that ran before shows "refused · still running" until an Apply removes it).
+A refused folder of a root required as a whole but Pi's own (a test's tested root, an admin's folder of repositories)
+fails the start, naming it; a refused one of Pi's own plugins is judged by its name with the required set (a required
+plugin refused fails the start, any other is excluded).
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:
@@ -128,7 +128,7 @@ acme-suite/                          acme-suite/
   Chord's names: acme-suite/polls,     Chord's names: acme-suite/src/polls,
     acme-suite/stats                     acme-suite/src/stats
 
-E  npm workspaces                   F  p4's built-ins
+E  npm workspaces                   F  Pi Roam's built-ins
 acme-tools/                          apps/p4/plugins/      (the root is one repository)
   package.json                         package.json   { "chord": { "plugins": ["*"] } }
     { "workspaces": ["packages/*"],    tools/  things/  sign-in/  …   no package.json each
@@ -151,16 +151,16 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says
   "needs install" for every plugin using a `package.json` that changed; one install of it serves them all.
 - **A plugin repository's `package.json`** lists `@earendil-works/p4` as a peer and a dev dependency (types and tests;
-  the running p4's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or the
-  other host packages (target §2, "Host packages"). Its `name` plays no role in p4. Its `tsconfig.json` extends
+  the running Pi Roam's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or
+  the other host packages (target §2, "Host packages"). Its `name` plays no role in Pi Roam. Its `tsconfig.json` extends
   `@earendil-works/p4/tsconfig.plugin.json` and its `biome.json` (`"root": true`) `@earendil-works/p4/biome.plugin.json`:
-  p4's own compiler options and Biome rules, shipped with p4 (`config/`; `test/plugin-kit.test.ts` keeps them p4's).
-  TypeScript checks another plugin's contract (a `.ts` under `node_modules`) with the importer's options, so every
-  plugin shares these. Its tests run with `--import @earendil-works/p4/v1/testing/register` ([testing.md](testing.md)
-  "Commands"), which strips the types of another plugin's contract installed from npm. `p4 plugin new <folder> --name
-  <name> --description <text>` (or the agents' `pi__control__plugins__new`) writes such a repository with its scripts,
-  run in this order: `npm install --ignore-scripts`, `npm run format`, `npm run check` (TypeScript, Biome and `p4 plugin
-  check`, which holds the repository to these rules), `npm test`, `npm run test:page`
+  Pi Roam's own compiler options and Biome rules, shipped with Pi Roam (`config/`; `test/plugin-kit.test.ts` keeps them
+  Pi Roam's). TypeScript checks another plugin's contract (a `.ts` under `node_modules`) with the importer's options, so
+  every plugin shares these. Its tests run with `--import @earendil-works/p4/v1/testing/register`
+  ([testing.md](testing.md) "Commands"), which strips the types of another plugin's contract installed from npm.
+  `p4 plugin new <folder> --name <name> --description <text>` (or the agents' `pi__control__plugins__new`) writes such a
+  repository with its scripts, run in this order: `npm install --ignore-scripts`, `npm run format`, `npm run check`
+  (TypeScript, Biome and `p4 plugin check`, which holds the repository to these rules), `npm test`, `npm run test:page`
   ([writing-plugins.md](writing-plugins.md)).
 - **Everything a plugin imports is its own copy, but the host packages.** A built-in plugin's contract, a file
   imported by relative path (a repository's `shared/`) or a package bundled from the dependencies is a second module
@@ -634,8 +634,8 @@ path nobody placed, and its strict pattern refuses `c:/work/`). Then compare wit
 `full-paths.ts` (`pathParts`, `parentPath`, `lastName`, `pathSegments`), never `split("/")` or `node:path` in a page or
 worker facet: the machine may be Windows under a Linux server. Never `.normalize()` a path. The machine-paths guard
 reports a split or a template join at a separator of a path-named value, a hand-minted `FolderPath` and `node:path`
-where a page or worker loads it; a line that is no machine path says why in a `machine-paths:` comment. p4's own code
-runs it in `npm run check` (`npm run check:machine-paths`); run it on your plugins from a pi checkout: `node
+where a page or worker loads it; a line that is no machine path says why in a `machine-paths:` comment. Pi Roam's own
+code runs it in `npm run check` (`npm run check:machine-paths`); run it on your plugins from a pi checkout: `node
 apps/p4/scripts/check-machine-paths.ts <your plugin root or plugin folder>` (a facet's relative import outside it,
 shared code, is read too). What else protects you: the brand (only `placedFolder` makes a `FolderPath`), the strict
 pattern of every answer and stored location, and the rule above (no `FolderPath` in a request's schema), which no guard
@@ -649,7 +649,7 @@ workers run on; the old generation is collected once nothing reaches any of it, 
 keeps its whole script (every module-level value of it). The bar: after an apply, at most the current generation and
 the one before it are alive; anything older, or anything growing, is a leak. The platform lets go of what it holds by
 itself: registries and their contributions, references and contracts, the language, page state and what Chord's and
-p4's hooks keep. On the page it also mounts the whole UI anew at each apply's end ([page.md](page.md), "A plugin
+Pi Roam's hooks keep. On the page it also mounts the whole UI anew at each apply's end ([page.md](page.md), "A plugin
 apply: the page mounted anew"), so what components keep (memoized props, callbacks, refs, a first render's closure,
 another plugin's entry passed down) goes with them; how a component reads another plugin's entries is a question of
 showing the current one, not of memory. What is left to your code is what it starts outside them:
@@ -807,8 +807,8 @@ self.open(
 
 On the page, a hook of your own that answers an object literal made in render, or a context's value made so, is a
 new object every render: a memo or an effect keyed on it runs every render, and a value derived from it and set into a
-parent's state by an effect loops. p4's own hooks keep their identity while nothing changed; build on them and memoize
-what you compose ([page.md](page.md), "Identity", with the code).
+parent's state by an effect loops. Pi Roam's own hooks keep their identity while nothing changed; build on them and
+memoize what you compose ([page.md](page.md), "Identity", with the code).
 
 ## 10. Reference code
 

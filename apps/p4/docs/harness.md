@@ -28,7 +28,7 @@ installing them), `settings.ts` (choices into Durable), `codemode.ts`.
 
 A worker facet imports the harness's contract from `@earendil-works/p4/v1/worker/harness` (bundled into the facet as
 a copy, like every built-in's contract): `thingTools`, `workspaceTools`, `thingHarness`, `defineTool` (Durable's, typed
-with p4's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `makeAsAgents`, `makeWorkspaceAsAgents`,
+with Pi Roam's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `makeAsAgents`, `makeWorkspaceAsAgents`,
 `inEffectAt`, `noPlace`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, the types `SessionObjects`, `HeldThing` and
 `KindToolsDeclaration`. From the base's `@earendil-works/p4/v1/worker` (the worker loads one instance): `chord`,
 `hold`, and Durable's values (`hook`, `ToolTask`, `defineExtension`, `section`). Schemas (`obj`, `str`, `opt`, ...),
@@ -412,8 +412,8 @@ plugin asks people and delivers the answer (Durable's `harness.signal()` with th
 Hooks in every conversation come from an always-installed extension: `self.contribute(HarnessPlugins,
 [defineExtension({ name, hooks, tools })])`. Its tools follow the same install rules. `HarnessSettings` gives Durable's
 run settings (`retry`, `compaction`, ...): each top-level field has one owner, a second is reported. A field no plugin
-sets is p4's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next step
-together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
+sets is Pi Roam's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next
+step together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
 
 ### Handing off to fresh context
 

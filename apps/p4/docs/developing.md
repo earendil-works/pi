@@ -1,8 +1,9 @@
-# Developing p4 in p4
+# Developing Pi Roam in Pi Roam
 
-p4 is built fastest from inside p4: a Pi runs from your checkout, a session of that Pi works in the same checkout, and
-its agent changes the code of the Pi it runs in. You say what you want; the agent edits; an apply puts a plugin change
-live in seconds, a restart puts a base change live; you look at the result on the page and ask for the next change.
+Pi Roam is built fastest from inside Pi Roam: a Pi runs from your checkout, a session of that Pi works in the same
+checkout, and its agent changes the code of the Pi it runs in. You say what you want; the agent edits; an apply puts a
+plugin change live in seconds, a restart puts a base change live; you look at the result on the page and ask for the
+next change.
 
 ```text
 you ──► session (in the dev Pi, working in ~/pi) ──► edits apps/p4/plugins/markdown-documents/document-view.tsx
@@ -30,7 +31,7 @@ alias p4dev='node --conditions=source --disable-warning=ExperimentalWarning ~/pi
 p4dev start --pi dev        # prints its port and an owner link; plain `p4dev --pi dev` is the same
 ```
 
-`start` runs the server in the background under p4's supervisor (`src/supervisor.ts`): the Restart button and the
+`start` runs the server in the background under Pi Roam's supervisor (`src/supervisor.ts`): the Restart button and the
 agent's restart need it. `p4dev server --pi dev` runs it in the foreground instead, where a restart only stops it.
 `p4dev --pi dev` again prints a fresh owner link; `p4dev status --pi dev` says what runs; the log is
 `p4dev paths --pi dev`'s `log` (`~/Library/Logs/Pi/pis/dev/logs/server.log` on macOS,
@@ -41,12 +42,12 @@ A new plugin starts with its `plugin.json` (name, version, title, description) a
 manifest, or with a name under `pi` or `earendil`, is refused, listed on the Plugins page with why and never built
 ([writing-plugins.md](writing-plugins.md) has the layout).
 
-The config folder is yours: p4 writes no file there and never changes a mode (a folder home-manager made, read-only, is
-fine). The one thing it makes is a missing owner plugin root, 0700, when the folder holding it is yours and writable;
-else that root counts as empty. A folder or file there others (or a group other than your private one) may write to
-is refused with the `chmod` that fixes it. The port a Pi picked is in its data folder (`port.json`); `pi.json`'s `port`
-declares one. A device policy that doesn't read refuses the start, and `p4 start` says the file and why.
-A plugin that gets in the way turns off without a restart: `p4 plugin off <name>` (`p4 plugin on` brings it back,
+The config folder is yours: Pi Roam writes no file there and never changes a mode (a folder home-manager made,
+read-only, is fine). The one thing it makes is a missing owner plugin root, 0700, when the folder holding it is yours
+and writable; else that root counts as empty. A folder or file there others (or a group other than your private one) may
+write to is refused with the `chmod` that fixes it. The port a Pi picked is in its data folder (`port.json`);
+`pi.json`'s `port` declares one. A device policy that doesn't read refuses the start, and `p4 start` says the file and
+why. A plugin that gets in the way turns off without a restart: `p4 plugin off <name>` (`p4 plugin on` brings it back,
 `p4 plugin list` shows each one's state); an agent with Work on This device does the same from a script
 (`pi__control__plugins__switch({ plugins: [name], on: false })`, `pi__control__plugins__list({})`). When the server won't start because of one, list it in the Pi's `pi.json`
 (`~/.config/pi/server/<name>/pi.json`): `{ "plugins": { "off": ["acme.broken"] } }`, read at the start and live after
@@ -63,7 +64,7 @@ the repository's `AGENTS.md` files reach their prompt. Give the project **Instru
 here** → Instructions) so every session knows the loop, written out in full (the agent's shell has no alias):
 
 ```text
-You work on p4 in its checkout ~/pi; the Pi you run in is served from it (--pi dev).
+You work on Pi Roam in its checkout ~/pi; the Pi you run in is served from it (--pi dev).
 After editing plugin files, apply them from a script: await tools.pi__control__plugins__apply({})
   (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/p4/src/bin.ts apply --pi dev).
 If the apply says "restart needed", check (cd apps/p4 && npm run check), then restart from a script:

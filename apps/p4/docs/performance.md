@@ -87,7 +87,7 @@ reads about twice as much, so only the release bench checks it (`WORKER_BUDGET_M
 
 **CPU.** Run the process with `--cpu-prof --cpu-prof-dir=<dir>`; it writes a `.cpuprofile` on exit (open it in
 Chrome's DevTools, or sum self time per function and per package from its `nodes`, `samples` and `timeDeltas`). For a
-server's start, launch a copy of p4 (`copyApp("p4")` of `test/copied.ts` gives its `command`):
+server's start, launch a copy of Pi Roam (`copyApp("p4")` of `test/copied.ts` gives its `command`):
 
 ```sh
 node --cpu-prof --cpu-prof-dir=/tmp/prof <copy.command…> server --dir <data dir> --port 0

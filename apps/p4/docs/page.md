@@ -558,7 +558,7 @@ and its `held` are new when its state, its grant or a member it reads changes, a
 counts by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts,
 `params` and `read` count by value.
 
-- **How p4 keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
+- **How Pi Roam keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
   shared by every reader: `answerCache` (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's
   `{ kind: "ready", rows }` once per value the list tells, `held.ts` a `Held` once per reference, grant, read set and
   read values (`access.ts`). A hook composing several answers, or a component's own state, memoizes over them

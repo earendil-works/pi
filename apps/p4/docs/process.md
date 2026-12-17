@@ -1,6 +1,6 @@
 # How we work
 
-Small changes, straight to main, seen running before they land. The truth about how p4 works is this folder and the
+Small changes, straight to main, seen running before they land. The truth about how Pi Roam works is this folder and the
 code; a commit says what changed and why. Linear (team ERNDL; the first release's features are the project
 [Pi first release](https://linear.app/earendil/project/pi-first-release-b29eee33869c), one issue per feature) holds the
 bigger topics and the backlog, never a change's design: what a change decides goes into the docs it touches, in the
@@ -56,7 +56,7 @@ same files. Reviewers read and probe; they don't rerun the suite ("Review"). Eve
 
 | When | Run |
 | --- | --- |
-| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes p4's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
 | landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
@@ -98,12 +98,12 @@ Brief Astra as a correctness and robustness reviewer, never as an attacker: its 
 
 ## Land
 
-- Commit small: one change a commit, by explicit paths, message `feat(p4): …`, `fix(p4): …`, `docs(p4): …`; a Linear
-  key at the end of the first line when the change belongs to a backlog issue (`… (ERNDL-1061)`), never Linear's
-  closing words (`fixes`, `closes`) next to it.
+- Commit small: one change a commit, by explicit paths, message `feat(pi-roam): …`, `fix(pi-roam): …`,
+  `docs(pi-roam): …`; a Linear key at the end of the first line when the change belongs to a backlog issue
+  (`… (ERNDL-1061)`), never Linear's closing words (`fixes`, `closes`) next to it.
   ```sh
   git add apps/p4/plugins/markdown-documents/document-view.tsx apps/p4/plugins/markdown-documents/test/document-view.test.ts
-  git commit -m "fix(p4): a document's version date shows in the reader's time zone"
+  git commit -m "fix(pi-roam): a document's version date shows in the reader's time zone"
   git pull --rebase && git push origin HEAD:main
   ```
 - Main stays green: a push breaks no check and no test it touches. Something you broke is fixed or reverted at once,
@@ -111,7 +111,7 @@ Brief Astra as a correctness and robustness reviewer, never as an attacker: its 
 - The root `AGENTS.md` "Git" rules hold: never `git add -A`, `git add .`, `git stash`, `reset --hard`, `checkout .`,
   `clean -fd`, `--no-verify` or a force push; several sessions may work in one checkout. A conflict in a file you did
   not change: stop and ask.
-- Branches only for work that can't land in steps (a change across Chord and p4 waiting for Mario's yes): its own
+- Branches only for work that can't land in steps (a change across Chord and Pi Roam waiting for Mario's yes): its own
   worktree (`git worktree add ../pi-<topic> origin/main`), rebased often, removed once it landed.
 
 ## Linear and writing

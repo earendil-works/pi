@@ -17,8 +17,8 @@ curl -fsSL https://pi.dev/roam/install.sh | PI_ENV_CODE=CODE sh -s -- --machine 
 
 - **Machine only** (`--machine`): this machine's pi-env daemon, then `pi-env install` with the options it takes
   (`--gateway`, `--code`, `--code-stdin` or `PI_ENV_CODE`, `--name`; `packages/env/docs/agent.md`). This is what
-  Radius's "Add machine" and "Re-enroll" commands run. No Node, no p4.
-- **Both** (the default): Node, pi-env and p4 for this machine, the `p4` command on `PATH`, and the machine part as
+  Radius's "Add machine" and "Re-enroll" commands run. No Node, no Pi Roam.
+- **Both** (the default): Node, pi-env and Pi Roam for this machine, the `p4` command on `PATH`, and the machine part as
   above, from the same pi-env piece, so the enrolled agent and the server's daemons are one version at install time.
   The machine part runs only when the command names it (`--gateway`, `--code`, `--code-stdin`, `PI_ENV_CODE` or
   `--name`; `--gateway` alone is the device flow); otherwise the installer says how to enroll later and leaves the
@@ -37,14 +37,14 @@ small file:
 
 | Piece | File | One per | Changes when | Machine | Both |
 | --- | --- | --- | --- | --- | --- |
-| Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>.tar.gz` | platform | the Node pin or p4's esbuild moves | no | its platform's |
+| Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>.tar.gz` | platform | the Node pin or Pi Roam's esbuild moves | no | its platform's |
 | pi-env | `pi-env-<version>-<system>.tar.gz` | system pi-env ships for | the daemon pin moves | its system's | all eight |
 | p4 | `p4-<build>.tar.gz` | build | every build | no | yes |
 
 - **Node:** `bin/node` and `LICENSE` of the official build from nodejs.org, checked against the pinned hashes, the
-  binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version p4
-  depends on (`apps/p4/package.json`), for the platform. No npm: p4 never runs it, and starts every process of its own
-  with `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
+  binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version Pi Roam
+  depends on (`apps/p4/package.json`), for the platform. No npm: Pi Roam never runs it, and starts every process of its
+  own with `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
   Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
@@ -158,11 +158,11 @@ is well below the 100 MB a request body may carry (a Node piece about 50 MB, the
 
 ## The build
 
-A run builds p4 once, and the Mac app and the command ship that one build (`p4-release.yml` still builds its own for its
-release test). `p4-build.yml`'s job `p4` (Linux x64, no environment, no key) runs steps 1 and 2 and hands the channel
-folder on as one tar, `p4-build.tar`, which every job that takes it checks by its sha256 and its entries before it
-unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow, `p4-mac-release.yml`, calls it for
-the commit its `pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), beside
+A run builds Pi Roam once, and the Mac app and the command ship that one build (`p4-release.yml` still builds its own
+for its release test). `p4-build.yml`'s job `p4` (Linux x64, no environment, no key) runs steps 1 and 2 and hands the
+channel folder on as one tar, `p4-build.tar`, which every job that takes it checks by its sha256 and its entries before
+it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow, `p4-mac-release.yml`, calls it
+for the commit its `pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), beside
 `p4-release.yml`'s release test on that commit. Its `build` job assembles the app's runtime from the tar
 (`apps/p4-mac/scripts/payload.sh`: the p4 piece, the darwin-arm64 Node piece and every pi-env piece, each checked
 against the manifest, the p4 piece's links replaced by what they name); for the nightly, once the release test passed
@@ -171,15 +171,15 @@ checks.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
-   - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of p4's version for
-     each platform from npm, checked against the repository's `package-lock.json` integrity;
+   - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of Pi Roam's version
+     for each platform from npm, checked against the repository's `package-lock.json` integrity;
    - the pi-env pieces from the pinned pi-env release, its `bin/` checked against `pi-env-daemons.txt`;
    - the p4 piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every daemon
      (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the release's
      folder;
 2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
    in the layout below, runs `p4` through its link (start, `apply`, a session's worker, stop; none of its processes
-   has `P4_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and p4's release test against the build, on its Node;
+   has `P4_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
    pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then
    `apps/p4-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the
@@ -210,7 +210,7 @@ install/
 - **The `p4` command** is a link in `~/.local/bin` to `current/bin/p4` (the installer offers to add the folder to
   `PATH` in the shell's profile, as pi.dev's coding agent installer does). The launcher, a small `sh` script, follows
   the links to its own path once, so it runs the build `current` named when it started: that build's `node/bin/node`
-  on `node_modules/@earendil-works/p4/dist/p4.js`. It sets no variable: p4 finds the daemons and esbuild's binary
+  on `node_modules/@earendil-works/p4/dist/p4.js`. It sets no variable: Pi Roam finds the daemons and esbuild's binary
   through the build's links (the p4 piece's, above), so nothing of the install reaches the agent's commands, which
   inherit the server's environment (a project's own esbuild of another version would refuse an `ESBUILD_BINARY_PATH`
   of this one). Node is never put on `PATH`: the person's own `node`, and what the agent's commands find, stay theirs.

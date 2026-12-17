@@ -58,21 +58,21 @@ kind's seeded thing in Pi through the same path. A server make (`Things.make`, `
 new thing directly in Pi, without a `key` (`store.ts`). `make.ts` writes the mark in the first commit, so Move and Delete
 already refuse it before the make answers.
 
-**Keyed makes** (`keyed-make.ts`): server code keeping a thing that mirrors something outside p4 (the Radius plugin's
-model provider, a Radius machine) passes `key` to `makeThing`; the id derives from it (`thingIdFor`: a UUIDv5 of Pi's
-id, the kind's name and the key), so a thing deleted and made again comes back under the same id and every stored choice
-naming it works again. The three jobs above are keyed by the thing's id and Chord joins a start to an unsettled run of
-the same key, so a keyed make runs one at a time per id: a live thing of the id is answered (nothing made), an archived
-one refuses (`keptArchived`), and with none the make waits until no `making`, `made` or `retire` run keyed by the id is
-unsettled (counted, `keyed-waits`), then makes it. Only `Things.make` takes a key. Grants and placement go with a delete
-as for any thing; rows other plugins keep by the id (a session's model choice, a person's Recent folders on a machine)
-attach to the thing made again, which is the point. Known issue: a blocked run (its `finish` failed five times, or of a
-version the code doesn't take) keeps its key, but `running` lists it without one, so the wait doesn't see it and a later
-start keyed by the id joins it. A `deleted` hook must never await a keyed make of its own thing: the make waits for that
-retirement. A key is the kind's: a plugin making another plugin's kind qualifies its key with its own name
-(`<plugin>Plugin.id(...)`). A keyed make of a live thing takes its live step under the claim (`LiveStep`): a plain one
-answers the thing; one that finds it gone meanwhile has the id's row read again, so a delete that won the race ends in a
-fresh make.
+**Keyed makes** (`keyed-make.ts`): server code keeping a thing that mirrors something outside Pi Roam (the Radius
+plugin's model provider, a Radius machine) passes `key` to `makeThing`; the id derives from it (`thingIdFor`: a UUIDv5
+of Pi's id, the kind's name and the key), so a thing deleted and made again comes back under the same id and every
+stored choice naming it works again. The three jobs above are keyed by the thing's id and Chord joins a start to an
+unsettled run of the same key, so a keyed make runs one at a time per id: a live thing of the id is answered (nothing
+made), an archived one refuses (`keptArchived`), and with none the make waits until no `making`, `made` or `retire` run
+keyed by the id is unsettled (counted, `keyed-waits`), then makes it. Only `Things.make` takes a key. Grants and
+placement go with a delete as for any thing; rows other plugins keep by the id (a session's model choice, a person's
+Recent folders on a machine) attach to the thing made again, which is the point. Known issue: a blocked run (its
+`finish` failed five times, or of a version the code doesn't take) keeps its key, but `running` lists it without one, so
+the wait doesn't see it and a later start keyed by the id joins it. A `deleted` hook must never await a keyed make of
+its own thing: the make waits for that retirement. A key is the kind's: a plugin making another plugin's kind qualifies
+its key with its own name (`<plugin>Plugin.id(...)`). A keyed make of a live thing takes its live step under the claim
+(`LiveStep`): a plain one answers the thing; one that finds it gone meanwhile has the id's row read again, so a delete
+that won the race ends in a fresh make.
 
 **Kept things** (`kept.ts`): a keyed thing a plugin (its keeper) keeps in step with an entry of a config file. The make
 carries `kept` (`KeptClaim`: keeper, layer, file and the file's generation it was decided from), only from server code,
