@@ -50,8 +50,18 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await moved("pushState");
 				};
 				if (phone) await openDrawer();
-				const foot = `${phone ? DRAWER : "[data-coding-sidebar]"} [data-coding-rail-foot]`;
-				await browser.wait(visible(`${foot} ${ENTRY}`));
+				const rail = phone ? DRAWER : "[data-coding-sidebar]";
+				const section = `${rail} [data-coding-section="pi.coding.inbox"]`;
+				await browser.wait(visible(`${section} ${ENTRY}`));
+				await browser.wait(visible("[data-coding-new]"));
+				assert.equal(await browser.evaluate(absent(`${rail} [data-coding-rail-foot] ${ENTRY}`)), true);
+				assert.equal((await browser.box(ENTRY)).width, (await browser.box(section)).width);
+				for (const part of ["svg", "span"]) {
+					assert.equal(
+						(await browser.box(`${ENTRY} > ${part}`)).x,
+						(await browser.box(`[data-coding-new] > ${part}`)).x,
+					);
+				}
 				assert.equal(await browser.evaluate(absent(`[data-title-bar] ${ENTRY}`)), true);
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
 				await browser.click(ENTRY);
@@ -61,7 +71,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				const message = await browser.box(`${EMPTY} h3`);
 				assert.ok(icon.y + icon.height < message.y, "The empty message sits below the icon");
 				assert.ok(Math.abs(icon.x + (icon.width - message.width) / 2 - message.x) < 1, "The message is centered");
-				const title = phone ? "[data-coding-inbox] h1" : "[data-sheet-frame] h2";
+				const title = "[data-coding-inbox] h1";
+				assert.equal(await browser.evaluate(absent("[data-sheet-frame]")), true);
 				assert.equal(
 					await browser.evaluate(
 						`(() => { const size = (selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize);` +
@@ -71,13 +82,11 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					"The empty message is smaller than the Inbox title",
 				);
 				await moved(phone ? "replaceState" : "pushState");
-				await browser.wait(at(phone ? list : start));
-				if (phone) await browser.back();
-				else await browser.click("[data-sheet-close]");
+				await browser.wait(at(list));
+				await browser.back();
 				await browser.wait(`${at(start)} && ${absent(EMPTY)}`);
-				await moved(...(phone ? [] : ["traverseTo"]));
+				await moved();
 				if (phone) await openDrawer();
-				else await browser.wait(`document.activeElement?.matches(${JSON.stringify(ENTRY)}) === true`);
 
 				const { request } = await server.host.root(async (ctx) => {
 					const things = await ctx.get(Things, {});
@@ -111,9 +120,10 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector(${JSON.stringify(ANSWER)})?.disabled === false && ` +
 						`document.querySelector(${JSON.stringify(DETAIL)})?.textContent.includes("Review the QA fixture")`,
 				);
-				const detailAddress = phone ? pathTo([pi], `/-/~inbox/${request}${app}`) : start;
+				const detailAddress = phone ? pathTo([pi], `/-/~inbox/${request}${app}`) : list;
 				await browser.wait(at(detailAddress));
-				await moved(...(phone ? ["pushState"] : []));
+				await moved("pushState");
+				if (!phone) await browser.wait(visible(`[data-sheet-frame="modal"] ${DETAIL}`));
 				const text = phone ? "Proceed from the phone." : "Yes";
 				const field = phone ? `${DETAIL} textarea` : `${DETAIL} [role=radio][data-coding-answer=Yes]`;
 				if (phone) {
@@ -169,11 +179,11 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(absent(ANSWER)), true);
 				if (phone) await browser.back();
 				else await browser.click(`${DETAIL} button:first-child`);
-				await browser.wait(visible(EMPTY));
+				await browser.wait(`${visible(EMPTY)} && ${absent(DETAIL)}`);
 				assert.equal(await browser.evaluate(absent(row)), true);
-				await moved();
-				if (phone) await browser.wait(at(list));
-				else await browser.wait(`${absent(BADGE)} && ${label(ENTRY, "Inbox, 0 requests waiting")}`);
+				await moved(...(phone ? [] : ["traverseTo"]));
+				await browser.wait(at(list));
+				if (!phone) await browser.wait(`${absent(BADGE)} && ${label(ENTRY, "Inbox, 0 requests waiting")}`);
 				await server.host.root(
 					async (ctx) => {
 						const view = withTicks(await ctx.get(Request, { request }), "view");

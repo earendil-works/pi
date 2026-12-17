@@ -54,7 +54,7 @@ describe("the coding app's sidebar", () => {
 	it("has its collapse control in the rail's foot: first while expanded, under ⚙ while collapsed (desktop)", async () => {
 		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
 		await present(`${FOOT} [data-coding-pi-settings]`);
-		assert.deepEqual(foot(), ["collapse", "things", "inbox", "⚙"]);
+		assert.deepEqual(foot(), ["collapse", "things", "⚙"]);
 		const control = await present(COLLAPSE);
 		assert.equal(control.getAttribute("aria-expanded"), "true");
 		assert.equal(control.getAttribute("aria-label"), "Collapse sidebar");

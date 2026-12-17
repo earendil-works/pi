@@ -159,24 +159,36 @@
 	position: relative;
 }
 
+.inboxEntry[aria-current="page"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
 .drawer .railFoot > button {
 	min-block-size: 48px;
 	min-inline-size: 48px;
 }
 
 .inboxBadge {
+	flex: none;
+	margin-inline-start: auto;
+	min-inline-size: var(--semantic-dimension-size-icon);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: 1em;
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+	pointer-events: none;
+}
+
+.inboxEntry .inboxBadge {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline-end: 0;
 	min-inline-size: 1.25em;
 	padding-inline: 0.18em;
-	border-radius: 1em;
-	background: var(--semantic-color-background-fill-primary-information);
-	color: var(--semantic-color-text-on-primary-fill);
 	font-size: 0.625rem;
 	line-height: 1.3;
-	text-align: center;
-	pointer-events: none;
 }
 
 .main {

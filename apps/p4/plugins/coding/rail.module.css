@@ -160,12 +160,14 @@
 }
 
 @media (hover: hover) {
-	.top:hover {
+	.top:hover,
+	.inboxRow:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
 
-.top:has(> .plainRow:focus-visible) {
+.top:has(> .plainRow:focus-visible),
+.inboxRow:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
 }
@@ -225,7 +227,8 @@
 }
 
 /* The whole line is the selected row's, not only its name. */
-.line:has([data-active]) {
+.line:has([data-active]),
+.inboxRow[aria-current="page"] {
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
@@ -549,8 +552,7 @@
 	padding-inline: var(--rail-row-start) var(--rail-row-end);
 }
 
-/* A rail row that is no place, thing or fold ("+ New"): the side navigation link's box (its padding, gap and icon
- * size), so its icon and name stand in the same columns as every row's; its row (`.top`) draws its hover and focus. */
+/* New and Inbox share the side navigation link's padding, gap and icon size. */
 .plainRow {
 	display: flex;
 	flex: 1;
@@ -568,12 +570,22 @@
 	cursor: pointer;
 }
 
-.plainRow:focus-visible {
+.top > .plainRow:focus-visible {
 	outline: none;
 }
 
 .plainRow[data-narrow] {
 	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.inboxRow {
+	flex: none;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.inboxRow[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
 .plainRow > svg {

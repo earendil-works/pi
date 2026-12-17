@@ -234,8 +234,8 @@ and `/core`, its parser) and the Base UI parts Elanor is built on, Elanor's own 
 `useRender`, `CSPProvider` and `DirectionProvider` come from Elanor, which exports them from that copy. A plugin's own
 copy of React DOM or Base UI would hold its own React contexts, which Elanor's components around it cannot reach (a Base
 UI part from a second copy inside Elanor's collapsible finds no root); and a built-in plugin has no packages of its own.
-Icons are no host package (the whole set would weigh 695 KB gzipped in every page): `/v1/web` offers its icon set by
-name.
+Web facets import individual Elanor icons such as `InboxIcon` from `/v1/web` by name. Shipping the whole icon
+set as a host package would add 695 KB gzipped to every page.
 
 A plugin, a third party's too, uses the exact versions Pi Roam pins, and their types come with the installed Pi Roam
 (`@types/react`, `@types/react-dom`): it never declares a host package as its own dependency. One that does anyway still
@@ -5108,7 +5108,8 @@ offers Allow for `obj({})`, Yes and No for a single required boolean, or one but
 Decline. The sheet stays read-only for a missing page registration or an unsupported shape without a form.
 
 **Inbox and transcript.** Coding's **Waiting for me** list follows `actionablePage` and its badge follows `count`.
-The desktop opens a sheet and the phone opens a Coding route. **Open conversation** needs transcript Read and
+The list opens in Coding's main area. A request opens in a sheet on desktop and on its own page on a phone.
+**Open conversation** needs transcript Read and
 a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
 The built-in asking tools show call summaries separate from their stored cards. For an inline response,
 `Request.read({ at: { session, conversation, entry } })` requires transcript Read and a matching committed placement.
@@ -7249,7 +7250,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   reported and the first kept):
 
   ```ts
-  /** The coding plugin's own sections: pi.coding.pinned-section (10) and pi.coding.places (50). */
+  /** Coding contributes pi.coding.inbox (4), pi.coding.pinned-section (10) and pi.coding.places (50). */
   type CodingRailSection = { id: string; title?: MessageData; order: number;
     section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
@@ -7269,7 +7270,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions alike
   ```
 
-  The built-ins contribute like any plugin. The coding plugin contributes Pinned, Places and the look of session rows.
+  The built-ins contribute like any plugin. Coding contributes Inbox, Pinned, Places and the look of session rows.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
   The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
@@ -7281,6 +7282,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
   the sections `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the
   registry). A section that draws nothing takes no room.
+
+  **Inbox** sits below the toolbar even when the reader has no New action. Its row and the collapsed sidebar's
+  icon share the frame's live count and open `~inbox` in the main area. On desktop, a request opens in a sheet
+  over the list. On a phone the Inbox route takes the drawer's history entry, so Back returns to the previous screen.
 
   **Pinned** lists the sessions the reader pinned anywhere below the root (`PinnedSessions`, "Sessions in lists"
   below), newest activity first. More loads one page at a time. `RailRowView` draws each session at the root's depth
@@ -7390,7 +7395,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
   mark and never holds an agent thing or a transcript, so it never starts a worker.
 
-  Rows are 32 px high on a desktop and 40 px on a phone. There are no gaps within a group. The gap between the last
+  Rows are 32 px high on a desktop and 40 px on a phone, with a 48 px phone target for Inbox.
+  There are no gaps within a group. The gap between the last
   row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
   Elanor's type and colour and a row's height and padding. Each row is one grid at every depth: its lead
   (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as

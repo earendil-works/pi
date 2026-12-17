@@ -44,15 +44,16 @@ return workspace;
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind ☰ or a swipe on a phone): "+ New" starts a session at the
   rail's root, its ⋯ offers New Project and the other kinds recommended there, and New Thing…; the search (magnifier)
-  finds sessions by title and messages by text. Below: **Pinned** (the sessions you pinned, newest activity first),
-  then the tree from the root, each place's sessions newest first, then its places by name. The root's **Archive**
+  finds sessions by title and messages by text. **Inbox** sits below the toolbar and counts requests waiting for
+  you. Next come **Pinned** (your pinned sessions, newest activity first) and the tree from the root, each place's
+  sessions newest first, then its places by name. The root's **Archive**
   lists archived places and sessions with Restore and Delete.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot**: Collapse (desktop), Things (show each level's things in the tree), Inbox (the requests waiting
-  for you, with a badge counting them) and Settings (Global settings; pressed again, it closes them). The sidebar's
-  width and collapse are kept per person on the device.
+- **The rail's foot** has Collapse on desktop, Things to show each level's things, and Settings to open or close
+  Global settings. The collapsed sidebar keeps Inbox and Settings above Expand. The sidebar's width and collapse
+  are kept per person on the device.
 - **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
   the first message and Send: the session is made and the message is its first input. Attached files upload into the
@@ -65,8 +66,9 @@ return workspace;
   opens a view; the layers button brings back a thing not shown.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **The Inbox**: requests waiting for you, newest first, runs from one place labelled together; a request opens its
-  detail, where you answer it, and Open conversation goes to the card in the conversation that asked.
+- **Inbox** opens in the main area. It lists requests waiting for you, newest first, grouping consecutive
+  requests from the same place. Select a request to answer it in a sheet on desktop or on its own page on a
+  phone. Open conversation takes you to the card in the conversation that asked.
 
 ## Rules
 - A project's start folder and machine are checked when it is made: the maker must pass the machine rule there (a

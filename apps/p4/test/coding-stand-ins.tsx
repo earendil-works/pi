@@ -83,7 +83,7 @@ function tree(more: Extras): StandInPlace {
 		ticks: EDITOR,
 		// Anna's own role: an owner's Admin at Pi (`RolePlaces`: Pi and every place below).
 		role: "admin",
-		makes: [SessionWorkspace.name, Project.name],
+		makes: more.piMakes ?? [SessionWorkspace.name, Project.name],
 		things: more.thingsInPi ?? [],
 		children: [
 			{
@@ -124,6 +124,8 @@ export type Extras = {
 	readonly thingsInDeployFix?: readonly StandInThing[];
 	/** What p3 opens with (by default nothing of its own: the coding app, from Pi). */
 	readonly p3OpensWith?: OpensWith;
+	/** The kinds Pi offers to make, by default sessions and projects. */
+	readonly piMakes?: StandInPlace["makes"];
 	/** The kinds p3 makes besides sessions. */
 	readonly p3Makes?: readonly KindName[];
 	/** What Pi opens with (by default the coding app; `null`: nothing). */

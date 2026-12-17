@@ -1,6 +1,6 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// sidebar's collapse control the frame gives it first, then the things switch and ⚙ (the collapsed sidebar's: ⚙
+// sidebar's collapse control the frame gives it first, then the things switch and ⚙ (the collapsed sidebar's: Inbox and ⚙
 // over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
 // closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
@@ -20,6 +20,7 @@ import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-sta
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot, type RailFootProps } from "../rail-foot.tsx";
+import { RailInboxProvider } from "../rail-inbox.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -49,7 +50,7 @@ let switched: boolean[] = [];
 
 /** The sidebar's collapse control, stood in: a marked button. */
 const COLLAPSE = <button data-test-collapse="" type="button" />;
-const INBOX = { open: () => {}, count: 0 };
+const INBOX = { open: () => {}, count: 0, narrow: false, current: false };
 
 /** The expanded sidebar's frame. */
 const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false, collapse: COLLAPSE };
@@ -63,16 +64,17 @@ function Foot({ frame = SIDEBAR }: { readonly frame?: RailFootProps["frame"] }) 
 	const open = route.kind === "target" && route.target.workspace === pi && route.piece[0] === SETTINGS_PIECE[0];
 	const [showThings, setShowThings] = useState(false);
 	return (
-		<RailFoot
-			closeGlobal={open ? () => redirect(START) : undefined}
-			inbox={INBOX}
-			setShowThings={(on) => {
-				switched.push(on);
-				setShowThings(on);
-			}}
-			frame={frame}
-			showThings={showThings}
-		/>
+		<RailInboxProvider value={INBOX}>
+			<RailFoot
+				closeGlobal={open ? () => redirect(START) : undefined}
+				setShowThings={(on) => {
+					switched.push(on);
+					setShowThings(on);
+				}}
+				frame={frame}
+				showThings={showThings}
+			/>
+		</RailInboxProvider>
 	);
 }
 
@@ -144,7 +146,7 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.deepEqual(controls(), ["collapse", "things", "inbox", "⚙"]);
+		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account: the title bar has it");
 		assert.deepEqual(page.errors, []);
 	});
@@ -174,7 +176,7 @@ describe("the rail's foot", () => {
 		await page.user.click(await page.screen.findByText("Drawer"));
 		await waitFor(() => assert.ok(gear() !== null, "the foot drawn in the drawer"));
 		assert.equal(page.history.index, start + 1, "the drawer is one entry");
-		assert.deepEqual(controls(), ["things", "inbox", "⚙"]);
+		assert.deepEqual(controls(), ["things", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account");
 		const before = page.log.moves.length;
 		await page.user.click(gear()!);
@@ -187,8 +189,7 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP, "inert");
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(thingsSwitch() !== null, "the foot drawn"));
-		assert.deepEqual(controls(), ["collapse", "things", "inbox"]);
-		assert.equal(inboxEntry()?.getAttribute("aria-label"), "Inbox, 0 requests waiting");
+		assert.deepEqual(controls(), ["collapse", "things"]);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -197,8 +198,7 @@ describe("the rail's foot", () => {
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		const toggle = thingsSwitch()!;
-		assert.ok(toggle.nextElementSibling === inboxEntry(), "the switch right before Inbox");
-		assert.ok(inboxEntry()?.nextElementSibling === gear(), "Inbox right before ⚙");
+		assert.ok(toggle.nextElementSibling === gear(), "the switch right before ⚙");
 		assert.equal(toggle.dataset.codingThingsSwitch, "off");
 		assert.equal(toggle.getAttribute("aria-pressed"), "false");
 		assert.equal(toggle.getAttribute("aria-label"), "Show things");
@@ -226,11 +226,12 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("has ⚙ over the expand control in the collapsed sidebar's foot, no things switch (desktop)", async () => {
+	it("has Inbox and ⚙ over the expand control in the collapsed sidebar's foot, no things switch (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot frame={{ kind: "sidebar", collapsed: true, collapse: COLLAPSE }} />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		assert.deepEqual(controls(), ["inbox", "⚙", "collapse"]);
+		assert.equal(inboxEntry()?.getAttribute("aria-label"), "Inbox, 0 requests waiting");
 		assert.deepEqual(page.errors, []);
 	});
 });

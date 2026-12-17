@@ -62,6 +62,7 @@ export {
 	HistoryIcon,
 	HomeIcon,
 	HowToVoteIcon,
+	InboxIcon,
 	InfoIcon,
 	InkEraserIcon,
 	KeepIcon,

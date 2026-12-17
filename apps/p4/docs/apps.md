@@ -132,8 +132,8 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
   sidebar's control (`Sidebar.Trigger`), at the start of the rail's foot, collapses it to a narrow rail and opens it
-  again (its name and tooltip say what it will do, its expanded state says what is shown): the rail keeps that control
-  and ⚙ one above the other, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
+  again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
+  Inbox, ⚙ and Expand, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
   wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
   expanded sidebar, New takes the rail's top row, its "+" where the root's rows start, its label where a place's name
   does. Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
@@ -157,16 +157,19 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
   things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row).
-- **The rail's foot** (`coding/rail-foot.tsx`; on a phone the drawer's) shows Collapse, Things, Inbox and Settings on
-  an expanded desktop. The compact rail shows Inbox, Settings and Expand. The phone drawer shows Things, Inbox and
-  Settings. The person is the chrome's account in the title bar, as in every app.
+- **The rail's foot** (`coding/rail-foot.tsx`) shows Collapse, Things and Settings on an expanded desktop and
+  Things and Settings in the phone drawer. The person is the chrome's account in the title bar, as in every app.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-  The Inbox button and its empty states use a tray icon. The blue badge shows requests waiting for the signed-in person.
-  On desktop the button opens a sheet and takes focus again when the sheet closes. On a phone it takes the drawer's
-  history entry, so Back from the list returns to the previous Coding screen.
+- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row below the toolbar, before Pinned and Places. It remains
+  available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
+  `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
+  The accessible name gives the exact count.
+  Inbox opens in the main area at `~inbox`. Back returns to the previous Coding screen. On desktop, selecting
+  a request opens a sheet over the list. Closing it returns focus to the row or, if it disappeared, the Inbox
+  heading. On a phone the list takes the drawer's history entry and a request opens at `~inbox/<request>`.
   The waiting list labels runs of requests from the same place in newest-first order. A row shows the requester,
   summary, reason when provided, and age. The list and detail show agent requesters as Agent with a robot icon.
   Both views show workspace paths from the first named place below Global, such as Studio › Personal. The detail
@@ -388,7 +391,7 @@ The transcript opens with ordinary Read admission and says when a message cannot
 
 A request with a committed card and transcript Read offers **Open conversation**. It follows the exact
 entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. From a desktop
-Inbox sheet, Back returns to the screen under the sheet. From the phone's Inbox route, Back returns to the selected
+detail sheet, Back returns to the Inbox list. From the phone's Inbox route, Back returns to the selected
 request, then to the list. On a Question card, an eligible recipient can type a reply or select a choice and
 press **Submit**. **Decline** closes the question for everyone without
 sending an answer. A recipient without transcript Read can still answer in the Inbox.
@@ -411,7 +414,8 @@ starts with the requested workspace and role, even if you previously picked a br
 ### The rail's extension points
 
 - **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin
-  gives Pinned (`pi.coding.pinned-section`) order 10 and Places (`pi.coding.places`) order 50. Your `section` gets
+  gives Inbox (`pi.coding.inbox`) order 4, Pinned (`pi.coding.pinned-section`) order 10 and Places
+  (`pi.coding.places`) order 50. Order 2 is reserved for Search. Your `section` gets
   `{ root, model }` and holds what it draws. The rail stays mounted for the app's life, so the holds stay even with
   the phone drawer closed. Draw rows through `RailRowView` so they open and have the menu.
 

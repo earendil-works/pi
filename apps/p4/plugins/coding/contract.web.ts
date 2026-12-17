@@ -79,7 +79,7 @@ export type RailRow =
 	  };
 
 /**
- * A group of the rail, in order: Pinned, the tree of places, a plugin's own. `section` draws it from the rail's model
+ * A group of the rail, such as Inbox, Pinned or the tree of places. `section` draws it from the rail's model
  * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
  * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
  * held and its drawer reopens with nothing sent. `model.level(held)` gives every row: the tree alone leaves out
@@ -90,7 +90,7 @@ export type CodingRailSection = {
 	readonly id: string;
 	/** Its heading, drawn above it whatever it draws; none: no heading (Pinned draws its own, only with pins). */
 	readonly title?: MessageData;
-	/** Its slot: Pinned 10, Places 50; ties in plugin order. */
+	/** Its slot: Inbox 4, Pinned 10, Places 50; ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;

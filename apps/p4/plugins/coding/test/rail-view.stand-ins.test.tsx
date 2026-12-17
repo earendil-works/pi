@@ -2,7 +2,7 @@
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
 // one step; a place's and a session's row dragged as their mentions, with their address (at the Pi's public origin once
 // known, the page's own while it isn't, the drag never held back); a project's + with Session
-// opening the start screen there, Back returning; search and then + New (no rail menu), no headings, each session once,
+// opening the start screen there, Back returning; + New and Search, then Inbox, no headings, each session once,
 // sessions then places then things (on by the rail foot's things switch); + New opens the add sheet at once
 // (Recommended first), Back closes it; a place opening with another app: its icon labelled, a click on it leaves the
 // coding app for that app in one step, Back returns, a session below it stays in the coding app with no "Open in" in
@@ -169,7 +169,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws one row for New and Search, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws Inbox below New and Search, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -187,7 +187,23 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const toolbar = `${rail} [data-coding-rail-actions]`;
 			const search = await present(`${toolbar} [data-coding-search-toggle]`);
 			assert.equal(search.textContent, "");
-			await present(`${toolbar} [data-coding-new] + [data-coding-search-toggle] + [data-coding-new-more]`);
+			const more = await present(
+				`${toolbar} [data-coding-new] + [data-coding-search-toggle] + [data-coding-new-more]`,
+			);
+			const sections = document.querySelectorAll<HTMLElement>(
+				`${rail} [data-coding-browse] > [data-coding-section]`,
+			);
+			assert.deepEqual(
+				Array.from(sections, (section) => section.dataset.codingSection),
+				["pi.coding.inbox", "pi.coding.pinned-section", "pi.coding.places"],
+			);
+			const inbox = await present(
+				`${rail} [data-coding-section="pi.coding.inbox"] > button[data-coding-inbox-entry]`,
+			);
+			assert.equal(inbox.textContent, "Inbox");
+			more.focus();
+			await page.user.keyboard("{Tab}");
+			assert.ok(document.activeElement === inbox, "Inbox is the next tab stop after the toolbar");
 			assert.ok(document.querySelector(`${rail} [data-coding-search]`) === null);
 			assert.ok(document.querySelector(`${rail} [data-coding-pinned-label]`) === null, "no label without pins");
 			assert.ok(document.querySelector(`${rail} h3`) === null, "no headings");

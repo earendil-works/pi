@@ -661,6 +661,7 @@ describe("the entry points", () => {
 			"HistoryIcon",
 			"HomeIcon",
 			"HowToVoteIcon",
+			"InboxIcon",
 			"InfoIcon",
 			"InkEraserIcon",
 			"KeepIcon",

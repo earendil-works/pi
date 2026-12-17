@@ -2,10 +2,10 @@
 
 import { Button, Chip, Heading } from "@earendil-works/elanor-react";
 import type { RequestId, RequestInboxPage, RequestView, Static } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { InboxIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./inbox.module.css";
-import { InboxAsker, InboxEmpty, InboxError, InboxIcon, inboxPlaceLabel, RequestAge } from "./inbox-parts.tsx";
+import { InboxAsker, InboxEmpty, InboxError, inboxPlaceLabel, RequestAge } from "./inbox-parts.tsx";
 import { messages } from "./messages.ts";
 
 type InboxPage = Static<typeof RequestInboxPage>;
@@ -22,21 +22,15 @@ export function InboxList({
 	count,
 	countFailed,
 	retryCount,
-	focusHeading,
 }: {
 	readonly load: (after?: RequestId) => Promise<InboxPage | undefined>;
 	readonly renderDescription: (row: RequestView) => ReactNode;
-	readonly select: (request: RequestId) => void;
+	readonly select: (request: RequestId, button: HTMLButtonElement) => void;
 	readonly count: number | undefined;
 	readonly countFailed: boolean;
 	readonly retryCount: () => void;
-	readonly focusHeading: boolean;
 }) {
 	const { t, locale } = useMessages(messages);
-	const heading = useRef<HTMLHeadingElement>(null);
-	useEffect(() => {
-		if (focusHeading) heading.current?.focus();
-	}, [focusHeading]);
 	const [shown, setShown] = useState<{ load: typeof load; value: PageRead }>();
 	const current = shown?.load === load ? shown.value : undefined;
 	const inFlight = useRef<object>(undefined);
@@ -87,9 +81,7 @@ export function InboxList({
 						<Chip.Label>{new Intl.NumberFormat(locale).format(count)}</Chip.Label>
 					</Chip.Root>
 				)}
-				<h2 className={styles.listLabel} ref={heading} tabIndex={-1}>
-					{t("inboxWaiting")}
-				</h2>
+				<h2 className={styles.listLabel}>{t("inboxWaiting")}</h2>
 			</div>
 			{countFailed ? <InboxError onRetry={retryCount}>{t("inboxCountFailed")}</InboxError> : null}
 			{current === undefined || current.kind === "loading" ? (
@@ -119,7 +111,7 @@ export function InboxList({
 										aria-description={place}
 										className={styles.row}
 										data-coding-inbox-row={row.request}
-										onClick={() => select(row.request)}
+										onClick={(event) => select(row.request, event.currentTarget)}
 										type="button"
 									>
 										<InboxAsker request={row} summary={renderDescription(row)}>
