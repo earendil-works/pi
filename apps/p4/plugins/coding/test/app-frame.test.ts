@@ -445,7 +445,13 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(shown(chip)), true);
 			assert.equal(await browser.evaluate(none("[data-coding-start] [data-plugins-chip]")), true);
 			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
+			// The broken facet is reported once, on the web host, by its name: the server's only report.
+			assert.deepEqual(
+				server.errors.map((error) =>
+					error.kind === "plugin_failed" ? [error.kind, error.host, error.plugin] : [error.kind],
+				),
+				[["plugin_failed", "web", "probe"]],
+			);
 		} finally {
 			await w.close();
 		}
