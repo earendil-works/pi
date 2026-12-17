@@ -4127,8 +4127,8 @@ What the session does with it:
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
-- **The agents read and edit their own session** with `pi__sessions__session__read({})` and
-  `pi__sessions__session__edit({ name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
+- **The agents read and edit their own session** with `pi__sessions__session__read({ session? })` and
+  `pi__sessions__session__edit({ session?, name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
   tools on the session kind, behind code mode): the fields Session defaults have (what a session starts with is what
   it then has), plus its `name` and a `thinking` level alone. `edit` changes only the fields given, each through the
   method that owns it, as the agents: `model` and `location` through A's `setModel` and `moveLocation` (Configure);
@@ -4150,6 +4150,21 @@ What the session does with it:
   `model` and `location` as the calling conversation's own, else the main conversation's, else the session's. No
   transcript entry is written for a model change: each answer records the model that gave it; a move's card says the
   folder.
+- **Another session:** `read`'s `session` answers that session's settings (its name, sharing and view from its
+  `Workspace`, its `model` and `location` its main conversation's own, else its default: never the calling
+  conversation's), with Read on its agent thing (Viewer), the same refusals as `edit`'s.
+- **The main agent edits another session** with `edit`'s `session` (a session's workspace id, a row of
+  `pi__things__workspace__workspaces`), as a person would from that session's header and Settings: its `Workspace` and
+  its agent thing held as the agents for the call (the agent thing living there; one refusal where they have no role,
+  another for a workspace that is no session or whose agent thing they aren't let in on); `model` and `location` written
+  through that A's `setModel` and `moveLocation` for its main conversation (so its default too), with Configure there
+  (Editor), a machine named by id or a name exactly one of that session's machines has, checked by A as any move (the
+  machine rule for the calling agents, Work for that session's agents); `thinking` alone keeps that session's model (its
+  main conversation's own, else its default; refused while it has none); `name` and `opensWith` with Rename at it,
+  `shared` with Share. The same order: every tick first, nothing written when one is missing. It answers that session's
+  settings as written, its `note` saying they apply from its next tool call or request. A subagent is refused
+  `session`. A moved session keeps its location and model (the move tool runs no move options): this is how the agents
+  make it work in its new place's folder when a person asks.
 - **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.
