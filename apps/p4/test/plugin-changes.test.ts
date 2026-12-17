@@ -31,6 +31,7 @@ import {
 	type SourcePublished,
 } from "@earendil-works/p4/v1/server";
 import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
 import type { AppliedFolder, AppliedIdentity } from "../src/applied-plugins.ts";
 import type { AppliedRollout } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
@@ -38,7 +39,7 @@ import { deliveryOf } from "../src/delivery.ts";
 import { type Loaded, PluginChanges } from "../src/plugin-changes.ts";
 import type { PluginRows } from "../src/plugin-rows.ts";
 import { PluginSelection } from "../src/plugin-selection.ts";
-import type { FileSwitches } from "../src/plugin-switches.ts";
+import { chosenPlugins, type FileSwitches, requiredOfRows, selectionOf } from "../src/plugin-switches.ts";
 import type { SelectionInputs } from "../src/selection-hook.ts";
 import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
@@ -1004,6 +1005,81 @@ export default defineFacet((host) => {
 		assert.deepEqual(await reportOf("the report of an empty plugins section"), [], "an empty report, still made");
 		await until(commands, (served) => served.has("x-ping"), within("acme.x back on", context));
 	});
+
+	it("an off while the first worker set builds leaves the plugin out of every later worker set", async (t) => {
+		// The build is held through the run's facet cache: a run without one (the mutation runner's copy) can't hold it.
+		if (FACET_CACHE === undefined) return t.skip("needs the run's facet cache to hold a build");
+		const { runtime, change } = await switchFixture(t, "worker.ts", GOOD);
+		const built = held(t, FACET_CACHE, "one", "worker");
+		const first = runtime.workerScripts(context);
+		await built.entered;
+		// The first set's build goes on while the switch takes its turn: released once the removal is owed.
+		const owing = (await runtime.plugins.owed(
+			{
+				advance: (call) => {
+					if (call.kind === "value" && (call.value as OwedState).plugins[X] === "off") built.release();
+				},
+				end: () => {},
+			},
+			context,
+		))!;
+		try {
+			assert.equal((await change(false)).kind, "delivered");
+		} finally {
+			owing.detach();
+			built.release();
+		}
+		await first;
+		assert.equal(await inNextWorker(runtime), false, "the switched-off plugin in no later worker set");
+	});
+
+	it("an off before any worker ran leaves the plugin out of the first worker set, also when its discovery fails", async (t) => {
+		const { runtime, change } = await switchFixture(t, "worker.ts", GOOD);
+		assert.equal((await change(false)).kind, "delivered");
+		t.mock.method(
+			PluginSelection.prototype,
+			"judge",
+			async () => {
+				throw new Error("unable to read");
+			},
+			{ times: 1 },
+		);
+		assert.notEqual(
+			await inNextWorker(runtime).catch(() => undefined),
+			true,
+			"the first worker set never takes the switched-off plugin",
+		);
+	});
+
+	for (const from of ["off", "on"] as const)
+		it(`a switch reversing an Apply that reached the workers in part (${from} by default) delivers to the next worker set`, async (t) => {
+			const { server, runtime, change } = await switchFixture(t, "worker.ts", GOOD, from);
+			assert.equal(await inNextWorker(runtime), from === "on");
+			await putPlugin(server.userRoot, "one", X, "worker.ts", GOOD, from === "on" ? "off" : "on");
+			failWorkersOnce(t, (await runtime.runner(context))!);
+			const applied = await runtime.apply(context);
+			assert.equal(applied.record.steps.find(({ name }) => name === "workers")?.hosts[0]?.kind, "failed");
+			assert.equal(await inNextWorker(runtime), from === "off", "the Apply shipped the new set to Chord");
+			const answer = await change(from === "on");
+			assert.equal(answer.kind, "delivered", JSON.stringify(answer));
+			assert.equal(
+				await inNextWorker(runtime),
+				from === "on",
+				"the installed discovery's choice owed as switched, not the record of the hosts alone",
+			);
+		});
+
+	it("a plugin whose server facet failed to build at the start, switched off, fails nowhere any more", async (t) => {
+		const { runtime, change } = await switchFixture(t, "server.ts", BROKEN);
+		assert.equal((await change(false)).kind, "delivered");
+		const failures = (await runtime.plugins.failures({ advance: () => {}, end: () => {} }, context))!;
+		failures.detach();
+		assert.equal(
+			failures.value.some(({ failed }) => failed.some(({ plugin }) => plugin === "one")),
+			false,
+			"the switched-off plugin's start failure gone",
+		);
+	});
 });
 
 /** A server facet serving the command `x-ping`. */
@@ -1023,6 +1099,26 @@ async function listed(server: TestServer): Promise<PluginListAnswer["plugins"][n
 	assert.ok(command !== undefined, "the plugin-list command");
 	// The control plugin's answer to its own command.
 	return ((await command.run(context, null)) as PluginListAnswer).plugins.find(({ name }) => name === X);
+}
+
+/** Whether `runtime`'s next worker set takes `acme.x` (folder `one`). */
+async function inNextWorker(runtime: ServerRuntime): Promise<boolean> {
+	return (await runtime.workerScripts(context)).some(({ plugin }) => plugin.name === "one");
+}
+
+/** Holds `cache`'s build of plugin `name`'s `facet` until `release`; `entered` once it began. */
+function held(t: TestContext, cache: NonNullable<typeof FACET_CACHE>, name: string, facet: string) {
+	const entered = Promise.withResolvers<void>();
+	const released = Promise.withResolvers<void>();
+	const build = cache.facet.bind(cache);
+	t.mock.method(cache, "facet", async (...args: Parameters<typeof build>) => {
+		if (args[0].name === name && args[1] === facet) {
+			entered.resolve();
+			await released.promise;
+		}
+		return build(...args);
+	});
+	return { entered: entered.promise, release: () => released.resolve() };
 }
 
 /** A facet that does not build. */
@@ -1137,7 +1233,8 @@ function queue(listed: readonly PluginRow[] = []) {
 
 /**
  * What the queue gets once the plugins loaded, over `applying`: the record of what each kind runs (the test sets it
- * after a rollout, as A's record would), `listed`'s rows, the selection's inputs, and the switches written.
+ * after a rollout, as A's record would), `listed`'s rows with their switches by the selection's inputs now, the
+ * selection's inputs, and the switches written.
  */
 function loadedWith(applying: Loaded["applying"], listed: readonly PluginRow[] = []) {
 	const applied: { value: AppliedIdentity } = { value: NOTHING_RUNS };
@@ -1159,7 +1256,12 @@ function loadedWith(applying: Loaded["applying"], listed: readonly PluginRow[] =
 	const loaded: Loaded = {
 		applying,
 		applied,
-		rows: () => rowsOf(listed),
+		// The installed discovery as its rollout leaves it: each row's switch by the selection's inputs now (a stand-in
+		// rollout installs them at once).
+		rows: () => {
+			const switches = selectionOf(chosenPlugins(listed), { ...inputs, required: requiredOfRows(listed) });
+			return rowsOf(listed.map((row) => ({ ...row, switch: switches.get(row.manifest!.name) ?? row.switch })));
+		},
 		selection,
 		write: async (switches) => {
 			writes.push([...switches]);

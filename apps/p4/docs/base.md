@@ -275,9 +275,12 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 starting once the plugins loaded. A switch is checked whole at its turn against the rows listed now (`proposalFor`, and
 each named plugin's scope: a name two folders claim, or whose folder moved, is refused `identity`); refused, nothing is
 written. Else it is written to the selection store and taken by the selection (the next discovery chooses by it), and
-each named plugin whose wanted state differs from what runs, or that is still owed, is owed in the latest direction
-(`OwedState.plugins`): its removal while some kind runs its folder, its start while a kind of its facets doesn't (a kind
-with no set yet runs nothing). An enable is paid once, for each kind of its facets, the facet the rollout built is a
+each named plugin whose wanted state differs from what runs or from what the installed discovery chose, or that is
+still owed, is owed in the latest direction (`OwedState.plugins`): its removal while some kind runs its folder or the
+installed discovery selects it, its start while a kind of its facets doesn't or the installed discovery excludes it (a
+kind with no set yet runs nothing, and its first set is made from the installed discovery's choice; an Apply that
+reached the workers in part shipped Chord a set no host record shows). A switched plugin is paid only once the installed
+discovery chose it as switched. An enable is paid once, for each kind of its facets, the facet the rollout built is a
 script that reached every host of the kind (a kind's first set too), or, not built by it, the kind runs its folder; a
 removal once no kind runs its folder and a removal the rollout shipped reached every host of each kind of its facets.
 Each listed plugin's switch from the selection's inputs now, whatever is owed or delivered, is published at each

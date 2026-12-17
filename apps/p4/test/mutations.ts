@@ -3331,8 +3331,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: a switch owes the removal of a plugin some kind runs",
 		file: "src/plugin-changes.ts",
-		find: "if (owed[plugin] !== undefined || (row !== undefined && runs(row, loaded.applied.value, on) !== on))",
-		replace: "if (owed[plugin] !== undefined)",
+		find: "row !== undefined && (runs(row, loaded.applied.value, on) !== on || selected(row.switch) !== on);",
+		replace: "false;",
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "the switch owes the removal",
 	},
@@ -3415,6 +3415,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "acme.x off by pi.json",
+	},
+	{
+		rule: "ERNDL-1666: a switch owes what the installed discovery chose otherwise, whatever the hosts' record says",
+		file: "src/plugin-changes.ts",
+		find: "row !== undefined && (runs(row, loaded.applied.value, on) !== on || selected(row.switch) !== on);",
+		replace: "row !== undefined && runs(row, loaded.applied.value, on) !== on;",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "the installed discovery's choice owed as switched, not the record of the hosts alone",
 	},
 	{
 		rule: "ERNDL-1666: the page reports nothing about a plugin excluded on purpose",

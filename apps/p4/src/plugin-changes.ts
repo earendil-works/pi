@@ -300,10 +300,10 @@ export class PluginChanges {
 	}
 
 	/**
-	 * Owes each of `named` its wanted state (`wanted`) when it differs from what runs, or when a debt of it is still
-	 * outstanding: that one takes the latest direction and stays owed until a rollout converges, since a rollout that
-	 * failed may have shipped what the record of what runs doesn't show (Chord's set, which the next worker starts
-	 * with).
+	 * Owes each of `named` its wanted state (`wanted`) when it differs from what runs or from what the installed discovery
+	 * chose, or when a debt of it is still outstanding: that one takes the latest direction and stays owed until a
+	 * rollout converges, since a rollout that failed may have shipped what the record of what runs doesn't show (Chord's
+	 * set, which the next worker starts with).
 	 */
 	#oweNamed(named: readonly PluginName[], wanted: ReadonlyMap<PluginName, PluginSwitch>, loaded: Loaded): void {
 		const rows = loaded.rows();
@@ -311,8 +311,11 @@ export class PluginChanges {
 		for (const plugin of named) {
 			const on = selected(wanted.get(plugin) ?? null);
 			const row = rows.byName(plugin);
-			if (owed[plugin] !== undefined || (row !== undefined && runs(row, loaded.applied.value, on) !== on))
-				owed[plugin] = on ? "on" : "off";
+			// The installed discovery's choice too: a kind's set may be made from it with no record of a host running it (a
+			// first set under way, or one a failed rollout shipped to Chord but not to every host).
+			const unsettled =
+				row !== undefined && (runs(row, loaded.applied.value, on) !== on || selected(row.switch) !== on);
+			if (owed[plugin] !== undefined || unsettled) owed[plugin] = on ? "on" : "off";
 		}
 		this.owed.set({ ...this.owed.value, plugins: owed });
 	}
@@ -483,7 +486,8 @@ function runsAt(row: PluginRow, applied: AppliedIdentity, kind: string): boolean
 
 /**
  * Why the switch of `name` (`row` its chosen row now, if any) owed `owed` isn't delivered after `rollout`, or
- * `undefined` when it is. Off: no kind runs its folder, and a removal the rollout shipped reached every host of each
+ * `undefined` when it is. The installed discovery chose it as owed (a kind's next set is made from it). Off: no kind
+ * runs its folder, and a removal the rollout shipped reached every host of each
  * kind of its facets. On: for each kind of its facets, the facet the rollout built is a script that reached every host
  * of the kind (by the rollout's evidence, also for a kind's first set), or, not built by it, the kind runs its folder.
  */
@@ -495,6 +499,9 @@ function notSwitched(
 	owed: "on" | "off",
 ): string | undefined {
 	if (record.stopped !== null) return `the rollout stopped at its ${record.stopped.step} step`;
+	// The installed discovery chose it as owed: a kind's next set is made from that choice.
+	if (row !== undefined && selected(row.switch) !== (owed === "on"))
+		return `${name} is not ${owed} in the installed discovery yet`;
 	if (owed === "off") {
 		const kind = Object.entries(applied.kinds).find(([, folders]) => folders.some((folder) => folder.name === name));
 		if (kind !== undefined) return `${name} is not removed from every ${kind[0]} host yet`;
