@@ -230,6 +230,30 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.ok(!places.some((place) => place.kind === RadiusModels.name), "no model provider made");
 	});
 
+	it("names nobody where Radius has no name for its member, never showing the user's id", async () => {
+		radius.oauth.user = "";
+		await signIn();
+		const shown = await accountUntil((now) => now.status === "signedIn", "signed in");
+		assert.deepEqual(shown, {
+			status: "signedIn",
+			gateway: radius.gateway,
+			organization: ORGANIZATION_NAME,
+			user: null,
+		});
+	});
+
+	it("names a sign-in that names nobody (as one from before names were looked up) with its next verified bearer", async () => {
+		radius.oauth.user = "";
+		// Access tokens that expire at once: every token asked for is a new bearer, verified again.
+		radius.oauth.expiresIn = 0;
+		const access = await signIn();
+		await accountUntil((now) => now.status === "signedIn" && now.user === null, "signed in, unnamed");
+		radius.oauth.user = USER;
+		await access.token(context);
+		const shown = await accountUntil((now) => now.status === "signedIn" && now.user !== null, "named");
+		assert.equal(shown.status === "signedIn" && shown.user, USER);
+	});
+
 	for (const method of ["oauth", "api_key"] as const) {
 		it(`refuses a Radius login's ${method} sign-in and leaves it for the login`, async () => {
 			const attempt = await finishedSignIn(method, owner, flowOf(RadiusLogin));

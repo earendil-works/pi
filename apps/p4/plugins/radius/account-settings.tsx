@@ -64,7 +64,11 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 				<RowList>
 					<ValueRow
 						label={t(account.status === "signedIn" ? "signedInAs" : "lastSignedInAs")}
-						value={<span data-radius-signed-in="">{t("userIn", account.user, account.organization)}</span>}
+						value={
+							<span data-radius-signed-in="">
+								{account.user === null ? account.organization : t("userIn", account.user, account.organization)}
+							</span>
+						}
 					/>
 					<ValueRow label={t("gateway")} value={account.gateway} />
 				</RowList>

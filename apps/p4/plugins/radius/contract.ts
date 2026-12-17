@@ -313,17 +313,13 @@ export const SignInAgainWhy = oneOf("sessionEnded", "otherAccount", "otherGatewa
 /** Why the Pi must sign in to Radius again (see `SignInAgainWhy`). */
 export type SignInAgainWhy = Static<typeof SignInAgainWhy>;
 
-const SignedInFields = { gateway: str(), organization: str(), user: str() };
-
-/** The global sign-in, independent of any model provider. */
-export const AccountState = union([
+/** Versions 5 to 8's sign-in: `user` always a text (the principal's id where Radius named nobody). */
+const SignedInFieldsV5 = { gateway: str(), organization: str(), user: str() };
+const AccountStateV5 = union([
 	obj({ status: lit("signedOut") }),
-	obj({ status: lit("signedIn"), ...SignedInFields }),
-	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFields }),
+	obj({ status: lit("signedIn"), ...SignedInFieldsV5 }),
+	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFieldsV5 }),
 ]);
-
-/** The Pi's Radius sign-in as the Radius thing shows it (see `AccountState`). */
-export type AccountState = Static<typeof AccountState>;
 
 /**
  * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the model provider
@@ -331,7 +327,7 @@ export type AccountState = Static<typeof AccountState>;
  */
 const RadiusAccountV5 = RadiusAccountV4.evolve((e) =>
 	e
-		.state("account", AccountState)
+		.state("account", AccountStateV5)
 		.removeMethod("signInWith")
 		.addState("models", bool())
 		.addMethod("setModels", obj({ on: bool() }), nul())
@@ -443,7 +439,7 @@ export type RemoteName = Static<typeof RemoteName>;
  * owner changes (`setRemoteName`: one line of at most `MAX_REMOTE_NAME_LENGTH` characters once trimmed; `null` or a
  * blank name goes back to the device's). Version 7's holders are refused (a page from before reloads).
  */
-export const RadiusAccount = RadiusAccountV7.evolve((e) =>
+const RadiusAccountV8 = RadiusAccountV7.evolve((e) =>
 	e
 		.addState("remoteName", RemoteName)
 		.addMethod("setRemoteName", obj({ name: union([str({ max: 1024 }), nul()]) }), nul())
@@ -470,6 +466,28 @@ export const RadiusAccount = RadiusAccountV7.evolve((e) =>
 			],
 		}),
 );
+
+const SignedInFields = { gateway: str(), organization: str(), user: union([str(), nul()]) };
+
+/**
+ * The global sign-in, independent of any model provider: whom the Pi is signed in as, the organization's name and the
+ * person's (`user`: their display name or email at Radius, `null` when Radius named nobody: never the user's id).
+ */
+export const AccountState = union([
+	obj({ status: lit("signedOut") }),
+	obj({ status: lit("signedIn"), ...SignedInFields }),
+	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFields }),
+]);
+
+/** The Pi's Radius sign-in as the Radius thing shows it (see `AccountState`). */
+export type AccountState = Static<typeof AccountState>;
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 8 above), version 9: the sign-in's person may be unnamed (`account`'s
+ * `user` is `null` where Radius named nobody, see `AccountState`). Version 8's holders are refused (a page from before
+ * reloads).
+ */
+export const RadiusAccount = RadiusAccountV8.evolve((e) => e.state("account", AccountState));
 
 /** The Radius thing's id: the one thing of `RadiusAccount` in Pi. */
 export type RadiusAccountId = IdOf<typeof RadiusAccount>;
