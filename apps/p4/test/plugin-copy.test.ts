@@ -59,7 +59,7 @@ describe("a copied built-in", () => {
 
 	it("is refused rule by rule (reserved, maker, version) and never built until chosen", async () => {
 		let now = await applied();
-		assert.match(reason(now.row) ?? "", /"pi\.shell-env" is reserved for Pi's shipped plugins/);
+		assert.match(reason(now.row) ?? "", /"pi\.shell-env" is reserved for Pi Roam's shipped plugins/);
 		assert.equal(now.runs, false, "a refused copy runs nowhere");
 		await edit("plugin.json", (text) => text.replace('"pi.shell-env"', '"ana.shell-env"'));
 		now = await applied();

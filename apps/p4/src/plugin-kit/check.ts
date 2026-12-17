@@ -126,7 +126,7 @@ async function checkPlugin(
 	if (reservedName(name))
 		findings.error(
 			manifestPath,
-			`${name}: pi and earendil names are Pi's shipped plugins' own: name it yours (acme.polls)`,
+			`${name}: pi and earendil names are Pi Roam's shipped plugins' own: name it yours (acme.polls)`,
 		);
 	await checkMaker(location, name, findings, context);
 	const dashed = dashedNameWarning(name);

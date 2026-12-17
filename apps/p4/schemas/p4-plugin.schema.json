@@ -18,7 +18,7 @@
       "minLength": 1,
       "maxLength": 256,
       "pattern": "\\S",
-      "description": "Required outside Pi's shipped plugins; a shipped plugin's version is Pi Roam's."
+      "description": "Required outside Pi Roam's shipped plugins; a shipped plugin's version is Pi Roam's."
     },
     "title": {
       "type": "string",

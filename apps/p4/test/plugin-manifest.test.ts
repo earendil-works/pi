@@ -91,7 +91,7 @@ describe("readManifest", () => {
 
 	it("refuses each field that is missing, of the wrong type or empty, naming it", () => {
 		const cases: [Record<string, unknown>, string][] = [
-			[{ version: undefined }, "version: missing (every plugin outside Pi's own has one)"],
+			[{ version: undefined }, "version: missing (every plugin outside Pi Roam's own has one)"],
 			[{ version: 1 }, "version: not a string"],
 			[{ title: undefined }, "title: missing"],
 			[{ title: " " }, "title: empty"],
@@ -157,7 +157,7 @@ describe("readManifest", () => {
 		]);
 		assert.equal(
 			refusal(shipped, "yours").error,
-			"plugin.json: version: missing (every plugin outside Pi's own has one)",
+			"plugin.json: version: missing (every plugin outside Pi Roam's own has one)",
 		);
 		assert.equal(
 			refusal(shipped, "yours").name,

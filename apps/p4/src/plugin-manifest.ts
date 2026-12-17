@@ -115,7 +115,7 @@ function versionOf(value: unknown, origin: PluginOrigin, p4Version: string, warn
 		return { kind: "value", value: p4Version };
 	}
 	if (value === undefined)
-		return { kind: "refused", error: "version: missing (every plugin outside Pi's own has one)" };
+		return { kind: "refused", error: "version: missing (every plugin outside Pi Roam's own has one)" };
 	return boundedText(value, "version", MANIFEST_BOUNDS.version);
 }
 
@@ -288,7 +288,7 @@ function declaredAt(tokens: readonly Token[], at: number): string | undefined {
 	return NAME_STRING.exec(tokens[at + 6]!.text)?.[1];
 }
 
-/** Whether `name` is reserved for Pi's shipped plugins: `earendil`, or under `pi` or `earendil`. */
+/** Whether `name` is reserved for Pi Roam's shipped plugins: `earendil`, or under `pi` or `earendil`. */
 export function reservedName(name: PluginName): boolean {
 	const first = name.split(".")[0];
 	return first === "pi" || first === "earendil";
@@ -392,7 +392,7 @@ function textField(max: number, description: string): Schema<string> {
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
  * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
- * can't say, since it doesn't know where the file sits: `version` is required outside Pi's shipped plugins and left out
+ * can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins and left out
  * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
  * bytes (`MANIFEST_BOUNDS.file`).
  */
@@ -405,7 +405,7 @@ export const PluginManifestFile = obj({
 	version: opt(
 		textField(
 			MANIFEST_BOUNDS.version,
-			"Required outside Pi's shipped plugins; a shipped plugin's version is Pi Roam's.",
+			"Required outside Pi Roam's shipped plugins; a shipped plugin's version is Pi Roam's.",
 		),
 	),
 	title: textField(MANIFEST_BOUNDS.title, "The plugin's title, as the Plugins page shows it."),

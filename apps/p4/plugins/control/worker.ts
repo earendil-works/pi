@@ -444,7 +444,7 @@ function newTool(session: SessionId) {
 	return defineTool({
 		name: NEW_TOOL,
 		description:
-			"Creates a new Pi plugin in a new folder on the server's machine and installs it as a plugin source: " +
+			"Creates a new Pi Roam plugin in a new folder on the server's machine and installs it as a plugin source: " +
 			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
 			'Read the guide first: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
 			"Pi Roam's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +

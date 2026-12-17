@@ -3014,7 +3014,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\tif (contending === undefined)\n\t\treturn refusedFor(",
 		replace: "\tif (false)\n\t\treturn refusedFor(",
 		tests: ["test/plugin-selection.test.ts"],
-		fails: "is reserved for Pi's shipped plugins: name it after yourself (acme.notes)",
+		fails: "is reserved for Pi Roam's shipped plugins: name it after yourself (acme.notes)",
 	},
 	{
 		rule: "the Pi's own copy of a name shadows the shared one before duplicates are grouped",

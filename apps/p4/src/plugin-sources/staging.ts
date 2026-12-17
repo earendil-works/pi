@@ -563,7 +563,7 @@ async function readPlugin(
 	const { manifest } = read;
 	warnings.push(...read.warnings.map((warning) => `${shown}: plugin.json: ${warning}`));
 	if (reservedName(manifest.name))
-		throw new Refusal(`${shown}: ${manifest.name} is a name reserved for Pi's own plugins`);
+		throw new Refusal(`${shown}: ${manifest.name} is a name reserved for Pi Roam's shipped plugins`);
 	const maker = await readPluginFile(location, { kind: "maker" }, at.context);
 	if (maker.kind === "text") {
 		const declared = pluginTsName(maker.text);

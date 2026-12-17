@@ -281,7 +281,7 @@ describe("stage: npm", () => {
 				/can't be read/,
 			],
 			["an .npmrc at its install top", { ...pluginFiles(), ".npmrc": "registry=http://x" }, /\.npmrc/],
-			["a reserved name", pluginFiles("pi.polls"), /reserved for Pi's own plugins/],
+			["a reserved name", pluginFiles("pi.polls"), /reserved for Pi Roam's shipped plugins/],
 			[
 				"a maker naming another plugin",
 				{ ...pluginFiles(), "plugin.ts": 'export const p = plugin("acme.other");' },

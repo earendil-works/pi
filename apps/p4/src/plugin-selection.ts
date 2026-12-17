@@ -304,7 +304,7 @@ function claimOf(candidate: CandidateRead): PluginName | undefined {
 	return candidate.lastClaim;
 }
 
-/** Whether the reserved rule refuses `candidate`'s `claim`: a name under `pi` or `earendil` outside Pi's shipped plugins. */
+/** Whether the reserved rule refuses `candidate`'s `claim`: a name under `pi` or `earendil` outside Pi Roam's shipped plugins. */
 function reservedRefused(candidate: CandidateRead, claim: PluginName): boolean {
 	return candidate.root.origin !== "earendil" && reservedName(claim);
 }
@@ -335,7 +335,7 @@ function verdictOf(
 		manifest.kind === "read" ? { manifest: manifest.manifest, warnings: manifest.warnings } : NOTHING_READ;
 	if (contending === undefined)
 		return refusedFor(
-			`plugin.json: ${quoted(name)} is reserved for Pi's shipped plugins: name it after yourself (acme.${lastPart(name)})`,
+			`plugin.json: ${quoted(name)} is reserved for Pi Roam's shipped plugins: name it after yourself (acme.${lastPart(name)})`,
 			shown,
 		);
 	const winner = shadowedBy.get(at);
