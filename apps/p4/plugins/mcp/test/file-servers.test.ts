@@ -20,7 +20,9 @@
 // made stale while it ran (its switch turned off) is dropped, never reused. A switch turned off (or the hold lost)
 // withdraws a place's servers at once, before any await: none listed, a call refused, also one waiting out a connect
 // or a tool's call waiting for its first listing; an attempt still finding its environment starts no program, nor does
-// a place that read under switches that went off while it found its environment.
+// a place that read under switches that went off while it found its environment. A lock on Pi's MCP files gating
+// it while a read is under way (the worker's hold lost): the held read, released, starts nothing; in force with the
+// machine file off, only the project's servers run.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -465,6 +467,35 @@ describe("a switch turned off", () => {
 		await placeState(work, (state) => state.kind === "read" && state.files.every((read) => read.off));
 		assert.deepEqual(files.runsAt(work), []);
 		assert.deepEqual(await started(), [], "no program started");
+	});
+});
+
+describe("a lock on Pi's MCP files", () => {
+	it("drops a read held across its gate: released, it starts nothing; in force with the machine file off, only the project's run", async () => {
+		await machineFile({ fake: fake() });
+		await projectFile(work, { local: fake() });
+		const gate = Promise.withResolvers<void>();
+		holdReads = gate.promise;
+		files.sync(locations);
+		await eventually(
+			async () => readsHeld,
+			(held) => held > 0,
+		);
+		holdReads = undefined;
+		// The lock requested: Pi's MCP files gated, the worker's hold on them lost while the read waits.
+		files.want(undefined);
+		gate.resolve();
+		await placeState(work, (state) => state.kind === "off");
+		// In force: the machine's file locked off, the project's on.
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: true }, signIns: {} });
+		await connected("local");
+		assert.deepEqual(
+			files.runsAt(work).map((run) => run.server.name),
+			["local"],
+			"the machine's server never started",
+		);
+		await running(1);
+		assert.equal((await started()).length, 1, "one program started in all");
 	});
 });
 

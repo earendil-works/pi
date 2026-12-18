@@ -3,11 +3,13 @@
 // target still opens. A session's worker (a process) backs it up: what its store commits (here through the probe
 // plugin's writer, until the transcript lands: ERNDL-1267) reaches the chosen folder through the server, the owner's
 // list shows the session synced, and a restore from the folder holds what the session committed. The catch-up uploads
-// sessions nobody opens once backup is on, and goes on after a restart in the middle.
+// sessions nobody opens once backup is on, and goes on after a restart in the middle. A Pi whose stored backup is on
+// to a folder starts under device policy locking backup off: while the lock is applied nothing uploads (the server's
+// store, the sessions the catch-up would walk), and once it is in force backup is off with the folder still empty.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -39,6 +41,7 @@ import { ids, owner as machineOwner, type TestServer, testServer, within } from 
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E, restarted } from "../../../test/things/kind-e2e.ts";
+import { lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
 import { BackupKind, type TargetChoice } from "../contract.ts";
@@ -217,6 +220,42 @@ describe("the catch-up", () => {
 			}
 		} finally {
 			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a stored backup on, started under device policy's off", () => {
+	it("uploads nothing while the lock is applied, and is off once it is in force", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-locked-")));
+		const admin = join(dir, "admin");
+		await mkdir(admin, { mode: 0o700 });
+		const first = await testServer({ ...sessionServer, admin: { folder: admin } }, context);
+		let second: TestServer | undefined;
+		try {
+			await warmWorkers((await first.host.registry(ServerRuntime, context)).value.cacheDir);
+			const sessions: SessionId[] = [];
+			for (const name of ["one", "two"]) sessions.push(await newSession(first, name));
+			await Promise.all(sessions.map((session) => write(first, session, 1)));
+			// On, to a folder that can't be reached meanwhile: stored on/A with nothing uploaded.
+			const target = join(dir, "target");
+			const choice = await folderTarget(first, target);
+			await asOwner(first, (backup, ctx) => backup.setTarget(choice, ctx));
+			await rename(target, `${target}-away`);
+			await asOwner(first, (backup, ctx) => backup.setEnabled(true, ctx));
+			await first.stop(context);
+			// The folder back, and device policy locking backup off, before the next start.
+			await rename(`${target}-away`, target);
+			const kinds = { [BackupKind.name]: { value: { enabled: false }, lock: true } };
+			await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+			second = await testServer({ ...sessionServer, admin: { folder: admin }, dataDir: first.dataDir }, context);
+			await lockedOn(second.host, BackupKind.name, "device policy's off in force");
+			assert.equal(await asOwner(second, async (backup) => backup.enabled.value), false);
+			assert.deepEqual(await readdir(target), [], "nothing uploaded: no server store, no session");
+			assert.deepEqual(second.errors, []);
+		} finally {
+			await second?.close(context);
+			await first.close(context);
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
