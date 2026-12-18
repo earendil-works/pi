@@ -41,7 +41,7 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows('[data-transcript-answer="final"]');
 			}
 
-			it("keep a wide table's words whole (a path wraps at / or - only); it scrolls under its fade", async () => {
+			it("keep a wide table's words whole (a path wraps at / or - only); it scrolls under its fade, the transcript not", async () => {
 				const path = (n: number) => `apps/p4/plugins/transcript/rows/defaults-${n}.tsx`;
 				const row = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
 				const columns = [1, 2, 3, 4, 5, 6];
@@ -51,8 +51,11 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 						row(columns.map(() => "---")),
 						row(columns.map(path)),
 						row(columns.map((n) => `unbreakable${"words".repeat(n + 2)} too`)),
+						// A person's chip says what it is in a hidden pseudo-element, past the table's visible part.
+						row(columns.map((n) => (n === columns.length ? "Ask @Mia Rose" : "-"))),
 					].join("\n"),
 				);
+				await w.world.shows(PEOPLE);
 				const viewport = `document.querySelector('[data-transcript-answer="final"] [data-fade]:has(table)')`;
 				await w.world.page.browser.wait(`(() => {
 					const box = ${viewport};
@@ -87,6 +90,11 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.ok(scrolled, "the table scrolls sideways");
 				await w.world.page.browser.wait(`${fade} !== ${JSON.stringify(start)}`);
+				// Nothing in the table reaches past its own scroller: the transcript never scrolls sideways.
+				const sideways = await w.world.page.browser.evaluate<boolean>(
+					`(() => { const s = document.querySelector("[data-transcript-scroller]"); return s.scrollWidth > s.clientWidth; })()`,
+				);
+				assert.equal(sideways, false);
 			});
 
 			it("copy, by the answer's Copy, its text as written: chips as their words", async () => {

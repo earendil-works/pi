@@ -23,7 +23,10 @@
 	vertical-align: top;
 }
 
+/* The containing block of its hidden `::after` (below): else that box is placed against a positioned ancestor past
+ * the scroller around the chip (a wide table's), escapes its clip and makes the transcript scroll sideways. */
 .open {
+	position: relative;
 	cursor: pointer;
 }
 
