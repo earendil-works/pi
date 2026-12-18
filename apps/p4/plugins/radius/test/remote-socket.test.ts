@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { type WebSocket, WebSocketServer } from "ws";
 import { redacted } from "../problems.ts";
+import { connectTo } from "../relay-dial.ts";
 import { parseRelayMessage } from "../remote-protocol.ts";
 import { socketChannel } from "../remote-socket.ts";
 import { named, PUBLIC_ORIGIN } from "./fake-relay.ts";
@@ -148,15 +149,17 @@ describe("a channel's end", () => {
 			);
 			await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
 			const ended = Promise.withResolvers<void>();
+			const url = new URL(`ws://127.0.0.1:${(relay.address() as AddressInfo).port}/channel`);
 			socketChannel(
 				{
 					id: "c1",
 					head: { method: "GET", path: "/", headers: [] },
 					headers: [],
 					target: { host: "127.0.0.1", port: (p4.address() as AddressInfo).port },
-					url: new URL(`ws://127.0.0.1:${(relay.address() as AddressInfo).port}/channel`),
+					url,
 					ticket: undefined,
 					bearer: async () => "bearer",
+					connection: () => connectTo(url),
 				},
 				{ data: () => {}, control: () => true, ended: () => ended.resolve() },
 				context,

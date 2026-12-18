@@ -33,6 +33,7 @@ import type { StoredForward } from "./device-forwards.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { problemOf, redacted } from "./problems.ts";
+import { connectTo, RelayDial } from "./relay-dial.ts";
 import { addressesOf, originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
@@ -193,6 +194,8 @@ class HostLink implements ChannelSink {
 	#seen: readonly StoredForward[] | undefined;
 	/** Ends what the socket follows (the forwards) once it closed. */
 	readonly #followed = new AbortController();
+	/** The connection dialed ahead for the next WebSocket channel's socket, while the host socket is open. */
+	#dial: RelayDial | undefined;
 	#heard = Date.now();
 	#pinged = 0;
 	/** Why it ends, when known before the close: a refusal, a failure, a heartbeat lost. */
@@ -212,6 +215,7 @@ class HostLink implements ChannelSink {
 		// the link is over at once.
 		const stop = () => {
 			this.#closeAll();
+			this.#dial?.close();
 			if (socket.readyState === WebSocket.OPEN) socket.close(1000);
 			else socket.terminate();
 			ended.resolve({ kind: "closed", problem: lost("ended") });
@@ -225,6 +229,7 @@ class HostLink implements ChannelSink {
 		});
 		socket.on("open", () => {
 			this.#opened = true;
+			this.#dial = new RelayDial(relayUrl(parts.access.gateway, "/"));
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
 			parts.show({ status: "online", url: this.#shellUrl() });
@@ -255,6 +260,7 @@ class HostLink implements ChannelSink {
 		});
 		socket.on("close", (code, reason) => {
 			clearInterval(beat);
+			this.#dial?.close();
 			this.#followed.abort();
 			context.abortSignal?.removeEventListener("abort", stop);
 			this.#closeAll();
@@ -378,6 +384,8 @@ class HostLink implements ChannelSink {
 			this.#refuse(id, 1011);
 			return;
 		}
+		// A page loading is likely to open its WebSocket next.
+		if (kind === "http") this.#dial?.warm();
 		const marks = { publicOrigin: origin, principal };
 		const headers = this.#parts.mark.headers(head, marks, `127.0.0.1:${port}`, this.#parts.shell);
 		const target = { host: "127.0.0.1", port } as const;
@@ -451,7 +459,13 @@ class HostLink implements ChannelSink {
 	#socketTo(open: Pick<SocketOpen, "id" | "head" | "headers" | "target" | "ticket">): Channel {
 		const access = this.#parts.access;
 		const url = relayUrl(access.gateway, `/v1/servers/${this.#connected.server}/channels/${open.id}`);
-		return socketChannel({ ...open, url, bearer: (context) => access.token(context) }, this, this.#context);
+		const dial = this.#dial;
+		const connection = () => dial?.take() ?? connectTo(url);
+		return socketChannel(
+			{ ...open, url, bearer: (context) => access.token(context), connection },
+			this,
+			this.#context,
+		);
 	}
 
 	/** Forward `forward` of this device as the link routes it, `undefined` for none. */
