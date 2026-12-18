@@ -50,7 +50,8 @@ export type CodingWorld = {
 /**
  * Opens the world at `viewport` in `colorScheme`, signed in as the machine's owner, as Kim, a guest of Deploy fix only,
  * or as Leo, a member of p3 (each by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides and the
- * built-in plugins `leaveOut` left out, the copies of built-ins `shipped` loaded in their place.
+ * built-in plugins `leaveOut` left out, the copies of built-ins `shipped` loaded in their place; a session's worker
+ * idles `idleMs` before it stops itself (the test server's short default without it).
  */
 export async function codingWorld(
 	viewport: Viewport,
@@ -59,6 +60,7 @@ export async function codingWorld(
 	plugins: readonly string[] = [],
 	leaveOut: readonly string[] = [],
 	shipped: readonly string[] = [],
+	idleMs?: number,
 ): Promise<CodingWorld> {
 	const made: { pi: WorkspaceId; p3: WorkspaceId; deployFix: SessionId; loose: SessionId } = {
 		pi: NOT_MADE,
@@ -71,6 +73,7 @@ export async function codingWorld(
 			plugins: [TEST_MODEL_PROVIDER, TEST_PLACES, ...plugins],
 			shipped,
 			leaveOut,
+			...(idleMs === undefined ? {} : { idleMs }),
 			viewport,
 			colorScheme,
 			as: (server, ctx) =>

@@ -32,6 +32,8 @@ export type OpenPageOptions = {
 	readonly colorScheme?: "light" | "dark";
 	/** Why this test lets the page warn (`Browser.allowWarnings`): without it, each warning is one of its errors. */
 	readonly allowWarnings?: string;
+	/** How long a session's worker idles before it stops itself, as `testServer` takes it. */
+	readonly idleMs?: number;
 };
 
 /** A started page test: its server, its browser, a way to open one of the server's paths, and the close of both. */
@@ -51,7 +53,13 @@ export type OpenedPage = {
 /** A test server with `plugins`, a browser signed in as `as`, one page at `viewport`. */
 export async function openPage(options: OpenPageOptions, context: Context): Promise<OpenedPage> {
 	const server = await testServer(
-		{ plugins: options.plugins, shipped: options.shipped, leaveOut: options.leaveOut, builtIn: options.builtIn },
+		{
+			plugins: options.plugins,
+			shipped: options.shipped,
+			leaveOut: options.leaveOut,
+			builtIn: options.builtIn,
+			...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
+		},
 		context,
 	);
 	let browser: Browser | undefined;
