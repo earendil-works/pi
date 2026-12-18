@@ -271,3 +271,43 @@ describe("an address typed with the modal route before the page's query", () => 
 		assert.deepEqual(page.history.urls(), [over(["a"])]);
 	});
 });
+
+// A tap on a rail row whose switch seemed stuck did nothing: its arrival address was where the page was already.
+describe("a step to the arrival address the page is at", () => {
+	/** An arrival address, as a link by a target's ids writes it. */
+	const ARRIVAL = "/at/w/pi?from=x-test.app";
+
+	it("renews its entry, a new screen at the same address", async () => {
+		const { page } = await opened(ARRIVAL);
+		assert.equal(drew.route?.kind, "at");
+		const screen = drew.screen;
+		const before = page.log.moves.length;
+		navigate(ARRIVAL);
+		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: ARRIVAL }]);
+		assert.deepEqual(page.history.urls(), [ARRIVAL], "no entry pushed");
+		await waitFor(() => assert.notEqual(drew.screen, screen, "a new screen"));
+	});
+
+	it("from under an open sheet closes it, then renews the entry under it", async () => {
+		const { page, sheet } = await opened(ARRIVAL);
+		const screen = drew.screen;
+		sheet().open("s");
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
+		navigate(ARRIVAL);
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
+		await waitFor(() => assert.notEqual(drew.screen, screen, "a new screen"));
+		assert.equal(page.history.index, 0, "on the entry under the sheet");
+		assert.equal(page.history.url, ARRIVAL);
+	});
+
+	it("a full address the page is at, from under an open sheet, only closes it", async () => {
+		const { page, sheet } = await opened();
+		const screen = drew.screen;
+		sheet().open("s");
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
+		navigate(PAGE);
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
+		await waitFor(() => assert.equal(page.history.index, 0, "back on the page's entry"));
+		assert.equal(drew.screen, screen, "the same screen");
+	});
+});

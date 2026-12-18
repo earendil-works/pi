@@ -33,7 +33,7 @@ import { type Route, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { LOADING, UNAVAILABLE, useCarriedHeld } from "../api/v1/web/held.ts";
-import { currentAddress, type Face, pageOf, targetPath, useAddress } from "../api/v1/web/route.ts";
+import { currentAddress, type Face, pageOf, targetPath, useAddress, useScreenId } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
@@ -97,6 +97,9 @@ export type PageContent =
 export function usePageView(): PageShown {
 	const route = useRoute();
 	const address = useAddress();
+	// The entry's key: a renew of the address (its link followed again, `navigate`) writes the correction again, so one
+	// that never landed is not lost for good.
+	const screen = useScreenId();
 	const decided = useDecided();
 	const to = decided.kind === "replace" ? decided.path : undefined;
 	// What this page showed a target at: an address naming one of those paths follows the target when it moves.
@@ -110,12 +113,13 @@ export function usePageView(): PageShown {
 	useEffect(() => {
 		if (showing !== undefined) showedAt(showing.target, showing.path);
 	}, [showing]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `screen` is the new entry the correction runs again for.
 	useEffect(() => {
 		// Only while the address is still the one decided for: a move since (Back during an arrival's read) is decided
 		// anew, never rewritten with this one's answer. A modal route closed since stays closed: the correction keeps the
 		// modal route the entry has when it is written.
 		if (to !== undefined && to !== address && pageOf(currentAddress()) === address) redirect(to);
-	}, [to, address]);
+	}, [to, address, screen]);
 	return shownOf(decided);
 }
 
