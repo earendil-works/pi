@@ -9210,7 +9210,8 @@ provisional copies linked (a pending update's copy the start linked too), each i
 (the mark is read from every copy, so a start stopped before its commit keeps it), serves the earlier copy, and its
 startup commit records the request as the record's `failedRequest`, never tried again at a start (only Retry or
 another request do; a Retry that installs or links it clears it
-and its copy's mark, so a lost copy of it is recovered as any).
+and its copy's mark, so a lost copy of it is recovered as any; a mark that can't be cleared never holds back the
+link or its rollout, and a start never counts the mark of the copy a record runs).
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
