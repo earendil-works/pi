@@ -60,11 +60,7 @@ export type MapProps = {
 	readonly placed: boolean;
 };
 
-/**
- * What the session embedded in the card gets on a talking step: the live session, and the words the step puts in its
- * composer's draft (`undefined`: the draft is left as it is), replacing what it held.
- */
+/** What the session embedded in the card gets on a talking step: the live session. */
 export type ChatProps = {
 	readonly session: WorkspaceId;
-	readonly prompt: string | undefined;
 };

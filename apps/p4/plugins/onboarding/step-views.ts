@@ -8,15 +8,11 @@ import type { StepProps } from "./step-props.ts";
 import { AgentStep } from "./steps/agent.tsx";
 import { AnywhereStep } from "./steps/anywhere.tsx";
 import { DefaultsStep } from "./steps/defaults.tsx";
-import { InstructionsStep } from "./steps/instructions.tsx";
 import { MachineStep } from "./steps/machine.tsx";
 import { MakeStep } from "./steps/make.tsx";
 import { PlacesStep } from "./steps/places.tsx";
-import { PluginsStep } from "./steps/plugins.tsx";
-import { ProjectStep } from "./steps/project.tsx";
 import { ProviderStep } from "./steps/provider.tsx";
 import { SessionStep } from "./steps/session.tsx";
-import { ShareStep } from "./steps/share.tsx";
 import { AgentsStep, SkillsStep, ToolsStep } from "./steps/switches.tsx";
 import { ThingsStep } from "./steps/things.tsx";
 import type { TourStep } from "./steps.ts";
@@ -40,9 +36,5 @@ export const STEP_VIEWS: StepViews = {
 	session: SessionStep,
 	agent: AgentStep,
 	make: MakeStep,
-	project: ProjectStep,
-	share: ShareStep,
 	anywhere: AnywhereStep,
-	instructions: InstructionsStep,
-	plugins: PluginsStep,
 };

@@ -6,18 +6,67 @@
 
 .tour {
 	--ease: cubic-bezier(0.22, 1, 0.36, 1);
+	/* The logo's unit (hero.module.css): smaller than Home's, the steps need the height. */
+	--lock: 0.875rem;
 	/* The hero's slot: the hero and its margins; a thing step's control takes at least this height in its place. */
 	--hero: 7rem;
 	--slot: calc(var(--hero) + 2 * var(--semantic-dimension-space-gap-small));
+	/* The room the bar (below) takes at the window's bottom: nothing ends under it. */
+	--bar-room: calc(2.5rem + 2 * var(--semantic-dimension-space-padding-medium));
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-medium);
-	inline-size: min(1180px, 100%);
-	min-block-size: 100%;
+	/* The tour scrolls itself (the chrome's page area clips), its scrollbar at the window's edge: the window's width,
+	 * its content in a 1180px column by its inline padding. */
+	inline-size: 100%;
+	block-size: 100%;
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-large)
+		max(var(--semantic-dimension-space-padding-large), calc((100% - 1180px) / 2))
+		calc(var(--bar-room) + var(--semantic-dimension-space-padding-large));
+}
+
+/* The tour's bar (`TourBar`): fixed at the window's bottom in its middle, as wide as its presses, on the canvas so what
+ * scrolls under it never shows through. On a screen wider than a phone Back and Next are in it, by its presses: Back
+ * first, Next last. */
+.bar {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-end: 0;
+	inline-size: fit-content;
+	max-inline-size: 100%;
 	margin-inline: auto;
-	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-large) 4rem;
+	box-sizing: border-box;
+	/* Over everything on the page, on a layer of its own so nothing painted later (a transform, a glide) gets above it. */
+	z-index: 100;
+	transform: translateZ(0);
+	view-transition-name: tour-bar;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	padding-block-end: var(--semantic-dimension-space-padding-x-large);
+	border-start-start-radius: var(--semantic-dimension-radius-large);
+	border-start-end-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-canvas);
+}
+
+/* The bar over all a step change glides, the phone growing past it too, and never fading: its new look at once. */
+::view-transition-group(tour-bar) {
+	z-index: 2;
+	animation: none;
+}
+
+::view-transition-old(tour-bar) {
+	display: none;
+}
+
+::view-transition-new(tour-bar) {
+	animation: none;
 }
 
 .head {
@@ -48,19 +97,84 @@
 ::view-transition-group(tour-logo),
 ::view-transition-group(tour-box),
 ::view-transition-group(tour-card) {
-	animation-duration: 900ms;
+	animation-duration: 500ms;
 	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 ::view-transition-old(tour-card),
 ::view-transition-new(tour-card) {
-	animation-duration: 500ms;
+	animation-duration: 300ms;
 }
 
 /* A thing's hero moving into its square in the box. */
 ::view-transition-group(*) {
-	animation-duration: 900ms;
+	animation-duration: 500ms;
 	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* From the make step to the anywhere step (onboarding-app.tsx), in beats: the phone's box fades in over the whole
+ * window as the make step under it fades out (450 ms), then shrinks into the phone, rounding to its corners (800 ms);
+ * then the empty phone comes in (250 ms) and its sheet pops up from the phone's bottom (350 ms). The box is
+ * the phone's look drawn on the transition's own group (its ground and edge, onboarding-app.module.css), so it is the
+ * phone at every size; the phone's picture stays hidden while it shrinks, it would only stretch. Back is a plain
+ * cross-fade. */
+.tour[data-phone] [data-tour-phone] {
+	view-transition-name: tour-device;
+}
+
+.tour[data-phone] [data-tour-sheet] {
+	view-transition-name: tour-sheet;
+}
+
+:root:has([data-tour-phone])::view-transition-group(tour-device) {
+	/* Under the tour's bar, over all else. */
+	z-index: 1;
+	border-radius: 3rem;
+	/* biome-ignore lint/correctness/noUnknownProperty: corner-shape is new (Chrome 139); Biome does not know it yet. */
+	corner-shape: squircle;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: inset 0 0 0 3px var(--semantic-color-border-primary);
+	animation:
+		tour-device-cover 450ms linear both,
+		tour-device-shrink 800ms cubic-bezier(0.65, 0, 0.35, 1) 450ms both;
+}
+
+:root:has([data-tour-phone])::view-transition-old(tour-card) {
+	animation-duration: 450ms;
+}
+
+:root:has([data-tour-phone])::view-transition-new(tour-card),
+:root:has([data-tour-phone])::view-transition-new(tour-device) {
+	animation-delay: 1250ms;
+	animation-duration: 250ms;
+	animation-fill-mode: both;
+}
+
+:root:has([data-tour-phone])::view-transition-new(tour-sheet) {
+	animation: tour-sheet-pop 350ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1)) 1400ms both;
+}
+
+@keyframes tour-device-cover {
+	from {
+		opacity: 0;
+	}
+}
+
+/* From the whole window, square, to the phone's place and size (the group's own, which the transition sets). */
+@keyframes tour-device-shrink {
+	from {
+		inline-size: 100vw;
+		block-size: 100vh;
+		transform: none;
+		border-radius: 0;
+	}
+}
+
+@keyframes tour-sheet-pop {
+	from {
+		opacity: 0;
+		transform: translateY(2rem);
+	}
 }
 
 /* Next and Back (`.actions`, named below) above whatever glides past them, never under a hero on its way from the card
@@ -99,7 +213,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	text-align: center;
-	animation: card-rise 700ms var(--ease) 150ms both;
+	animation: card-rise 400ms var(--ease) 80ms both;
 }
 
 @keyframes card-rise {
@@ -141,7 +255,7 @@
 	text-wrap: pretty;
 	-webkit-user-select: text;
 	user-select: text;
-	animation: card-rise 700ms var(--ease) 150ms both;
+	animation: card-rise 400ms var(--ease) 80ms both;
 }
 
 /* The hero's slot: the hero with its margins; once placed, the control in its place sets its height (inside the
@@ -168,7 +282,7 @@
 }
 
 .slot[data-tour-slot="placed"] > * {
-	animation: card-rise 700ms var(--ease) 300ms both;
+	animation: card-rise 400ms var(--ease) 150ms both;
 }
 
 /* The hero with its name under it, as Home labels its squares. */
@@ -185,7 +299,7 @@
 	font-family: var(--semantic-font-family-ui);
 	font-size: 0.9375rem;
 	font-weight: 600;
-	animation: card-rise 700ms var(--ease) 300ms both;
+	animation: card-rise 400ms var(--ease) 150ms both;
 }
 
 /* The thing big in the card: Home's square of it, at the reference's hero size. */
@@ -201,7 +315,7 @@
 		0 0 0 2px var(--semantic-color-background-canvas),
 		0 0 0 3.5px var(--semantic-color-logo-symbol-1),
 		0 12px 24px -12px color-mix(in oklch, var(--semantic-color-logo-symbol-1) 80%, transparent);
-	animation: card-rise 700ms var(--ease) 200ms both;
+	animation: card-rise 400ms var(--ease) 100ms both;
 }
 
 .hero svg {
@@ -212,8 +326,8 @@
 
 /* Back and Next: by default a row at the top, Back left and Next right (Next keeps right with no Back). The body
  * spans it across its columns, first (`order`); out of a talk on a narrow screen the body lets its items into the
- * tour's column (`display: contents`), so the row goes above the logo. On a wide screen out of a talk the row comes
- * last instead, under the card, room above it. */
+ * tour's column (`display: contents`), so the row goes above the logo. Out of a talk on a screen wider than a phone
+ * they are in the tour's bar instead (`.bar`). */
 .actions {
 	view-transition-name: tour-actions;
 	display: flex;
@@ -225,6 +339,20 @@
 
 .actions > [data-tour-next] {
 	margin-inline-start: auto;
+}
+
+/* In the tour's bar: Back first, Next last, around its presses. */
+.bar > .actions {
+	display: contents;
+}
+
+.bar > .actions > [data-tour-back] {
+	order: -1;
+}
+
+.bar > .actions > [data-tour-next] {
+	order: 1;
+	margin-inline-start: 0;
 }
 
 @media (max-width: 63.99rem) {
@@ -241,21 +369,14 @@
 	.tour:not([data-talking]) .panel {
 		grid-area: 2 / 1;
 	}
-
-	.tour:not([data-talking]) .actions {
-		grid-area: 3 / 1;
-		/* Room above them, whatever the card ends with. */
-		margin-block-start: var(--semantic-dimension-space-padding-xx-large);
-	}
 }
 
 /* Talking to the session: one screen, never scrolled. The session takes the room, two thirds of it, the step's card and
  * Back and Next in it above its composer, smaller; the box sits at its right, a third wide, on a wide screen and above
  * it on a narrow one. No head: the session needs the room. */
 .tour[data-talking] {
-	inline-size: min(1500px, 100%);
-	block-size: 100%;
-	padding-block: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-large) var(--bar-room);
+	padding-inline: max(var(--semantic-dimension-space-padding-large), calc((100% - 1500px) / 2));
 	overflow: hidden;
 }
 
@@ -306,6 +427,26 @@
 	grid-template-columns: minmax(0, 760px);
 }
 
+/* The anywhere step: a phone (onboarding-app.module.css draws it), empty but for its sheet. */
+.tour[data-phone] .body {
+	grid-template-columns: auto;
+}
+
+/* The phone in the middle on a narrow screen too, where the column is the screen's width. */
+.tour[data-phone] .panel {
+	justify-content: center;
+}
+
+/* In the phone's sheet: the sentence at the session's text size, room under it before the rows. */
+.tour[data-phone] .line {
+	font-size: 1rem;
+	line-height: 1.4;
+}
+
+.tour[data-phone] .words {
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+}
+
 @media (max-width: 900px) {
 	.tour[data-talking] .body {
 		grid-template-columns: minmax(0, 1fr);
@@ -319,12 +460,13 @@
 
 @media (max-width: 47.99rem) {
 	.tour {
-		padding: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-large) 6rem;
+		padding: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-large)
+			calc(var(--bar-room) + var(--semantic-dimension-space-padding-x-large));
 	}
 
 	/* A smaller logo with less room under it on a phone: the map and the card need the height. */
 	.logo {
-		--lock: 0.75rem;
+		--lock: 0.6rem;
 		margin-block-end: var(--semantic-dimension-space-padding-large);
 	}
 

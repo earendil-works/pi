@@ -32,11 +32,7 @@ export const TOUR_STEPS = [
 	"session",
 	"agent",
 	"make",
-	"share",
 	"anywhere",
-	"project",
-	"instructions",
-	"plugins",
 ] as const;
 
 /** A step of the tour (see `TOUR_STEPS`). */
@@ -58,12 +54,11 @@ export type TrackProgress = Static<typeof TrackProgress>;
  * The calling owner's onboarding, owners only: their progress per track (`tracks`, one entry per track they began,
  * theirs alone). `open` makes the track's session in Global on its
  * first call, and again once it was archived or removed, and answers it; `reach` records the step reached; `finish`
- * that the track's end was reached; `restart` (for now, while the tour is built) starts the track again at `step`:
- * no session, nothing finished, a new session made when `step` comes after the session step (the page archives the
- * old one first).
+ * that the track's end was reached.
  */
 export const Onboarding = onboardingPlugin.remote("tracks", {
-	version: 1,
+	// 2: the craft track and the steps share (as a step), project, instructions and plugins gone. 3: restart gone.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.
@@ -73,6 +68,5 @@ export const Onboarding = onboardingPlugin.remote("tracks", {
 		open: method(obj({ track: Track }), WorkspaceId),
 		reach: method(obj({ track: Track, step: TourStep })),
 		finish: method(obj({ track: Track })),
-		restart: method(obj({ track: Track, step: TourStep })),
 	},
 });

@@ -69,13 +69,15 @@ export type TranscriptProps = {
 export const Transcript = transcriptWeb.component<TranscriptProps>("transcript");
 
 /**
- * What the session's composer takes: the conversation it writes to, and `ref`, which receives the composer's handle
- * (to quote into it, to open its model picker).
+ * What the session's composer takes: the conversation it writes to, `ref`, which receives the composer's handle (to
+ * quote into it, to open its model picker), and `footerEnd`, what the placing view adds at its footer's end, after the
+ * figures (the onboarding tour's Share).
  */
 export type SessionComposerProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly ref?: Ref<SessionComposerHandle> | undefined;
+	readonly footerEnd?: ReactNode;
 };
 
 /** What `SessionCommands` takes: the session, and the conversation the view is bound to. */

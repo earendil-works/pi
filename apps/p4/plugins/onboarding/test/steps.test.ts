@@ -1,11 +1,11 @@
-// The tour's step table and its states (`steps.ts`): the tour walks all 16 steps; the next and previous step, Back
+// The tour's step table and its states (`steps.ts`): the tour walks all 12 steps; the next and previous step, Back
 // from the step after the first, the thing steps (their thing shown big, then placed in the box); each state by the
 // first rule that applies (a fact still read, Done, Set up for a seeded thing, Not yet for a waiting fact, Now for the
-// current step, open otherwise); Next waits on a gated step not made yet.
+// current step, open otherwise).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type FactValues, hasBack, nextStep, nextWaits, previousStep, STEPS, stateOf, TOUR_STEPS } from "../steps.ts";
+import { type FactValues, hasBack, nextStep, previousStep, STEPS, stateOf, TOUR_STEPS } from "../steps.ts";
 
 /** Every fact holding. */
 const ALL: FactValues = {
@@ -13,10 +13,6 @@ const ALL: FactValues = {
 	defaultsModel: true,
 	session: true,
 	agent: true,
-	widget: true,
-	project: true,
-	instructions: true,
-	sessionShared: true,
 };
 
 /** Every fact holding but those named false (`no`) or still read (`loading`). */
@@ -32,12 +28,12 @@ const CODING = "provider";
 
 describe("the walk", () => {
 	it("walks every step", () => {
-		assert.equal(TOUR_STEPS.length, 16);
+		assert.equal(TOUR_STEPS.length, 12);
 	});
 
 	it("steps to the next and the previous step", () => {
 		assert.equal(nextStep("provider"), "machine");
-		assert.equal(nextStep("plugins"), undefined);
+		assert.equal(nextStep("anywhere"), undefined);
 		assert.equal(previousStep("places"), "skills");
 		assert.equal(previousStep("things"), undefined);
 	});
@@ -63,7 +59,7 @@ describe("a step's state", () => {
 	});
 
 	it("is Done once its fact holds, also as the current step", () => {
-		assert.equal(stateOf("project", facts(), "project").kind, "done");
+		assert.equal(stateOf("agent", facts(), "agent").kind, "done");
 		assert.equal(stateOf("provider", facts(), CODING).kind, "done");
 		assert.equal(stateOf("places", facts(), CODING).kind, "done");
 	});
@@ -72,22 +68,14 @@ describe("a step's state", () => {
 		assert.equal(stateOf("tools", facts(), CODING).kind, "set-up");
 	});
 
-	it("is, for share, its session's: Done once shared, Not yet without the session", () => {
-		assert.equal(stateOf("share", facts(), CODING).kind, "done");
-		assert.deepEqual(stateOf("share", facts(["session", "sessionShared"]), CODING), {
-			kind: "not-yet",
-			why: { kind: "waits", on: "session" },
-		});
-	});
-
 	it("is Not yet while what its fact waits for isn't there", () => {
 		assert.deepEqual(stateOf("agent", facts(["session", "agent"]), "agent"), {
 			kind: "not-yet",
 			why: { kind: "waits", on: "session" },
 		});
-		assert.deepEqual(stateOf("instructions", facts(["project", "instructions"]), CODING), {
+		assert.deepEqual(stateOf("anywhere", facts(["session"]), CODING), {
 			kind: "not-yet",
-			why: { kind: "waits", on: "project" },
+			why: { kind: "waits", on: "session" },
 		});
 	});
 
@@ -96,16 +84,7 @@ describe("a step's state", () => {
 	});
 
 	it("is Now as the current step, open as any other", () => {
-		assert.equal(stateOf("make", facts(["widget"]), "make").kind, "now");
-		assert.equal(stateOf("make", facts(["widget"]), CODING).kind, "open");
-	});
-});
-
-describe("Next", () => {
-	it("waits on a gated step whose fact isn't made, never once done", () => {
-		assert.equal(nextWaits("defaults", { kind: "now" }), true);
-		assert.equal(nextWaits("defaults", { kind: "done" }), false);
-		assert.equal(nextWaits("make", { kind: "now" }), false);
-		assert.equal(nextWaits("instructions", { kind: "not-yet", why: { kind: "waits", on: "project" } }), false);
+		assert.equal(stateOf("make", facts(), "make").kind, "now");
+		assert.equal(stateOf("make", facts(), CODING).kind, "open");
 	});
 });

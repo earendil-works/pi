@@ -1,50 +1,34 @@
 // The tour's session drawn in Global's box (`SessionMap`), as the reference's session frame, in Home's squares: once the
 // session is live and the walk reached its step, a frame labelled "Session" holding the copies of what Global's box
-// shows (Home's copy look), the project's instructions come down to it, then what lives in it: the widget its agent made and its agent. Each shows from
-// its own step on, so going back hides what came later: the widget from the make step, the instructions from theirs;
-// the agent once the card's hero is placed on the agent step (its square takes the hero's view-transition name,
-// `thing-agent`, so the hero glides into it), and on every step after it.
-// Once the session sits in a project, the project's frame (its name, its instructions) holds the session's.
+// shows (Home's copy look), then what lives in it: a widget its agent made and its agent. Each shows from its own step
+// on, so going back hides what came later: a widget from the make step; the agent once the card's hero is placed on the
+// agent step (its square takes the hero's view-transition name, `thing-agent`, so the hero glides into it), and on
+// every step after it.
 //
 // Motion, the reference's in Home's values: the frame rises in; on the session step the copies come in one after
-// another (600 ms, then 220 ms apart), as Global's things flow into the new session; a thing that comes later (a
-// widget, the instructions) lights up as it arrives. With reduced motion only the tones fade.
+// another (350 ms, then 120 ms apart), as Global's things flow into the new session; a thing that comes later (a
+// widget) lights up as it arrives. With reduced motion only the tones fade.
 
 import { idOf, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
-import { SheetKind } from "@earendil-works/p4/v1/bubble-wrap";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
-import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ErrorLine, useKindIcon, useMessages, useThings } from "@earendil-works/p4/v1/web";
-import {
-	type GlobalThing,
-	SquareGroup,
-	type SquareLight,
-	type SquareTone,
-	ThingSquare,
-} from "@earendil-works/p4/v1/web/home";
+import { type GlobalThing, type SquareLight, type SquareTone, ThingSquare } from "@earendil-works/p4/v1/web/home";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import { messages } from "./messages.ts";
 import styles from "./session-frame.module.css";
 import type { TextKey } from "./step-copy.ts";
 import type { MapProps } from "./step-props.ts";
 import { TOUR_STEPS, type TourStep } from "./steps.ts";
-import { useBoxThings } from "./strip.tsx";
+import { BOX_SQUARE, useBoxThings } from "./strip.tsx";
 
-/** The session and its project (see the file's head). */
+/** The session (see the file's head). */
 export function SessionMap(props: MapProps) {
-	const { sessionFact, projectFact } = props.facts;
+	const { sessionFact } = props.facts;
 	// From the session step on, as the reference: a session made already (a walk resumed) waits until then.
 	if (sessionFact.kind !== "live" || TOUR_STEPS.indexOf(props.step) < TOUR_STEPS.indexOf("session")) return null;
 	// Keyed by the session: a new one's squares come in afresh.
-	const session = <SessionFrame key={sessionFact.session} map={props} session={sessionFact.session} />;
-	if (projectFact.kind !== "in") return session;
-	return (
-		<section className={styles.project} data-tour-project-frame={projectFact.project}>
-			<ProjectGroup name={projectFact.name} project={projectFact.project} step={props.step} />
-			{session}
-		</section>
-	);
+	return <SessionFrame key={sessionFact.session} map={props} session={sessionFact.session} />;
 }
 
 /** The session's frame: Global's copies, then what lives in it. */
@@ -60,30 +44,27 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 	// `placed` is true on every step without a thing: only the agent step's says the agent is placed.
 	const agentHere = TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf("agent") || (step === "agent" && placed);
 	const widgetHere = reached("make");
-	const instructionsHere = reached("instructions");
 	const squares = useMemo(
 		() =>
-			rows === undefined
-				? undefined
-				: sessionSquares(
-						box,
-						rows,
-						{ agent: agentHere, widget: widgetHere, instructions: instructionsHere },
-						iconOf,
-					),
-		[box, rows, agentHere, widgetHere, instructionsHere, iconOf],
+			rows === undefined ? undefined : sessionSquares(box, rows, { agent: agentHere, widget: widgetHere }, iconOf),
+		[box, rows, agentHere, widgetHere, iconOf],
 	);
 	const lightOf = useArrivals(squares, step === "session");
 	const square = (each: SessionSquare) => (
 		<ThingSquare
 			active={activeIn(step, each)}
-			caption={each.caption === undefined ? undefined : { title: each.thing.name, line: t(each.caption) }}
+			// The word under the name only where it says more than the name: an agent called "Agent" says it once.
+			caption={
+				each.caption === undefined
+					? undefined
+					: { title: each.thing.name, line: t(each.caption) === each.thing.name ? undefined : t(each.caption) }
+			}
 			hot={false}
 			key={each.thing.thing}
 			// The agent arrives by the hero's morph, as the reference's block: no light-up of its own.
 			light={each.place === "agent" && step === "agent" ? LIT : lightOf(each.thing.thing)}
 			morph={each.place === "agent" && step === "agent" ? "thing-agent" : undefined}
-			size={each.caption === undefined ? "small" : "medium"}
+			size={BOX_SQUARE}
 			thing={each.thing}
 			tone={each.tone}
 		/>
@@ -109,26 +90,21 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 type SessionSquare = {
 	readonly thing: GlobalThing;
 	readonly tone: SquareTone;
-	readonly place: "copy" | "instructions" | "widget" | "agent";
+	readonly place: "copy" | "widget" | "agent";
 	readonly caption?: TextKey;
 };
 
 /**
- * The session's squares in the reference's order: the copies of Global's box, the instructions come down from its
- * project, the widgets living there, its agent; each of the last three only once `here` says the walk reached it.
+ * The session's squares in the reference's order: the copies of Global's box, the widgets living there, its agent; each
+ * of the last two only once `here` says the walk reached it.
  */
 function sessionSquares(
 	box: readonly GlobalThing[],
 	rows: readonly ThingListRow[],
-	here: { readonly agent: boolean; readonly widget: boolean; readonly instructions: boolean },
+	here: { readonly agent: boolean; readonly widget: boolean },
 	iconOf: (kind: GlobalThing["kind"]) => ComponentType,
 ): readonly SessionSquare[] {
 	const shown = rows.filter((row) => row.letIn);
-	const copy = (row: ThingListRow): SessionSquare => ({
-		thing: thingOf(row, iconOf(row.kind)),
-		tone: "copy",
-		place: "instructions",
-	});
 	const own = (row: ThingListRow, place: "widget" | "agent", caption: TextKey): SessionSquare => ({
 		thing: thingOf(row, iconOf(row.kind)),
 		tone: "own",
@@ -137,15 +113,9 @@ function sessionSquares(
 	});
 	return [
 		...box.map((thing): SessionSquare => ({ thing, tone: "copy", place: "copy" })),
-		...(here.instructions
-			? shown.filter((row) => row.from !== null && idOf(InstructionsKind, row) !== undefined).map(copy)
-			: []),
 		...(here.widget
 			? shown
-					.filter(
-						(row) =>
-							row.from === null && (idOf(WidgetKind, row) !== undefined || idOf(SheetKind, row) !== undefined),
-					)
+					.filter((row) => row.from === null && idOf(WidgetKind, row) !== undefined)
 					.map((row) => own(row, "widget", "blockApp"))
 			: []),
 		...(here.agent
@@ -156,52 +126,9 @@ function sessionSquares(
 	];
 }
 
-/**
- * The project's group: its name and the instructions living in it, each a large captioned square as the reference's
- * block (their name over the words they hold, the walk's own "Answer like a pirate.").
- */
-function ProjectGroup({
-	project,
-	name,
-	step,
-}: {
-	readonly project: WorkspaceId;
-	readonly name: string;
-	readonly step: TourStep;
-}) {
-	const { t } = useMessages(messages);
-	const iconOf = useKindIcon();
-	const listed = useThings(project, INSTRUCTIONS);
-	const rows = useMemo(
-		() => (listed.kind === "ready" ? listed.rows.filter((row) => row.letIn && row.from === null) : undefined),
-		[listed],
-	);
-	return (
-		<>
-			<SquareGroup label={name} layout="captioned">
-				{rows?.map((row) => (
-					<ThingSquare
-						active={step === "instructions"}
-						caption={{ title: row.name, line: t("pirate") }}
-						hot={false}
-						key={row.thing}
-						light={ARRIVING}
-						size="medium"
-						thing={thingOf(row, iconOf(row.kind))}
-					/>
-				))}
-			</SquareGroup>
-			{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
-		</>
-	);
-}
-
-/** The project's instructions. */
-const INSTRUCTIONS = { kind: InstructionsKind } as const;
-
 /** The first copy's delay after the frame rose in, and the time between two copies (the reference's). */
-const FIRST_COPY = 600;
-const COPY_STAGGER = 220;
+const FIRST_COPY = 350;
+const COPY_STAGGER = 120;
 
 /**
  * How each square lights: those of the first answer lit (`stagger`: one after another, as Global's things flow into

@@ -56,10 +56,19 @@ export const OnboardingStore = onboardingPlugin.local("store", {
 		reach: method(obj({ person: PersonId, track: Track, step: str<TourStep>() })),
 		/** Stores that the track's end was reached. */
 		finish: method(Key),
-		/** Starts the track again at `step`: no session, not finished. */
-		restart: method(obj({ person: PersonId, track: Track, step: str<TourStep>() })),
 	},
 });
+
+/**
+ * The steps the tour dropped, each read as the one that took its place: a row stores its step as a plain name, so one
+ * written before keeps it (its column's type says only what is written now).
+ */
+const MOVED: Readonly<Record<string, TourStep>> = {
+	share: "make",
+	project: "anywhere",
+	instructions: "anywhere",
+	plugins: "anywhere",
+};
 
 /** Serves `OnboardingStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -70,7 +79,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				rows,
 				{
 					reads: ["track", "workspace", "step", "finished"],
-					map: ({ track, workspace, step, finished }) => ({ track, workspace: workspace ?? null, step, finished }),
+					map: ({ track, workspace, step, finished }) => ({
+						track,
+						workspace: workspace ?? null,
+						step: MOVED[step] ?? step,
+						finished,
+					}),
 				},
 				{
 					// A person's rows, in the key's order. A craft track row (the track is gone; a key can't be rewritten) stays
@@ -100,11 +114,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					const row = await tx.get(rows, { person, track });
 					if (row === undefined) tx.put(rows, { person, track, step: FIRST_STEP, finished: true });
 					else tx.update(rows, { person, track }, { finished: true });
-					return null;
-				}, ctx),
-			restart: ({ person, track, step }, ctx) =>
-				self.tx(async (tx) => {
-					tx.put(rows, { person, track, step, finished: false });
 					return null;
 				}, ctx),
 		};

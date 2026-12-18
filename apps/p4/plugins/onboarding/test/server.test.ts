@@ -68,11 +68,11 @@ describe("the owner's onboarding", () => {
 	it("records the step reached and the end", async () => {
 		const ann = await newOwner();
 		await as(ann, async (onboarding) => {
-			await onboarding.reach({ track: "coding", step: "project" }, context);
+			await onboarding.reach({ track: "coding", step: "anywhere" }, context);
 			await onboarding.finish({ track: "coding" }, context);
 			return null;
 		});
-		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: null, step: "project", finished: true }]);
+		assert.deepEqual(await tracksOf(ann), [{ track: "coding", workspace: null, step: "anywhere", finished: true }]);
 	});
 
 	it("makes the track's session in Global once, and answers the same one while it is live", async () => {

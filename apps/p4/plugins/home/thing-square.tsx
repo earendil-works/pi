@@ -38,8 +38,8 @@ export type SquareTone = "own" | "copy" | "disabled";
  */
 export type SquareSize = "small" | "medium" | "large";
 
-/** A square's caption under its tile: its title, and a line under that. */
-export type SquareCaption = { readonly title: string; readonly line: string };
+/** A square's caption under its tile: its title, and a line under that (none: the title alone). */
+export type SquareCaption = { readonly title: string; readonly line?: string };
 
 /** What a thing's square takes (see `ThingSquare`). */
 export type ThingSquareProps = {
@@ -167,15 +167,23 @@ function Cell({
 	// A caption needs a tile of its own size: medium unless sized. The `<li>` keeps the marks too (for readers of them).
 	const sized = size ?? "medium";
 	return (
-		<li {...press} {...marks} aria-describedby={described} className={styles.cell} data-size={sized}>
+		<li
+			{...press}
+			{...marks}
+			aria-describedby={caption.line === undefined ? undefined : described}
+			className={styles.cell}
+			data-size={sized}
+		>
 			<span {...marks} className={className} data-size={sized} style={tileStyle}>
 				{children}
 			</span>
 			<span aria-hidden="true" className={styles.caption}>
 				<span className={styles.title}>{caption.title}</span>
-				<span className={styles.line} id={described}>
-					{caption.line}
-				</span>
+				{caption.line === undefined ? null : (
+					<span className={styles.line} id={described}>
+						{caption.line}
+					</span>
+				)}
 			</span>
 		</li>
 	);

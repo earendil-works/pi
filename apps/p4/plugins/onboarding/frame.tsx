@@ -3,21 +3,21 @@
 // one centred column; while the session talks (a talking step, the session live) there is no head, and the session
 // (`TourChat`, the card and Back and Next in it above its composer) and the map (a third wide, at its right) sit side by
 // side, the window's height and no more (the map above on a narrow screen); before the first ask on the make step (`ask`),
-// the session alone, its intro and composer in the middle of the screen, no map. The card: the step's sentence, its caption,
+// the session alone, its intro and composer in the middle of the screen, no map; on the anywhere step (`phone`) the
+// session shrunk into a phone in the middle of the screen, no map, the card in a sheet in it. The card: the step's sentence, its caption,
 // the hero's slot on a thing step (the thing big, its name under it, until it is placed, then the step's control in its
-// place; with none, the slot goes), the control. Back and Next (`nav`), Back left and Next right: on a screen wide
-// enough last, under the card, room above them; on a narrower one at the top; in the session under the card. The lockup, the map and the card carry view transition
-// names: a step change (`morph`) glides them. In the title bar: Close (to Home).
+// place; with none, the slot goes), the control. Back and Next (`nav`), Back left and Next right: on a screen wider
+// than a phone in the tour's bar, around its presses; on a phone at the top; in the session under the card. The lockup, the map and the card carry view transition
+// names: a step change (`morph`) glides them. The tour's bar (`TourBar`) at the window's bottom, End the tour in it.
 
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/p4/v1/home";
-import { CloseIcon, ErrorLine, homePath, useLinkHref, useMessages } from "@earendil-works/p4/v1/web";
-import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { ConfirmSheet, homePath, navigate, useLinkHref, useMessages } from "@earendil-works/p4/v1/web";
 import { Hero } from "@earendil-works/p4/v1/web/home";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./frame.module.css";
 import { messages } from "./messages.ts";
-import { FIRST_STEP, type TourStep } from "./steps.ts";
+import type { TourStep } from "./steps.ts";
 
 /** What the frame takes (see the file's head): the step shown, its layout, the box, the card, Back and Next. */
 export type TourFrameProps = {
@@ -29,8 +29,11 @@ export type TourFrameProps = {
 	readonly nav: ReactNode;
 };
 
-/** How the frame lays a step out: the head over the box and card, the session beside the box, or the session alone. */
-export type TourLayout = "page" | "talk" | "ask";
+/**
+ * How the frame lays a step out: the head over the box and card, the session beside the box, the session alone, or the
+ * session in a phone.
+ */
+export type TourLayout = "page" | "talk" | "ask" | "phone";
 
 /** The frame (see the file's head). */
 export function TourFrame({ step, layout, box, card, nav }: TourFrameProps) {
@@ -38,7 +41,8 @@ export function TourFrame({ step, layout, box, card, nav }: TourFrameProps) {
 	return (
 		<div
 			className={styles.tour}
-			data-asking={layout === "ask" ? "" : undefined}
+			data-asking={layout === "ask" || layout === "phone" ? "" : undefined}
+			data-phone={layout === "phone" ? "" : undefined}
 			data-talking={talking ? "" : undefined}
 			data-tour-frame={step}
 		>
@@ -50,7 +54,7 @@ export function TourFrame({ step, layout, box, card, nav }: TourFrameProps) {
 				</header>
 			)}
 			<div className={styles.body}>
-				{layout === "ask" ? null : (
+				{layout === "ask" || layout === "phone" ? null : (
 					<div className={styles.stage} data-tour-box="">
 						{box}
 					</div>
@@ -118,15 +122,14 @@ function HeroTile({ hero, step }: { readonly hero: HeroSlot; readonly step: Tour
 	);
 }
 
-/** What Back and Next take: Next (none: not shown; `waits`: shown, not pressable yet) and Back (none: not shown). */
+/** What Back and Next take: each pressable at once (none: not shown). */
 export type TourNavProps = {
 	readonly next: (() => void) | undefined;
-	readonly waits: boolean;
 	readonly back: (() => void) | undefined;
 };
 
 /** Back and Next, Next last (see the file's head for where they sit). */
-export function TourNav({ next, waits, back }: TourNavProps) {
+export function TourNav({ next, back }: TourNavProps) {
 	const { t } = useMessages(messages);
 	if (back === undefined && next === undefined) return null;
 	return (
@@ -137,7 +140,7 @@ export function TourNav({ next, waits, back }: TourNavProps) {
 				</Button>
 			)}
 			{next === undefined ? null : (
-				<Button data-tour-next="" disabled={waits} hierarchy="primary" onClick={next}>
+				<Button data-tour-next="" hierarchy="primary" onClick={next}>
 					{t("next")}
 				</Button>
 			)}
@@ -145,34 +148,59 @@ export function TourNav({ next, waits, back }: TourNavProps) {
 	);
 }
 
-/** The title bar's item: Close, to Home. */
-export function TourBar({
-	restart,
-	error,
-}: {
-	/** For now, while the tour is built: the track again from a step. */
-	readonly restart: (step: TourStep) => void;
-	readonly error: string | undefined;
-}) {
+/** What the tour's bar takes. */
+export type TourBarProps = {
+	/** Where End the tour goes instead of Home, and what its press does too (`undefined`: Home). */
+	readonly end: { readonly href: string; readonly onClick: () => void } | undefined;
+	/** Back and Next, drawn around the bar's presses, Back first and Next last (`null`: not in the bar). */
+	readonly nav: ReactNode;
+};
+
+/**
+ * The tour's bar, fixed at the window's bottom on its own ground, in the middle (the app hides the chrome's title bar):
+ * End the tour, always there: to Home, or where `end` says; Back and Next around them on a screen wider than a phone. A press on End the tour leaves at once; Escape asks first (a key pressed by mistake loses the
+ * place), unless a dialog open over the tour takes it, and goes to Home.
+ */
+export function TourBar({ end, nav }: TourBarProps) {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
+	const [asking, setAsking] = useState(false);
+	// Leave once the question ended: it is a history entry of its own, which its closing goes back over.
+	const leaving = useRef(false);
+	const home = homePath([], HomeApp);
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]") !== null) {
+				return;
+			}
+			setAsking(true);
+		};
+		addEventListener("keydown", onKey);
+		return () => removeEventListener("keydown", onKey);
+	}, []);
 	return (
-		<TitleBarItem>
-			<ButtonLink
-				data-tour-close=""
-				hierarchy="tertiary"
-				href={href(homePath([], HomeApp))}
-				iconStart={<CloseIcon />}
-			>
-				{t("close")}
+		<div className={styles.bar}>
+			{nav}
+			<ButtonLink data-tour-end="" hierarchy="secondary" href={end?.href ?? href(home)} onClick={end?.onClick}>
+				{t("endTour")}
 			</ButtonLink>
-			<Button data-tour-start-over="" hierarchy="tertiary" onClick={() => restart(FIRST_STEP)}>
-				{t("startOver")}
-			</Button>
-			<Button data-tour-restart-craft="" hierarchy="tertiary" onClick={() => restart("make")}>
-				{t("restartAtCraft")}
-			</Button>
-			<ErrorLine text={error} />
-		</TitleBarItem>
+			{asking ? (
+				<ConfirmSheet
+					act={t("leave")}
+					danger={false}
+					onClose={() => {
+						setAsking(false);
+						if (leaving.current) {
+							navigate(home);
+						}
+					}}
+					onConfirm={async () => {
+						leaving.current = true;
+					}}
+					text={t("leaveText")}
+					title={t("leaveTitle")}
+				/>
+			) : null}
+		</div>
 	);
 }

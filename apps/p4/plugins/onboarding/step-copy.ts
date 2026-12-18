@@ -12,14 +12,10 @@ import {
 	CodeIcon,
 	ComputerIcon,
 	DescriptionIcon,
-	EditSquareIcon,
-	FolderIcon,
 	KeyIcon,
 	LayersIcon,
-	PersonAddIcon,
 	PublicIcon,
 	SettingsIcon,
-	ShapesIcon,
 	SmartToyIcon,
 	TerminalIcon,
 } from "@earendil-works/p4/v1/web";
@@ -92,26 +88,8 @@ export const STEP_COPY: StepCopyTable = {
 		caption: { when: "done", text: "sessionMore" },
 	},
 	agent: { Icon: SmartToyIcon, name: "agentName", sentence: "agentText" },
-	make: { Icon: CodeIcon, sentence: "makeText", caption: { when: "done", text: "madeMore" } },
-	share: { Icon: PersonAddIcon, sentence: "shareText", caption: { when: "always", text: "shareMore" } },
-	anywhere: { Icon: PublicIcon, sentence: "anywhereText", caption: { when: "always", text: "anywhereMore" } },
-	project: {
-		Icon: FolderIcon,
-		sentence: "projectText",
-		done: "projectMadeText",
-		caption: { when: "done", text: "projectMore" },
-	},
-	instructions: {
-		Icon: EditSquareIcon,
-		sentence: "instructionsText",
-		done: "instructionsMadeText",
-		caption: { when: "done", text: "instructionsMore" },
-	},
-	plugins: {
-		Icon: ShapesIcon,
-		sentence: "pluginsText",
-		caption: { when: "always", text: "pluginsMore" },
-	},
+	make: { Icon: CodeIcon, sentence: "craftTitle" },
+	anywhere: { Icon: PublicIcon, sentence: "anywhereText" },
 };
 
 /** Where the card's words stand: the step, its state and whether its thing is in the box. */

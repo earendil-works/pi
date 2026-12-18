@@ -1,12 +1,10 @@
-// The session part of the walk (`steps/session.tsx` … `steps/plugins.tsx`, `session-frame.tsx`, `tour-chat.tsx`) on page
-// stand-ins, Home's tokens, the transcript's and the things layer's drawn by stand-ins that show what they were given:
-// the session made on arrival once, made anew only on a press; nothing called before a press; the coding tools
-// disabled in the session; a project made at the session's folder and the session moved into it, in that order;
-// instructions made in the project; Share opened on the project; the end's way on, finishing the
-// track; each step's prompt (`promptOf`) filled into the embedded session's composer; the session's
-// frame in Global's box with Global's copies flowing in, the agent once placed (its square taking the hero's name), the
-// copy disabled there struck through, the project's frame around it; nothing read is left unused (the page fails a
-// case on such a warning).
+// The session part of the walk (`steps/session.tsx` … `steps/anywhere.tsx`, `session-frame.tsx`, `tour-chat.tsx`) on
+// page stand-ins, Home's tokens, the transcript's and the things layer's drawn by stand-ins that show what they were
+// given: the session made on arrival once, made anew only on a press; nothing called before a press; the tour's Share
+// in the composer's footer opening the session's invite sheet, its tip going on by Not now or once the sheet closed;
+// the end's way on, finishing the track; the session's frame in Global's box with Global's copies flowing in, the
+// agent once placed (its square taking the hero's name); nothing read is left unused (the page fails a case on such a
+// warning).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,10 +16,8 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Project } from "@earendil-works/p4/v1/coding";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
-import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
 import {
 	AgentKind,
 	ConversationInfo,
@@ -42,7 +38,7 @@ import {
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/p4/v1/tools";
-import { componentOf, ErrorLine, ManageDialog } from "@earendil-works/p4/v1/web";
+import { componentOf, ErrorLine, Invite } from "@earendil-works/p4/v1/web";
 import { SquareGroup, type SquareGroupProps, ThingSquare, type ThingSquareProps } from "@earendil-works/p4/v1/web/home";
 import {
 	AttachDrop,
@@ -58,19 +54,15 @@ import { type ConversationStandIn, conversationStandIn } from "../../../test/con
 import { GlobalStage } from "../global-stage.tsx";
 import { SessionMap } from "../session-frame.tsx";
 import type { Opening, StepProps, TourMoves } from "../step-props.ts";
-import { InstructionsStep } from "../steps/instructions.tsx";
-import { PluginsStep } from "../steps/plugins.tsx";
-import { ProjectStep } from "../steps/project.tsx";
 import { SessionStep } from "../steps/session.tsx";
-import { ShareStep } from "../steps/share.tsx";
+import { TourShare } from "../steps/share.tsx";
 import type { StepState, TourStep } from "../steps.ts";
-import { promptOf, TourChat } from "../tour-chat.tsx";
-import type { ProjectFact, SessionFact, TourFacts } from "../tour-facts.ts";
+import { TourChat } from "../tour-chat.tsx";
+import type { SessionFact, TourFacts } from "../tour-facts.ts";
 import { GLOBAL_THINGS } from "./global-things-stand-in.tsx";
 
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
-const project = ids.workspace("project");
 const anna = ids.person("anna");
 const PI_KIND = ids.kind("pi.things.pi");
 const TOOLS = ids.thing("tools", CodingToolsKind);
@@ -139,28 +131,15 @@ function codingTools(disabled: readonly ("read" | "write" | "edit" | "bash")[]):
 	}));
 }
 
-/** The calls' answers: a project made, a session moved, a thing hidden or made. */
-const ANSWERS: StandInAnswers = (call) => {
-	switch (call.method) {
-		case "makeWorkspace":
-			return { workspace: project };
-		case "moveWorkspace":
-			return { roles: 0, invites: 0 };
-		case "hideThing":
-			return null;
-		case "makeThing":
-			return { thing: ids.thing("pirate", InstructionsKind) };
-		default:
-			return undefined;
-	}
-};
+/** The calls' answers: a thing hidden. */
+const ANSWERS: StandInAnswers = (call) => (call.method === "hideThing" ? null : undefined);
 
 /** A square as given: its name, tone, ring, light, view-transition name, size and caption. */
 function SquareStandIn({ thing: shown, tone, active, light, morph, size, caption }: ThingSquareProps) {
 	return (
 		<li
 			data-active={active ? "" : undefined}
-			data-caption={caption === undefined ? undefined : `${caption.title} · ${caption.line}`}
+			data-caption={caption === undefined ? undefined : [caption.title, caption.line].filter(Boolean).join(" · ")}
 			data-morph={morph}
 			data-size={size ?? "medium"}
 			data-light={light.kind === "arriving" ? `arriving ${light.delay}` : light.kind}
@@ -181,10 +160,10 @@ function GroupStandIn({ label, children }: SquareGroupProps) {
 	);
 }
 
-/** Share as given: its workspace, a press closing it. */
-function ManageStandIn({ workspace, onClose }: { readonly workspace: WorkspaceId; readonly onClose: () => void }) {
+/** The invite sheet as given: its workspace, a press closing it. */
+function InviteStandIn({ workspace, onClose }: { readonly workspace: WorkspaceId; readonly onClose: () => void }) {
 	return (
-		<button data-manage={workspace} onClick={onClose} type="button">
+		<button data-invite={workspace} onClick={onClose} type="button">
 			Close
 		</button>
 	);
@@ -195,23 +174,18 @@ function ErrorStandIn({ text }: { readonly text?: string }) {
 	return text === undefined ? null : <p data-error-line="">{text}</p>;
 }
 
-/** What the composer stand-in was given: each fill of its draft, in order. */
-const filled: string[] = [];
-
-/** A composer handle recording its fills. */
+/** A composer handle doing nothing. */
 const HANDLE: SessionComposerHandle = {
 	quote: () => undefined,
 	insert: () => undefined,
-	fill: (text) => {
-		filled.push(text);
-	},
+	fill: () => undefined,
 	pickModel: () => undefined,
 };
 
-/** The session's composer: its conversation, its handle the recording one. */
-function ComposerStandIn({ conversation, ref }: SessionComposerProps) {
+/** The session's composer: its conversation, what its footer ends with. */
+function ComposerStandIn({ conversation, ref, footerEnd }: SessionComposerProps) {
 	useImperativeHandle(ref, () => HANDLE, []);
-	return <div data-composer={conversation} />;
+	return <div data-composer={conversation}>{footerEnd}</div>;
 }
 
 /** The transcript: its conversation. */
@@ -236,34 +210,20 @@ function movesOf(moved: Moved): TourMoves {
 	};
 }
 
-/** The session live in Pi, or in the project. */
-function live(parent: WorkspaceId = pi): SessionFact {
-	return { kind: "live", session, name: "My first session", parent };
+/** The session live in Pi. */
+function live(): SessionFact {
+	return { kind: "live", session, name: "My first session", parent: pi };
 }
 
-/** The project the session sits in. */
-const IN_PROJECT: ProjectFact = { kind: "in", project, name: "My first project" };
-
-/** Facts with a provider and a model, the session and the project as given, the rest as `extra` says. */
-function factsOf(
-	sessionFact: SessionFact,
-	projectFact: ProjectFact = { kind: "none" },
-	extra: Partial<TourFacts> = {},
-): TourFacts {
+/** Facts with a provider and a model, the session as given. */
+function factsOf(sessionFact: SessionFact): TourFacts {
 	return {
 		provider: true,
 		defaultsModel: true,
 		session: sessionFact.kind === "live",
 		agent: sessionFact.kind === "live",
-		widget: false,
-		widgetThing: undefined,
 		asked: false,
-		project: projectFact.kind === "in",
-		instructions: false,
-		sessionShared: false,
 		sessionFact,
-		projectFact,
-		...extra,
 	};
 }
 
@@ -322,13 +282,6 @@ function waitFor<T>(callback: () => T): Promise<T> {
 	return waitForEver(callback, { timeout: 3000 });
 }
 
-/** The page's calls of `method`, each with its arguments and the workspace it was made on. */
-function callsOf(at: PageStandIns, method: string) {
-	return at.log.calls
-		.filter((call) => call.method === method)
-		.map((call) => ({ workspace: call.params.workspace, args: call.args }));
-}
-
 /** The button whose data attribute `name` is set. */
 function pressable(name: string): HTMLButtonElement | HTMLAnchorElement | null {
 	return document.querySelector<HTMLButtonElement | HTMLAnchorElement>(`[${name}]`);
@@ -341,7 +294,6 @@ describe("the session steps", () => {
 		await page?.close(context);
 		page = undefined;
 		for (const each of conversations.splice(0)) await each.close(context);
-		filled.length = 0;
 	});
 
 	/** The page at Pi holding `children` and Global's coding tools, serving `serve` beside the agent. */
@@ -356,7 +308,6 @@ describe("the session steps", () => {
 					workspace: pi,
 					kind: PI_KIND,
 					name: "Root",
-					makes: [Project.name],
 					things: [
 						{ thing: TOOLS, kind: CodingToolsKind.name, name: "Coding tools", ticks: ["read"] },
 						thing("defaults", SessionDefaultsKind, "Session defaults"),
@@ -368,7 +319,7 @@ describe("the session steps", () => {
 				components: [
 					componentOf(ThingSquare, SquareStandIn),
 					componentOf(SquareGroup, GroupStandIn),
-					componentOf(ManageDialog, ManageStandIn),
+					componentOf(Invite, InviteStandIn),
 					componentOf(ErrorLine, ErrorStandIn),
 					componentOf(Transcript, TranscriptStandIn),
 					componentOf(SessionComposer, ComposerStandIn),
@@ -425,146 +376,55 @@ describe("the session steps", () => {
 		});
 	});
 
-	describe("project", () => {
-		it("makes a project at the session's folder, then moves the session into it", async () => {
-			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])]);
-			at.render(<ProjectStep {...propsOf("project", factsOf(live()), noMoves())} />);
-			const button = await waitFor(() => at.screen.getByRole("button", { name: "Make a project" }));
-			assert.deepEqual(
-				at.log.calls.map((call) => call.method).filter((method) => method.endsWith("Workspace")),
-				[],
-			);
-			await at.user.click(button);
-			await waitFor(() => assert.equal(callsOf(at, "moveWorkspace").length, 1));
-			const writes = at.log.calls.filter(
-				(call) => call.method === "makeWorkspace" || call.method === "moveWorkspace",
-			);
-			assert.deepEqual(
-				writes.map((call) => ({ method: call.method, workspace: call.params.workspace, args: call.args })),
-				[
-					{
-						method: "makeWorkspace",
-						workspace: pi,
-						args: {
-							kind: Project.name,
-							name: "My first project",
-							input: { folder: HERE.folder, machine: HERE.machine },
-						},
-					},
-					{ method: "moveWorkspace", workspace: pi, args: { workspace: session, to: project } },
-				],
-			);
-		});
-
-		it("says so when the session works in no folder, making nothing", async () => {
-			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])], { location: null });
-			at.render(<ProjectStep {...propsOf("project", factsOf(live()), noMoves())} />);
-			await waitFor(() => assert.ok(document.querySelector("[data-tour-no-folder]")));
-			assert.ok(at.screen.queryByRole("button") === null, "no press");
-		});
-	});
-
-	describe("instructions", () => {
-		it("makes the pirate's instructions in the project on the press", async () => {
-			const at = await opened([
-				{
-					workspace: project,
-					kind: Project.name,
-					name: "My first project",
-					makes: [InstructionsKind.name],
-					children: [sessionPlace([])],
-				},
-			]);
-			at.render(<InstructionsStep {...propsOf("instructions", factsOf(live(project), IN_PROJECT), noMoves())} />);
-			const button = await waitFor(() => at.screen.getByRole("button", { name: "Add instructions to the project" }));
-			assert.deepEqual(callsOf(at, "makeThing"), []);
-			await at.user.click(button);
-			await waitFor(() => assert.equal(callsOf(at, "makeThing").length, 1));
-			const [made] = callsOf(at, "makeThing");
-			assert.equal(made?.workspace, project);
-			assert.deepEqual(made?.args, {
-				kind: InstructionsKind.name,
-				name: "Project instructions",
-				input: { text: "Answer like a pirate." },
-			});
-		});
-
-		it("offers nothing more once they are there", async () => {
-			const at = await opened();
-			const facts = factsOf(live(project), IN_PROJECT, { instructions: true });
-			at.render(<InstructionsStep {...propsOf("instructions", facts, noMoves())} />);
-			await new Promise((resolve) => setTimeout(resolve, 20));
-			assert.ok(at.screen.queryByRole("button") === null, "no press");
-		});
-	});
-
 	describe("share", () => {
-		it("opens the project's Share on the press, and closes it", async () => {
+		it("opens the session's invite sheet on the press, and closes it", async () => {
 			const at = await opened();
-			at.render(<ShareStep {...propsOf("share", factsOf(live(project), IN_PROJECT), noMoves())} />);
-			await at.user.click(await waitFor(() => at.screen.getByRole("button", { name: "Share the project" })));
-			const dialog = await waitFor(() => document.querySelector<HTMLButtonElement>("[data-manage]"));
-			assert.equal(dialog?.dataset.manage, project);
-			await at.user.click(dialog!);
-			assert.ok(document.querySelector("[data-manage]") === null, "Share closed");
+			at.render(<TourShare session={session} tip={undefined} />);
+			await at.user.click(await waitFor(() => at.screen.getByRole("button", { name: "Share" })));
+			const sheet = await waitFor(() => document.querySelector<HTMLButtonElement>("[data-invite]"));
+			assert.equal(sheet?.dataset.invite, session);
+			await at.user.click(sheet!);
+			assert.ok(document.querySelector("[data-invite]") === null, "the sheet closed");
+			assert.ok(document.querySelector("[data-tour-tip]") === null, "no tip");
+		});
+
+		it("goes on from its tip by Not now, or once the sheet its Share opened closed", async () => {
+			const at = await opened();
+			let done = 0;
+			at.render(<TourShare session={session} tip={{ onDone: () => done++ }} />);
+			await waitFor(() =>
+				assert.match(
+					document.querySelector("[data-tour-tip]")?.textContent ?? "",
+					/^Any session in Pi Roam can be shared with anyone\./,
+				),
+			);
+			await at.user.click(pressable("data-tour-not-now")!);
+			assert.equal(done, 1);
+			await at.user.click(pressable("data-tour-share-now")!);
+			// The tip fades out (the popup's closing), then is gone while the sheet shows.
+			await waitFor(() =>
+				assert.ok(document.querySelector("[data-tour-tip]") === null, "the tip gone while the sheet shows"),
+			);
+			await at.user.click(await waitFor(() => document.querySelector<HTMLButtonElement>("[data-invite]")!));
+			assert.equal(done, 2);
 		});
 	});
 
 	describe("the embedded session", () => {
-		it("puts each step's prompt in the composer, replacing the draft, sending nothing", async () => {
+		it("shows the main conversation, the tour's Share at the end of the composer's footer", async () => {
 			const conversation = await conversationStandIn(sessionOf(session), context);
 			conversations.push(conversation);
 			const at = await opened([sessionPlace([thing("agent", AgentKind, "Agent")])], {
 				serve: [conversation.standIn],
 			});
-			// A fill replaces the whole draft: React's development check may make one twice, which changes nothing.
-			const fills = () => filled.filter((text, at) => text !== filled[at - 1]);
-			const noOpen = () => {};
 			at.render(
-				<TourChat intro={null} onOpen={noOpen} prompt="What tools do you have?" session={session}>
+				<TourChat intro={null} onOpen={() => {}} session={session} share={<span data-share-here="" />}>
 					{null}
 				</TourChat>,
 			);
-			await waitFor(() => assert.deepEqual(fills(), ["What tools do you have?"]));
+			await waitFor(() => assert.ok(document.querySelector("[data-composer] [data-share-here]")));
 			assert.equal(document.querySelector<HTMLElement>("[data-transcript]")?.dataset.transcript, ROOT_CONVERSATION);
-			at.render(
-				<TourChat intro={null} onOpen={noOpen} prompt="What tools do you have now?" session={session}>
-					{null}
-				</TourChat>,
-			);
-			await waitFor(() => assert.deepEqual(fills(), ["What tools do you have?", "What tools do you have now?"]));
-			const before = filled.length;
-			at.render(
-				<TourChat intro={null} onOpen={noOpen} prompt={undefined} session={session}>
-					{null}
-				</TourChat>,
-			);
-			await new Promise((resolve) => setTimeout(resolve, 20));
-			assert.equal(filled.length, before);
 			assert.ok(!at.log.calls.some((call) => call.method === "submit"), "nothing sent");
-		});
-
-		it("names the reference's prompt for each step and state", () => {
-			const facts = factsOf(live(project), IN_PROJECT);
-			const prompts = (extra: Partial<TourFacts>) =>
-				(["session", "agent", "make", "project", "instructions", "share", "plugins"] as const).map(
-					(step) => promptOf(step, { ...facts, ...extra }) ?? "-",
-				);
-			assert.deepEqual(prompts({}), ["-", "-", "-", "-", "-", "-", "askPlugin"]);
-			assert.deepEqual(prompts({ instructions: true }), ["-", "-", "-", "-", "askAbout", "-", "askPlugin"]);
-		});
-	});
-
-	describe("plugins", () => {
-		it("offers the session in Coding, finishing the track on the press", async () => {
-			const at = await opened([sessionPlace([])]);
-			const moved = noMoves();
-			at.render(<PluginsStep {...propsOf("plugins", factsOf(live()), moved)} />);
-			const open = await waitFor(() => at.screen.getByRole("link", { name: "Open it in Coding" }));
-			assert.match(open.getAttribute("href") ?? "", /session/);
-			assert.equal(moved.finished, 0);
-			await at.user.click(open);
-			assert.equal(moved.finished, 1);
 		});
 	});
 
@@ -579,12 +439,12 @@ describe("the session steps", () => {
 			assert.deepEqual(squares(), ["Session defaults (copy)", "Coding tools (copy)"]);
 			assert.deepEqual(
 				[...document.querySelectorAll<HTMLElement>("[data-square]")].map((square) => square.dataset.light),
-				["arriving 600", "arriving 820"],
+				["arriving 350", "arriving 470"],
 			);
 			assert.equal(document.querySelector("[data-tour-session-frame] h3")?.textContent, "Session");
 			assert.deepEqual(
 				[...document.querySelectorAll<HTMLElement>("[data-square]")].map((square) => square.dataset.size),
-				["small", "small"],
+				["medium", "medium"],
 			);
 		});
 
@@ -598,42 +458,18 @@ describe("the session steps", () => {
 			const agent = document.querySelector<HTMLElement>('[data-square="Agent"]');
 			assert.deepEqual(
 				[agent?.dataset.morph, agent?.dataset.size, agent?.dataset.caption],
-				["thing-agent", "medium", "Agent · Agent"],
+				// Named "Agent", its caption says it once.
+				["thing-agent", "medium", "Agent"],
 			);
 		});
 
 		it("shows Global's copies and a widget living there", async () => {
 			const at = await opened([sessionPlace(THINGS)]);
-			at.render(<InBox facts={factsOf(live())} step="share" />);
+			at.render(<InBox facts={factsOf(live())} step="anywhere" />);
 			await waitFor(() => assert.equal(squares().length, 4));
 			assert.deepEqual(squares(), ["Session defaults (copy)", "Coding tools (copy)", "Clock", "Agent"]);
 			assert.ok(document.querySelector("[data-morph]") === null, "no morph name off the agent step");
 			assert.equal(document.querySelector<HTMLElement>('[data-square="Clock"]')?.dataset.caption, "Clock · App");
-		});
-
-		it("frames the session in its project, the instructions there and come down to it", async () => {
-			const at = await opened([
-				{
-					workspace: project,
-					kind: Project.name,
-					name: "My first project",
-					things: [thing("pirate", InstructionsKind, "Project instructions")],
-					children: [sessionPlace([thing("agent", AgentKind, "Agent")])],
-				},
-			]);
-			at.render(<InBox facts={factsOf(live(project), IN_PROJECT, { instructions: true })} step="instructions" />);
-			await waitFor(() => assert.ok(squares().includes("Project instructions*")));
-			assert.deepEqual(
-				[...document.querySelectorAll<HTMLElement>("[data-group], [data-tour-session-frame] h3")].map(
-					(label) => label.dataset.group ?? label.textContent,
-				),
-				["My first project", "Session"],
-			);
-			assert.equal(
-				document.querySelector<HTMLElement>('[data-square="Project instructions"][data-active]')?.dataset.caption,
-				"Project instructions · Answer like a pirate.",
-			);
-			assert.ok(squares().includes("Project instructions (copy)"), "the copy in the session");
 		});
 
 		it("draws nothing before the session step, a session made already", async () => {

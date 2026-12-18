@@ -3,7 +3,7 @@
 // the coding track at what a Pi is made of (no first screen); a track alone corrected in place to where its owner left it (its first step when new or finished); Next
 // and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
-// until then; Next waiting on a gated step not made yet; a talking step with no head. Home's lockup and building logo are stand-ins
+// until then; Next pressable at once, a gated step not made yet too; a talking step with no head. Home's lockup and building logo are stand-ins
 // here (Home's own tests draw them).
 
 import assert from "node:assert/strict";
@@ -101,11 +101,6 @@ function onboarding(tracks: readonly TrackProgress[]): StandIn {
 					finish: async (args) => {
 						calls.record({ contract: Onboarding.name, params: {}, method: "finish", args });
 						changed(args.track, (row) => ({ ...row, finished: true }));
-						return null;
-					},
-					restart: async (args) => {
-						calls.record({ contract: Onboarding.name, params: {}, method: "restart", args });
-						changed(args.track, (row) => ({ ...row, workspace: null, step: args.step, finished: false }));
 						return null;
 					},
 				}),
@@ -228,7 +223,7 @@ describe("the onboarding app's shell", () => {
 		await left.close(context);
 		page = undefined;
 		const done = await opened(at("coding"), {
-			tracks: [{ track: "coding", workspace: null, step: "plugins", finished: true }],
+			tracks: [{ track: "coding", workspace: null, step: "anywhere", finished: true }],
 		});
 		await waitFor(() => assert.equal(shown().card, "things"));
 		assert.deepEqual(done.log.moves.at(-1), { kind: "replace", to: at("coding", "things") });
@@ -264,15 +259,15 @@ describe("the onboarding app's shell", () => {
 	});
 
 	it("records the last step reached but no end: the track's final press records that", async () => {
-		const tour = await opened(at("coding", "plugins"), {
-			tracks: [{ track: "coding", workspace: null, step: "share", finished: false }],
+		const tour = await opened(at("coding", "anywhere"), {
+			tracks: [{ track: "coding", workspace: null, step: "make", finished: false }],
 		});
 		await waitFor(() =>
 			assert.ok(
 				onboardingCalls(tour).some((call) =>
-					isDeepStrictEqual(call, { method: "reach", args: { track: "coding", step: "plugins" } }),
+					isDeepStrictEqual(call, { method: "reach", args: { track: "coding", step: "anywhere" } }),
 				),
-				"plugins reached",
+				"anywhere reached",
 			),
 		);
 		assert.ok(
@@ -282,10 +277,10 @@ describe("the onboarding app's shell", () => {
 		assert.equal(shown().next, "none", "no Next on the last step");
 	});
 
-	it("shows a thing step's hero until its sentence could be read, then its control in the slot, Next waiting until then", async () => {
+	it("shows a thing step's hero until its sentence could be read, then its control in the slot, Next pressable all along", async () => {
 		await opened(at("coding", "skills"));
 		await waitFor(() => assert.equal(shown().card, "skills"));
-		assert.deepEqual([shown().slot, shown().next, shown().caption], ["hero", "waits", null]);
+		assert.deepEqual([shown().slot, shown().next, shown().caption], ["hero", "goes", null]);
 		assert.ok(document.querySelector('[data-tour-hero="skills"]') !== null, "the hero");
 		// "Skills give your agents know-how.": five words, 2.5 s to read.
 		await waitFor(() => assert.equal(shown().slot, "placed"), { timeout: 4000 });
@@ -294,19 +289,55 @@ describe("the onboarding app's shell", () => {
 		assert.ok(document.querySelector("[data-tour-hero]") === null, "the hero gone into the box");
 	});
 
-	it("waits with Next on a gated step not made yet", async () => {
+	it("lets Next go on at once, a gated step not made yet too", async () => {
 		await opened(at("coding", "session"));
-		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "waits"]));
+		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "goes"]));
 	});
 
-	it("talks on a talking step once the session is live: no head, the session in the card, Next still shown", async () => {
+	it("talks on the make step once the session is live: no head, no card and no Next, only the session", async () => {
 		await opened(at("coding", "make"), {
 			tracks: [{ track: "coding", workspace: session, step: "make", finished: false }],
 			children: [{ workspace: session, kind: SessionWorkspace.name, name: "My first session" }],
 		});
 		await waitFor(() => assert.ok(shown().talking, "talking"), { timeout: 4000 });
-		assert.deepEqual([shown().sentence, shown().next], ["Craft anything.", "goes"]);
+		assert.deepEqual([shown().sentence, shown().next], [null, "none"]);
 		assert.ok(document.querySelector("[data-hero]") === null, "no head");
+	});
+
+	it("ends in the phone: the bar's End the tour opens the session in Coding and records the end", async () => {
+		const tour = await opened(at("coding", "anywhere"), {
+			tracks: [{ track: "coding", workspace: session, step: "anywhere", finished: false }],
+			children: [{ workspace: session, kind: SessionWorkspace.name, name: "My first session" }],
+		});
+		await waitFor(
+			() =>
+				assert.ok(
+					document.querySelector("[data-tour-phone] [data-tour-sheet] [data-tour-card]") !== null,
+					"the card in the sheet",
+				),
+			{ timeout: 4000 },
+		);
+		const end = tour.screen.getByRole("link", { name: "End the tour" });
+		assert.equal(shown().next, "none");
+		assert.ok(document.querySelector("[data-tour-back]") === null, "no Back");
+		assert.match(end.getAttribute("href") ?? "", /session/);
+		await tour.user.click(end);
+		await waitFor(() =>
+			assert.ok(
+				onboardingCalls(tour).some((call) => call.method === "finish"),
+				"finished",
+			),
+		);
+	});
+
+	it("ends to Home on End the tour at once before the last step, and on Escape once asked", async () => {
+		const tour = await opened(at("coding", "places"));
+		const close = await waitFor(() => tour.screen.getByRole("link", { name: "End the tour" }));
+		assert.match(close.getAttribute("href") ?? "", /home/);
+		await tour.user.keyboard("{Escape}");
+		await waitFor(() => tour.screen.getByText("Leave the tour?"));
+		await tour.user.click(tour.screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => assert.equal(tour.screen.queryByText("Leave the tour?"), null));
 	});
 });
 

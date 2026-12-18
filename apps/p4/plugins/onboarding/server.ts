@@ -1,15 +1,12 @@
 // The onboarding plugin on the server: the owners' progress (`OnboardingStore`) and the calling owner's onboarding
 // (`Onboarding`, owner-only). A track's session is made at the owner's first press that needs it (`open`), not at the
-// plugin's start, so a Pi whose owners never take the tour gets none; it is made with its instructions, which tell its
-// agent how to bring up the tour's bubble wrap (`bubble-wrap.ts`).
+// plugin's start, so a Pi whose owners never take the tour gets none.
 
 import { type Ctx, defineFacet, type P4Principal, type PersonId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
-import { admitOwner, makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { admitOwner, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BUBBLE_WRAP_INSTRUCTIONS, BUBBLE_WRAP_INSTRUCTIONS_NAME } from "./bubble-wrap.ts";
 import { Onboarding } from "./contract.ts";
-import { TOUR_STEPS, type Track } from "./steps.ts";
+import type { Track } from "./steps.ts";
 import { OnboardingStore, serveStore } from "./store.ts";
 
 /** The name a track's session is made with: a stand-in its first message replaces (`nameFromFirstMessage`). */
@@ -43,18 +40,10 @@ export default defineFacet((host) => {
 				open: ({ track }, ctx) => oneAtATime(track, () => open(person, track, ctx)),
 				reach: ({ track, step }, ctx) => store.reach({ person, track, step }, ctx),
 				finish: ({ track }, ctx) => store.finish({ person, track }, ctx),
-				restart: ({ track, step }, ctx) =>
-					oneAtATime(track, async () => {
-						await store.restart({ person, track, step }, ctx);
-						// A step after the session step needs one: a new one, as the session step makes it.
-						if (TOUR_STEPS.indexOf(step) > TOUR_STEPS.indexOf("session")) await open(person, track, ctx);
-						return null;
-					}),
 			};
 
 			/**
-			 * The track's live session, made in Pi by `person` with its instructions where none is stored or it was
-			 * archived or removed.
+			 * The track's live session, made in Pi by `person` where none is stored or it was archived or removed.
 			 */
 			async function open(person: PersonId, track: Track, ctx: Ctx<P4Principal>): Promise<WorkspaceId> {
 				const live = await liveSession(await store.workspaceOf({ person, track }, ctx), ctx);
@@ -68,17 +57,6 @@ export default defineFacet((host) => {
 						workspace: pi,
 						name: SESSION_NAME,
 						input: { nameFromFirstMessage: true },
-						by: { kind: "person", person },
-					},
-					ctx,
-				);
-				await makeThing(
-					things,
-					InstructionsKind,
-					{
-						workspace,
-						name: BUBBLE_WRAP_INSTRUCTIONS_NAME,
-						input: { text: BUBBLE_WRAP_INSTRUCTIONS },
 						by: { kind: "person", person },
 					},
 					ctx,

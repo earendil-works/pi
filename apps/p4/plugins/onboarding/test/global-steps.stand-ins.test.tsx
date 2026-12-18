@@ -199,14 +199,8 @@ function factsOf(provider: boolean): TourFacts {
 		defaultsModel: true,
 		session: false,
 		agent: false,
-		widget: false,
-		widgetThing: undefined,
 		asked: false,
-		project: false,
-		instructions: false,
-		sessionShared: false,
 		sessionFact: { kind: "none" },
-		projectFact: { kind: "none" },
 	};
 }
 
@@ -405,9 +399,7 @@ describe("the Global steps", () => {
 			);
 			await waitFor(() => assert.ok(document.querySelector("[data-place][data-placed]") !== null, "placed"));
 			assert.ok(!squares().includes("slot"), "the slot gone");
-			await waitFor(() =>
-				assert.ok(document.querySelector("[data-tour-connected=coding]") !== null, "who is connected"),
-			);
+			await waitFor(() => assert.ok(document.querySelector("[data-tour-connected]") !== null, "who is connected"));
 		});
 
 		it("places a provider there on arrival at once, its row as Home's: its models' count, Disconnect asked first", async () => {
@@ -421,7 +413,7 @@ describe("the Global steps", () => {
 			);
 			await waitFor(() => assert.ok(document.querySelector("[data-place][data-placed]") !== null, "placed"));
 			assert.ok(
-				document.querySelector("[data-tour-connected=coding] p") === null,
+				document.querySelector("[data-tour-connected] p") === null,
 				"no line of its own while a model is picked (the shell's)",
 			);
 			const row = document.querySelector<HTMLElement>(`[data-tour-provider="${OPENROUTER}"]`);

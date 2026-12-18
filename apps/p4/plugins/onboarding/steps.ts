@@ -1,4 +1,4 @@
-// The tour's step table: its 16 steps in the order the tour walks them, each with the fact that makes it Done, what it
+// The tour's step table: its 12 steps in the order the tour walks them, each with the fact that makes it Done, what it
 // waits for, whether Next waits for its fact, whether its thing is shown big before it moves into Global's box, and
 // whether the session talks (the step's card in its chat); and the one rule that turns the facts into each step's
 // state (Done, Set up, Now, Not yet), which the shell reads for Next and for each step's words. Data and pure functions
@@ -10,15 +10,7 @@ import { TOUR_STEPS, type TourStep } from "./contract.ts";
 export { TOUR_STEPS, TourStep, Track } from "./contract.ts";
 
 /** The facts a step can be Done by, each read by `useTourFacts`. */
-export type FactKey =
-	| "provider"
-	| "defaultsModel"
-	| "session"
-	| "agent"
-	| "widget"
-	| "sessionShared"
-	| "project"
-	| "instructions";
+export type FactKey = "provider" | "defaultsModel" | "session" | "agent";
 
 /**
  * What makes a step Done: a fact (`fact`), a thing a first start made, there unchanged (`seeded`: Set up), always
@@ -31,21 +23,19 @@ export type StepDone =
 	| { readonly kind: "none" };
 
 /**
- * What a step's fact can only be made after: the tour's session, its project. No step waits for a model provider: the
- * session is made without one (as the reference), its composer then saying no model answers.
+ * What a step's fact can only be made after: the tour's session. No step waits for a model provider: the session is
+ * made without one (as the reference), its composer then saying no model answers.
  */
-export type Prerequisite = "session" | "project";
+export type Prerequisite = "session";
 
 /** What a step's fact is, and what it waits for. */
 export type StepFact = { readonly done: StepDone; readonly waits: Prerequisite | null };
 
 /** One row of the step table (see the file's head). */
 export type StepInfo = StepFact & {
-	/** Whether Next waits for its fact (the reference's gates). */
-	readonly gate: boolean;
 	/**
 	 * Whether its thing (one Global holds, or the session's agent) is first shown big in the card, then placed in the
-	 * box once its sentence could be read (the reference's hero, then block); Next waits for the placing.
+	 * box once its sentence could be read (the reference's hero, then block).
 	 */
 	readonly thing: boolean;
 	/** Whether the session talks: the step's card stands in its chat, above the composer, once the session is live. */
@@ -62,70 +52,38 @@ export type StepTable = { readonly [S in TourStep]: StepInfo };
 
 /** The step table (see the file's head and spec §4.3). */
 export const STEPS: StepTable = {
-	things: { done: ALWAYS, waits: null, gate: false, thing: false, talks: false },
+	things: { done: ALWAYS, waits: null, thing: false, talks: false },
 	provider: {
 		done: FACT("provider"),
 		waits: null,
-		gate: true,
 		thing: true,
 		talks: false,
 	},
-	machine: { done: SEEDED, waits: null, gate: false, thing: true, talks: false },
+	machine: { done: SEEDED, waits: null, thing: true, talks: false },
 	defaults: {
 		done: FACT("defaultsModel"),
 		waits: null,
-		gate: true,
 		thing: true,
 		talks: false,
 	},
-	tools: { done: SEEDED, waits: null, gate: false, thing: true, talks: false },
-	agents: { done: SEEDED, waits: null, gate: false, thing: true, talks: false },
-	skills: { done: SEEDED, waits: null, gate: false, thing: true, talks: false },
-	places: { done: ALWAYS, waits: null, gate: false, thing: false, talks: false },
+	tools: { done: SEEDED, waits: null, thing: true, talks: false },
+	agents: { done: SEEDED, waits: null, thing: true, talks: false },
+	skills: { done: SEEDED, waits: null, thing: true, talks: false },
+	places: { done: ALWAYS, waits: null, thing: false, talks: false },
 	session: {
 		done: FACT("session"),
 		waits: null,
-		gate: true,
 		thing: false,
 		talks: false,
 	},
 	agent: {
 		done: FACT("agent"),
 		waits: "session",
-		gate: true,
 		thing: true,
 		talks: false,
 	},
-	make: {
-		done: FACT("widget"),
-		waits: "session",
-		gate: false,
-		thing: false,
-		talks: true,
-	},
-	share: {
-		done: FACT("sessionShared"),
-		waits: "session",
-		gate: false,
-		thing: false,
-		talks: true,
-	},
-	anywhere: { done: NONE, waits: null, gate: false, thing: false, talks: true },
-	project: {
-		done: FACT("project"),
-		waits: "session",
-		gate: true,
-		thing: false,
-		talks: true,
-	},
-	instructions: {
-		done: FACT("instructions"),
-		waits: "project",
-		gate: true,
-		thing: false,
-		talks: true,
-	},
-	plugins: { done: NONE, waits: null, gate: false, thing: false, talks: true },
+	make: { done: NONE, waits: "session", thing: false, talks: true },
+	anywhere: { done: NONE, waits: "session", thing: false, talks: true },
 };
 
 /** The step after `step` (`undefined` after the last). */
@@ -149,7 +107,7 @@ export function hasBack(step: TourStep): boolean {
 /** What the facts say, each fact `undefined` while it is read (see `TourFacts` in `tour-facts.ts`). */
 export type FactValues = { readonly [F in FactKey]: boolean | undefined };
 
-/** Why a step is Not yet: its fact waits for another step's (a model provider, the session, the project). */
+/** Why a step is Not yet: its fact waits for another step's (the session). */
 export type NotYet = { readonly kind: "waits"; readonly on: Prerequisite };
 
 /**
@@ -205,7 +163,6 @@ export function stateOf(step: TourStep, facts: FactValues, current: TourStep): S
 /** The fact each prerequisite is. */
 const PREREQUISITE_FACT = {
 	session: "session",
-	project: "project",
 } as const satisfies { readonly [P in Prerequisite]: FactKey };
 
 const LOADING: StepState = { kind: "loading" };
@@ -213,8 +170,3 @@ const DONE: StepState = { kind: "done" };
 const SET_UP: StepState = { kind: "set-up" };
 const NOW: StepState = { kind: "now" };
 const OPEN: StepState = { kind: "open" };
-
-/** Whether Next waits on the current step: a gated step, its fact not made yet (spec §4.3). */
-export function nextWaits(step: TourStep, state: StepState): boolean {
-	return STEPS[step].gate && (state.kind === "now" || state.kind === "loading");
-}

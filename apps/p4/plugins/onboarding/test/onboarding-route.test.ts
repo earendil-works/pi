@@ -11,7 +11,7 @@ describe("the onboarding app's route", () => {
 		const pieces: readonly [readonly string[], OnboardingPiece][] = [
 			[[], START],
 			[["coding"], { kind: "walk", track: "coding", step: undefined }],
-			[["coding", "project"], { kind: "walk", track: "coding", step: "project" }],
+			[["coding", "anywhere"], { kind: "walk", track: "coding", step: "anywhere" }],
 		];
 		for (const [segments, value] of pieces) {
 			assert.deepEqual(onboardingRoute.parse(segments), { value, inner: [] }, segments.join("/"));

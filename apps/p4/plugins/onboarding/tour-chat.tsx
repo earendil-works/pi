@@ -1,8 +1,8 @@
 // The session on a talking step (`TourChat`), as the reference embeds it: the session's own view composed from its parts
 // (its main conversation's transcript, the composer in its dock), filling its place. The tour talks in it: the step's
-// card with Back and Next above the composer, the tour's alone, never in the session. Until the person asks the agent
-// anything on the make step, an intro stands in the transcript's place, the composer under it, both centred. Each step's prompt (`promptOf`) replaces the composer's draft as the step opens;
-// the person sends it. Showing it marks the answers read and counts the reader in the session's presence, as the
+// card with Back and Next above the composer, the tour's alone, never in the session, and its Share at the end of the
+// composer's footer. Until the person asks the agent anything on the make step, an intro stands in the transcript's
+// place, the composer under it, both centred. Showing it marks the answers read and counts the reader in the session's presence, as the
 // session's own view does. The tour is the session's area (`SessionSideProvider`): a thing a card opens (the agent's
 // `open` card, its name and Open) shows in the tour's right column (`onOpen`); entries (a file, a terminal) open nowhere.
 
@@ -21,12 +21,9 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
-import { type ReactNode, useCallback, useId, useMemo, useRef } from "react";
-import type { TextKey } from "./step-copy.ts";
+import { type ReactNode, useId, useMemo, useRef } from "react";
 import type { ChatProps } from "./step-props.ts";
-import type { TourStep } from "./steps.ts";
 import styles from "./tour-chat.module.css";
-import type { TourFacts } from "./tour-facts.ts";
 
 /** A hold reading no member. */
 const NO_READ = [] as const;
@@ -39,10 +36,12 @@ type TourChatProps = ChatProps & {
 	readonly intro: ReactNode;
 	readonly children: ReactNode;
 	readonly onOpen: (thing: ThingId) => void;
+	/** The tour's Share, at the end of the composer's footer. */
+	readonly share: ReactNode;
 };
 
 /** The session on a talking step, the step's card in it (see the file's head). */
-export function TourChat({ session, prompt, intro, children, onOpen }: TourChatProps) {
+export function TourChat({ session, intro, children, onOpen, share }: TourChatProps) {
 	const id = sessionOf(session);
 	const area = useId();
 	const side = useMemo<SessionSide>(
@@ -67,15 +66,6 @@ export function TourChat({ session, prompt, intro, children, onOpen }: TourChatP
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	const { onShown, error } = useMarkRead(id);
 	useHeld(SessionPresence, { session: id }, NO_READ);
-	// The step's prompt replaces the draft as the composer's handle arrives (it comes once the composer's own holds are
-	// ready, after this view's commit), and again when the prompt changes: a new callback, which React calls anew.
-	const attach = useCallback(
-		(handle: SessionComposerHandle | null) => {
-			composer.current = handle;
-			if (handle !== null && prompt !== undefined) handle.fill(prompt);
-		},
-		[prompt],
-	);
 	return (
 		<SessionSideProvider value={side}>
 			<AttachDrop to={composer}>
@@ -102,7 +92,7 @@ export function TourChat({ session, prompt, intro, children, onOpen }: TourChatP
 						</header>
 					)}
 					<TranscriptDock>
-						{/* None on the make step until its widget is there: the composer alone, holding the ask. */}
+						{/* None on the make and anywhere steps: the composer alone. */}
 						{children === null ? null : (
 							<section className={styles.step} data-tour-talk="">
 								{children}
@@ -110,29 +100,11 @@ export function TourChat({ session, prompt, intro, children, onOpen }: TourChatP
 						)}
 						{/* Keyed by its conversation: what one composer showed never shows in another's. */}
 						{writes && main !== undefined ? (
-							<SessionComposer conversation={main} key={main} ref={attach} session={id} />
+							<SessionComposer conversation={main} footerEnd={share} key={main} ref={composer} session={id} />
 						) : null}
 					</TranscriptDock>
 				</div>
 			</AttachDrop>
 		</SessionSideProvider>
 	);
-}
-
-/**
- * The prompt step `step` puts in the composer: the bubble wrap to ask for on `make` until its widget is there, the agent
- * asked about itself once the project has its instructions, the plugin on `plugins`; none elsewhere (the draft is left
- * as it is).
- */
-export function promptOf(step: TourStep, facts: TourFacts): TextKey | undefined {
-	switch (step) {
-		case "make":
-			return facts.widgetThing === undefined ? "craftPrompt" : undefined;
-		case "instructions":
-			return facts.instructions === true ? "askAbout" : undefined;
-		case "plugins":
-			return "askPlugin";
-		default:
-			return undefined;
-	}
 }
