@@ -195,14 +195,17 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   `WorkerRunnerWraps` composed over it in plugin order. The route, the status's pids (`pi-roam stop`), the apply's
   workers step and `testServer.workers` all ask it (`ServerRuntime.runner`).
 - **`LocalRunner`** forks one process per session (`<data directory>/workers/<id>`), one operation at a time per
-  session, and kills a start not ready in 60 s (`START_MS`, `plugins/runner/local-runner.ts`). A crash fails the session
-  until `retry` or an apply; a stop suspends it until `retry`.
+  session, and kills a start not ready in 60 s (`START_MS`, `plugins/runner/local-runner.ts`). A crash fails the session,
+  as does a second lost link within a minute (below); a failed session recovers by itself after a backoff (1 s,
+  doubling with each failure within the hour, up to 10 minutes: `RETRY_MS`, `RETRY_MAX_MS`, `FAILURES_MS`), or at once
+  on `retry` or an apply, so a person's input that crashes the worker never keeps the session from everyone; a stop
+  suspends it until `retry`.
 - **A lost link** of a running worker (the server's heartbeat closed it: the worker stalled; or the worker's own:
   the server stalled, and the worker closed and exited 0) is no crash: the worker gets 5 s to exit (`GRACE_MS`), and
   its session's next start forks a new one (the route resolves a held session again once its link dropped; Durable
   runs on what the old worker's close or crash left). A second lost link within a minute of that recovery
   (`RECOVERY_MS`, measured on the monotonic clock: on a stalled server a timer runs late) fails the session, "lost its
-  link (closed by the server) again within 60 s of the last", so a worker that loses every link does not restart in a
+  link (closed by the server) again within 60 s of the last", which recovers after the backoff above, so a worker that loses every link does not restart in a tight
   loop (Chord's workers follow the same rule). A reload the loss interrupts is listed `failed` with that reason: the
   next worker runs the new code, but the apply did not reach this one. A link lost before `ready` is a failed start; a
   non-zero exit after the worker's own close is a crash. A server's close stops every worker, starting or running: it

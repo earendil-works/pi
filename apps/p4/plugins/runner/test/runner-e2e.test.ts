@@ -8,7 +8,7 @@
 // stopped one kept stopped. A stop keeps a held session stopped until `retry`, also through an apply after a crash; an
 // apply after a crash starts a held session again; a retry while a stop waits for a start under way leaves the holder
 // live. A held session whose worker lost its link comes back on a new worker without a retry, a second loss within the
-// minute failing it. A server's close stops its workers cleanly, running or still starting, also when their exits count
+// minute failing it; a crashed one comes back after the backoff. A server's close stops its workers cleanly, running or still starting, also when their exits count
 // before the runner's close: none is reported as a crash or a failed start. Through a wrap that adapts the link
 // (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its channel's close
 // fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran is a stop.
@@ -402,6 +402,21 @@ describe("a lost link", () => {
 		const failed = await until(held.state, (state) => state.kind === "failed", within("the hold failing", context));
 		assert.ok(failed.kind === "failed");
 		assert.match(failed.cause.error.message, /lost its link \(closed by the worker\) again within 60 s of the last/);
+	});
+});
+
+describe("a crash", () => {
+	// The security review before the release: a crash failed the session for good (nothing in production calls
+	// `retry`), so whatever a person sent that crashed the worker kept the session from everyone until the owner applied.
+	it("a held session whose worker crashed comes back on a new worker after the backoff, without a retry or an apply", async () => {
+		const t = await runnerServer();
+		const { client, session } = await oneSession(t);
+		const held = await client.get(Probe, { session }, context);
+		const pid = held.pid.value;
+		await held.crash(context);
+		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context));
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
+		await held.busy(0, context);
 	});
 });
 
