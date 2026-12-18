@@ -188,10 +188,12 @@ describe("the owner's plugin roots on a running server", () => {
 		const dirs = named(own);
 		const [mine, family] = dirs.plugins;
 		await plugin(join(family!, "shared"), "acme.shared");
+		// The Pi's own root's folder is the user's and writable: a root the policy loaded would be made there.
+		await mkdir(dirs.config, { recursive: true, mode: 0o700 });
 		const origin = { kind: "file", path: "/etc/pi/pi.json" } as const;
 		const server = await started(t, own, { ...NO_PLUGIN_POLICY, ownFolder: { on: false, origin } }, dirs);
 		assert.deepEqual(server.runtime.plugins.rows().all, [], "nothing of the family's root");
-		assert.equal(await stat(mine!).catch(() => undefined), undefined, "the Pi's own root not made");
+		await assert.rejects(stat(mine!), { code: "ENOENT" }, "the Pi's own root not made");
 	});
 
 	// Design §5: a config folder the user can't write (one Nix made): its missing plugin root counts as empty.
