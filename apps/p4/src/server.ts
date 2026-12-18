@@ -367,6 +367,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The owner's plugin roots the device policy lets load: made when missing, checked before each apply.
 		const ownRoots = ownRootsOf(policy, dirs.plugins);
 		for (const path of ownRoots) await madeRoot(path);
+		// A root that is another's folder refuses the start here, with its place and why (`UntrustedFolder`).
+		await rootSet.resolve(context);
 		const storeFile = join(dataDir, "server", "store.sqlite");
 		// The plugin sources' links made to match the records before discovery (read below Chord: the store is closed).
 		const sources = new SourcesBase({

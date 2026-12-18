@@ -18,7 +18,7 @@
 // own, on its own files.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readlink, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readlink, realpath, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -26,7 +26,7 @@ import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } fr
 import { type ListedState, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ConfigRefused } from "../src/config/config-reader.ts";
-import { sourceDirs } from "../src/files.ts";
+import { sourceDirs, UntrustedFolder } from "../src/files.ts";
 import { PolicyRefused } from "../src/plugin-policy.ts";
 import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
 import { RequiredRefused } from "../src/required-plugins.ts";
@@ -116,6 +116,25 @@ describe("the owner's plugin folders", () => {
 		const attached = await runtime.plugins.policy({ advance: () => {}, end: () => {} }, context);
 		attached?.detach();
 		assert.deepEqual((attached?.value as PluginsPolicy).ownFolder, { on: false, origin: join(at.admin, "pi.json") });
+	});
+});
+
+describe("an owner's plugin folder that is the device policy's", () => {
+	// Final review (Opus nit): the admin's plugins, listed through the owner's link too, counted as the owner's.
+	it("refuses the start, naming both: their plugins could be told apart by no path", async (t) => {
+		const at = await pi(t);
+		const acme = await folder(t, "p4-acme-plugins-");
+		await plugin(join(acme, "tools"), "acme.tools");
+		await rm(join(at.dataDir, "plugins"), { recursive: true });
+		await symlink(acme, join(at.dataDir, "plugins"));
+		await policy(at.admin, { sources: [acme], required: ["acme.tools"] });
+		const error = await started(t, at).then(
+			() => assert.fail("the start was refused"),
+			(error: unknown) => error,
+		);
+		assert.ok(error instanceof UntrustedFolder, String(error));
+		assert.equal(error.path, join(at.dataDir, "plugins"));
+		assert.match(error.reason, /same folder as the plugin root/);
 	});
 });
 

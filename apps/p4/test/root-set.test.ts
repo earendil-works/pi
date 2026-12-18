@@ -1,7 +1,9 @@
 // The plugin roots of one start (`src/root-set.ts`): shipped first (required), the admin's folders of repositories
 // (required), the sources root (per plugin), a test's own roots (required), then both owner roots as one stack, left
 // out under `ownFolder: false`; each plugin's and each discovery problem's source by its root and, in the sources root,
-// by its link as the sources' list names it now (also after a flip), never by a path.
+// by its link as the sources' list names it now (also after a flip), never by a path; a root moved between a listing
+// and its judgement still names its root by the target the listing found; a root that is the same folder as an earlier
+// one of another sort is refused, naming both, the owner's two roots at one folder being one stack's.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink } from "node:fs/promises";
@@ -17,6 +19,7 @@ import {
 	type PluginName,
 	type PluginSourceKey,
 } from "@earendil-works/p4/v1";
+import { UntrustedFolder } from "../src/files.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { type LinkedSource, type LinkedSources, type RootSetInput, rootSetOf } from "../src/root-set.ts";
 
@@ -267,6 +270,46 @@ describe("resolve", () => {
 		await symlink(join(own, "new"), root);
 		await set.resolve(context);
 		assert.deepEqual(set.sourceOf(plugin(join(own, "new"), "mine")), { kind: "own_folder", root });
+		// The discovery judged now was listed before the move: its plugins at the target before still have their root.
+		assert.deepEqual(set.sourceOf(plugin(join(own, "old"), "mine")), { kind: "own_folder", root }, "listed before");
+		await set.resolve(context);
 		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
+	});
+
+	it("refuses a root that is the same folder as an earlier root of another sort, naming both", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const acme = join(own, "acme");
+		await mkdir(acme);
+		const root = join(own, "plugins");
+		await symlink(acme, root);
+		const { list } = sourcesList([]);
+		const admin: PluginPolicy = {
+			...NO_PLUGIN_POLICY,
+			sources: {
+				specs: [{ spec: { kind: "dir", path: acme }, request: `dir:${acme}`, label: acme, folder: "repositories" }],
+				origin: ADMIN_FILE,
+			},
+		};
+		const set = rootSetOf(input(admin, list, { ownRoots: [root] }));
+		await assert.rejects(set.resolve(context), (error: unknown) => {
+			assert.ok(error instanceof UntrustedFolder);
+			assert.equal(error.path, root);
+			assert.match(error.reason, new RegExp(`same folder as the plugin root ${acme}`));
+			return true;
+		});
+	});
+
+	it("takes the owner's two roots at one folder as one stack's, the Pi's own first", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const shared = join(own, "shared");
+		await mkdir(shared);
+		const root = join(own, "plugins");
+		await symlink(shared, root);
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root, shared] }));
+		await set.resolve(context);
+		assert.deepEqual(set.sourceOf(plugin(shared, "mine")), { kind: "own_folder", root });
 	});
 });
