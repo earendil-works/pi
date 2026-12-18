@@ -43,10 +43,15 @@ small file:
 
 - **Node:** `bin/node` and `LICENSE` of the official build from nodejs.org, checked against the pinned hashes, the
   binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version Pi Roam
-  depends on (`apps/p4/package.json`), for the platform. No npm: Pi Roam never runs it, and starts every process of its
-  own with `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
+  depends on (`apps/p4/package.json`), for the platform. No npm yet: Pi Roam starts every process of its own with
+  `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
   Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node.
+- **Plugin sources** (target-api §21) run npm from beside Node (`lib/node_modules/npm` or `node_modules/npm` next to
+  its binary), git and tar from the system. Until the Node piece ships npm ([ERNDL-1375 Node and p4 in the desktop
+  apps (bundling)](https://linear.app/earendil/issue/ERNDL-1375)), an installed Pi Roam refuses npm sources ("npm isn't
+  available to this Pi") and installs git and folder sources; a git source without git on the machine is refused
+  ("git isn't installed on this computer"), an npm source likewise without tar.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
   version unpack into one folder, which the Pi Roam piece reaches as pi-env's `bin/` (below). The version and the
   daemons are the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because
