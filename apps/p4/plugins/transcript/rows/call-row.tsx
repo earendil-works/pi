@@ -1,7 +1,7 @@
 // A `standalone` tool's call as a row of its own, outside its run (target §18, "Tool cards"): the call's line as the
-// steps view shows it (`CallLine`), and below it what the call made, its card's `Result` (an item card: the thing
-// shown, the forward opened). Its input and output are its step's, in the steps view the line opens. It re-renders at
-// the frames that change its own slot.
+// steps view shows it (`CallLine`), and below it its card's `Item` (an item card: the thing shown, the terminal, the
+// forward, the plugin, the server). Its input and output are its step's, in the steps view the line opens. It
+// re-renders at the frames that change its own slot.
 
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
@@ -21,8 +21,7 @@ export function CallRow({ call }: { readonly call: CallRef }) {
 	// A call known only by its result has no arguments its tool's card could read: its line only, until it loads.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
-	const Result = card?.result;
-	const shown = Result !== undefined && (card?.hasResult?.(tool) ?? true);
+	const Item = card?.item;
 	return (
 		<div className={styles.card} data-transcript-call={call.name} data-status={status}>
 			<CallLine
@@ -31,7 +30,7 @@ export function CallRow({ call }: { readonly call: CallRef }) {
 				failure={status === "error" ? card?.failure?.(tool) : undefined}
 				step={call.toolCall}
 			/>
-			{shown ? <Result call={tool} inline /> : null}
+			{Item === undefined ? null : <Item call={tool} />}
 		</div>
 	);
 }

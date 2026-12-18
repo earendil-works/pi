@@ -3278,10 +3278,10 @@ import { messages } from "./messages.ts";
   activity row is open; keep them cheap.
 - An object names what the reader knows: never an id from the arguments.
 - A call people should see without opening anything: `standalone: true`. Its calls are then rows of their own, all
-  one look: the call's line as the steps view shows it (its words, how it failed, › to its step), and below it what the
-  call made, an item card (Elanor's `FileCard`: the thing shown, the forward opened), its card's `callDetail` for a
-  script's call (right after the script's row) and `result` for a top-level call (outside the activity); a call that
-  made nothing to open draws neither, its output staying its step's.
+  one look: the call's line as the steps view shows it (its words, how it failed, › to its step), and below it the
+  card's `item`, an item card (Elanor's `FileCard`): what the call made or acted on (the thing shown, the terminal, the
+  forward, the plugin, the server) and its Open. A script's call is that row right after the script's; a top-level call
+  outside the activity. Its output stays its step's.
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { side })`, once per call
   that ends without error, in each transcript of the call's conversation that watched it; no built-in card uses it now.
   (What must reach every page

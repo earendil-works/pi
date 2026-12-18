@@ -31,7 +31,8 @@ export function terminalToolCards(self: FacetSelf): void {
 /**
  * The card of a tool whose call used a terminal still there: its line, its output, the link to the terminal, from the
  * call's details or, a settled script's call, its subject. A row of its own also inside a script (`standalone`): a
- * terminal the agent opened is something people should see without opening anything.
+ * terminal the agent opened is something people should see without opening anything; that row is the call's line and
+ * the terminal's item card (`item`), its output its step's.
  */
 function linkedCard(line: LineOf): ToolCard {
 	return {
@@ -45,6 +46,7 @@ function linkedCard(line: LineOf): ToolCard {
 			</>
 		),
 		standalone: true,
+		item: ({ call }) => <OpenLink used={used(call)} />,
 	};
 }
 

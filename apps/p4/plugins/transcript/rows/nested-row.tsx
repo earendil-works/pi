@@ -1,7 +1,6 @@
 // A script's call of a `standalone` tool as a row of its own, right after the script (target §18, "Tool cards"): the
-// call's line as the steps view shows it (`CallLine`, opening the script's step), and below it what the call made, its
-// card's `CallDetail` (an item card). While the script runs it re-renders at the frames that change its live nested
-// slots.
+// call's line as the steps view shows it (`CallLine`, opening the script's step), and below it its card's `Item` (an
+// item card). While the script runs it re-renders at the frames that change its live nested slots.
 
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
@@ -35,14 +34,14 @@ export function LiveNestedRow({ parent, toolCall }: { readonly parent: string; r
 	return nested === undefined ? null : <NestedCard call={nested} script={parent} />;
 }
 
-/** The call's line, and its tool's `CallDetail` below it; `script`, its script's call. */
+/** The call's line, and its card's `Item` below it; `script`, its script's call. */
 function NestedCard({ call, script }: { readonly call: NestedCall; readonly script: string }) {
 	const card = useRegistry(ToolCards)?.get(call.name)?.value.card;
-	const Detail = card?.callDetail;
+	const Item = card?.item;
 	return (
 		<div className={styles.card} data-status={call.status} data-transcript-shown={call.name}>
 			<CallLine card={card} call={call} failure={undefined} step={script} />
-			{Detail === undefined ? null : <Detail call={call} />}
+			{Item === undefined ? null : <Item call={call} />}
 		</div>
 	);
 }

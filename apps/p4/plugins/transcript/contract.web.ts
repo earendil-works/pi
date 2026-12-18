@@ -456,6 +456,16 @@ export type ToolDiagnostic = {
 	readonly code?: string;
 };
 
+/**
+ * A call as its card's `Item` gets it, a script's or the run's: its card's fields, its output (none for a settled
+ * script's call: it keeps none of its calls' output), its live `details` and its error.
+ */
+export type ItemCall = CardCall & {
+	readonly output?: string;
+	readonly details?: JsonValue;
+	readonly error?: string;
+};
+
 /** A script's nested call, as its card shows it. */
 export type NestedCall = CardCall & {
 	/** Its call's id (Durable's, within its script's call). */
@@ -555,10 +565,15 @@ export type ToolCard = {
 	/**
 	 * Its calls also show as rows of their own, for a call people should see without opening anything: a script's call
 	 * right after the script's card (besides its place in the script's detail), a top-level call outside its turn's
-	 * activity row. Each is the call's line as the steps view shows it, and below it what the call made, an item card:
-	 * `CallDetail` for a script's call, `Result` for a top-level one (none: the line only).
+	 * activity row. Each is the call's line as the steps view shows it, and below it `Item`.
 	 */
 	standalone?: true;
+	/**
+	 * A `standalone` call's item card below its line (Elanor's `FileCard`): what the call made or acted on (the thing
+	 * shown, the terminal, the forward, the plugin, the server), with its Open. Only that row draws it: its step in the
+	 * steps view keeps `detail` and `CallDetail`.
+	 */
+	item?: ComponentType<{ call: ItemCall }>;
 	/**
 	 * Called once for each call of the tool, top-level or a script's, that ends without error while a transcript of its
 	 * conversation is shown that saw it running: never for calls already over when the transcript came, so a reload

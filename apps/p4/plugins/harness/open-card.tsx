@@ -35,6 +35,7 @@ export const OPEN_CARD: ToolCard = {
 	result: ({ call }) => <Shown call={call} details={call.details} />,
 	callDetail: ({ call }) => <Shown call={call} details={call.details} />,
 	standalone: true,
+	item: ({ call }) => <Shown call={call} details={call.details} />,
 };
 
 /** A call's line: the thing as the reader sees it, and Open. */

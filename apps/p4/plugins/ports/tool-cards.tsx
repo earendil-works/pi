@@ -26,6 +26,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 			result: ({ call }) => <Forwards call={call} port={portArgument(call)} />,
 			callDetail: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
 			standalone: true,
+			item: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
 		},
 	},
 	{

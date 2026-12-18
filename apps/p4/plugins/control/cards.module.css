@@ -1,0 +1,7 @@
+/* The control tools' item cards (`cards.tsx`): Elanor's `FileCard`, as wide as the transcript's column. */
+
+.card {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: none;
+}
