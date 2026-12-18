@@ -34,6 +34,9 @@ export default defineFacet((host) => {
 					},
 					ctx,
 				);
+				// Take the workers' first set before the test writes its edit. Otherwise the first worker starts
+				// with the new plugin already loaded and its apply has nothing to reload.
+				await runtime.value.workerScripts(ctx);
 				return { pi };
 			},
 		});
