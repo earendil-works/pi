@@ -678,7 +678,7 @@ type Offered = { readonly name: string; readonly about: string };
 
 /**
  * The tools the main agent may give (`subagent` it never gives: every subagent keeps it): its direct tools, code mode
- * (`codemode`, its own tool, when it has it) and its code-mode namespaces, one line each.
+ * (`codemode`, its own tool, when it has it) and, only with code mode, its code-mode namespaces, one line each.
  */
 async function offered(
 	api: ToolExecutionApi,
@@ -692,6 +692,8 @@ async function offered(
 		(name === CODEMODE_TOOL_NAME ? codemode : direct).push({ name, about: firstSentence(description) });
 	}
 	const namespaces = new Map<string, string>();
+	// Without code mode (switched off where the session is) no script calls a namespace's tools: none to give.
+	if (codemode.length === 0) return { direct, codemode, namespaces: [] };
 	const of = namespacesOf(agent.extensions);
 	for (const { name } of agent.callable) {
 		const namespace = of.get(name);
