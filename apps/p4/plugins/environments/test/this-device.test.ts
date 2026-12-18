@@ -182,10 +182,21 @@ describe("This device's host", () => {
 });
 
 describe("This device's kept terminals", () => {
-	// Text that only a command's output has, not its echo: cmd.exe on Windows, sh elsewhere.
+	// Text that only a command's output has, not its echo: cmd.exe on Windows (its profile id is its path), sh elsewhere
+	// (the default shell where `SHELL` names it).
 	const shell = WINDOWS
-		? { argv: ["cmd.exe"], mark: "set MARK=kept-%COMSPEC:~0,0%21", show: "echo %MARK%", again: "echo still-%MARK%" }
-		: { argv: ["/bin/sh"], mark: "MARK=kept-$((20+1))", show: "echo $MARK", again: "echo still-$MARK" };
+		? {
+				start: { profile: process.env.ComSpec ?? "C:\\Windows\\System32\\cmd.exe" },
+				mark: "set MARK=kept-%COMSPEC:~0,0%21",
+				show: "echo %MARK%",
+				again: "echo still-%MARK%",
+			}
+		: {
+				start: { env: { SHELL: "/bin/sh" } },
+				mark: "MARK=kept-$((20+1))",
+				show: "echo $MARK",
+				again: "echo still-$MARK",
+			};
 	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async (test) => {
 		daemon();
 		const server = await start();
@@ -197,7 +208,7 @@ describe("This device's kept terminals", () => {
 		let first = "";
 		const opened = await terminals.open({
 			cwd: dir,
-			argv: shell.argv,
+			...shell.start,
 			cols: 80,
 			rows: 24,
 			keep: { scope, tag: { case: 1 } },

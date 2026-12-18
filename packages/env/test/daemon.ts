@@ -13,10 +13,11 @@ if (!existsSync(daemon)) {
 }
 
 /**
- * What tests of bash semantics pass as `shellPath`: on Windows Git Bash (string commands without a profile run in the
- * machine's shell for commands there, a PowerShell); elsewhere nothing, the default being bash already.
+ * What tests of bash semantics pass as `profile`: on Windows Git Bash, whose profile id is its path (string commands
+ * without a profile run in the machine's shell for commands there, a PowerShell); elsewhere nothing, the default being
+ * bash already.
  */
-export const bashShell: { shellPath?: string } =
+export const bashShell: { profile?: string } =
 	process.platform === "win32"
-		? { shellPath: `${process.env.ProgramFiles ?? "C:\\Program Files"}\\Git\\bin\\bash.exe` }
+		? { profile: `${process.env.ProgramFiles ?? "C:\\Program Files"}\\Git\\bin\\bash.exe` }
 		: {};

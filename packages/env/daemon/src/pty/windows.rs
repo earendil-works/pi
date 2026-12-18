@@ -19,7 +19,7 @@ pub struct Pty {
 /// Start the request's program attached to a new pseudo-console of its size.
 pub fn spawn(request: &PtyRequest) -> Result<Started, Failure> {
     let host = console_host()?;
-    let start = program(request)?;
+    let start = program(request);
     let failed = |error: io::Error| Failure::new("spawn_error", error.to_string());
     let (input, console_input) = sys::pipe(Flow::ToChild).map_err(failed)?;
     let input = PipeWriter::new(input).map_err(failed)?;
@@ -74,19 +74,11 @@ impl Drop for Pty {
     }
 }
 
-/// The program, its arguments and the variables added for it: `argv`, found as an `exec` argv command is, or the
-/// profile's (else the default profile's) shell, started as `profiles::interactive` says.
-fn program(request: &PtyRequest) -> Result<profiles::Start, Failure> {
-    if let Some(argv) = &request.argv {
-        return Ok(profiles::Start {
-            program: sys::resolve_program(&argv[0], &request.cwd, &request.env)?,
-            args: argv[1..].to_vec(),
-            arg0: None,
-            env: &[],
-        });
-    }
-    Ok(match &request.profile {
+/// The program, its arguments and the variables added for it: the profile's (else the default profile's) shell,
+/// started as `profiles::interactive` says.
+fn program(request: &PtyRequest) -> profiles::Start {
+    match &request.profile {
         Some(profile) => profiles::interactive(profile),
         None => profiles::interactive(&profiles::default_interactive(&request.env)),
-    })
+    }
 }

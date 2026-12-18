@@ -594,6 +594,16 @@ mod tests {
         assert_eq!(powershell.args[4], "-Command");
         assert_eq!(powershell.args[5], format!("{POWERSHELL_PREFIX}Get-Date"));
         assert_eq!(powershell.defaults, POWERSHELL_DEFAULTS);
+        // #12704: the Cygwin runtime of Windows bash cuts quoted arguments after about 8 KB: an environment variable.
+        let msys = command(&program(Api::Msys, &existing), "echo hi").unwrap();
+        assert!(matches!(msys.transport, CommandTransport::Env(command) if command == "echo hi"));
+        assert_eq!(
+            msys.args,
+            [
+                "-c",
+                ": \"${PI_BASH_COMMAND?pi: the command was not passed in PI_BASH_COMMAND}\"; eval -- \"unset PI_BASH_COMMAND; $PI_BASH_COMMAND\""
+            ]
+        );
     }
 
     #[test]

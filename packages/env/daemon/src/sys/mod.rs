@@ -38,13 +38,11 @@ pub struct ShellConfig {
 }
 
 /// How a string command reaches the shell, as Node's `ShellConfig.commandTransport`.
-// Only Windows shells use `Stdin`, `Env` and `Verbatim`; `exec` handles every variant on every system.
+// Only Windows shells use `Env` and `Verbatim`; `exec` handles every variant on every system.
 #[cfg_attr(unix, allow(dead_code))]
 pub enum CommandTransport {
     /// In `args`, which end with it.
     Argv,
-    /// On stdin (legacy WSL `bash.exe`).
-    Stdin(String),
     /// In the environment variable `SHELL_COMMAND_ENV_VAR` (bash on Windows, see `profiles::env_command_runner`).
     Env(String),
     /// After `args` in the command line, as it is (`Launch::verbatim`).

@@ -159,12 +159,12 @@ decoded as UTF-8 with replacement characters, and lstat'ed under that name, as N
 bytes of a name that is not valid UTF-8, for sorting. Handles are numbers, valid until `close` or the end of the
 connection; opening more than 4096 fails with `EMFILE`.
 
-`exec { command | argv, cwd, env, inheritEnv, shellPath? | profile?, timeoutMs?, spill?, window? }` runs a shell string
-or an argv array. A string runs in the terminal profile whose id is `profile` (see `terminalProfiles`; feature
-`terminalProfiles`), as its api says; else in `shellPath`, a bash or another shell that takes `-c`; else in the
-machine's shell for commands, the profile `terminalProfiles` names `execution` (on Unix `/bin/bash`, else `bash` on
-`PATH`, else `/bin/sh`; on Windows PowerShell 7, else Windows PowerShell, else `cmd.exe`). A profile id the machine
-doesn't have (see `terminalProfiles`) or a `shellPath` that is missing fails with `shell_unavailable`. A command a
+`exec { command | argv, cwd, env, inheritEnv, profile?, timeoutMs?, spill?, window? }` runs a shell string or an argv
+array. A string runs in the terminal profile whose id is `profile` (see `terminalProfiles`; feature
+`terminalProfiles`), as its api says; else in the machine's shell for commands, the profile `terminalProfiles` names
+`execution` (on Unix `/bin/bash`, else `bash` on `PATH`, else `/bin/sh`; on Windows PowerShell 7, else Windows
+PowerShell, else `cmd.exe`). A profile id the machine doesn't have (see `terminalProfiles`) fails with
+`shell_unavailable`. `shellPath`, which daemons released before terminal profiles took, is refused (`EINVAL`). A command a
 shell can't run whole fails with `spawn_error` before anything runs: a PowerShell command too long for a Windows
 command line (about 32,000 UTF-16 units), a `cmd` one with a line break inside it. While it runs, `event` frames `{ kind: "output", stream, skipped? }` carry decoded output text as UTF-8
 payload. With `window { maxBytes, maxLines, minIntervalMs, bytesPerSecond }`, output is coalesced and paced like the
@@ -179,11 +179,13 @@ follows; then `{ kind: "change", paths }` or `{ kind: "change", overflow: true, 
 failed), or `{ kind: "error", code, message }`, after which nothing follows. The request lasts until cancelled.
 Failing to establish coverage is an error of the request.
 
-`pty { argv? | profile?, cwd, env, inheritEnv, cols, rows }` runs a program in a new pseudo-terminal of `cols` × `rows`
-cells (1 to 4096), as the leader of a new session with the terminal as its controlling terminal. `argv` runs as it is;
-`profile`, a profile id (feature `terminalProfiles`; not with `argv`), starts that profile's program as a person starts
-it, as its api says (see `terminalProfiles`; an id the machine lacks fails as for `exec`). Without either, it starts the default `interactive` profile: `SHELL` (from `env`, else
-the daemon's environment, else `/bin/sh`) as a login shell (`-` before its name). The
+`pty { profile?, cwd, env, inheritEnv, cols, rows }` runs a shell in a new pseudo-terminal of `cols` × `rows` cells (1
+to 4096), as the leader of a new session with the terminal as its controlling terminal. `profile`, a profile id
+(feature `terminalProfiles`), starts that profile's program as a person starts it, as its api says (see
+`terminalProfiles`; an id the machine lacks fails as for `exec`). Without one, it starts the default `interactive`
+profile: `SHELL` (from `env`, else the daemon's environment, else `/bin/sh`) as a login shell (`-` before its name). A
+terminal always starts a shell; a program runs by typing it there (`exec <program>` ends the terminal with it).
+`argv`, which daemons released before terminal profiles took, is refused (`EINVAL`). The
 environment is built as for `exec`; set `TERM` in `env`. Once the program runs, an event `{ kind: "started", pid }`
 comes first; then `{ kind: "output" }` events carry the terminal's raw output bytes as payload (not decoded, unlike
 `exec`). Output waits while more than 4 MiB of output is unsent, like a full pipe. After the program exits, output is
@@ -200,8 +202,8 @@ device attributes request (`CSI c`, which it does not wait for), focus reporting
 bytes: a console's input is keyboard events. The program runs in a job object of its own, as an `exec` command does
 (where none can be set up, it runs without one, and only its descendants found from it are killed); when it exits,
 what is left in the job is killed before the exit is reported. The size change of `ptyResize` reaches the program as a
-console buffer size event, not `SIGWINCH`. Without `argv` or `profile`, it starts `pwsh.exe` found on `PATH`, else
-Windows PowerShell, else `ComSpec`. `argv` is found as an `exec` argv command is (batch files are refused: start them through `cmd.exe`).
+console buffer size event, not `SIGWINCH`. Without `profile`, it starts PowerShell 7 (on `PATH`, under
+`ProgramFiles\PowerShell` or the Store's alias), else Windows PowerShell, else `ComSpec`.
 The console needs Windows 10 1809 or later.
 
 `terminalProfiles { refresh?, complete? }` → `{ profiles, execution, interactive, complete }` (feature

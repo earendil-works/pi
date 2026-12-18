@@ -1,6 +1,7 @@
 // Terminal profiles: the list a daemon reports (what names and shows a profile, never how the daemon starts it),
 // commands run in each profile's language, terminals started as a person starts the profile's shell, a profile id the
-// machine lacks (or whose shell is gone since) refused, and a stop while connecting answered as a stop.
+// machine lacks (or whose shell is gone since) refused, a stop while connecting answered as a stop, and what daemons
+// before profiles took (a terminal's argv, a command's shellPath) refused.
 import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -329,18 +330,13 @@ describe("openTerminal with a profile", () => {
 		60_000,
 	);
 
-	it("refuses argv together with a profile", async () => {
-		const { profiles, interactive } = await listTerminalProfiles(connection);
-		expect(profiles.some((profile) => profile.id === interactive)).toBe(true);
+	it("refuses what daemons before profiles took: a terminal's argv, a command's shellPath", async () => {
+		// Sent raw: the client has neither. An old client gets a refusal, never another program or shell than it named.
+		await expect(connection.request("pty", { cwd, argv: ["sh"], cols: 80, rows: 24 })).rejects.toMatchObject({
+			code: "EINVAL",
+		});
 		await expect(
-			openTerminal(connection, {
-				cwd,
-				argv: ["sh"],
-				profile: interactive,
-				cols: 80,
-				rows: 24,
-				onData: () => {},
-			}),
+			connection.request("exec", { cwd, command: "echo hi", env: {}, inheritEnv: true, shellPath: "/bin/sh" }),
 		).rejects.toMatchObject({ code: "EINVAL" });
 	});
 });

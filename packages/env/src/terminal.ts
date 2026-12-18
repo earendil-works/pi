@@ -16,15 +16,11 @@ export interface TerminalOptions {
 	/** Working directory of the program; it must exist. */
 	cwd: string;
 	/**
-	 * Program and arguments, run as they are. Without `argv`, the terminal starts `profile`'s shell, else the machine's
-	 * default profile (`TerminalProfiles.interactive`): on Unix `SHELL` (in `env` or the daemon's environment); on Windows
-	 * PowerShell 7, else Windows PowerShell, else `ComSpec`.
-	 */
-	argv?: readonly string[];
-	/**
 	 * The id of the terminal profile to start (`TerminalProfile.id`), as a person starts it there: on Unix a login shell;
-	 * Git Bash and other bash builds for Windows with `--login -i`. Not with `argv`; daemons with feature
-	 * `terminalProfiles`. An id the machine lacks fails with `shell_unavailable`.
+	 * Git Bash and other bash builds for Windows with `--login -i`; daemons with feature `terminalProfiles`. An id the
+	 * machine lacks fails with `shell_unavailable`. Without one, the machine's default profile
+	 * (`TerminalProfiles.interactive`): on Unix `SHELL` (in `env` or the daemon's environment); on Windows PowerShell 7,
+	 * else Windows PowerShell, else `ComSpec`. A terminal always starts a shell: a program runs by typing it there.
 	 */
 	profile?: string;
 	/** Added to the daemon's environment, or the whole environment with `inheritEnv: false`. Set `TERM` here. */
@@ -267,7 +263,6 @@ export async function openTerminal(connection: Connection, options: TerminalOpti
 	if (options.profile !== undefined) await requireProfile(connection, options.profile);
 	const json: Json = {
 		cwd: options.cwd,
-		...(options.argv === undefined ? {} : { argv: options.argv }),
 		...(options.profile === undefined ? {} : { profile: options.profile }),
 		...(options.env === undefined ? {} : { env: options.env }),
 		...(options.inheritEnv === undefined ? {} : { inheritEnv: options.inheritEnv }),

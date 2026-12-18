@@ -60,9 +60,9 @@ platform, and `pi-env paths` prints them on a machine.
 `nodePlatform(await connection.info())` gives the remote system in Node's names (`win32`, `darwin`, `x64`, `arm64`),
 as `process.platform` and `process.arch` spell them.
 
-`openTerminal(connection, options)` runs a program, by default the user's login shell, in a pseudo-terminal of the
-daemon: raw output, input, resizing and its exit code, for interactive terminals. `localDaemon()` is the daemon for this
-machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). On Windows the terminal is a
+`openTerminal(connection, options)` runs a shell, a terminal profile (`profile`; by default the machine's, the user's
+login shell on Unix), in a pseudo-terminal of the daemon: raw output, input, resizing and its exit code, for
+interactive terminals. `localDaemon()` is the daemon for this machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). On Windows the terminal is a
 pseudo-console of Microsoft's console host, which the daemon bundles (docs/protocol.md), and the default shell is
 PowerShell. `terminal.foreground()` answers what is in front: the program (a
 shell at its prompt), a job it started, or, on Windows, which has no process groups, `unknown`: a program may be
@@ -159,7 +159,8 @@ const connection = new Connection({
 ```
 
 Supported remote systems: Linux, macOS, Android (Termux) and Windows, on x86-64 and arm64. On Windows, string commands
-run through Git Bash as `NodeExecutionEnv` runs them there; argv commands run directly.
+run in PowerShell unless a `profile` names another shell (Git Bash's profile id is its path); argv commands run
+directly.
 
 ## Development
 

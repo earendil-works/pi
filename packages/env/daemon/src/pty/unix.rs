@@ -108,13 +108,8 @@ fn cloexec(fd: libc::c_int) -> io::Result<()> {
     Ok(())
 }
 
-/// The program to run: `argv`, or the profile's (else the default profile's) shell as a login shell.
+/// The program to run: the profile's (else the default profile's) shell as a login shell.
 fn command(request: &PtyRequest) -> Command {
-    if let Some(argv) = &request.argv {
-        let mut command = Command::new(&argv[0]);
-        command.args(&argv[1..]);
-        return command;
-    }
     let start = match &request.profile {
         Some(profile) => profiles::interactive(profile),
         None => profiles::interactive(&profiles::default_interactive(&request.env)),

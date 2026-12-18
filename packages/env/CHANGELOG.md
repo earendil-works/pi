@@ -4,7 +4,9 @@
 
 ### Breaking Changes
 
-- A string command without `profile` or `shellPath` runs in the machine's shell for commands (`terminalProfiles`' `execution`): on Windows PowerShell 7, else Windows PowerShell, no longer Git Bash; pass Git Bash as `shellPath` (or its profile) for bash there. Unix is unchanged (`/bin/bash`, else `bash` on `PATH`, else `/bin/sh`).
+- A string command without `profile` runs in the machine's shell for commands (`terminalProfiles`' `execution`): on Windows PowerShell 7, else Windows PowerShell, no longer Git Bash; pass Git Bash's profile (its id is its path) for bash there. Unix is unchanged (`/bin/bash`, else `bash` on `PATH`, else `/bin/sh`).
+- `exec` takes no `shellPath`, and `RemoteExecutionEnv`, `DaemonCommands` and `DaemonCommandsExecutionEnv` no longer take it: a string command runs in the terminal profile `profile` names (an id from `listTerminalProfiles`), else in the machine's shell for commands. A daemon given `shellPath` refuses it (`EINVAL`) rather than run another shell. Without it, a legacy WSL `bash.exe` no longer reads commands on stdin.
+- `openTerminal` takes no `argv`, and `pty` refuses it (`EINVAL`): a terminal starts a terminal profile (`profile`, an id from `listTerminalProfiles`), else the machine's default for terminals. Type a program into the shell to run it there (`exec <program>` ends the terminal with it).
 - `RemoteTerminal.foreground()` answers a tagged `TerminalForeground`: `{ kind: "program" }` (a shell at its prompt; before, `undefined`), `{ kind: "job", pid, name? }` (before, `{ pid, name? }`) or `{ kind: "unknown" }`, which a Windows daemon answers since Windows has no process groups. Treat `unknown` as possibly busy. The daemon's `ptyForeground` answers the same tagged shape (`{ kind, pid?, name? }`) instead of `{ foreground }`.
 
 ### Added

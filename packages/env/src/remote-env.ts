@@ -53,12 +53,10 @@ export interface RemoteExecutionEnvOptions {
 	/** The file namespace: equal ids see the same files (`FileSystem.id`), e.g. `pi-env:<env name>`. */
 	id: string;
 	cwd: string;
-	/** The shell string commands run in when there is no `profile`: bash, or another shell that takes `-c`. */
-	shellPath?: string;
 	/**
 	 * The id of the terminal profile string commands run in (`TerminalProfile.id`), on daemons with feature
-	 * `terminalProfiles`; without one (and without `shellPath`), the machine's shell for commands (`terminalProfiles`'
-	 * `execution`). An id the machine lacks fails the command with `shell_unavailable`.
+	 * `terminalProfiles`; without one, the machine's shell for commands (`terminalProfiles`' `execution`). An id the
+	 * machine lacks fails the command with `shell_unavailable`.
 	 */
 	profile?: string;
 	/** Added to the remote environment of every command that inherits it, like `NodeExecutionEnv`'s `shellEnv`. */

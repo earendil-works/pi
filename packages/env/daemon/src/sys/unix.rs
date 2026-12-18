@@ -1,6 +1,6 @@
 //! Linux, macOS and Android.
 
-use super::{CommandTransport, Input, Launch, OpenMode, ShellConfig, path_exists};
+use super::{Input, Launch, OpenMode};
 use crate::errors::Failure;
 use serde_json::{Map, Value};
 use std::ffi::{CString, OsStr};
@@ -263,22 +263,6 @@ pub fn resolve_program(
     _env: &Map<String, Value>,
 ) -> Result<String, Failure> {
     Ok(program.to_string())
-}
-
-/// How `command` runs in the shell `shell_path` names (a request's `shellPath`), which must exist, with `-c`.
-pub fn shell_config(shell_path: &str, command: &str) -> Result<ShellConfig, Failure> {
-    if !path_exists(shell_path) {
-        return Err(Failure::new(
-            "shell_unavailable",
-            format!("Custom shell path not found: {shell_path}"),
-        ));
-    }
-    Ok(ShellConfig {
-        program: shell_path.into(),
-        args: vec!["-c".into(), command.into()],
-        transport: CommandTransport::Argv,
-        defaults: &[],
-    })
 }
 
 /// Arguments, environment and process setup as libuv applies them.

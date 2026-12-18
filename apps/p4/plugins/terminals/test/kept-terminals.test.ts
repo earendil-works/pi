@@ -20,11 +20,21 @@ it("closes only this Pi's terminals and reports a failed close after running the
 		);
 	}
 	await daemonConnection(async (connection) => {
-		const open = (scope: string, argv: string[]) =>
-			openTerminal(connection, { cwd: tmpdir(), argv, cols: 80, rows: 24, keep: { scope }, onData: () => {} });
-		(await open(scopeOf(pi), ["/bin/sh"])).detach();
-		assert.equal(await (await open(scopeOf(pi), ["/bin/sh", "-c", "exit 7"])).exited, 7);
-		(await open(scopeOf(other), ["/bin/sh"])).detach();
+		// `sh`: the default shell where `SHELL` names it.
+		const open = (scope: string) =>
+			openTerminal(connection, {
+				cwd: tmpdir(),
+				env: { SHELL: "/bin/sh" },
+				cols: 80,
+				rows: 24,
+				keep: { scope },
+				onData: () => {},
+			});
+		(await open(scopeOf(pi))).detach();
+		const ended = await open(scopeOf(pi));
+		ended.write("exit 7\n");
+		assert.equal(await ended.exited, 7);
+		(await open(scopeOf(other))).detach();
 	});
 	assert.equal((await keptOf(pi)).length, 2);
 	const failure = new Error("browser close failed");

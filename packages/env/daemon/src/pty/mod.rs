@@ -53,8 +53,7 @@ pub struct Own {
 pub type Terminals = Arc<Mutex<HashMap<u32, Arc<Terminal>>>>;
 
 pub struct PtyRequest {
-    argv: Option<Vec<String>>,
-    /// The terminal profile to start when there is no `argv`; without either, `profiles::default_interactive`'s.
+    /// The terminal profile to start; without one, `profiles::default_interactive`'s.
     profile: Option<crate::profiles::Program>,
     pub cwd: String,
     env: Map<String, Value>,
@@ -132,15 +131,14 @@ impl PtyRequest {
         json: &Value,
         profile: Option<crate::profiles::Program>,
     ) -> Result<PtyRequest, Failure> {
-        let argv = crate::exec::argv(json)?;
-        if argv.is_some() && profile.is_some() {
+        // A terminal starts a shell, never a program as given: a client released before profiles may still send one.
+        if !json["argv"].is_null() {
             return Err(Failure::new(
                 "EINVAL",
-                "pty takes argv or profile, not both",
+                "pty takes no argv: name a terminal profile (terminalProfiles), or type the program into the shell",
             ));
         }
         Ok(PtyRequest {
-            argv,
             profile,
             cwd: json["cwd"]
                 .as_str()
@@ -384,7 +382,27 @@ mod tests {
         terminals: Terminals,
     }
 
-    fn start(argv: Option<&[&str]>) -> Running {
+    /// The program a profile of `api` at `path` starts, with `args` before what its api adds.
+    fn program(api: crate::profiles::Api, path: &str, args: &[&str]) -> crate::profiles::Program {
+        crate::profiles::Program {
+            api,
+            path: path.into(),
+            args: args.iter().map(|arg| arg.to_string()).collect(),
+        }
+    }
+
+    /// A shell taking commands from its terminal: `cmd.exe` on Windows, `sh` elsewhere, with `args`.
+    fn shell(args: &[&str]) -> crate::profiles::Program {
+        if cfg!(windows) {
+            let cmd =
+                std::env::var("ComSpec").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into());
+            program(crate::profiles::Api::Cmd, &cmd, args)
+        } else {
+            program(crate::profiles::Api::Unix, "/bin/sh", args)
+        }
+    }
+
+    fn start(profile: Option<crate::profiles::Program>) -> Running {
         let output = Arc::new(Output::default());
         let writer = {
             let output = output.clone();
@@ -394,11 +412,8 @@ mod tests {
                 bytes
             })
         };
-        let mut json = json!({ "cwd": crate::sys::tmpdir(), "cols": 80, "rows": 24 });
-        if let Some(argv) = argv {
-            json["argv"] = json!(argv);
-        }
-        let request = PtyRequest::from_json(&json).unwrap();
+        let json = json!({ "cwd": crate::sys::tmpdir(), "cols": 80, "rows": 24 });
+        let request = PtyRequest::with_profile(&json, profile).unwrap();
         let control = Arc::new(Control::default());
         let terminals: Terminals = Arc::new(Mutex::new(HashMap::new()));
         let result = {
@@ -451,21 +466,26 @@ mod tests {
     }
 
     #[test]
+    fn argv_is_refused() {
+        let json = json!({ "cwd": crate::sys::tmpdir(), "cols": 80, "rows": 24, "argv": ["sh"] });
+        assert_eq!(PtyRequest::from_json(&json).err().unwrap().code, "EINVAL");
+    }
+
+    #[test]
     fn a_program_runs_in_a_terminal_and_reports_its_exit_code() {
-        let argv: &[&str] = if cfg!(windows) {
-            &["cmd.exe", "/c", "echo hello& exit 3"]
+        let args: &[&str] = if cfg!(windows) {
+            &["/c", "echo hello& exit 3"]
         } else {
-            &["sh", "-c", "echo hello; exit 3"]
+            &["-c", "echo hello; exit 3"]
         };
-        let (result, output) = start(Some(argv)).finish();
+        let (result, output) = start(Some(shell(args))).finish();
         assert_eq!(result.unwrap()["exitCode"], 3);
         assert!(contains(&output, b"hello\r\n"), "{output:?}");
     }
 
     #[test]
     fn input_reaches_the_program_and_resizing_works() {
-        let argv: &[&str] = if cfg!(windows) { &["cmd.exe"] } else { &["sh"] };
-        let running = start(Some(argv));
+        let running = start(Some(shell(&[])));
         let target = running.target();
         let resized = json!({ "target": 1, "cols": 120, "rows": 40 });
         resize(&running.terminals, &resized).unwrap();
@@ -482,24 +502,18 @@ mod tests {
         let script = format!(
             "printf '\\033]8;;https://example.com\\033\\\\link\\033]8;;\\033\\\\\\n{long}\\n'"
         );
-        let argv: Vec<String> = if cfg!(windows) {
+        let profile = if cfg!(windows) {
             let command = format!(
                 "$e = [char]27; [Console]::Out.Write(\"$e]8;;https://example.com$e\\link$e]8;;$e\\`n{long}`n\")"
             );
-            [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                &command,
-            ]
-            .map(str::to_string)
-            .to_vec()
+            let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            let powershell = format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe");
+            let args = ["-NoProfile", "-NonInteractive", "-Command", &command];
+            program(crate::profiles::Api::Powershell, &powershell, &args)
         } else {
-            ["sh", "-c", &script].map(str::to_string).to_vec()
+            shell(&["-c", &script])
         };
-        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-        let (result, output) = start(Some(&argv)).finish();
+        let (result, output) = start(Some(profile)).finish();
         assert_eq!(result.unwrap()["exitCode"], 0);
         let link = b"\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\\r\n";
         assert!(
@@ -526,8 +540,7 @@ mod tests {
 
     #[test]
     fn an_abort_ends_the_program() {
-        let argv: &[&str] = if cfg!(windows) { &["cmd.exe"] } else { &["sh"] };
-        let running = start(Some(argv));
+        let running = start(Some(shell(&[])));
         running.target();
         running.control.cancel(false);
         let (result, _) = running.finish();
@@ -536,8 +549,7 @@ mod tests {
 
     #[test]
     fn the_foreground_is_the_program_at_its_prompt_and_unknown_on_windows() {
-        let argv: &[&str] = if cfg!(windows) { &["cmd.exe"] } else { &["sh"] };
-        let running = start(Some(argv));
+        let running = start(Some(shell(&[])));
         let target = running.target();
         let answer = foreground(&running.terminals, &target, 2).unwrap().unwrap();
         let expected = if cfg!(windows) {

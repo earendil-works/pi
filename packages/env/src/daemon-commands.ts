@@ -21,20 +21,22 @@ import { requireProfile } from "./terminal-profiles.ts";
 
 /** How a daemon runs the commands: the shell of string commands, and variables added to those that inherit. */
 export interface DaemonCommandsOptions {
-	/** The shell string commands run in when there is no `profile`: bash, or another shell that takes `-c`. */
-	shellPath?: string;
 	/**
 	 * The id of the terminal profile string commands run in (`TerminalProfile.id`), on daemons with feature
-	 * `terminalProfiles`; without one (and without `shellPath`), the machine's shell for commands (`terminalProfiles`'
-	 * `execution`). An id the machine lacks fails the command with `shell_unavailable`.
+	 * `terminalProfiles`; without one, the machine's shell for commands (`terminalProfiles`' `execution`). An id the
+	 * machine lacks fails the command with `shell_unavailable`.
 	 */
 	profile?: string;
 	/** Added to the environment of every command that inherits it, like `NodeExecutionEnv`'s `shellEnv`. */
 	shellEnv?: Readonly<Record<string, string | undefined>>;
 }
 
-/** `DaemonCommandsExecutionEnv`'s options: `LocalExecutionEnv`'s, and the terminal profile string commands run in. */
-export type DaemonCommandsExecutionEnvOptions = LocalExecutionEnvOptions & Pick<DaemonCommandsOptions, "profile">;
+/**
+ * `DaemonCommandsExecutionEnv`'s options: `LocalExecutionEnv`'s but its `shellPath` (Node's: the daemon runs commands
+ * in a terminal profile), and the profile string commands run in.
+ */
+export type DaemonCommandsExecutionEnvOptions = Omit<LocalExecutionEnvOptions, "shellPath"> &
+	Pick<DaemonCommandsOptions, "profile">;
 
 /** Where a command runs: its working directory, resolved by the environment's own path rules. */
 export type CommandCwd = (signal: AbortSignal) => Promise<string>;
@@ -82,7 +84,6 @@ const MAX_TIMEOUT_SECONDS = MAX_TIMEOUT_MS / 1000;
 /** The commands one environment runs through a daemon, with `ExecutionEnv`'s `exec` and `cleanup` rules. */
 export class DaemonCommands {
 	readonly #connection: Connection;
-	readonly #shellPath: string | undefined;
 	readonly #profile: string | undefined;
 	readonly #shellEnv: Readonly<Record<string, string | undefined>> | undefined;
 	/** Running commands by request id, with their session, for `cleanup()`. */
@@ -90,7 +91,6 @@ export class DaemonCommands {
 
 	constructor(connection: Connection, options: DaemonCommandsOptions) {
 		this.#connection = connection;
-		this.#shellPath = options.shellPath;
 		this.#profile = options.profile;
 		this.#shellEnv = options.shellEnv;
 	}
@@ -169,7 +169,6 @@ export class DaemonCommands {
 					env,
 					inheritEnv,
 					...(profile === undefined ? {} : { profile }),
-					...(this.#shellPath === undefined || profile !== undefined ? {} : { shellPath: this.#shellPath }),
 					...(timeout === undefined ? {} : { timeoutMs: timeout * 1000 }),
 					...(options?.spill === undefined ? {} : { spill: options.spill }),
 					...(options?.window === undefined ? {} : { window: options.window }),

@@ -119,9 +119,7 @@ pub struct ExecRequest {
     pub cwd: String,
     pub env: Map<String, Value>,
     pub inherit_env: bool,
-    /// The shell a string command runs in when there is no `profile` (bash, or a shell taking `-c`).
-    pub shell_path: Option<String>,
-    /// The terminal profile a string command runs in; without it or `shell_path`, the machine's shell for commands
+    /// The terminal profile a string command runs in; without it, the machine's shell for commands
     /// (`profiles::execution`).
     pub profile: Option<crate::profiles::Program>,
     pub timeout: Option<Duration>,
@@ -147,8 +145,16 @@ impl ExecRequest {
                 .to_string(),
             env: json["env"].as_object().cloned().unwrap_or_default(),
             inherit_env: json["inheritEnv"].as_bool().unwrap_or(true),
-            shell_path: json["shellPath"].as_str().map(str::to_string),
-            profile: crate::profiles::from_json(json)?,
+            profile: {
+                // A command's shell is a terminal profile: a client released before profiles may still send a path.
+                if !json["shellPath"].is_null() {
+                    return Err(Failure::new(
+                        "EINVAL",
+                        "exec takes no shellPath: name a terminal profile (terminalProfiles)",
+                    ));
+                }
+                crate::profiles::from_json(json)?
+            },
             timeout: json["timeoutMs"]
                 .as_f64()
                 .map(|ms| Duration::from_secs_f64(ms / 1000.0)),
@@ -362,20 +368,13 @@ pub fn run(
     if control.aborted.load(Ordering::SeqCst) {
         return Err(Failure::new("aborted", "aborted"));
     }
-    // A string runs through the profile's shell or the default one (in its arguments, on stdin for legacy WSL bash, in
-    // an environment variable for bash on Windows, or as cmd's verbatim command line); argv runs directly.
+    // A string runs through the profile's shell or the default one (in its arguments, in an environment variable for
+    // bash on Windows, or as cmd's verbatim command line); argv runs directly.
     let shell = match (&request.command, &request.argv) {
-        (Some(command), _) => match (&request.profile, &request.shell_path) {
-            (Some(_), Some(_)) => {
-                return Err(Failure::new(
-                    "EINVAL",
-                    "exec takes shellPath or profile, not both",
-                ));
-            }
-            (Some(profile), None) => crate::profiles::command(profile, command)?,
-            (None, Some(shell_path)) => sys::shell_config(shell_path, command)?,
+        (Some(command), _) => match &request.profile {
+            Some(profile) => crate::profiles::command(profile, command)?,
             // The machine's shell for commands, as the profiles' quick phase chose it.
-            (None, None) => crate::profiles::command(&crate::profiles::execution(), command)?,
+            None => crate::profiles::command(&crate::profiles::execution(), command)?,
         },
         (None, Some(argv)) => match argv.split_first() {
             Some((first, rest)) => sys::ShellConfig {
@@ -403,11 +402,10 @@ pub fn run(
             ),
         ));
     }
-    let (stdin_command, env_command, verbatim) = match transport {
-        sys::CommandTransport::Argv => (None, None, None),
-        sys::CommandTransport::Stdin(command) => (Some(command), None, None),
-        sys::CommandTransport::Env(command) => (None, Some(command), None),
-        sys::CommandTransport::Verbatim(line) => (None, None, Some(line)),
+    let (env_command, verbatim) = match transport {
+        sys::CommandTransport::Argv => (None, None),
+        sys::CommandTransport::Env(command) => (Some(command), None),
+        sys::CommandTransport::Verbatim(line) => (None, Some(line)),
     };
     let with_command;
     let env = if env_command.is_none() && defaults.is_empty() {
@@ -434,19 +432,8 @@ pub fn run(
         inherit_env: request.inherit_env,
         verbatim: verbatim.as_deref(),
     };
-    let stdin = if stdin_command.is_some() {
-        Input::Pipe
-    } else {
-        Input::Null
-    };
-    let (mut child, group) = sys::spawn(&program, &args, &launch, stdin)
+    let (mut child, group) = sys::spawn(&program, &args, &launch, Input::Null)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
-    if let (Some(command), Some(stdin)) = (stdin_command, child.stdin.take()) {
-        // Written whole before the command's output is read, as before; closing stdin ends the command's input.
-        if let Ok(mut stdin) = sys::PipeWriter::new(stdin) {
-            stdin.write_all(command.as_bytes(), &AtomicBool::new(false));
-        }
-    }
     let registered = register(groups, group);
     let deadline = request.timeout.map(|timeout| Instant::now() + timeout);
     let stop = Arc::new(AtomicBool::new(false));
@@ -670,7 +657,6 @@ mod tests {
             cwd: cwd.into(),
             env: Map::new(),
             inherit_env: true,
-            shell_path: None,
             profile: None,
             timeout,
             spill: None,

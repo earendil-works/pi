@@ -128,7 +128,8 @@ describe("the list", () => {
 			};
 			const orphan = await openTerminal(connection, {
 				cwd: w.dir,
-				argv: ["/bin/sh"],
+				// `sh`: the default shell where `SHELL` names it.
+				env: { SHELL: "/bin/sh" },
 				cols: 80,
 				rows: 24,
 				keep: { scope: scopeOf(w.pi), tag },
