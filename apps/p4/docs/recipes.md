@@ -3132,11 +3132,14 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
   for one opening a popup of its own (`aria-haspopup`).
 - In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
 - `TitleBarTitle { title, subtitle?, icon? }` names the screen in the bar after the items: a heading, the icon before
-  it, the title on the bar's text baseline (centred on the bar as the host's controls are, whatever the subtitle), the
-  subtitle under it in Elanor's smallest UI type and the secondary colour, within the bar; any content. It
-  takes only the room the items leave, never making one fold: as that room shrinks it truncates, drops its icon below 8rem, and goes below 4rem (the title's own width, a container query: the bar's room, not the viewport's). The latest mounted shows; with none the bar has no title. Give one only where nothing else on
-  screen names what shows: the coding app's rail selects the session or the focus, so it gives a title only while the
-  rail is out of view (a phone, a collapsed sidebar: `plugins/coding/screen-title.tsx`).
+  it, the title on the bar's text baseline, the subtitle under it in Elanor's smallest UI type and the secondary
+  colour; any content. Only a browser's shared row lifts the title if needed to fit the subtitle within the bar. It
+  takes only the room the items leave, never making one fold. In a separate desktop or phone bar it truncates,
+  drops its icon below 8rem and disappears below 4rem (the title's own width, not the viewport's). In a shared row
+  it takes its content's width up to eight large control heights (20rem) and truncates without either cutoff.
+  The latest mounted title shows; with none the bar has no title. Give one only where nothing else on screen names
+  what shows: the coding app's rail selects the session or the focus, so it gives a title only while the rail is out
+  of view (a phone, a collapsed sidebar: `plugins/coding/screen-title.tsx`).
 - The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone) and, while their rail
   is out of view, the screen's title.
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
@@ -3144,7 +3147,8 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 - An app sharing the window's top row (`appView`'s `chrome: "shared"`, [`apps.md`](apps.md) "The chrome around an
   app") may draw a control of its shell in the row itself, not as an item: place it in the row's free space, which
   `useTitleRow()` gives (`free()`, the spans left by the host's controls and the chrome's slots; `watch(changed)`; `null`
-  on a phone), and make it a region while it is mounted, `useTitleRowRegion(element)`, so what else is drawn in the row
+  under a separate bar, including on phones and in the macOS and Windows apps). Make the control a region while it
+  is mounted, `useTitleRowRegion(element)`, so what else is drawn in the row
   (a session's tabs) keeps out of it. Mark it `--app-region: no-drag` where it isn't a button or link itself: the row
   around it drags the window.
 

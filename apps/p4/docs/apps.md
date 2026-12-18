@@ -50,10 +50,10 @@ the app says, live; unmounted, the app's choice is forgotten. While the page's f
 anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot
 alone, its parent the chrome around it.
 
-An app whose top belongs in the window's top row (the coding app: a session's tabs there) registers with
-`chrome: "shared"`: on a desktop, while its view has not failed, the bar draws no row of its own and lays its items over
-the app's top at the row's end, and the app draws the row, keeping its controls in the row's free space
-(`useTitleRow`, "The chrome around an app"). On a phone the bar is as for any app. ⌘K and the page's other commands
+An app can ask to share the window's top row (the coding app: a session's tabs there) with `chrome: "shared"`.
+On desktop web and in the Radius shell, while the view has not failed, the bar lays its items over the app's top at
+the row's end. The app draws the row, keeping its controls in the row's free space (`useTitleRow`, "The chrome around
+an app"). On phones and in the macOS and Windows apps the bar stays above the app. ⌘K and the page's other commands
 stay on.
 
 An install's default home app (`DefaultApp`) that isn't registered (its plugin removed) is passed over: home
@@ -192,8 +192,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view and its piece in the app's piece (`~side/<part>/…`,
-  `~thing/<thing>/…`). In the coding app's own session screen, on a desktop, the grid's top bands of tabs go up into the
-  window's top row, all of them or none (`PaneLayout`'s `titleRow`); a session frame another app places never does.
+  `~thing/<thing>/…`). In the coding app's own session screen the grid's top bands of tabs can go up into a shared
+  row, all of them or none (`PaneLayout`'s `titleRow`); a session frame another app places never does.
   On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
   Chat stays pinned as the open views scroll; "+" and Layers offer the same choices as on desktop, each in its own
   bottom sheet, only while it has something to offer. The area hands the grid its whole stored tree (a view whose
@@ -250,30 +250,36 @@ app's sidebar and screens; home's `Container`). A view and an app whose view fai
 `appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
 
-`appView`'s `chrome: "shared"` gives the app the window's top row on a desktop, while its view has not failed. The row
-is the host's titlebar area where it has a height (52 px in the macOS app, 48 px in the Windows app and the Radius
-shell), else the chrome's own bar row at the area's top, the bar's usual height (a browser; macOS full screen with an
-opaque bar). The app's main area starts at the row's top; the bar lies over it across the area's span with no canvas,
-hairline or drag region of its own, and only its slots take presses, packed at the row's right end: the page's items
+`appView`'s `chrome: "shared"` requests the window's top row. In the macOS and Windows apps the host bridge asks
+for a separate bar (`HostNeedsSeparateBar`), even in full screen. The title when the rail is collapsed stays in the
+bar beside the window controls. The rail, pane splits and tabs start below it, with no extra spacer.
+
+On desktop web and in the Radius shell a working view gets the shared row. It is as tall as a large control in a
+browser (40 px by default, leaving 4 px above the tabs). In the shell it uses the titlebar area's height (48 px),
+or the bar's usual height if the shell reports zero. The app's main area starts at the row's top. The bar lies
+over it across the area's span with no canvas, hairline or drag region of its own. Only its slots take presses,
+packed at the row's right end: the page's items
 (`TitleBarItem`), its title (`TitleBarTitle`, as wide as its words up to a bound) and the chrome's statuses and
 account. What is taken in the row is the union of its regions: the host's (everything outside the area's span), the
 chrome's slots, and a control the app's shell puts in the row (`useTitleRowRegion(element)`); the row's free space is
 the row less its regions, and the app reads it with `useTitleRow()` (`/v1/web/chrome`; `null` where no app shares the
 row). The app draws the row's background, keeps its controls in the free space and marks where the window drags
 (`--app-region`); the row's height is `--title-row-block-size`, which the frame sets on its root in this form only, so
-a fallback in each read gives the look below a bar, on a phone and for a failed view ([page.md "Phone and
+a fallback in each read gives the look below a separate bar ([page.md "Phone and
 desktop"](page.md#phone-and-desktop), "The row an app shares"). Three kinds of app: one that fills its view with one
 component (a game) gets nothing new and keeps `useChrome(visible)`; one of components and a pane composition (the
 coding app: the rail and a session's grid) and one of a composition alone decide what lies under the row. The coding
 app shares the row: a session's top bands of tabs go up into it while the row's free space over the grid is at least
-200 px, all of them or none (`PaneLayout`'s `titleRow`), and drag the window from their empty parts; the rail's part
-of the row is empty and drags the window. Every other screen starts with the same empty, draggable space
-(`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted
-views have the app's inset below it (`Inset`); Start and Inbox keep their own spacing (`BelowTitleRow`), as do a
-session loading, refused or failed and Pi refused or failed at home. While the app's root is unknown (Pi loading at
-home) it draws nothing. The main area still scrolls in this form, from the row's top: an app
-sharing the row keeps its content from scrolling under the host's controls and the bar's items by filling the main area
-and scrolling its own parts (the coding app: the rail, each screen, each pane).
+200 px, all of them or none (`PaneLayout`'s `titleRow`), and drag the window from their empty parts. In a browser the
+rail and its resize grip start at the top if the row is free across the rail's width (`useTitleRow`). The rail's
+first row then sits 6 px from the top by default, centred on the tabs. Otherwise, and always in the Radius shell,
+they leave the shared row empty. Every other screen starts with that empty
+space (`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted views have the app's inset below it (`Inset`);
+Start and Inbox keep their own spacing (`BelowTitleRow`), as do a session loading, refused or failed and Pi refused
+or failed at home. While the app's root is unknown (Pi loading at home) it draws nothing. The main area still scrolls
+in this form, from the row's top: an app sharing the row keeps its content from scrolling under the host's controls
+and the bar's items by filling the main area and scrolling its own parts (the coding app: the rail, each screen,
+each pane).
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests).
 

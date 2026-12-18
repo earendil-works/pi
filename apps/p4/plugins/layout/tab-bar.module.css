@@ -1,8 +1,8 @@
 /* A group's band of tabs, as a code editor's tabs look: flat, square, edge to edge. The band is a step off the content
-   (Elanor's `surface`), a hairline at its foot parting it from the pane. Each tab has a grey hairline at its end,
-   including the last tab before the band's controls. The tab in use takes the content's fill (`canvas`), covering
-   the foot's hairline. Only in the focused group (`data-focused`) does it have a selected-blue top
-   hairline and its title and icon at full strength: one group at a time reads as where keys go. Other tabs are quiet
+   (Elanor's `surface`), a hairline at its foot parting it from the pane. Each tab has grey hairlines along its top
+   and end, including the last tab before the band's controls. The tab in use takes the content's fill (`canvas`),
+   covering the foot's hairline. Only in the focused group (`data-focused`) does its top line turn selected blue
+   and its title and icon take full strength: one group at a time reads as where keys go. Other tabs are quiet
    until hovered. Where a pointer hovers, a tab's dot (its pane new to the person) and its × share one place: the ×
    shows on the tab in use without a dot and on hover or focus, the dot in its place otherwise. The host's end (a "+")
    right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging. Elanor has only
@@ -13,7 +13,7 @@
 	/* A large control's height less an x-small padding. */
 	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 	--tab-line: var(--semantic-dimension-border-width-default);
-	/* The band's foot hairline. */
+	/* The band's foot and the tabs' muted edges. */
 	--tab-edge: var(--semantic-color-border-secondary);
 
 	background: var(--semantic-color-background-surface);
@@ -31,7 +31,7 @@
    row over its group, its background from the row's top to its foot hairline on the row's bottom edge, which is the
    composition's top (the composition starts at the row's bottom; `--title-row-block-size`, the chrome's). Its tabs and
    controls keep their own height and shape and stand at its bottom: its top padding is the rest of the row, its own
-   background empty, so its content box is a band's as anywhere and its controls centre on its tabs. They keep inside
+   background empty. The controls centre on the tabs except for the browser's ⋯ (below). They keep inside
    the row's free span over its group, however narrow (its tabs scroll down to none in sight, its controls give way,
    below): the layout writes the padding from the group's edges to that span (`--band-clear-left`,
    `--band-clear-right`; physical sides, as the host's area is the window's). The window drags from the band's empty
@@ -45,26 +45,6 @@
 	padding-block-start: max(0px, var(--title-row-block-size, 0px) - var(--tab-height));
 	padding-left: var(--band-clear-left, 0px);
 	padding-right: var(--band-clear-right, 0px);
-}
-
-/* Up, the band is a container (its content box is the free span over its group): the tabs give way first, scrolling
-   down to none in sight; only where the span is narrower than the controls themselves (the host's "+", "+n" and ⋯:
-   about 8rem) do they give way too, cut at the span's edge, never reaching under what the row's regions hold. */
-[data-title-row="up"] .band[data-top-band] {
-	container: top-band / inline-size;
-}
-
-@container top-band (width < 8rem) {
-	.band > :is(.end, .more, .menu) {
-		flex-shrink: 1;
-		min-inline-size: 0;
-		overflow: clip;
-	}
-
-	/* The tabs still first: their share of the shrinking outweighs the controls' many times. */
-	.band > .tabs {
-		flex-shrink: 1000;
-	}
 }
 
 .band::after {
@@ -118,7 +98,8 @@
 	--fade-end: var(--semantic-dimension-size-large);
 }
 
-.scroller[data-cut] {
+/* Don't fade the keyboard focus ring when the browser scrolls a tab to the very edge. */
+.scroller[data-cut]:not(:focus-within) {
 	mask-image: linear-gradient(
 		to right,
 		transparent,
@@ -162,8 +143,9 @@
 	background: var(--semantic-color-background-canvas);
 }
 
-/* One line per boundary: the group divider marks the start, and each tab marks only its end. */
+/* The group divider marks the start, so adjacent tabs share a single vertical line. */
 .tab::before {
+	border-block-start: var(--tab-line) solid var(--tab-edge);
 	border-inline-end: var(--tab-line) solid var(--tab-edge);
 	content: "";
 	inset: 0;
@@ -176,7 +158,7 @@
 }
 
 :where(.band[data-focused]) .tab[data-active]::before {
-	border-block-start: var(--tab-line) solid var(--semantic-color-background-fill-selected);
+	border-block-start-color: var(--semantic-color-background-fill-selected);
 }
 
 /* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. The first tab's content
@@ -207,7 +189,7 @@
 
 /* The ring goes round the whole tab, its × too, inside it (the scroller would clip one drawn outside) and inside the
    frame of the tab in use, which is painted over the tab's own outline. */
-.tabButton:focus-visible {
+.tab:has(> .tabButton:focus-visible) > .tabButton {
 	outline: none;
 }
 
@@ -337,16 +319,55 @@
 	margin-inline: var(--semantic-dimension-space-padding-x-small);
 }
 
-/* For a person who asks for more contrast, the foot's hairline takes the strength of a boundary that must be seen. */
+/* The host can add more than one control, and the count in +n grows. Let their actual widths decide when they
+   have to shrink, with the tabs yielding first. Keep the compact +n button's extra hit height. */
+[data-title-row="up"] .band[data-top-band] > .tabs {
+	flex-shrink: 1000;
+}
+
+[data-title-row="up"] .band[data-top-band] > :is(.end, .more, .menu) {
+	flex-shrink: 1;
+	min-inline-size: 0;
+	overflow-x: clip;
+}
+
+/* Flex can't shrink margins or button padding. These four spaces must fit even in a zero-width free span. */
+[data-title-row="up"] .band[data-top-band] > .end {
+	margin-inline-start: min(25%, var(--semantic-dimension-space-padding-x-small));
+	/* Unlike clip, hidden lets the browser scroll a second button into view on keyboard focus. */
+	overflow: hidden;
+}
+
+[data-title-row="up"] .band[data-top-band] > .more {
+	padding-inline-start: min(25%, var(--semantic-dimension-space-control-padding-inline-x-small));
+}
+
+[data-title-row="up"] .band[data-top-band] > .menu {
+	/* Balance the band's top padding so ⋯ centres on the account in a browser. A shell supplies a
+	   height (even zero) and keeps ⋯ centred on the tabs. */
+	--host-menu-margin: calc(0 * var(--titlebar-area-height));
+	margin-block-end: var(--host-menu-margin, var(--semantic-dimension-space-padding-x-small));
+	margin-inline: min(25%, var(--semantic-dimension-space-padding-x-small));
+}
+
+/* A host button's halo would be clipped at the edges of the shrinking end slot. */
+[data-title-row="up"] .band[data-top-band] > .end :focus-visible {
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+/* For a person who asks for more contrast, strengthen the hairlines. */
 @media (prefers-contrast: more) {
 	.band {
 		--tab-edge: var(--semantic-color-border-primary);
 	}
 }
 
-/* Forced colours drop the fills: use the system's text colour for the unfocused group's active tab edges and the dot,
-   and its selection colour for the focused group's frame. */
+/* Forced colours drop the fills, so keep the top line only on the tab in use. */
 @media (forced-colors: active) {
+	.tab:not([data-active])::before {
+		border-block-start: 0;
+	}
+
 	.tab[data-active]::before,
 	.unseen {
 		forced-color-adjust: none;
@@ -357,8 +378,7 @@
 	}
 
 	.band:not([data-focused]) .tab[data-active]::before {
-		border-block-start: var(--tab-line) solid CanvasText;
-		border-inline-end-color: CanvasText;
+		border-color: CanvasText;
 	}
 
 	.band[data-focused] .tab[data-active]::before {

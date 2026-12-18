@@ -3,9 +3,9 @@
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. The bar holds the chrome's
 // statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
 // An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
-// inset by the main area's padding. An app sharing the window's top row (`chrome: "shared"`) gets it on a desktop: the
-// bar takes the row's form, the chrome's items over the app's top at the row's end and no row of its own, and the frame
-// gives what is drawn in the row its free space (`TitleRow`, `useTitleRow`). The page's
+// inset by the main area's padding. On desktop web and in the Radius shell an app can share the window's top row
+// (`chrome: "shared"`): the bar lays its items over the app's top at the row's end, and the frame gives the app the
+// row's free space (`TitleRow`, `useTitleRow`). Native windows keep a separate bar even in full screen. The page's
 // holds (`pageHold`) render here, outside every view, for the page's life, inside the title bar's state and after the
 // chrome: a hold's `TitleBarItem` shows in the bar on every page, after the app's and the screen's items in tree order,
 // so it folds into ⋯ before them. The modal route the address names (`ModalRouteHost`) is drawn over whatever the frame
@@ -34,6 +34,7 @@ import {
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ChromeChoice } from "./chrome-choice.ts";
 import { PageCommands } from "./commands.tsx";
+import { HostNeedsSeparateBar } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { type MainShows, useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
@@ -76,6 +77,7 @@ function Chrome() {
 	const chip = usePluginsChip();
 	const route = useRoute();
 	const components = useRegistry(Components);
+	const separateBar = useRegistry(HostNeedsSeparateBar);
 	const main = useRef<HTMLElement>(null);
 	// The entry scroll's leave (`useEntryScroll`), run as the main area's element goes: before the views in it are taken
 	// apart, a portal's too.
@@ -116,7 +118,7 @@ function Chrome() {
 	const inset = failed || page.kind !== "app";
 	const bar: BarForm = narrow
 		? "phone"
-		: page.kind === "app" && page.app.chrome === "shared" && !failed
+		: page.kind === "app" && page.app.chrome === "shared" && !failed && !separateBar
 			? "row"
 			: "desktop";
 	const row = useSharedRow(bar === "row");

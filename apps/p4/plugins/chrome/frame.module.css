@@ -19,7 +19,8 @@
  * buttons, before the Windows caption buttons. Both apps leave a gap between their controls and the area, so the bar
  * adds no padding inside it, only its own at the window's edges (`max()`). The window drags from the bar's empty parts
  * (`--app-region: drag`, the host bridge's stand-in for CSS `app-region`). A whole-page view's area starts at the
- * area's top too. In a browser the properties are absent: the bar is the top navigation's own height, full width.
+ * area's top too. In a browser the properties are absent: the bar is full width and, unless it shares the row,
+ * the top navigation's own height.
  *
  * The bar is the window's one title bar, over every app too. An app's main area has no padding: an app draws the whole
  * main area its own way and insets what it draws itself (the coding app's sidebar and screens, the home app's
@@ -27,15 +28,14 @@
  * a hairline at its foot, as Elanor's top navigation: the lines below the bar (the rail's edge, the dividers between
  * panes) start from it.
  *
- * An app sharing the window's top row (`chrome: "shared"`, on a desktop, its view not failed: `data-bar="row"`) gets the
- * row: the bar draws no row of its own, no canvas and no hairline, and does not drag the window; it lies over the app's
+ * An app sharing the window's top row (`data-bar="row"` on desktop web or in the Radius shell) gets the row:
+ * the bar draws no row of its own, no canvas and no hairline, and does not drag the window; it lies over the app's
  * top across the titlebar area's span (the window's in a browser), its slots alone at the row's right end taking
- * presses (title-bar.module.css), and the main area starts at the row's top. The row is the titlebar area where it has
- * a height (an app's window), else the chrome's own bar row at the area's top (a browser; macOS full screen with an
- * opaque bar): the frame publishes its height, `--title-row-block-size`, in this form only (absent otherwise, so each
- * reader's fallback gives the look below a bar). The app draws the row's background and its own drag zones; where its
- * controls may go, the row's free space, is the chrome's `TitleRow` (title-row.ts): the bar's box less the regions
- * taken in it (the chrome's slots among them). */
+ * presses (title-bar.module.css), and the main area starts at the row's top. In a browser the row is as tall as a
+ * large control; in the shell it follows the titlebar area (below). The frame publishes its height,
+ * `--title-row-block-size`, in this form only (absent otherwise, so each reader's fallback gives the look below a
+ * bar). The app draws the row's background and its own drag zones; where its controls may go, the row's free space,
+ * is the chrome's `TitleRow` (title-row.ts): the bar's box less the regions taken in it (the chrome's slots among them). */
 
 /* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; p4 runs from 102); as a
  * length for the main area's padding (below), `vh` there. */
@@ -51,18 +51,13 @@
 	}
 }
 
-/* The row an app shares (see the file's head): the titlebar area's height where it has one, else the bar's usual
- * height (the top navigation's, at least the touch target below). The clamp picks the second where the area has no
- * height: `1px - height` is positive only there, and a large factor makes it reach the bar's height. */
+/* Only a browser lacks the host's height: a large control (40 px) leaves 4 px above the tabs. An explicit zero
+ * from a shell still gets the usual bar: only then is `1px - height` positive and the clamp reaches its limit. */
 .frame[data-bar="row"] {
+	--row-height: var(--titlebar-area-height, var(--semantic-dimension-size-large));
 	--title-row-block-size: max(
-		var(--titlebar-area-height, 0px),
-		clamp(
-			0px,
-			(1px - var(--titlebar-area-height, 0px)) *
-			1000,
-			max(var(--semantic-dimension-size-top-navigation), 44px)
-		)
+		var(--row-height),
+		clamp(0px, (1px - var(--row-height)) * 1000, max(var(--semantic-dimension-size-top-navigation), 44px))
 	);
 }
 

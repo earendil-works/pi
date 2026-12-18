@@ -3,8 +3,8 @@
 // is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and
 // panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
 // (`add-view.tsx`) and a button bringing back one of the session's things there (`recall-things.tsx`); in the coding
-// app's own session screen it draws in the window's title row (`titleRow`). On a phone one view shows at a time under
-// the session's strip (`session-strip.tsx`), with the same two choices. A side entry
+// app's own session screen the grid can use the title row when the chrome shares it. On a phone one view shows at a
+// time under the session's strip (`session-strip.tsx`), with the same two choices. A side entry
 // renders over its piece; a thing is shown where it lives where the reader is let in there, else seen from the session
 // (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view, else its Settings face), "Not
 // available" (naming nothing) while the reader may not see it. A view's title is its entry's name for it from what the
@@ -48,8 +48,8 @@ import { useThingPlace } from "./thing-place.ts";
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
  * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things` its
- * recall buttons offer, and `transcript` the transcript with its composer. `titleRow` is set where the grid draws in
- * the window's title row (the coding app's own session screen).
+ * recall buttons offer, and `transcript` the transcript with its composer. `titleRow` asks to use the shared row;
+ * in native windows the grid stays below the bar.
  */
 export const SessionArea = memo(function SessionArea({
 	session,

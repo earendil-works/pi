@@ -1,8 +1,8 @@
 // The chrome's side of the row an app shares (`TitleRow`, title-row.ts): the bar, which in its row form spans the
 // titlebar area's part of the row (the window's whole width in a browser), and the regions taken in it. The row's free
 // space is measured when asked, never kept: the bar's box less each region's, the bar's own gap around each. Its
-// readers hear of a change by the boxes' sizes (one observer for the bar and every region) and of a region that came
-// or went; a region that only moves, its size kept, is read anew at the next change.
+// readers hear when the host moves the titlebar area, a box resizes or a region comes or goes. A region that moves
+// on its own without resizing is read anew at the next change.
 
 import { useLayoutEffect, useState } from "react";
 import type { RowSpan, TitleRow } from "./title-row.ts";
@@ -66,13 +66,28 @@ export class SharedRow implements TitleRow {
 		};
 	}
 
-	/** Watches the bar's and the regions' sizes; the answer stops. */
+	/** Watches the host's titlebar origin and the bar's and regions' sizes; the answer stops both watches. */
 	start(): () => void {
 		const observer = new ResizeObserver(() => this.#changed());
 		if (this.#bar !== null) observer.observe(this.#bar);
 		for (const region of this.#regions) observer.observe(region);
 		this.#observer = observer;
+		// The host can move the whole bar without resizing a box. Read only the bridge's inline origin
+		// before asking watchers to measure: other root style changes need no extra layout.
+		const root = document.documentElement;
+		let x = root.style.getPropertyValue("--titlebar-area-x");
+		let y = root.style.getPropertyValue("--titlebar-area-y");
+		const origin = new MutationObserver(() => {
+			const nextX = root.style.getPropertyValue("--titlebar-area-x");
+			const nextY = root.style.getPropertyValue("--titlebar-area-y");
+			if (nextX === x && nextY === y) return;
+			x = nextX;
+			y = nextY;
+			this.#changed();
+		});
+		origin.observe(root, { attributeFilter: ["style"] });
 		return () => {
+			origin.disconnect();
 			observer.disconnect();
 			if (this.#observer === observer) this.#observer = undefined;
 		};

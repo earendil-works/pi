@@ -5,8 +5,8 @@
  * itself) truncating. In the row's form (an app sharing the window's top row) the slots and the title sit at the row's
  * right end whatever the writing direction, the title as wide as its words up to a bound, the rest of the row the
  * app's.
- * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
- * type, at both widths. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
+ * The title: the icon, the title in a heading's type, the subtitle under it in a smaller type, at both widths.
+ * Where the bar sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;
@@ -105,11 +105,7 @@
 	container-type: normal;
 }
 
-/*
- * The title's block, a grid on the bar's height: the title's line in the middle row, centred on the bar whatever the
- * subtitle, so the title's baseline is the bar's text baseline (below); the subtitle in the row under it, never moving
- * the title. The icon before the title, the subtitle under the title's text.
- */
+/* Equal space above and below centres the title and its icon on the bar. The subtitle sits below the title's text. */
 .titleBlock {
 	display: grid;
 	flex: 1 1 auto;
@@ -118,11 +114,17 @@
 	min-inline-size: 0;
 }
 
+/* In a browser's shorter shared row, let the subtitle take the space it needs from above the title. In a host's
+ * window keep the two tracks equal: any supplied height (even 0px) gives a zero minimum. Without it the variable
+ * is unset and the subtitle's intrinsic height sets the minimum. */
+.bar[data-top-bar="row"] .titleBlock {
+	--host-subtitle-min: calc(0 * var(--titlebar-area-height));
+	grid-template-rows: minmax(0, 1fr) auto minmax(var(--host-subtitle-min, min-content), 1fr);
+}
+
 /*
- * The title's line: one line of the bar's own text (`ui-primary`, the type of the chrome's items and the account),
- * centred on the bar as the host's controls are on its titlebar area. A zero-width strut in that type gives the line
- * its baseline, and the title sits on it: the title's baseline is the bar's whatever the heading's size, and the line's
- * height is the strut's, so a larger heading never moves it.
+ * The title's line: one line of the bar's own text (`ui-primary`, the type of the chrome's items and the account).
+ * A zero-width strut in that type gives the line its baseline and height, so a larger heading never moves it.
  */
 .titleLine {
 	display: flex;
@@ -173,8 +175,7 @@
 
 /*
  * The subtitle: Elanor's smallest UI type in the secondary colour, one line under the title's text, truncated. It starts
- * at the title line's descent, not under its leading (the strut's half-leading taken back), so in the bar's least
- * height (48 px) it still fits below the title.
+ * at the title line's descent, not under its leading (the strut's half-leading taken back).
  */
 .subtitle {
 	display: flex;

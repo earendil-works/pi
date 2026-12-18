@@ -17,7 +17,7 @@ export type RowSpan = { readonly left: number; readonly right: number };
 export type TitleRow = {
 	/** The row's free spans now, left to right: the titlebar area's span (a browser's: the window's) less every region. */
 	readonly free: () => readonly RowSpan[];
-	/** Calls `changed` when the row or a region resizes, or a region comes or goes; the answer stops it. */
+	/** Calls `changed` when the host moves the row, a box resizes or a region comes or goes; the answer stops it. */
 	readonly watch: (changed: () => void) => () => void;
 	/** Takes `element`'s box out of the row's free space; the answer gives it back. */
 	readonly take: (element: HTMLElement) => () => void;

@@ -62,10 +62,10 @@ export type AppView<R = undefined> = (
 	/**
 	 * Who decides whether the chrome (the title bar with the statuses and the account) shows with the app, and how:
 	 * `"app"`, the app, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, the chrome hidden until its first
-	 * call (a reader the app keeps in never sees it flash). `"shared"`: on a desktop, while the app's view has not
-	 * failed, the app shares the window's top row with the bar: the chrome draws no row of its own, only its items at the
-	 * row's end, and the app draws the row, its controls in the row's free space (`useTitleRow`, `/v1/web/chrome`); on a
-	 * phone the bar as always. Left out, the chrome shows above the app as always.
+	 * call (a reader the app keeps in never sees it flash). `"shared"`: asks to share the window's top row on desktop.
+	 * Where the chrome grants it, the app draws the row, its controls in the row's free space (`useTitleRow`,
+	 * `/v1/web/chrome`), the chrome's items at the row's end. On phones, in native windows and if the view failed,
+	 * the bar stays above the app, as when the option is left out.
 	 */
 	readonly chrome?: "app" | "shared";
 };
@@ -97,8 +97,8 @@ export type RegisteredApps = {
 };
 
 /** Every app (see `RegisteredApps`). */
-// 2: `chrome` (it was `frame`).
-export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 2 });
+// 2: `chrome` (it was `frame`). 3: `chrome` can also be "shared".
+export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 3 });
 
 /** Registers an app. */
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {

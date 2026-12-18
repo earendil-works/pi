@@ -96,7 +96,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | layout | the pane grid: splits, tabs, chips on a phone | |
 | chrome | the page's frame: title bar, statuses, account | shell |
 | title bar | the window's one top row, the chrome's: beside an app window's controls, the statuses and the account at its end, the page's items and title where it gives any (`TitleBarItem`, `TitleBarTitle`) | top bar, header, toolbar |
-| title row (the window's) | the window's top row an app shares with the chrome (`appView`'s `chrome: "shared"`, on a desktop): the titlebar area where it has a height, else the bar's own row; the bar lies over the app's top in it (`useTitleRow`; not a screen's own title row, the kit's `TitleRow` component) | shared bar, titlebar |
+| title row (the window's) | the window's top row an app shares with the chrome (`appView`'s `chrome: "shared"`, on desktop web and in the Radius shell); the bar lies over the app's top in it (`useTitleRow`; not a screen's own title row, the kit's `TitleRow` component) | shared bar, titlebar |
 | region (of the title row) | what is taken in the title row: the host's controls (everything outside the titlebar area), the chrome's slots, a control an app's shell puts there (`useTitleRowRegion`); the row less its regions is its free space | reserved area, inset |
 | up, down (a pane grid's tabs) | where a grid drawing in the title row (`titleRow`) puts the bands of its top groups: in the row, or each in its group below the row; one decision for the whole grid | in, below |
 | ⋯ (the bar's) | where the title bar folds the items that don't fit: a popover on a desktop, a sheet on a phone | overflow menu, more, drawer |
