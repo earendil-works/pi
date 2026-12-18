@@ -29,6 +29,8 @@ struct PiPage: View {
 	private let pi: Pi.ID
 	/// The route the window last showed of the Pi: loaded once signed in, and the one the page shows as it goes.
 	@Binding private var route: String?
+	/// A link's route the page was made for (PiWindow.swift): loaded once signed in, in place of `route`.
+	private let linkedRoute: String?
 	/// Made once for the page, in its task: a value made in `init` would be made again with each new `PiPage`.
 	@State private var model: PiWindowModel?
 	/// What starts this Mac's Pis (the app gives it), if anything.
@@ -45,11 +47,12 @@ struct PiPage: View {
 	/// menu).
 	private let windowPage: WindowPage
 
-	/// The page of the Pi `pi` names, at `route`, the route the window last showed of it, which it tells as it goes,
-	/// telling `windowPage` its model.
-	init(pi: Pi.ID, route: Binding<String?>, windowPage: WindowPage) {
+	/// The page of the Pi `pi` names, at `linkedRoute` (a link's) if given, else at `route`, the route the window last
+	/// showed of it, which it tells as it goes, telling `windowPage` its model.
+	init(pi: Pi.ID, route: Binding<String?>, linkedRoute: String? = nil, windowPage: WindowPage) {
 		self.pi = pi
 		_route = route
+		self.linkedRoute = linkedRoute
 		self.windowPage = windowPage
 	}
 
@@ -83,9 +86,9 @@ struct PiPage: View {
 				self.model
 				?? PiWindowModel(
 					route: directory?.pi(pi)?.routes.first ?? pi.presumedRoute(),
-					shown: route, localPi: started, refreshPis: refreshPis, downloads: downloads)
+					shown: linkedRoute ?? route, localPi: started, refreshPis: refreshPis, downloads: downloads)
 			self.model = model
-			windowPage.model = model
+			windowPage.show(model, of: pi)
 			// The window's model, its page with it, lives as long as the run: a page switched away from goes once its
 			// requests end.
 			await model.pageModel.run()
@@ -94,8 +97,7 @@ struct PiPage: View {
 		.onDisappear {
 			route = model?.pageModel.shownRoute ?? route
 			model?.detach()
-			// The page of the Pi switched to may have told the window its own already.
-			if windowPage.model === model { windowPage.model = nil }
+			windowPage.went(model)
 		}
 		.frame(minWidth: 480, minHeight: 360)
 	}

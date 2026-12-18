@@ -4,7 +4,8 @@
 // (the Dock's menu: SwiftUI's WindowGroup documentation, "If a window with a binding to the same value … already
 // appears … the system brings the existing window to the front"), else a new one. From the menu bar item, the app may
 // be in the background, with no Dock icon: it tells the app's background (Background.swift) first, which brings the
-// Dock icon back and the app forward (a click in the menu bar does not activate the app).
+// Dock icon back and the app forward (a click in the menu bar does not activate the app). A link (LinkOpener.swift)
+// opens a fresh page of its Pi at its route: the app's open windows carry the route to the window (OpenWindows.swift).
 
 import SwiftUI
 
@@ -26,11 +27,14 @@ public struct OpenPiAction {
 	/// anyway (a window's, the menu bar's menus, the Dock's menu).
 	var background: Background? = nil
 
-	/// Opens the Pi `pi` in `placement`.
+	/// Opens the Pi `pi` in `placement`, at `route` when given (a link's): a new window loads it first, one already
+	/// showing that Pi makes its page anew there.
 	@MainActor
-	public func callAsFunction(_ pi: Pi.ID, _ placement: Placement = .newWindow) {
+	public func callAsFunction(_ pi: Pi.ID, _ placement: Placement = .newWindow, route: String? = nil) {
 		background?.windowOpening()
-		openWindow(value: windows.window(for: pi, placement))
+		let value = windows.window(for: pi, placement)
+		if let route { windows.link(of: value.window).ask(LinkedPage(pi: pi, route: route)) }
+		openWindow(value: value)
 	}
 }
 

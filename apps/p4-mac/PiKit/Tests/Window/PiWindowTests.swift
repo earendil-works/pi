@@ -5,7 +5,12 @@
 // route the window last showed of that Pi, also after the page left the Pi's documents; the app's open windows hold the
 // window's value while it is open, its new Pi once it switched, and none once it closed; a window on the Radius
 // identity of a Pi This Mac lists, which the account lists as its own, takes the local identity and reaches it through
-// its socket.
+// its socket, a switch to a Pi whose local identity the directory finds at once carrying no route of the Pi before but
+// the one the window remembers of the local identity; a link's route asked of a window before it opens is the first its
+// page loads, also once the window took its Pi's local identity late, one asked of a window whose page is shown makes
+// its page anew, the route the first the new page loads (its fragment kept), the page before freed, switching back to
+// that Pi later loading the route the window last showed, not the link's, and one for a Pi the window switched away
+// from before taking it is dropped, loaded by neither Pi.
 
 import AppKit
 import Foundation
@@ -62,25 +67,28 @@ extension OnScreen {
 		private static let twosRadius = Pi.ID.radius(
 			gateway: "https://radius.pi.dev", organization: "org", server: twosServer)
 
+		/// The Pi `two` as the account lists it among its own.
+		private static let twosOwn = Pi(
+			id: twosRadius, name: "two", state: .stopped, routes: [twosRadius.presumedRoute()])
+
 		/// A window on `pi`, by default `one` (the Pi `one` of a directory that also lists `two`, which registered with
-		/// Radius as `twosServer`, and an account that lists it as its own) until `body` returns.
+		/// Radius as `twosServer`, and `account`, by default an account that lists it as its own), asked by a link to
+		/// show `linked` if given, until `body` returns.
 		///
 		/// `body` gets the window, the scene's value and the app's open windows. Then the window closes, its page goes
 		/// and both data stores are removed.
 		private func showing(
-			_ one: TestPi, _ two: TestPi, on pi: Pi.ID = .local(name: "one"),
-			_ body: (NSWindow, Scene, OpenWindows) async throws -> Void
+			_ one: TestPi, _ two: TestPi, on pi: Pi.ID = .local(name: "one"), linked: String? = nil,
+			account: StandInSource? = nil, _ body: (NSWindow, Scene, OpenWindows) async throws -> Void
 		) async throws {
 			_ = NSApplication.shared
 			var listedTwo = listed("two", two)
 			listedTwo.radiusServer = Self.twosServer
-			let account = StandInSource(
-				.loaded([
-					Pi(id: Self.twosRadius, name: "two", state: .stopped, routes: [Self.twosRadius.presumedRoute()])
-				]))
+			let account = account ?? StandInSource(.loaded([Self.twosOwn]))
 			let directory = PiDirectory(sources: [StandInSource(.loaded([listed("one", one), listedTwo])), account])
 			let windows = OpenWindows()
 			let scene = Scene(PiWindow.Value(pi: pi))
+			if let linked { windows.link(of: scene.value.window).ask(LinkedPage(pi: pi, route: linked)) }
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 800, height: 500),
 				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
@@ -211,6 +219,148 @@ extension OnScreen {
 				try await until("its value rewritten") { scene.value.pi == .local(name: "two") }
 				_ = try await page(of: two, in: window)
 				try await until("the open windows hold the local one") { open.values == [scene.value] }
+			}
+		}
+
+		@Test func aSwitchToAPiWhoseLocalIdentityIsFoundAtOnceCarriesNoRouteOfThePiBefore() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			let account = StandInSource(.loading)
+			try await showing(one, two, linked: "/w/one", account: account) { window, scene, _ in
+				try await until("the link's page loaded") {
+					guard let page = window.contentView?.anyWebView else { return false }
+					return page.backForwardList.currentItem?.url.path == "/w/one" && !page.isLoading
+				}
+				// The switch and the directory finding the local identity, both before SwiftUI updates: the window's
+				// model is still `one`'s as it takes the local identity.
+				scene.value.pi = Self.twosRadius
+				account.listing = .loaded([Self.twosOwn])
+				try await until("its value rewritten") { scene.value.pi == .local(name: "two") }
+				try await until("the other Pi asked") { two.pages.contains { $0 != TestPi.signedIn } }
+				#expect(two.pages.first { $0 != TestPi.signedIn } == "/", "its root, not the Pi before's route")
+			}
+		}
+
+		@Test func aSwitchToAPiWhoseLocalIdentityIsFoundAtOnceLoadsTheRouteTheWindowRemembersForTheLocalIdentity()
+			async throws
+		{
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			let account = StandInSource(.loading)
+			try await showing(one, two, account: account) { window, scene, _ in
+				_ = try await page(of: one, in: window)
+				scene.value.pi = .local(name: "two")
+				let other = try await page(of: two, in: window)
+				_ = try await other.evaluateJavaScript("history.pushState(null, '', '/w/two'); true;")
+				try await until("the page's address moved") { other.url?.path == "/w/two" }
+				scene.value.pi = .local(name: "one")
+				_ = try await page(of: one, in: window)
+				scene.value.pi = Self.twosRadius
+				account.listing = .loaded([Self.twosOwn])
+				try await until("the route it showed of the local Pi loaded again") {
+					guard let url = window.contentView?.anyWebView?.backForwardList.currentItem?.url else {
+						return false
+					}
+					return url.port == two.port && url.path == "/w/two"
+				}
+			}
+		}
+
+		@Test func aWindowTakingItsPisLocalIdentityLateCarriesTheLinksRouteToItsNewPage() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			// The account lists `two` as its own only once the window took the link's route on its Radius identity.
+			let account = StandInSource(.loading)
+			try await showing(one, two, on: Self.twosRadius, linked: "/w/linked", account: account) {
+				window, scene, open in
+				try await until("the route taken") {
+					open.link(of: scene.value.window).waiting == nil && window.contentView?.anyWebView != nil
+				}
+				#expect(scene.value.pi == Self.twosRadius)
+				account.listing = .loaded([Self.twosOwn])
+				try await until("its value rewritten") { scene.value.pi == .local(name: "two") }
+				try await until("the route loaded on the local Pi") { two.pages.contains("/w/linked") }
+				#expect(!two.pages.contains("/"), "never the root")
+			}
+		}
+
+		@Test func aLinksRouteAskedBeforeTheWindowOpensIsTheFirstItsPageLoads() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			try await showing(one, two, linked: "/w/linked?tab=2") { _, scene, open in
+				try await until("the route loaded") { one.pages.contains("/w/linked?tab=2") }
+				#expect(one.pages.filter { $0 != TestPi.signedIn } == ["/w/linked?tab=2"], "never the root first")
+				#expect(open.link(of: scene.value.window).waiting == nil, "taken")
+			}
+		}
+
+		@Test func aLinksRouteAskedOfAWindowShowingThePageMakesItsPageAnewLoadingTheRouteFirst() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			try await showing(one, two) { window, scene, open in
+				weak var before = try await page(of: one, in: window)
+				let loaded = one.pages.count
+				open.link(of: scene.value.window).ask(LinkedPage(pi: scene.value.pi, route: "/w/linked?x#top"))
+				try await until("a new page at the route") {
+					guard let page = window.contentView?.anyWebView, page !== before else { return false }
+					return page.url?.path == "/w/linked" && !page.isLoading
+				}
+				// The page before tells its route as it goes; the new page loads the link's, handed to it.
+				#expect(one.pages.dropFirst(loaded).filter { $0 != TestPi.signedIn } == ["/w/linked?x"])
+				#expect(window.contentView?.anyWebView?.url?.fragment() == "top")
+				try await until("the page before freed") { before == nil }
+			}
+		}
+
+		@Test func switchingBackToAPiALinkMadeAPageOfLoadsTheRouteTheWindowLastShowedNotTheLinks() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			try await showing(one, two) { window, scene, open in
+				_ = try await page(of: one, in: window)
+				open.link(of: scene.value.window).ask(LinkedPage(pi: scene.value.pi, route: "/w/linked"))
+				// Loaded: `url` names a load's destination before it committed.
+				try await until("the link's page loaded") {
+					guard let page = window.contentView?.anyWebView else { return false }
+					return page.backForwardList.currentItem?.url.path == "/w/linked" && !page.isLoading
+				}
+				let linked = try #require(window.contentView?.anyWebView)
+				_ = try await linked.evaluateJavaScript("history.pushState(null, '', '/w/moved'); true;")
+				try await until("the page's address moved") { linked.url?.path == "/w/moved" }
+				scene.value.pi = .local(name: "two")
+				_ = try await page(of: two, in: window)
+				scene.value.pi = .local(name: "one")
+				try await until("the route it showed loaded again") {
+					window.contentView?.anyWebView?.backForwardList.currentItem?.url.path == "/w/moved"
+				}
+				#expect(one.pages.filter { $0 == "/w/linked" }.count == 1, "the link's route loaded once")
+			}
+		}
+
+		@Test func aLinksRouteIsDroppedByAWindowThatSwitchedToAnotherPiBeforeTakingIt() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			try await showing(one, two) { window, scene, open in
+				_ = try await page(of: one, in: window)
+				// The link asks the window showing `one`; the person switches it to `two` before it takes the route.
+				open.link(of: scene.value.window).ask(LinkedPage(pi: scene.value.pi, route: "/w/linked"))
+				scene.value.pi = .local(name: "two")
+				_ = try await page(of: two, in: window)
+				#expect(open.link(of: scene.value.window).waiting == nil, "dropped")
+				#expect(!two.pages.contains("/w/linked") && !one.pages.contains("/w/linked"))
 			}
 		}
 

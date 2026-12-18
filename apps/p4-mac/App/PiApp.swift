@@ -7,6 +7,8 @@
 // windows; a launch at login closes it (the background, PiKit's Background.swift); the app starts the Pis left switched
 // on (PiAppDelegate.swift), lists this Mac's Pis (PiDirectory.swift), and updates itself through Sparkle when its build
 // has a feed (PiKit's Updater.swift). The pages' downloads go into one list for every window (PiKit's Downloads.swift).
+// A link opened in the app (a deep link of its URL scheme naming a Pi's id and a route, App/Info.plist) goes to the
+// delegate's link opener (PiKit's LinkOpener.swift), which opens its Pi's window, or nothing.
 
 import AppKit
 import PiKit
@@ -39,6 +41,10 @@ struct PiApp: App {
 			PiWindow.Value(pi: .defaultPi)
 		}
 		.defaultSize(width: 1100, height: 720)
+		// No window takes a URL the app is opened with, nor opens for one (SwiftUI's default): the delegate's
+		// `application(_:open:)` gets it, and a link opens its Pi's window only once it resolved (PiKit's
+		// LinkOpener.swift).
+		.handlesExternalEvents(matching: [])
 		.windowToolbarStyle(.unified)
 		// The menu bar item's way to open windows, handed over once, before the launch ends.
 		.onChange(of: true, initial: true) { delegate.windowOpener.openWindow = openWindow }

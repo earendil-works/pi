@@ -15,11 +15,14 @@
 // nothing, in the background as with another Pi's window in front, and leaves the menu open; closing the last window
 // while a Pi runs leaves the app running in the menu bar with no Dock icon, and a pick there brings it back into the
 // Dock with its menus; unless the person stopped it, the app asks first whether to keep the Pi servers running, and
-// Stop quits, the answer kept with "Don't ask again". The tests launch the app with the question stopped
-// (`-askToKeepPiRunning NO`, in the arguments domain, as a person's answer would be in the user defaults), but for the
-// one that answers it; none answers Keep Running, which registers the app as a login item. Each puts back the dev app's
-// user defaults its runs write (`Support/KeptDefaults.swift`). Run with `xcodebuild test -testPlan UITests` or ⌘U
-// (README "Test": it takes the screen; the Mac must be unlocked and in automation mode).
+// Stop quits, the answer kept with "Don't ask again". A deep link naming a Pi id no relay knows (the default Pi, asked,
+// claims none), opened with Finder in front, opens no window: with one open (Pi stays in front), with none (the app in
+// the background: Pi steps back, Finder in front again) and launching the app (it runs on with no window, Finder in
+// front). The tests launch the app with the question stopped (`-askToKeepPiRunning NO`, in the arguments domain, as a
+// person's answer would be in the user defaults), but for the one that answers it; none answers Keep Running, which
+// registers the app as a login item. Each puts back the dev app's user defaults its runs write
+// (`Support/KeptDefaults.swift`). Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the
+// screen; the Mac must be unlocked and in automation mode).
 
 import AppKit
 import XCTest
@@ -220,6 +223,108 @@ final class PiUITests: XCTestCase {
 				window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
 			XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
 		}
+	}
+
+	/// The app under test's bundle, beside the tests' runner.
+	private static var bundle: URL {
+		Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "Pi Roam.app")
+	}
+
+	/// Opens a deep link naming a Pi id no relay knows with the app under test, with `configuration`: of the built
+	/// app's scheme, its bundle identifier.
+	///
+	/// The id is no UUID, so Radius's relay passes it on also signed out, as the tests' default Pi is (a UUID it
+	/// answers `signedOut`: seen).
+	///
+	/// By its bundle: by the scheme alone (`XCUIApplication.open`), Launch Services started another instance of the
+	/// app, in the person's home (measured).
+	private func openDeepLink(_ configuration: NSWorkspace.OpenConfiguration = NSWorkspace.OpenConfiguration()) throws {
+		let scheme = try XCTUnwrap(Bundle(url: Self.bundle)?.bundleIdentifier, "the built app's bundle identifier")
+		let deepLink = try XCTUnwrap(URL(string: "\(scheme)://open/no-such-pi/w/abc?app=x"))
+		NSWorkspace.shared.open([deepLink], withApplicationAt: Self.bundle, configuration: configuration)
+	}
+
+	/// Waits until the app has one window, `what` saying why: a count read once may miss the window for a moment, as
+	/// the accessibility tree is read again (seen: 0 with the window on screen).
+	private func oneWindow(_ what: String) {
+		wait(until: what) { [app] in app!.windows.count == 1 }
+	}
+
+	/// An expectation that Finder becomes the active app, as NSWorkspace tells it (XCUIApplication's state calls
+	/// Finder in the foreground whenever it runs: seen).
+	private func finderComesForward() -> XCTestExpectation {
+		expectation(
+			forNotification: NSWorkspace.didActivateApplicationNotification, object: nil,
+			notificationCenter: NSWorkspace.shared.notificationCenter
+		) { notification in
+			let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+			return app?.bundleIdentifier == "com.apple.finder"
+		}
+	}
+
+	/// Makes Finder the active app, as a browser would be as its link opens in Pi: XCUIAutomation's activation, which
+	/// returns once Finder is in front (no notification comes when it is already, as once Pi's last window closed).
+	private func bringFinderForward() {
+		XCUIApplication(bundleIdentifier: "com.apple.finder").activate()
+	}
+
+	/// Opens a link of no Pi with `configuration` (a launch's) and waits until Pi came forward for it (macOS
+	/// activates the app a URL opens with).
+	private func openLinkOfNoPi(_ configuration: NSWorkspace.OpenConfiguration = NSWorkspace.OpenConfiguration())
+		throws
+	{
+		let bundle = Self.bundle.resolvingSymlinksInPath()
+		let piCameForward = expectation(
+			forNotification: NSWorkspace.didActivateApplicationNotification, object: nil,
+			notificationCenter: NSWorkspace.shared.notificationCenter
+		) { notification in
+			let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+			return app?.bundleURL?.resolvingSymlinksInPath() == bundle
+		}
+		try openDeepLink(configuration)
+		wait(for: [piCameForward], timeout: 30)
+	}
+
+	func testALinkOfNoPiWithAWindowOpenOpensNoWindowAndPiStaysInFront() throws {
+		// Measured on macOS 27.2.1: a plain `WindowGroup` opens a window per URL; with
+		// `handlesExternalEvents(matching: [])` none opens, and the delegate gets the URL.
+		pageShown()
+		bringFinderForward()
+		let stepsBack = finderComesForward()
+		stepsBack.isInverted = true
+		try openLinkOfNoPi()
+		// For as long as the link takes to open nothing (a link of no Pi: at once) and more.
+		wait(for: [stepsBack], timeout: 5)
+		oneWindow("no second window")
+	}
+
+	func testALinkOfNoPiWithNoWindowOpensNoneAndLeavesTheAppBeforeInFront() throws {
+		// This class's Pis run, the question stopped with no answer kept (`launch()`): the app stays, without its Dock
+		// icon.
+		pageShown()
+		window.buttons[XCUIIdentifierCloseWindow].click()
+		wait(until: "no window") { [app] in app!.windows.count == 0 }
+		wait(until: "out of the Dock") { [self] in running?.activationPolicy == .accessory }
+		bringFinderForward()
+		let stepsBack = finderComesForward()
+		try openLinkOfNoPi()
+		wait(for: [stepsBack], timeout: 30)
+		XCTAssertEqual(app.windows.count, 0, "no window made for it")
+	}
+
+	func testALaunchByALinkOfNoPiOpensNoWindowAndLeavesTheAppBeforeInFront() throws {
+		app.terminate()
+		bringFinderForward()
+		let configuration = NSWorkspace.OpenConfiguration()
+		configuration.environment = ["CFFIXED_USER_HOME": root.path]
+		configuration.arguments = ["-ApplePersistenceIgnoreState", "YES", "-askToKeepPiRunning", "NO"]
+		let stepsBack = finderComesForward()
+		try openLinkOfNoPi(configuration)
+		wait(for: [stepsBack], timeout: 30)
+		// By its bundle, not its bundle id: an installed copy of the dev app may run beside it.
+		app = XCUIApplication(url: Self.bundle)
+		XCTAssertNotEqual(app.state, .notRunning, "running")
+		XCTAssertEqual(app.windows.count, 0, "no window made for it")
 	}
 
 	func testWithThePageFocusedTheMenusKeysReachTheMenusCommandNOpensAWindowCommandQQuits() throws {

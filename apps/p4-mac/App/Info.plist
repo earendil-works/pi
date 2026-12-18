@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The keys of the app's Info.plist the build cannot generate, merged with the generated ones (Config/App.xcconfig):
-     Sparkle's and the app's own. The feed and the key come from App.xcconfig's PI_FEED_URL and
+     Sparkle's, the URL scheme and the app's own. The feed and the key come from App.xcconfig's PI_FEED_URL and
      PI_SPARKLE_PUBLIC_KEY, empty unless the build is given them (scripts/build-app.sh); with no feed the app has no
      updater (Updater.swift). -->
 <plist version="1.0">
@@ -27,6 +27,22 @@
 	<!-- System audio's usage string, a key Xcode has no INFOPLIST_KEY_ setting for (the others are in App.xcconfig). -->
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>A program run by your Pi's agents wants to record your system's audio. Pi Roam does not record audio itself.</string>
+	<!-- The app's URL scheme, its bundle identifier: the deep link `<bundle id>://open/<pi id>/<route>` opens the
+	     Pi's page in the app (PiKit's DeepLink.swift, LinkOpener.swift). Xcode has no INFOPLIST_KEY_ setting for
+	     it. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			</array>
+		</dict>
+	</array>
 	<!-- The checkout a Debug build runs p4 from, to list this Mac's Pis (Config/App.xcconfig's PI_CHECKOUT); empty in
 	     a Release build. -->
 	<key>PiCheckout</key>

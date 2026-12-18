@@ -19,12 +19,16 @@
 // runs first). AppKit's moments that the background decides go to it: the launch, the last window closed, a reopen; the
 // person's Quit comes to it from the menus. The default Pi's coming up (attached or started) has the Radius account
 // read its status, so the menu bar item's menu has it before any menu opens.
+//
+// It holds the link opener (LinkOpener.swift), to which it hands the URLs the app is opened with
+// (`application(_:open:)`): the window group takes none (App/PiApp.swift), so a link opens its Pi's window or nothing.
+// A launch by a link is a launch like any other where SwiftUI opens no window (measured).
 
 import AppKit
 import SwiftUI
 
 /// The app's delegate: the move to Applications, the starts of this Mac's Pis, the directory of Pis, the updater, the
-/// downloads, the background and the Radius account, for the app's life.
+/// downloads, the background, the Radius account and the link opener, for the app's life.
 @MainActor
 public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	/// The starts of this Mac's Pis, each shared by the windows showing its Pi.
@@ -32,7 +36,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	/// The Pis the app knows.
 	public let directory: PiDirectory
 	/// The app's open windows, by their values.
-	public let windows = OpenWindows()
+	public let windows: OpenWindows
 	/// The pages' downloads, one list for every window.
 	public let downloads = Downloads()
 	/// The move to Applications, which the windows' covers say.
@@ -49,10 +53,12 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	private var accountSource: (any PiSource)?
 	/// The menu bar item, made as the app finished launching.
 	private var menuBarItem: MenuBarItem?
+	/// Opens the Pis' pages the app's deep links name: each its Pi's window, or nothing.
+	private let linkOpener: LinkOpener
 
 	/// The delegate of the app: the starts of its Pis, its directory of This Mac's Pis and the default Pi's Radius
-	/// account's, its move to Applications, its updater, its background and its Radius account, of the main bundle; the
-	/// starts and This Mac's p4 share one copy of the runtime.
+	/// account's, its move to Applications, its updater, its background, its Radius account and its link opener (the
+	/// bundle identifier the scheme), of the main bundle; the starts and This Mac's p4 share one copy of the runtime.
 	public override convenience init() {
 		let copies = RuntimeCopies.forApp()
 		let payload = RuntimeCopies.payload(in: .main)
@@ -61,20 +67,26 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 		let radius = RadiusSource(defaultPi: localPis.defaultPi.channel)
 		let opener = WindowOpener()
 		let directory = PiDirectory(sources: [thisMac, radius], localPis: localPis)
+		let background = Background(actions: .app(directory: directory, localPis: localPis))
+		let windows = OpenWindows()
+		// The app's URL scheme is its bundle identifier (App/Info.plist).
+		let linkOpener = LinkOpener(
+			defaultPi: localPis.defaultPi, directory: directory, scheme: Bundle.main.bundleIdentifier ?? "",
+			actions: .app(windowOpener: opener, windows: windows, background: background))
 		self.init(
 			localPis: localPis, directory: directory, appMove: AppMove(), updater: Updater(bundle: .main),
-			background: Background(actions: .app(directory: directory, localPis: localPis)),
+			background: background,
 			radiusAccount: RadiusAccountSignIn(
 				channel: localPis.defaultPi.channel, confirmSignOut: SignOutAlert.confirm),
-			windowOpener: opener)
+			windowOpener: opener, windows: windows, linkOpener: linkOpener)
 		accountSource = radius
 	}
 
 	/// The delegate running the launch with `localPis`, `directory`, `appMove`, `updater`, `background`,
-	/// `radiusAccount` and `windowOpener`.
+	/// `radiusAccount`, `windowOpener`, `windows` and `linkOpener`.
 	init(
 		localPis: LocalPis, directory: PiDirectory, appMove: AppMove, updater: Updater?, background: Background,
-		radiusAccount: RadiusAccountSignIn, windowOpener: WindowOpener
+		radiusAccount: RadiusAccountSignIn, windowOpener: WindowOpener, windows: OpenWindows, linkOpener: LinkOpener
 	) {
 		self.localPis = localPis
 		self.directory = directory
@@ -83,6 +95,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 		self.background = background
 		self.radiusAccount = radiusAccount
 		self.windowOpener = windowOpener
+		self.windows = windows
+		self.linkOpener = linkOpener
 		super.init()
 		// Followed for the app's life.
 		_ = localPis.follow { [radiusAccount] pi, state in
@@ -128,6 +142,12 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 		let event = NSAppleEventManager.shared().currentAppleEvent
 		return event?.eventID == kAEOpenApplication
 			&& event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+	}
+
+	/// The app was asked to open `urls`: the link opener's, as SwiftUI gives none of them to a window
+	/// (`handlesExternalEvents(matching: [])`, App/PiApp.swift).
+	public func application(_ application: NSApplication, open urls: [URL]) {
+		linkOpener.receive(urls)
 	}
 
 	/// The last window closed: whether the app quits now, as the background says.

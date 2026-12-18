@@ -1,6 +1,7 @@
 // The background's actions (Background.swift) as the tests give them: each recorded by name, the question answered as
 // the test says, the login item a stand-in (no test registers the app as a login item); the app's delegate made with
-// them (PiAppDelegateTests, BackgroundTests); and user defaults of a test's own (ThisMacSourceTests too).
+// them (PiAppDelegateTests, BackgroundTests), its link opener taking the tests' deep links with stand-in actions
+// (StandInLinkActions.swift); and user defaults of a test's own (ThisMacSourceTests too).
 
 import AppKit
 import Foundation
@@ -94,15 +95,19 @@ extension PiAppDelegate {
 	/// A delegate of the starts, directory, move and updater given, its background running stand-in actions.
 	///
 	/// The background runs the actions of `background` and keeps its choices in `defaults`; the Radius account asks the
-	/// default Pi's channel, and is never asked to sign out.
+	/// default Pi's channel, and is never asked to sign out; the link opener takes the tests' deep links
+	/// (`StandInLinkActions.scheme`).
 	static func standIn(
 		localPis: LocalPis, directory: PiDirectory, appMove: AppMove, updater: Updater?,
 		background: StandInBackground = StandInBackground(), defaults: UserDefaults
 	) -> PiAppDelegate {
-		PiAppDelegate(
-			localPis: localPis, directory: directory, appMove: appMove, updater: updater,
-			background: Background(actions: background.actions, defaults: defaults),
+		let background = Background(actions: background.actions, defaults: defaults)
+		return PiAppDelegate(
+			localPis: localPis, directory: directory, appMove: appMove, updater: updater, background: background,
 			radiusAccount: RadiusAccountSignIn(channel: localPis.defaultPi.channel, confirmSignOut: { _ in }),
-			windowOpener: WindowOpener())
+			windowOpener: WindowOpener(), windows: OpenWindows(),
+			linkOpener: LinkOpener(
+				defaultPi: localPis.defaultPi, directory: directory, scheme: StandInLinkActions.scheme,
+				actions: StandInLinkActions().actions))
 	}
 }

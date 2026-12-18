@@ -610,6 +610,102 @@ Each window shows one Pi and can be switched to another in place:
   Pi's cover says where the app's start of it is, and so does a named Pi's once a start of it was asked; before, a
   stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --pi dev`, and Copy).
 
+## Links
+
+A shared Pi's page opens in the browser; the person may choose to open it in the app instead, through a deep link
+naming the Pi's id and the page's route. The app is a host: it never resolves the id, it asks the default Pi which Pi
+the id names and opens a fresh page of that Pi at the route (design:
+https://radius.earendil.com/artifact/01ma7cvk06epqb5yvrparh4jsq). A link either opens its Pi or nothing happens
+(owner).
+
+- **What the person sees**: a link that names a Pi brings forward the window already showing that Pi, its page made
+  anew at the link's route, or opens a new window at it. Anything else opens no window and shows nothing (no alert, no
+  notice), as the link stays open in the browser's tab: Apple's HIG ("Alerts", "Best practices") asks to use alerts
+  sparingly and to avoid ones that only inform, and macOS brings the app forward before it sees the URL (Apple's
+  "Defining a custom URL scheme for your app": "the system launches your app, if necessary, and brings it to the
+  foreground"). With none of the app's windows on screen the app steps back (`NSApp.hide`: macOS activates the app
+  before it, the browser); with one on screen, Pi stays in front. What happened is logged (`pis`, "link: ").
+- **The costs accepted** (owner): a link to a Pi a window shows reloads that window's page, as a switch to another Pi
+  makes a page anew, so the page's unsaved state (a draft not sent, a scroll position) is lost; the app opens a Pi on
+  the default Pi's answer with no check of its own, so a link to a p2 Pi opens a window that cannot show its page; with
+  Pi's windows on screen, a link that opens nothing leaves Pi in front, not the browser; a launch by a link that opens
+  nothing leaves the app running with no window, in the Dock (a click there opens the default window, SwiftUI's own
+  reopen).
+- **The scheme** is the app's bundle identifier (`com.earendil.pi.dev`), declared in `App/Info.plist`'s
+  `CFBundleURLTypes` as `$(PRODUCT_BUNDLE_IDENTIFIER)` (role Editor; Xcode has no `INFOPLIST_KEY_` setting for it).
+  `sign-app.sh` checks the bundle id and Sparkle's keys only, so the key passes it as it is.
+- **The offer** (planned, not built yet): "Open in Pi" beside a shared Pi's link, made by the Radius shell or by the
+  radius plugin's page; either may offer the release's scheme and the dev build's.
+- **The deep link**, the one URL form: `<bundle id>://open/<pi id>/<route>?<query>#<fragment>` (`DeepLink.swift`).
+  For example `com.earendil.pi.dev://open/01a27dfb-bc79-7167-abde-65baaf6a6e4f/at/w/ws?app=pi.coding.app` names the
+  Pi `01a27dfb-…` (a Radius server id) and the route `/at/w/ws?app=pi.coding.app`; `…://open/<id>` alone is the route
+  `/`, `…://open/<id>?app=x` the route `/?app=x`; a fragment is the route's. It names the Pi by its id, not by a link
+  to it (owner): the offer knows the Pi's id, while an address for it is a relay's own (a tunnel's host, which another
+  relay or a later address replaces), so the app reads no link and the default Pi needs no relay's address book to
+  answer. Read as a trust boundary, since any page or app may open it, its components as written (encoded): the scheme
+  the bundle id (in any case), the host `open`, no user and no port (the path right after the host, also no empty or
+  overflowing port), the first path segment the Pi's id (letters, digits, `.`, `_`, `-`, 1 to 128 characters, so
+  nothing percent-encoded), the rest of the path with the query and the fragment the route, as written, the whole URL
+  at most 8192 characters. The route must be a page's, its path's segments decoded as the default Pi's router decodes
+  them (`%2e` is `.`, `%5Fp4` is `_p4`): none starting `//`, no segment that does not decode (`%FF`) or decodes to a
+  `/`, `\` or NUL (which the router refuses), no `.` or `..` segment, and no first segment `_pi-roam` or `_p4` (p4's
+  own); the query and the fragment are the page's. The default Pi refuses the same, and the app checks them at its own
+  boundary. Anything else opens nothing.
+- **How it comes**: to the app's delegate, not to a window. SwiftUI routes an external URL only to a scene's window
+  and makes one when none takes it, which a link that opens nothing must not; so the window group takes no external
+  event (`handlesExternalEvents(matching: [])`, `App/PiApp.swift`), and the delegate's `application(_:open:)` (the
+  app's `@NSApplicationDelegateAdaptor`, for the app-level events SwiftUI does not cover) hands the URLs to the link
+  opener (`LinkOpener.swift`). It opens a Pi through SwiftUI's `openWindow`, as the menu bar item does
+  (`OpenPiAction`, `existingOrNew`, the background told first: back into the Dock and forward).
+- **When**: one queue, an `AsyncStream` of the URLs that one task drains, so links are handled one at a time in arrival
+  order and the latest wins; a link that failed once a later one had come is superseded and leaves the rest to that
+  one. A burst of links costs one wake-up per link. Each link waits on state the app has, never on a timer
+  (Observation's `Observations` over the models): the launch's end (the directory's table leaves `waiting` exactly
+  then), before which nothing acts, a URL that is no deep link neither; while the app's start of the default Pi checks,
+  copies, warms or starts (`LocalPiState`), the link waits; then the default Pi is asked on its socket, whatever the
+  start's end (`pi-look-up` with `{"pi": <the id>, "route": <the route>}` on its command channel, `PiLookUp.swift`,
+  as `radius-open` is run): one started in Terminal meanwhile answers, and the app never starts it for a link.
+- **The answers** (wire input; what each means: `apps/p4/docs/radius-sharing.md`, "Which Pi a link opens"): `pi`
+  (Radius listed that Pi for the account just now; the answer names the Pi only) opens that Pi at once at the link's
+  route, by the identity the Radius source lists (`Pi.ID.radius`), or the Pi of This Mac that registered as it where
+  the directory knows it so; a Pi that does not answer, its window says so (its cover). Every other answer
+  (`notClaimed`, also for a route that is no page's, another relay's, `unreachable`, `signedOut`), a default Pi that
+  does not run, still starts or has no such command, and an answer the app cannot read open nothing: their reason
+  (`LinkFailure.swift`, with the relay that answered or why the answer is unreadable) is logged, in one place.
+- **The route to the window**: `openWindow` takes only the window's value, a stored format (state restoration keeps
+  it), which a route should not enter: it would come back at every relaunch. So the link's page, its Pi and its
+  route, waits in the app's open windows under the window's id (`OpenWindows.link(of:)`, a `WindowLink` only that
+  window observes, gone with a window that closed first), and the window takes it once (`PiWindow.swift`), only while
+  it shows that Pi (or the local identity the Pi's Radius identity resolves to): one for a Pi the window switched away
+  from before taking it is dropped. A page not made yet loads the route first; a page there is made anew at it, as for
+  a switch to another Pi, the route handed to the new page as it is made (its identity: the Pi and the link's page),
+  never read from the window's remembered routes, which the page before writes as it goes. Switching back to that Pi
+  later loads the route the window last showed of it, not the link's. A window that then takes the same Pi's local
+  identity (the directory found it late) carries the route its page shows, else the one it remembers, to the page it
+  makes anew.
+- **Never** does a link start, stop, sign in or sign out anything by itself: it opens a window or nothing.
+
+Measured on macOS 27.2.1 (a spike, then the UI tests): a plain `WindowGroup` opens a new window for every URL, also
+with one open. With `handlesExternalEvents(matching: [])` on it, a URL with a window open opens no second window, with
+none open makes none, and a launch by a URL opens none; the delegate gets each URL, at a launch before
+`applicationDidFinishLaunching`. An accessory app activated for a URL became a regular one (its Dock icon shown).
+
+Tested in PiKit: the deep link's form and its route checks (`DeepLinkTests`), the request and the answer's reading
+(`PiLookUpTests`), the flow over a stand-in default Pi with the app's side recorded (`LinkOpenerTests`: nothing acts
+before the launch's end, a resolved link opens its page at its route, every other opens nothing for its reason, a burst
+in arrival order, the superseded ones so said, an opener no one holds gone, each wait driven by the state it waits for),
+the link's page waiting for its window and taken only for its Pi (`OpenWindowsTests`), and in a real window
+(`PiWindowTests`), a new one loading the route first, one showing the page making it anew at the route (the route loaded
+first, the page before freed), switching back later loading the route last shown, one switched away before taking it
+dropping it, one taking its Pi's local identity late carrying the route. In the UI tests, a deep link of the built app's
+scheme naming a Pi id no relay knows, opened with Finder in front: with a window open it opens none and Pi stays in
+front; with none, and launching the app, it opens none and Pi steps back, Finder in front again, the launched app
+running on (`testALinkOfNoPi…`, `testALaunchByALinkOfNoPi…`); a link that resolves needs a Pi of a Radius account, which
+the UI tests' p4 has not. They open the URL with the app under test's bundle (`NSWorkspace.open(_:withApplicationAt:)`):
+by the scheme alone (`XCUIApplication.open`), Launch Services started a second instance of the app, in the person's home
+(measured); the launch's test then finds the app by its bundle (`XCUIApplication(url:)`), as an installed copy of the
+dev app may run beside it with the same bundle id.
+
 ## The menu bar item
 
 AppKit's status item and its menu (`MenuBarItem.swift`, ERNDL-1220), laid out as the Wi-Fi menu (owner, 2026-12-18),
@@ -893,6 +989,7 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
   window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures
   (a pinch, a rotation, a swipe), which AppKit makes for no window of the app's choosing.
+- A link received while the app moves itself to Applications is lost with the relaunch.
 
 ## How it is built
 
@@ -906,18 +1003,18 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`,
   `CommandChannel.swift`, `LocalSocket.swift`, `LocalPiState.swift`, `RadiusAccountSignInState.swift`,
   `BackgroundState.swift`, `LoginEnvironment.swift`, `Pi.swift`, `PiConnection.swift`, `PiDataStore.swift`,
-  `PiDirectoryState.swift`, `Quarantine.swift`, `RadiusCommands.swift`, `RadiusConnection.swift`, `Runtime.swift`,
-  `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or
-  Sparkle and stay nonisolated, a rule reviews hold. Two import no UI either but are `@MainActor`, the window's actor:
-  `PageModel.swift` (the window's table run over a `PageView`: what the window does, testable without WebKit) and
-  `SignInGroup.swift` (a Pi's windows signing in); their run's tasks call back into them, which a nonisolated class
-  could not. `PageHost.swift` is the WebKit side of the page (the `WebPage`, its navigations mapped to `PageModel`'s
-  events), and `PiWindowModel.swift` composes the two and follows the window. The window's states (`WindowState.swift`)
-  are ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app and checked against the
-  traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
-  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance cases from
-  `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its first
-  comment.
+  `PiDirectoryState.swift`, `Quarantine.swift`, `RadiusCommands.swift`, `RadiusConnection.swift`, `DeepLink.swift`,
+  `LinkFailure.swift`, `PiLookUp.swift`, `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`,
+  `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two import
+  no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table run over a `PageView`:
+  what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing in); their run's tasks
+  call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side of the page (the
+  `WebPage`, its navigations mapped to `PageModel`'s events), and `PiWindowModel.swift` composes the two and follows the
+  window. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's recovery,
+  shared with the Windows app and checked against the traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`;
+  the bridge's wire format is `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance
+  cases from `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its
+  first comment.
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog), the
   UI tests (`UITests/`) and the packaged app's tests (`AppTests/`). Swift Package Manager alone builds no app bundle
   and runs no UI tests. Its build settings are all in `Config/*.xcconfig`, its folders are synchronized with the disk,

@@ -185,7 +185,7 @@ extension CommandChannel {
 		case "pis": break
 		default: throw CommandChannelError.unexpected("radius-pis answered \(answer.kind)")
 		}
-		guard let gateway = answer.gateway, isGateway(gateway), let organization = answer.organization,
+		guard let gateway = answer.gateway, isRadiusGateway(gateway), let organization = answer.organization,
 			!organization.id.isEmpty, let pis = answer.pis
 		else { throw CommandChannelError.unexpected("radius-pis answered Pis without their account") }
 		var seen: Set<RadiusPiKey> = []
@@ -278,8 +278,8 @@ func isRadiusServerID(_ text: String) -> Bool {
 		&& groups.allSatisfy { $0.unicodeScalars.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) } }
 }
 
-/// Whether `text` is a gateway's address: http or https, with a host.
-private func isGateway(_ text: String) -> Bool {
+/// Whether `text` is a Radius gateway's address: http or https, with a host.
+func isRadiusGateway(_ text: String) -> Bool {
 	guard let url = URL(string: text), let host = url.host(), !host.isEmpty else { return false }
 	return url.scheme == "https" || url.scheme == "http"
 }
