@@ -53,7 +53,6 @@ import {
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
-	PreviewedThingOrder,
 	PrivateLeavingOrder,
 	type ShareBy,
 	type ShareRow,
@@ -68,9 +67,7 @@ import { type AgentsSource, agentsList, type PickerSource, pickerList } from "./
 import {
 	type InheritedSource,
 	type InviteAgentsSource,
-	type InvitePreviewSource,
 	inviteAgents,
-	invitePreview,
 	type PrivatePreviewSource,
 	privateLeaving,
 } from "./previews.ts";
@@ -647,7 +644,6 @@ export type ComputedSource =
 	| ({ readonly list: "agents" } & AgentsSource)
 	| ({ readonly list: "linkPeople" } & LinkPeopleSource)
 	| ({ readonly list: "personRoles"; readonly workspace: WorkspaceId } & PersonRolesSource)
-	| ({ readonly list: "invitePreview" } & InvitePreviewSource)
 	| ({ readonly list: "inviteAgents" } & InviteAgentsSource)
 	| ({ readonly list: "privateLeaving" } & PrivatePreviewSource);
 
@@ -730,8 +726,6 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 			return { ...base, order: LinkPersonOrder, compute: () => linkPeople(r, source), keyed: undefined };
 		case "personRoles":
 			return { ...base, order: PersonRoleRowOrder, compute: () => personRoles(r, source), keyed: undefined };
-		case "invitePreview":
-			return { ...base, order: PreviewedThingOrder, compute: () => invitePreview(r, source), keyed: undefined };
 		case "inviteAgents":
 			return { ...base, order: AgentsThingOrder, compute: () => inviteAgents(r, source), keyed: undefined };
 		case "privateLeaving":

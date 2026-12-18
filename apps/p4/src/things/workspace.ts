@@ -124,9 +124,8 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * `archiveWorkspace`, `removeWorkspace` and `moveWorkspace` (a workspace right below; what a move would take is
  * `MovePreview`'s); Rename `setName` and `setOpensWith` (the workspace itself), `renameThing` and `setView` (things
  * here); Hide `hideThing` and `setShowsThings`; Share the plugin roles offered here (`roles`) and the people calls
- * (`setRole`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to give a role is
- * `PickerList`'s, what a link would give `InvitePreview`'s); the internal tick `make` gives `makeThing` and
- * `makeWorkspace`.
+ * (`setRole`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to give
+ * a role is `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
 	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`. 4: the row facts leave `info` for `activity`. 5: the

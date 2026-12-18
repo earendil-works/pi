@@ -2439,14 +2439,6 @@ const SHARE: readonly Mutation[] = [
 		fails: "Editor at Team, Participant on the thing",
 	},
 	{
-		rule: "ERNDL-1503 step 3: the invite preview counts the rows of the group the link joins",
-		file: "src/things/access-rules.ts",
-		find: 'groups: link.group === undefined ? [] : [partyKey({ kind: "group", group: link.group })],',
-		replace: "groups: [],",
-		tests: ["test/things/list-objects.test.ts"],
-		fails: "the group's Admin row gives more than the link's Viewer",
-	},
-	{
 		rule: "ERNDL-1503 step 3: a party no page of here admits opens nothing",
 		file: "plugins/things/share-rows.tsx",
 		find: "const target = row.opens ? targetOf(row.party, workspace) : undefined;",
@@ -2485,22 +2477,6 @@ const SHARE: readonly Mutation[] = [
 		replace: "{false ? (",
 		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "shows the session privacy notice",
-	},
-	{
-		rule: "ERNDL-1503 step 3: a link to one thing with a group previews what the group gives elsewhere",
-		file: "src/things/access-rules.ts",
-		find: "const candidates = link.target !== undefined && link.group === undefined ? [link.target] : access.things.keys();",
-		replace: "const candidates = link.target !== undefined ? [link.target] : access.things.keys();",
-		tests: ["test/things/list-objects.test.ts"],
-		fails: "the preview names what the group gives on the other things",
-	},
-	{
-		rule: "ERNDL-1503 step 3: a link to one thing without a group is read by key",
-		file: "src/things/access-rules.ts",
-		find: "const candidates = link.target !== undefined && link.group === undefined ? [link.target] : access.things.keys();",
-		replace: "const candidates = access.things.keys();",
-		tests: ["test/things/list-objects.test.ts"],
-		fails: "no answer read for another thing",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a person seen through a group opens",
@@ -4772,14 +4748,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/things/list-objects.test.ts"],
 		fails: "Kim's Viewer comes from Pi; the owners' Admin rows pass",
-	},
-	{
-		rule: "an invite's preview shows nothing for a link its caller may not make (page audit)",
-		file: "src/things/previews.ts",
-		find: "\tif (permission !== undefined && !permission.allowed(r.rules)) return NOTHING;\n",
-		replace: "",
-		tests: ["test/things/list-objects.test.ts"],
-		fails: "no rows for a link its write would refuse",
 	},
 	{
 		rule: "a place's plugin roles are its things' kinds', here and from above (page audit)",

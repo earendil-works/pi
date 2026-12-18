@@ -385,15 +385,6 @@ export const ArchivedRow = obj({
 /** An archived workspace below (see `ArchivedRow`). */
 export type ArchivedRow = Static<typeof ArchivedRow>;
 
-/**
- * A thing as an invite's preview names it (target §10, `InvitePreview`): the thing, and the people ticks a newcomer
- * coming in by such a link would get on it (each with every tick it gives).
- */
-export const PreviewedThing = obj({ thing: ThingId, ticks: arr(str()) });
-
-/** A thing an invite's preview names (see `PreviewedThing`). */
-export type PreviewedThing = Static<typeof PreviewedThing>;
-
 /** A thing a place's own agents work on (target §10, `InviteAgents`): its id. */
 export const AgentsThing = obj({ thing: ThingId });
 
@@ -438,7 +429,6 @@ export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 /** The agents picker's order, paged: by `rank`, then `sort`, the party key breaking ties. */
 export const AgentPickRowOrder = ordered(AgentPickRow, { key: ["partyKey"], order: ["rank", "sort", "partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
-export const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
 export const AgentsThingOrder = ordered(AgentsThing, { key: ["thing"] });
 export const PrivateLeavingOrder = ordered(PrivateLeaving, { key: ["partyKey"] });
 export const LinkPersonOrder = ordered(LinkPerson, { key: ["person"] });
@@ -543,21 +533,6 @@ export const InviteLink = thingsPlugin.remote("invite-link", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { people: listOf(LinkPerson) },
-});
-
-/**
- * What a newcomer coming in by an invite link of `workspace` would get (target §10, Share's invite preview), for a Share
- * holder (Admin) there who may make such a link: to `thing` there (`""`: the workspace), giving `role`, joining `group`
- * (`""`: none); each thing the caller is let in on with the people ticks it would give, by the World's own rules and
- * the link's and the group's rows; whole and live. A link the caller may not make (no Admin on the thing, not the
- * group's manager, a group outside the place's subtree) previews nothing.
- */
-export const InvitePreview = thingsPlugin.remote("invite-preview", {
-	version: 1,
-	params: { workspace: WorkspaceId, thing: ThingId, role: Rung, group: GroupId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { things: listOf(PreviewedThing) },
 });
 
 /**

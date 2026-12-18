@@ -13,7 +13,7 @@ import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
-import { invitePreviews, previewKey, shareRow } from "./share-stand-ins.ts";
+import { inviteAgents, shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 // Its id after This device's, so the list's order (by id) is not the line's (by name).
@@ -87,9 +87,7 @@ describe("a session's invite sheet on stand-ins (desktop)", () => {
 				kinds: [DocumentKind, EditBox],
 				builtIns: ["markdown-documents", "mentions", "transcript", "preferences"],
 				// The agents work on Box, This device and one the reader's list doesn't show; not on No work.
-				serve: [
-					invitePreviews({ [previewKey("viewer")]: [{ thing: plan, ticks: ["read"] }] }, [device, box, unlisted]),
-				],
+				serve: [inviteAgents([device, box, unlisted])],
 				viewport: DESKTOP,
 			},
 		);

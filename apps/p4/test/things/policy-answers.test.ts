@@ -3,7 +3,7 @@
 // server code neither, and answers again once the file relaxes; a kind the policy refuses to make is refused to a
 // caller with the policy's reason, and named in `ThingKindsView.policies`; a change of what a thing runs is judged
 // against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share list
-// of it, an open invite preview, an open move preview) follows its judgement: withdrawn while it is blocked, back once
+// of it, an open move preview) follows its judgement: withdrawn while it is blocked, back once
 // it is let in. A make refusal changing asks again only each workspace's own offer and the role places asking for that
 // kind. A registration change (a kind uninstalled, or reloaded to take restrictions) is judged at once, also while
 // another kind's seeding holds the kinds' seeding open; a workspace make requiring an answer on a thing whose kind
@@ -21,11 +21,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	editor,
-	InvitePreview,
 	type KindName,
 	mayMake,
 	method,
-	NO_GROUP,
 	obj,
 	type PersonId,
 	plugin,
@@ -394,37 +392,6 @@ describe("what a thing's answer gives elsewhere", () => {
 			},
 			context,
 			{ principal: { kind: "person", person: ada, name: "Ada" } },
-		);
-	});
-
-	it("an open invite preview drops the ticks a blocked thing gave and gets them back", async () => {
-		const thing = await server();
-		const owner = await store.machineOwner({}, context);
-		await w.host.root(
-			async (ctx) => {
-				const preview = await ctx.get(InvitePreview, {
-					workspace: pi,
-					thing: ids.thing(""),
-					group: NO_GROUP,
-					role: "viewer",
-				});
-				(await preview.things.watch(ctx)).start(async () => {});
-				const ticks = (rows: typeof preview.things.value) =>
-					rows.rows.find((row) => row.thing === thing)?.ticks ?? [];
-				await until(preview.things, (rows) => ticks(rows).includes("use"), within("the preview's ticks", ctx));
-				const { token } = await things.markRuns({ thing }, context);
-				await until(preview.things, (rows) => ticks(rows).length === 0, within("none while marked", ctx));
-				await things.settleRuns({ thing, token, current: { kind: "known", runs: A } }, context);
-				await until(preview.things, (rows) => ticks(rows).includes("use"), within("back once settled", ctx));
-				await policy({ [Server.name]: { make: "none" } });
-				await until(
-					preview.things,
-					(rows) => ticks(rows).length === 0,
-					within("none while the policy blocks", ctx),
-				);
-			},
-			context,
-			{ principal: { kind: "person", person: owner.person, name: "Ann" } },
 		);
 	});
 

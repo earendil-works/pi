@@ -429,7 +429,7 @@ export class World {
 	 */
 	readonly #linkPeople = new Map<RowsSource, InviteId>();
 	/**
-	 * The confirmations' previews among them (`InvitePreview`, `InviteAgents`, `PrivatePreview`), filed at their
+	 * The confirmations' previews among them (`InviteAgents`, `PrivatePreview`), filed at their
 	 * workspace: asked again by anything available there changing (a watched workspace) and by every presence change
 	 * (role rows, groups, members: the rows they walk), as the pickers are; one per open sheet.
 	 */
@@ -1603,8 +1603,7 @@ export class World {
 		if (source.list === "agents" && newestFirst(source)) this.#newestFirst.add(list);
 		if (source.list === "links" || source.list === "allLinks") this.#links.add(list);
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
-		if (source.list === "invitePreview" || source.list === "inviteAgents" || source.list === "privateLeaving")
-			this.#previews.add(list);
+		if (source.list === "inviteAgents" || source.list === "privateLeaving") this.#previews.add(list);
 		const shared = source.list === "share" && source.thing !== "" ? source.thing : undefined;
 		if (shared !== undefined) addTo(this.#thingShares, shared, list);
 		if (piWide) this.#everywhere.add(list);
