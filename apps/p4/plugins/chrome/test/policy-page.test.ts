@@ -2,18 +2,19 @@
 // own pi.json locking Pi's MCP files and naming a kind no plugin registers: This Pi's Policy row on Pi's Settings opens
 // it (one push), which shows the lock in force and the entry waiting for its plugin; Back returns to Pi's Settings; the
 // deep link lands on it directly. Phone and desktop. With the coding plugin left out, the deep link still lands on it
-// (it is the chrome's Plugins app's piece, not the coding app's). Shown, it draws the lock again once an edit of the
-// chrome's page facet is applied (a copy of the plugin). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (it is the chrome's Plugins app's piece, not the coding app's). Shown, an edit of its lock row applied (a copy of the
+// plugin, the row marked), the new code draws the row with the same words. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, PHONE, within } from "@earendil-works/p4/v1/testing";
-import { piSettings } from "../../../test/page-tools.ts";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { applyMarked, piSettings } from "../../../test/page-tools.ts";
 
 /** The Policy page's address. */
 const POLICY = "/-/policy?app=pi.chrome.plugins";
@@ -77,7 +78,7 @@ describe("the owner's Policy page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("draws the lock again once an edit of the chrome's page facet is applied while it shows (desktop)", async () => {
+	it("draws the lock row by the new code once an edit of it is applied while it shows (desktop)", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "p4-chrome-copy-"));
 		const copy = join(dir, "chrome");
 		await cp(fileURLToPath(new URL("../", import.meta.url)), copy, {
@@ -91,18 +92,13 @@ describe("the owner's Policy page", { skip: BROWSER_SKIP }, () => {
 		try {
 			await writeFile(join(page.server.dataDir, "pi.json"), JSON.stringify(PI_JSON), { mode: 0o600 });
 			await page.open(POLICY);
-			const locked = `${text('[data-chrome-policy-lock="pi.mcp.files"]')}.includes("Locked")`;
-			await page.browser.wait(locked);
-			const web = join(copy, "web.tsx");
-			await writeFile(web, `${await readFile(web, "utf8")}\nexport const RELOADED = 1;\n`);
-			await until(
-				page.server.plugins,
-				(marks) => marks.dirty.includes(ids.pluginPath("chrome")),
-				within("the copy marked changed", context),
-			);
-			const applied = await page.server.apply(context);
-			assert.equal(applied.stopped, undefined, "the apply went through");
-			await page.browser.wait(locked);
+			const lock = '[data-chrome-policy-lock="pi.mcp.files"]';
+			await page.browser.wait(`${text(lock)}.includes("Locked")`);
+			const words = await page.browser.evaluate<string>(text(lock));
+			await applyMarked(page, copy, "chrome", "policy-page.tsx", 'data={{ "data-chrome-policy-lock": entry.key }}');
+			const marked = `${lock}[data-reloaded="1"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(marked)}) !== null`);
+			assert.equal(await page.browser.evaluate<string>(text(marked)), words, "the new code's lock row, same words");
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		} finally {

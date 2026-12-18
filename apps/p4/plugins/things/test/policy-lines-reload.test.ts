@@ -1,10 +1,11 @@
 // The Settings face's 🔒 line of a lock from the Pi's own `pi.json` (`file-policy-lines.tsx`) across a reload of the
 // things plugin's page facet while it shows (a copy of the plugin edited and applied): Pi's coding tools locked, the
-// owner on their Settings sees the line; once the edit is applied the page draws it again on the new code, with no
-// error on the page or the server. Desktop. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// owner on their Settings sees the line; an edit of the line's component applied (its element marked), the new code
+// draws it with the same words, with no error on the page or the server. Desktop. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, it } from "node:test";
@@ -12,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, within } from "@earendil-works/p4/v1/testing";
-import { piSettings, press } from "../../../test/page-tools.ts";
+import { applyMarked, piSettings, press } from "../../../test/page-tools.ts";
 import { lockedOn } from "../../../test/things/kind-server.ts";
 
 /** The things plugin's folder: copied for the case, which edits the copy. */
@@ -24,11 +25,17 @@ const CODING_TOOLS = "pi.tools.coding";
 /** The agent tools' interface, whose group in Pi's Settings holds the coding tools. */
 const AGENT_TOOLS = "pi.harness.agent-tools";
 
-/** Whether Pi's coding tools' lock line shows, as a page expression. */
-const LINE = `document.querySelector('[data-things-policy-line="pi"]') !== null`;
+/** Pi's coding tools' lock line, as a page expression. */
+const LINE_ELEMENT = `document.querySelector('[data-things-policy-line="pi"]')`;
+
+/** Whether the line shows, as a page expression. */
+const LINE = `${LINE_ELEMENT} !== null`;
+
+/** The line as the new code draws it (its mark), as a page expression. */
+const MARKED = `document.querySelector('[data-things-policy-line="pi"][data-reloaded="1"]')`;
 
 describe("the Settings face's lock line, across a reload of the things page facet", { skip: BROWSER_SKIP }, () => {
-	it("is drawn again on the new code once the edit is applied (desktop)", async () => {
+	it("is drawn by the new code once an edit of its component is applied (desktop)", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "p4-things-copy-"));
 		const copy = join(dir, "things");
 		await cp(THINGS, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
@@ -48,16 +55,20 @@ describe("the Settings face's lock line, across a reload of the things page face
 			await press({ page }, `[data-things-list] [data-things-interface-group="${AGENT_TOOLS}"]`);
 			await press({ page }, `[data-things-list] [data-things-kind-item="${tools}"]`);
 			await page.browser.wait(LINE);
-			const web = join(copy, "web.tsx");
-			await writeFile(web, `${await readFile(web, "utf8")}\nexport const RELOADED = 1;\n`);
-			await until(
-				page.server.plugins,
-				(marks) => marks.dirty.includes(ids.pluginPath("things")),
-				within("the copy marked changed", context),
+			const words = await page.browser.evaluate<string>(`${LINE_ELEMENT}.textContent`);
+			await applyMarked(
+				page,
+				copy,
+				"things",
+				"file-policy-lines.tsx",
+				'data={{ "data-things-policy-line": policy.lock.by }}',
 			);
-			const applied = await page.server.apply(context);
-			assert.equal(applied.stopped, undefined, "the apply went through");
-			await page.browser.wait(LINE);
+			await page.browser.wait(`${MARKED} !== null`);
+			assert.equal(
+				await page.browser.evaluate<string>(`${MARKED}.textContent`),
+				words,
+				"the new code's line, same words",
+			);
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		} finally {
