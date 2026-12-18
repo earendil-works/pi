@@ -7146,7 +7146,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `moveOption` (`pi.things.move-options`) | a workspace kind's plugin's line in a move's dialog: an offer, on or off at first, run after the move (section 8) (new) | |
 | page | `interfaceHeading` (`pi.things.interface-headings`) | an interface group's heading in the add dialog (the owner's only) (new) | |
 | page | `workspaceView` | all-workspace views, on every workspace of every workspace kind, or with `kinds` on those workspace kinds only: `{ id, title, component, read?, kinds?, route?, nests?, area? }` (`read` required where the component reads members: the view's read set comes from `read` alone) (new) | |
-| page | `appView` (`pi.things.apps`, `Apps`, version 3) | apps: `{ id, title, icon, component, route?, settingsPiece?, listed?, chrome? }` (`chrome`: `"app"` or `"shared"`), every one global (`listed: false`: no Switch app, corner button, tile or Opens with offers it), one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
+| page | `appView` (`pi.things.apps`, `Apps`, version 3) | apps: `{ id, title, icon, component, route?, settingsPiece?, listed?, chrome?, extendIntoTitleBar? }` (at most one of `chrome: "app"` and `extendIntoTitleBar: true`), every one global (`listed: false`: no Switch app, corner button, tile or Opens with offers it), one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
 | page | `Recommended` (`pi.things.recommended`) | what "+ New" puts first at a place: `self.contribute(Recommended, [{ place: Project, app?: CodingApp, kinds: [SessionWorkspace, DocumentKind] }, …])`, an array per facet, keyed by the place's workspace kind and, optionally, the app drawing the page (no `app`: in every app, and where no app draws); composed by place kind in plugin order (`RecommendedByPlace`); "+ New" reads it with `recommendedAt` (entries in plugin order, each kind once at its first place, filtered by `makes`); anyone contributes, the place's kind, the app and third parties alike. The built-ins: the coding plugin (Pi in the coding app: Session, Project; a project, in any app: Session, Document; a session, in any app: Document) (new) | |
 | page | `PluginTexts` (`pi.things.plugin-texts`) | other languages' titles and descriptions of plugins, by plugin name and locale (`{ locale, plugins: { [name]: { title?, description? } } }`; of two for one plugin and locale the first by plugin wins, the other reported): a translation plugin's. A plugin's own title, description and icon are its manifest's (`plugin.json`, section 21, "Plugins"), read by every page through `PluginInfo` (`usePluginInfo`) | replaces `PluginTitles` (`pluginTitle`) |
 | page | `pageHold` (`pi.things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
@@ -7629,7 +7629,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
     pane, focused. Nothing to offer, no button. Closing the last view gives the
     transcript the whole area. On desktop web and in the Radius shell the grid shares the window's top row
-    (section 21, "The pane grid", `titleRow`): its top bands of tabs go up into the row while the row's free space
+    (section 21, "The pane grid", `extendIntoTitleBar`): its top bands of tabs go up into the row while the row's free space
     over the grid is at least 200 px, all of them, else all stay down below an empty row. In native windows the grid
     always starts below the bar. The window's title bar, the rail and the views are on the page's
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
@@ -8110,8 +8110,8 @@ focus: an app keeps its own parts across focuses and keys what it shows per targ
 out. `area` is `"main"` (the default, under the title bar) or `"page"` (the whole page, with the corner button).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { id, title, icon, component,
-route?, settingsPiece?, listed?, frame? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin
-order keeping it, a second reported). **`listed: false`** (default true): Switch app, the corner button, the app tiles
+route?, settingsPiece?, listed?, chrome?, extendIntoTitleBar? })` (an id made by `<plugin>Plugin.app(name)`; one per
+id, the first in plugin order keeping it, a second reported). **`listed: false`** (default true): Switch app, the corner button, the app tiles
 and Opens with leave it out, and it is never home's first app; it still draws wherever the address names it or an Opens
 with already set does (Opens with keeps showing such a choice). **`settingsPiece`**: the value of the app's piece that
 shows the focus's Settings face in the app (the coding app's `~settings`); with it a Settings face a link or a move made
@@ -8122,13 +8122,16 @@ chrome"). **`chrome`** says who decides whether the chrome shows with the app. *
 chrome shows around it (the bar with its statuses and account, the corner button): it calls `useChrome(visible)`
 (`/v1/web/chrome`) while it renders, and the frame follows each call at once; until the first call the chrome stays
 hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the robot alone, `useChrome(editor
-&& !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome. **`chrome:
-"shared"`**: on desktop web and in the Radius shell, while the view has not failed, the bar shares the window's top row:
-the chrome draws no row of its own, only its slots at the row's right end, and the app draws the row's background and
-keeps its controls in the row's free space, the row less its regions (the host's controls, the chrome's slots, a
-control of the app's shell), which it reads with `useTitleRow()` ("The chrome", "In an app's window"). On phones and
-in the macOS and Windows apps the bar stays above the app. While the page's
-first address loads (nothing decided yet), the frame draws no chrome for anyone, so it can't show before such an app; a
+&& !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome.
+
+**`extendIntoTitleBar: true`** requests the window's top row. An app may request the row or control visibility
+with `chrome: "app"`, not both. On desktop web and in the Radius shell, while the view has not failed, the bar shares the
+window's top row. The chrome draws only its slots at the row's right end. The app draws the background and keeps
+its controls in the free space it reads with `useTitleRow()` ("The chrome", "In an app's window"). This excludes
+the host's controls, the chrome's slots and any regions the app reserves. On phones and in the macOS and Windows
+apps the bar stays above the app.
+
+While the page's first address loads (nothing decided yet), the frame draws no chrome for anyone; a
 later address keeps the page drawn before it, chrome and all, until it is decided. Every app is **global**: it draws
 where the address names it (`?app=`), where a place on the path opens with it (Opens with, `{ kind: "app", app }`,
 holding below: the one way a place picks its app; a workspace kind that wants its workspaces in an app answers it from
@@ -8809,9 +8812,9 @@ other side of its split closed, a split made around it) stays mounted, its view'
 first drawing) stays mounted while another tab of its group shows (on a phone, another chip), hidden and left in place in
 the document (a frame moved there would load anew), until it closes: for a view whose state lives only in the page (an
 HTML widget's frame keeps its document), at the cost of what it costs while hidden. Its header mounts only while it shows.
-A host whose grid is the page's top view's, at the window's top, in an app sharing the row (`chrome: "shared"`) passes
-`titleRow`. On a desktop the grid's composition (its splits and groups) then lies below the row, the row above it
-empty and dragging the window, and one decision holds for the whole composition: its tabs go **up** or stay **down**.
+An app registered with `extendIntoTitleBar: true` uses `<PaneLayout extendIntoTitleBar />` for the grid at the top
+of its own screen. When the chrome shares the row, the grid's composition (its splits and groups) lies below it.
+The empty row drags the window. One decision holds for the whole composition: its tabs go **up** or stay **down**.
 Up iff the row's free space (`useTitleRow`, "The chrome") over the composition's horizontal span is at least 200 CSS
 px; the decision reads only geometry (the window, the splits, the rail, the row's regions), never the tabs, so a tab
 added never moves the bands down. Up, the bands of its top groups (at the composition's top edge: the first shown
@@ -9333,7 +9336,7 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   as it opens, so they keep their state, and a press of a button or link there closes ⋯ first, but for one opening a
   popup of its own (`aria-haspopup`). One rule at both widths: no slot, order or priority; an app gives the same items
   at both. Only the page's top view fills the bar: an item in a hosted view renders nothing. A whole-page view and an
-  app hiding the chrome get no bar. An app sharing the row (`appView`'s `chrome: "shared"`, on desktop web or in the
+  app hiding the chrome get no bar. An app sharing the row (`appView`'s `extendIntoTitleBar: true`, on desktop web or in the
   Radius shell, its view not failed) gets the bar over its top across the titlebar area's span: no canvas, hairline or
   drag region of its own. The page's items and title, then the chrome's items, sit at the row's right end and take
   presses, the rest of the row the app's ("In an app's window" below). What is taken in the row is the union of its

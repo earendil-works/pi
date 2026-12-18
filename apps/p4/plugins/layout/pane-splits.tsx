@@ -18,7 +18,7 @@
 // element stays in the group's body, hidden and never moved there, so its view keeps its state (an iframe its
 // document). The divider, the preview and the ghost's placement are design tokens over plain elements (not in Elanor).
 //
-// With `titleRow` the layout draws in the window's top row an app shares (the chrome's `TitleRow`; none on a phone or
+// With `extendIntoTitleBar` the layout can draw in the shared row (the chrome's `TitleRow`; none on a phone or
 // under a bar of the chrome's own). Its composition, the splits and groups, lies below the row; the row above it is its
 // root's padding, empty, and the window drags from it. One decision for the whole composition: its tabs go up or stay
 // down. A top group is one along the composition's top edge: the first shown child of every stacked split on its way
@@ -103,7 +103,7 @@ type Shared = {
 	readonly follow: typeof followDrag;
 	/** The zoomed group, where it shows: drawn alone, the others kept mounted out of sight. */
 	readonly zoomed: PaneGroupId | undefined;
-	/** With the layout's `titleRow` in the shared row, the ref of a top band (`useTopBands`); else `undefined`. */
+	/** The ref of a top band (`useTopBands`) when the layout extends into the title bar; else `undefined`. */
 	readonly topBand: RefCallback<HTMLElement> | undefined;
 };
 
@@ -123,7 +123,7 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const follow = useFollow();
 	const splits = useRef<HTMLDivElement>(null);
 	const row = useTitleRow();
-	const topBand = useTopBands(splits, props.titleRow === true ? row : null);
+	const topBand = useTopBands(splits, props.extendIntoTitleBar === true ? row : null);
 	const { root } = props;
 	const accepts = props.onExternalDrop !== undefined;
 	useEffect(() => {

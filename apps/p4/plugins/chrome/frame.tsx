@@ -4,7 +4,7 @@
 // statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
 // An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
 // inset by the main area's padding. On desktop web and in the Radius shell an app can share the window's top row
-// (`chrome: "shared"`): the bar lays its items over the app's top at the row's end, and the frame gives the app the
+// (`extendIntoTitleBar: true`): the bar overlays the row's end, and the frame gives the app the
 // row's free space (`TitleRow`, `useTitleRow`). Native windows keep a separate bar even in full screen. The page's
 // holds (`pageHold`) render here, outside every view, for the page's life, inside the title bar's state and after the
 // chrome: a hold's `TitleBarItem` shows in the bar on every page, after the app's and the screen's items in tree order,
@@ -118,7 +118,7 @@ function Chrome() {
 	const inset = failed || page.kind !== "app";
 	const bar: BarForm = narrow
 		? "phone"
-		: page.kind === "app" && page.app.chrome === "shared" && !failed && !separateBar
+		: page.kind === "app" && page.app.extendIntoTitleBar && !failed && !separateBar
 			? "row"
 			: "desktop";
 	const row = useSharedRow(bar === "row");

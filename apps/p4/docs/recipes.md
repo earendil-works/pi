@@ -3144,8 +3144,9 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
   is out of view, the screen's title.
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
   and desktop"): it shows after the app's and the screen's items and folds first.
-- An app sharing the window's top row (`appView`'s `chrome: "shared"`, [`apps.md`](apps.md) "The chrome around an
-  app") may draw a control of its shell in the row itself, not as an item: place it in the row's free space, which
+- To draw in the window's top row, set `extendIntoTitleBar: true` in `appView` instead of `chrome: "app"`
+  ([`apps.md`](apps.md) "The chrome around an app"). Use `<PaneLayout extendIntoTitleBar />` for the grid at the
+  top of the app. A control of the app's shell can also go in the row itself, not as an item: use the free space, which
   `useTitleRow()` gives (`free()`, the spans left by the host's controls and the chrome's slots; `watch(changed)`; `null`
   under a separate bar, including on phones and in the macOS and Windows apps). Make the control a region while it
   is mounted, `useTitleRowRegion(element)`, so what else is drawn in the row

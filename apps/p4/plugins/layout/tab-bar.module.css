@@ -27,7 +27,7 @@
 }
 
 /* A top band (`data-top-band`: its group along the top of a layout drawing in the window's top row, the layout's
-   `titleRow`) where its layout's tabs go up (`data-title-row="up"` on the layout's root, pane-splits.tsx): it fills the
+   `extendIntoTitleBar`) where the tabs go up (`data-title-row="up"` on the layout root, pane-splits.tsx): it fills the
    row over its group, its background from the row's top to its foot hairline on the row's bottom edge, which is the
    composition's top (the composition starts at the row's bottom; `--title-row-block-size`, the chrome's). Its tabs and
    controls keep their own height and shape and stand at its bottom: its top padding is the rest of the row, its own

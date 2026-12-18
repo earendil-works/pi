@@ -1,4 +1,4 @@
-// The window's top row an app shares (`appView`'s `chrome: "shared"`, on a desktop), as what is drawn in it reads it
+// The window's top row an app shares (`appView`'s `extendIntoTitleBar: true`), as what is drawn in it reads it
 // (target §21 "The chrome"). What is taken in the row is the union of its regions: the host's (everything outside the
 // titlebar area's span), the chrome's items at the row's right end, and what an app's shell adds (a control it puts in
 // the row, `useTitleRowRegion`); the row's free space is the row less its regions. A region is an element whose box is

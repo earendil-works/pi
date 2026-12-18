@@ -8,7 +8,7 @@
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
 // coding app's own session screen has not: the rail shows where it is, and while the rail is out of view the window's
-// title bar names the session (`SessionTitle`). Only the app's own screen asks to use a shared title row (`titleRow`).
+// title bar names the session (`SessionTitle`). Only the app's own screen sets `extendIntoTitleBar`.
 // In native windows the grid always starts below the bar.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
@@ -263,11 +263,11 @@ function FrameBody({
 						<SessionArea
 							conversation={main}
 							entries={parts.side}
+							extendIntoTitleBar={placed ? undefined : true}
 							menu={parts.menu}
 							moves={moves}
 							session={session}
 							things={things}
-							titleRow={placed ? undefined : true}
 							transcript={conversation}
 						/>
 					</SubagentAddress>

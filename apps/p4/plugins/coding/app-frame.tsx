@@ -5,10 +5,9 @@
 // where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot. While the
 // rail is out of view (a phone, a collapsed sidebar) the main area's screens name themselves in the title bar
 // (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing then.
-// Where the chrome shares the window's title row (`chrome: "shared"`), it lays only its
-// items over the row's end, a session's top bands of tabs go up into it where its free space allows (the layout's
-// `titleRow`), and other screens leave it empty (`TitleRowSpacer`). In a browser the rail can start at the top
-// if the row is free across its width. In a native window the entire app starts below the bar.
+// With `extendIntoTitleBar`, the chrome's items sit at the row's end if it grants the request. A session's
+// tabs go up into the row where they have room. Other screens leave it empty (`TitleRowSpacer`). In a browser the
+// rail starts at the top if the row is free across its width. In a native window the entire app starts below the bar.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";

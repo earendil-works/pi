@@ -4,7 +4,7 @@
  * The app fills the page's main area to the window's edges, so the app insets the sidebar and ordinary screens
  * (`.inset`). Session tabs run to the edges. The conversation's column
  * sets the side padding of both the start composer and the session's transcript and dock.
- * Where the chrome shares the window's title row (`chrome: "shared"`), the main area starts at the
+ * Where the chrome shares the window's title row (`extendIntoTitleBar: true`), the main area starts at the
  * row's top, the chrome lays its items over the row's end and publishes the row's height (`--title-row-block-size`); a
  * session's top bands of tabs go up into the row where it has room. Other screens keep the row empty (`.titleRow`),
  * as does the rail except where the row above it is free in a browser. On phones and in native apps the chrome

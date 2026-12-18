@@ -31,6 +31,22 @@ export type AppProps<R = undefined> = {
 	readonly route: ViewRoute<R>;
 };
 
+/** An app can control the bar's visibility or ask for room in it, not both. Neither: the bar stays above the app. */
+type AppChrome =
+	| {
+			/** The app calls `useChrome(visible)` while it renders. The chrome stays hidden until the first call. */
+			readonly chrome: "app";
+			readonly extendIntoTitleBar?: never;
+	  }
+	| {
+			readonly chrome?: undefined;
+			/**
+			 * Ask to draw in the window's top row, clear of the chrome's items (`useTitleRow`, `/v1/web/chrome`).
+			 * On phones, in native windows and if the view failed, the bar stays above the app.
+			 */
+			readonly extendIntoTitleBar?: true;
+	  };
+
 /**
  * An app as a plugin registers it: its id (a view id's characters, the plugin's short name first), its title and icon
  * (the apps' lists: the corner button's, Switch app's, the tiles'), its component, its piece's shape (none: no
@@ -54,27 +70,19 @@ export type AppView<R = undefined> = (
 			 */
 			readonly settingsPiece?: R;
 	  }
-) & {
-	readonly id: ViewId;
-	readonly title: MessageData;
-	readonly icon: ComponentType;
-	readonly listed?: boolean;
-	/**
-	 * Who decides whether the chrome (the title bar with the statuses and the account) shows with the app, and how:
-	 * `"app"`, the app, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, the chrome hidden until its first
-	 * call (a reader the app keeps in never sees it flash). `"shared"`: asks to share the window's top row on desktop.
-	 * Where the chrome grants it, the app draws the row, its controls in the row's free space (`useTitleRow`,
-	 * `/v1/web/chrome`), the chrome's items at the row's end. On phones, in native windows and if the view failed,
-	 * the bar stays above the app, as when the option is left out.
-	 */
-	readonly chrome?: "app" | "shared";
-};
+) &
+	AppChrome & {
+		readonly id: ViewId;
+		readonly title: MessageData;
+		readonly icon: ComponentType;
+		readonly listed?: boolean;
+	};
 
 /** What the page hands a registered app: `AppProps` with its route erased (`ErasedRoute`), as its shape is. */
 export type RegisteredAppProps = Omit<AppProps, "route"> & { readonly route: ErasedRoute };
 
 /** An app as the page keeps it: its piece's type erased. */
-export type RegisteredApp = {
+export type RegisteredApp = AppChrome & {
 	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly icon: ComponentType;
@@ -83,7 +91,6 @@ export type RegisteredApp = {
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
-	readonly chrome: "app" | "shared" | undefined;
 };
 
 /**
@@ -97,7 +104,7 @@ export type RegisteredApps = {
 };
 
 /** Every app (see `RegisteredApps`). */
-// 2: `chrome` (it was `frame`). 3: `chrome` can also be "shared".
+// 2: `chrome` (it was `frame`). 3: `extendIntoTitleBar` as an alternative to `chrome: "app"`.
 export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 3 });
 
 /** Registers an app. */
@@ -113,7 +120,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			route: app.route,
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
-			chrome: app.chrome,
+			...(app.chrome === "app" ? { chrome: app.chrome } : { extendIntoTitleBar: app.extendIntoTitleBar }),
 		},
 	]);
 }

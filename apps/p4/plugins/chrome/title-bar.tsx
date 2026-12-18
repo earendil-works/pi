@@ -78,7 +78,7 @@ export function useTitleBar(): TitleBarState {
 
 /**
  * The bar's form: a phone's; a desktop's own row; or `"row"`, a desktop's bar sharing the window's top row with an app
- * (`chrome: "shared"`), its slots over the app's top.
+ * (`extendIntoTitleBar: true`), its slots over the app's top.
  */
 export type BarForm = "desktop" | "phone" | "row";
 

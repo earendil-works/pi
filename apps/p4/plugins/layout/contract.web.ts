@@ -101,7 +101,7 @@ export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneE
  * ×, middle click or the close menu; the host closes them with `closePanes` and replaces its address when the focus
  * moved), where the host accepts them, drops from outside the layout (`onExternalDrop`, a payload
  * `startPaneDrag` began), what the host shows at a group's end (`groupEnd`), and whether it draws in the window's top
- * row (`titleRow`).
+ * row (`extendIntoTitleBar`).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
@@ -117,16 +117,17 @@ export type PaneLayoutProps = {
 	 */
 	readonly groupEnd?: (paneGroup: PaneGroupId) => ReactNode;
 	/**
-	 * It draws in the window's top row: only the page's top view's layout, at the main area's top, in an app with
-	 * `chrome: "shared"` (`appView`), where the chrome gives the row (`useTitleRow`, `/v1/web/chrome`). Its composition
-	 * lies below the row, which drags the window, and its tabs go up into the row or stay down, all at once: up, the
-	 * band of each top group (along the composition's top edge: the first shown child of every stacked split on its way
-	 * from the root, every child of one side by side, or the zoomed group) fills the row above its group, its tabs of
-	 * their own height standing on the row's bottom edge, kept in the row's free span over it however narrow (its tabs scroll, its controls give way), where the row's free space over the whole composition is at least
-	 * 200 px; else every band stays in its group. Only the composition's and the row's geometry decide, never the tabs.
-	 * From 48rem only: the chips ignore it.
+	 * Ask to draw the top tab bands in the window's title bar. Only the page's top layout sets this, and only
+	 * when its app requests `extendIntoTitleBar: true` in `appView`. Without a shared row (`useTitleRow`,
+	 * `/v1/web/chrome`) the layout stays below the bar. From 48rem only: the chips ignore it.
+	 *
+	 * The composition lies below the shared row, which drags the window. If at least 200 px of the row are free
+	 * over the composition, each top group fills the row above it with its band. Otherwise every band stays in its
+	 * group. Only geometry decides, never the tabs. Top groups are the first shown child of each stacked split,
+	 * every child of a side-by-side split along the top edge, or the zoomed group. Tabs stand at the row's bottom
+	 * edge and scroll in the free span over their group, however narrow; the controls give way.
 	 */
-	readonly titleRow?: true;
+	readonly extendIntoTitleBar?: true;
 };
 
 /**

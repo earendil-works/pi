@@ -60,7 +60,7 @@ export type TabBarProps = {
 	/** What the host shows right after the tabs (`PaneLayoutProps.groupEnd`). */
 	readonly end: ReactNode;
 	/**
-	 * A top band's (`PaneLayoutProps.titleRow`): its ref, by which the layout places it in the window's top row or
+	 * A top band's ref (`PaneLayoutProps.extendIntoTitleBar`): the layout places it in the window's top row or
 	 * leaves it in its group (the file's head). `undefined`: a band as any.
 	 */
 	readonly topBand: RefCallback<HTMLElement> | undefined;

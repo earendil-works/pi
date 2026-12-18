@@ -50,7 +50,8 @@ the app says, live; unmounted, the app's choice is forgotten. While the page's f
 anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot
 alone, its parent the chrome around it.
 
-An app can ask to share the window's top row (the coding app: a session's tabs there) with `chrome: "shared"`.
+An app can instead request space in the title bar with `extendIntoTitleBar: true`, as the coding app does for
+a session's tabs. An app can't combine this with `chrome: "app"`.
 On desktop web and in the Radius shell, while the view has not failed, the bar lays its items over the app's top at
 the row's end. The app draws the row, keeping its controls in the row's free space (`useTitleRow`, "The chrome around
 an app"). On phones and in the macOS and Windows apps the bar stays above the app. ⌘K and the page's other commands
@@ -193,7 +194,7 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view and its piece in the app's piece (`~side/<part>/…`,
   `~thing/<thing>/…`). In the coding app's own session screen the grid's top bands of tabs can go up into a shared
-  row, all of them or none (`PaneLayout`'s `titleRow`); a session frame another app places never does.
+  row, all of them or none (`<PaneLayout extendIntoTitleBar />`); a session frame another app places never does.
   On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
   Chat stays pinned as the open views scroll; "+" and Layers offer the same choices as on desktop, each in its own
   bottom sheet, only while it has something to offer. The area hands the grid its whole stored tree (a view whose
@@ -250,7 +251,7 @@ app's sidebar and screens; home's `Container`). A view and an app whose view fai
 `appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
 
-`appView`'s `chrome: "shared"` requests the window's top row. In the macOS and Windows apps the host bridge asks
+`appView`'s `extendIntoTitleBar: true` requests the window's top row. The macOS and Windows host bridge asks
 for a separate bar (`HostNeedsSeparateBar`), even in full screen. The title when the rail is collapsed stays in the
 bar beside the window controls. The rail, pane splits and tabs start below it, with no extra spacer.
 
@@ -270,10 +271,10 @@ desktop"](page.md#phone-and-desktop), "The row an app shares"). Three kinds of a
 component (a game) gets nothing new and keeps `useChrome(visible)`; one of components and a pane composition (the
 coding app: the rail and a session's grid) and one of a composition alone decide what lies under the row. The coding
 app shares the row: a session's top bands of tabs go up into it while the row's free space over the grid is at least
-200 px, all of them or none (`PaneLayout`'s `titleRow`), and drag the window from their empty parts. In a browser the
-rail and its resize grip start at the top if the row is free across the rail's width (`useTitleRow`). The rail's
-first row then sits 6 px from the top by default, centred on the tabs. Otherwise, and always in the Radius shell,
-they leave the shared row empty. Every other screen starts with that empty
+200 px, all of them or none (`<PaneLayout extendIntoTitleBar />`), and drag the window from their empty parts.
+In a browser the rail and its resize grip start at the top if the row is free across the rail's width
+(`useTitleRow`). The rail's first row then sits 6 px from the top by default, centred on the tabs. Otherwise,
+and always in the Radius shell, they leave the shared row empty. Every other screen starts with that empty
 space (`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted views have the app's inset below it (`Inset`);
 Start and Inbox keep their own spacing (`BelowTitleRow`), as do a session loading, refused or failed and Pi refused
 or failed at home. While the app's root is unknown (Pi loading at home) it draws nothing. The main area still scrolls

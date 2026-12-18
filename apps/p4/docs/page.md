@@ -699,7 +699,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   export default defineFacet((_host, self) => pageHold(self, FontHold));
   ```
 
-  **An app may share the row** (`appView`'s `chrome: "shared"`, [apps.md](apps.md) "The chrome around an app"): on a
+  **An app may share the row** (`appView`'s `extendIntoTitleBar: true`, [apps.md](apps.md) "The chrome around an app"): on a
   desktop in a browser or the Radius shell, while the view has not failed, the bar draws no row of its own and
   lies over the app's top, the page's items, its title and the chrome's end items packed at the row's right end; the
   main area starts at the row's top, and the app draws the row. The bar takes presses only on its slots: a press
@@ -707,7 +707,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   when a view fails, the bar stays above the main area. An app
   that fills its view with one component (a game) gets nothing new and keeps `useChrome(visible)`; one with panes
   decides what lies under the row. The coding app shares the row: a session's top bands of tabs go up into it
-  (`titleRow`, below). Other screens keep its room empty (`plugins/coding/app-frame.tsx`, `TitleRowSpacer`). The
+  (`extendIntoTitleBar`, below). Other screens keep its room empty (`plugins/coding/app-frame.tsx`, `TitleRowSpacer`). The
   sidebar does too, except in a browser when the row is free across the sidebar's full width.
 
   The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's
@@ -843,7 +843,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   `--pane-inset` (each group sets it), with a fallback for when it shows outside a grid: `padding-inline:
   var(--pane-inset, <its own inset>)`
   (`plugins/coding/coding.module.css`, `.areaView`).
-  The page's top view in an app sharing the row passes `titleRow` to its grid where the grid starts at the window's
+  In an app sharing the row, the page's top view uses `<PaneLayout extendIntoTitleBar />` at the window's
   top (the coding app's session screen). On a desktop the grid's composition (its splits and groups) lies below the
   row, the row above it empty and dragging the window, and one decision holds for the whole composition: its tabs go
   **up** or stay **down**. Up while the row's free space over the composition's span is at least 200 px: the bands of
