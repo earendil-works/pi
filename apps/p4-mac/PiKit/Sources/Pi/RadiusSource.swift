@@ -10,7 +10,7 @@
 //
 // Signed out (or to sign in again), its listing says how the person signs in: the default Pi signs in in the browser
 // (`RadiusSignIn`, RadiusCommands.swift). Radius not offering Pi to the account is a listing of its own, and so is a
-// default Pi without the Radius commands (an older p4: `unknown`); the menus leave both out. While the default Pi does
+// default Pi without the Radius commands (an older Pi: `unknown`); the menus leave both out. While the default Pi does
 // not run, starts or does not answer, the listing keeps what it had: loading before its first answer (the app's own
 // start ends with a refresh), else failed with its Pis before; any other failure fails it the same way. Each is logged.
 

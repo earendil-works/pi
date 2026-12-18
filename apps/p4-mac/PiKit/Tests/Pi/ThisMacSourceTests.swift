@@ -7,8 +7,9 @@
 // listing, a good answer after loads; no p4 fails it with the default Pi listed. Each Pi's Radius server id: a running
 // Pi's as it says it (`radius-status`, a stand-in Pi, TestPi.swift), kept per data directory in the user defaults for
 // it once stopped; one that says it has none forgotten, one that could not say keeping what was kept. A running Pi
-// named by the name its owner gave it at Radius, from the same answer: p4's name once it says it has none, kept while
-// it could not say, p4's once it stopped and after. And the real p4 of this checkout, on a temporary home.
+// named by the name its owner gave it at Radius, from the same answer: its local name once it says it has none, kept
+// while it could not say, its local name once it stopped and after. And the real Pi Roam of this checkout, on a
+// temporary home.
 
 import Darwin
 import Foundation
@@ -240,7 +241,7 @@ import Testing
 		defer { pi.close() }
 		let directory = pi.dataDirectory.path(percentEncoded: false)
 		let source = ThisMacSource(p4: Self.p4(fixture), home: Self.home, defaults: defaults.defaults)
-		/// The name of the listing's `dev` once p4 lists it in `state`.
+		/// The name of the listing's `dev` once Pi Roam lists it in `state`.
 		func dev(_ state: String) async throws -> String? {
 			try Self.list(fixture, #"{"name":"dev","state":"\#(state)","port":5,"dataDir":"\#(directory)"}"#)
 			await source.refresh()
@@ -249,12 +250,12 @@ import Testing
 		pi.answer("radius-status", with: Self.status("null", name: #""Studio""#))
 		#expect(try await dev("running") == "Studio")
 		pi.answer("radius-status", with: Self.status("null"))
-		#expect(try await dev("running") == "dev", "one that says it has none p4's")
+		#expect(try await dev("running") == "dev", "one that says it has none: its local name")
 		pi.answer("radius-status", with: Self.status("null", name: #""Desk""#))
 		#expect(try await dev("running") == "Desk")
 		pi.answer("radius-status", with: nil)
 		#expect(try await dev("running") == "Desk", "one that could not say keeps its name")
-		#expect(try await dev("stopped") == "dev", "a Pi that does not run p4's")
+		#expect(try await dev("stopped") == "dev", "a Pi that does not run: its local name")
 		#expect(try await dev("running") == "dev", "dropped once it stopped")
 	}
 

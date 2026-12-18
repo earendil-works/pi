@@ -12,13 +12,13 @@
 // the Radius account lists as that id, This Mac's (PiDirectory.swift). This source finds it, as it alone knows each
 // Pi's data directory and state: a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after
 // `pi-roam list`), and its answer kept per data directory in the user defaults (`radiusServers`), for the Pi once it
-// stopped. A Pi that says it has none (never linked) is forgotten; one that could not say (an older p4, a Pi that
+// stopped. A Pi that says it has none (never linked) is forgotten; one that could not say (an older Pi, a Pi that
 // stopped meanwhile) keeps what was kept. A stale id at worst shows a Pi twice until it runs again.
 //
 // A running Pi is named by the name an owner gave it at Radius, from the same answer (never by Radius's copy, which
 // can't tell it from the device's name); one that has none, an older one that does not say, and a Pi that does not
-// run are named by p4's name. The name is kept in memory for a running Pi that could not say, and dropped once it
-// stops: a stopped Pi can't be asked whether it was renamed.
+// run are named by their local name. The name is kept in memory for a running Pi that could not say, and dropped once
+// it stops: a stopped Pi can't be asked whether it was renamed.
 
 import Foundation
 import OSLog
