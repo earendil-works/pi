@@ -16,11 +16,12 @@ Nothing here for agents or people to call; this doc says when a session's worker
 ## Rules
 
 - A start not ready within 60 seconds is killed and fails.
-- A crash of a worker fails the session until a retry or a plugin apply; a stop suspends it until a retry.
+- A crash of a worker fails the session; it recovers by itself after a backoff (1 second, doubling with each failure
+  within the hour, up to 10 minutes), or at once on a retry or a plugin apply. A stop suspends it until a retry.
 - A lost link is no crash: when either side's heartbeat closes the link (the worker or the server stalled), the worker
   gets 5 seconds to exit, then is killed, and the session's next use forks a new one. A second lost link within a
-  minute of that recovery fails the session ("lost its link ... again within 60 s of the last"), so a worker that loses
-  every link does not restart in a loop.
+  minute of that recovery fails the session ("lost its link ... again within 60 s of the last"), which recovers after
+  the same backoff, so a worker that loses every link does not restart in a tight loop.
 - Each worker runs in a process group of its own, killed as one at its end; the tools' programs get groups of their
   own, which the worker kills itself.
 - The server's close, and a reload of this plugin, stop every worker, starting or running; a new runner starts workers

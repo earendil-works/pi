@@ -377,22 +377,38 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a code span keeps its words verbatim",
 		file: `${T}/quote-text.ts`,
-		find: "plain += unemphasized(linked.slice(at, span.index)) + span[2];",
-		replace: "plain += unemphasized(linked.slice(at, span.index)) + unemphasized(span[2]);",
+		find: "plain += unemphasized(linked.slice(at, i)) + linked.slice(i + span.ticks, span.end - span.ticks);",
+		replace:
+			"plain += unemphasized(linked.slice(at, i)) + unemphasized(linked.slice(i + span.ticks, span.end - span.ticks));",
 		tests: [`${T}/test/quote-text.test.ts`],
 	},
 	{
 		rule: "a link around a code span shows its label",
 		file: `${T}/quote-text.ts`,
-		find: "|!?\\[((?:[^\\]`]|(`+)[\\s\\S]*?\\3)*)\\]",
-		replace: "|!?\\[([^\\]`]*)\\]",
+		find: 'if (span === undefined) return { kind: "none", until: i };\n\t\t\ti = span.end;',
+		replace: 'return { kind: "none", until: i };',
 		tests: [`${T}/test/quote-text.test.ts`],
 	},
 	{
 		rule: "a link written inside a code span stays code",
 		file: `${T}/quote-text.ts`,
-		find: "const LINK_OR_SPAN = /(`+)[\\s\\S]*?\\1|!?",
-		replace: "const LINK_OR_SPAN = /(?!x)x(`+)[\\s\\S]*?\\1|!?",
+		find: "i = spans.at(i)?.end ?? i + runAt(text, i);",
+		replace: "i += runAt(text, i);",
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
+		rule: "a code span closes only with a run as long as its opener",
+		file: `${T}/quote-text.ts`,
+		find: "const closer = starts[low];",
+		replace:
+			'const closer = this.#text.indexOf("`", start + ticks) >= 0 ? this.#text.indexOf("`", start + ticks) : undefined;',
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
+		rule: "emphasis drops its markers",
+		file: `${T}/quote-text.ts`,
+		find: "out += text.slice(at, marker) + text.slice(marker + 1, end);",
+		replace: "out += text.slice(at, end + 1);",
 		tests: [`${T}/test/quote-text.test.ts`],
 	},
 	{
