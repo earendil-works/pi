@@ -59,7 +59,8 @@ breaks the rules of steps 1 and 8, each finding with its fix.
 ## 3. Change it
 
 Edit, then apply: `pi__control__plugins__apply({})`, or **Apply** on the Plugins page. A folder source is watched; an
-edit is pending until applied. Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
+edit is pending until applied. Its dependencies are yours to install: Pi Roam never runs npm in your folder. After a
+change to `package.json` the row says to run `npm install` there, then restart the Pi. Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
 the shape and its rules in `pi:plugins` §1, names in `pi:names`. A whole plugin to compare against: `examples/hello` in
 Pi Roam's folder, the scaffold's output, checked and tested on every change of Pi Roam.
 
@@ -118,7 +119,9 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.
-- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page.
+- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page. A pinned source
+  (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their ranges at each
+  install (no lockfile goes with it), so pin those exactly where a newer one must not come in.
 
 ## 9. Where it lives
 
