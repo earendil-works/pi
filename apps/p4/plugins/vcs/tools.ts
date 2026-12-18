@@ -76,26 +76,19 @@ function commentTool(session: SessionId, locationOf: LocationOf) {
 		description:
 			"Leave a review comment people see in the Changes pane, on lines `line` to `endLine` (1-based, both " +
 			"included; `endLine` defaults to `line`) of file `path` (relative to the repository's root) as it is on disk " +
-			"now (side new), or of the text before the changes (side old: line numbers of the old text, the diff's " +
-			"left side). Point at code worth a person's attention: a risk, a question, an explanation of a change. " +
-			"Answers { comment }.",
+			"now: the diff's new side (a comment on the old side is a person's, from the pane). Point at code worth a " +
+			"person's attention: a risk, a question, an explanation of a change. Answers { comment }.",
 		parameters: obj({
 			path: described(RepoPath, "The file, relative to the repository's root."),
 			line: described(int({ min: 1 }), "The first line."),
 			endLine: opt(described(int({ min: 1 }), "The last line (defaults to `line`).")),
-			side: opt(described(Side, "new (the default): the file as it is now; old: the text before the changes.")),
 			body: described(CommentBody, "What you say: Markdown."),
 		}),
 		structuredOutputSchema: Made,
-		execute: async ({ path, line, endLine, side, body }, api, context) => {
+		execute: async ({ path, line, endLine, body }, api, context) => {
 			const location = await locationOf(api.conversationId, context);
 			if (location === undefined)
 				throw invalid("args", "vcs: this conversation works in no folder, so it has no repository to comment on");
-			if ((side ?? "new") === "old")
-				throw invalid(
-					"args",
-					"vcs: comment on side old from the Changes pane's diff; tools place comments on the new side",
-				);
 			const made = await chord(
 				async (ctx) =>
 					(await ctx.get(Vcs, { session })).comment(
