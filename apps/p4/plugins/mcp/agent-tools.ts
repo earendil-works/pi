@@ -52,7 +52,7 @@ const SERVER_FROM = `\`server\` from ${agentTool(Workspace.name, "things")} or a
 
 /** The request's receipt and settlement say nothing about the live connection. */
 const CHECK_CONNECTION =
-	`A \`resolved\` notice means someone acknowledged the request. Call ${agentTool(McpServerKind.name, "read")} ` +
+	`A \`resolved\` notice means someone acknowledged the request. Call ${agentTool(McpServerKind.name, "config")} ` +
 	"with the same `server` before reporting success or using its tools. Only `connected` means the server is ready.";
 
 /** How a transport is written, as the tools' descriptions say it. */
@@ -107,7 +107,7 @@ function make(here: SessionObjects["here"]) {
 		description:
 			`Makes an MCP server in your session, or in a place (${WORKSPACE_FROM}; needs Admin there), whose tools reach ` +
 			`the agents at and below it; \`name\` is also its tools' prefix until you set an alias. ${TRANSPORT_NOTE} ` +
-			`Answers \`{ server }\`; read its status with ${agentTool(McpServerKind.name, "read")}. ${MAKER_NOTE}`,
+			`Answers \`{ server }\`; read its status with ${agentTool(McpServerKind.name, "config")}. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), transport: McpTransportInput }),
 		structuredOutputSchema: obj({ server: McpServerId }),
 		execute: async ({ workspace, name, transport }, _api, context) =>
