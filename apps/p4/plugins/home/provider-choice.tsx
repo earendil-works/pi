@@ -24,6 +24,7 @@ import {
 	PublicIcon,
 	useAction,
 	useComponent,
+	useLinks,
 	useMakeIn,
 	useMessages,
 	useThing,
@@ -146,8 +147,8 @@ type PressComponent = ComponentType<SignInPressProps>;
 
 /**
  * Radius's card: the Pi's own Radius sign-in, its models provider made by Radius once signed in. Signed in with that
- * provider turned off (disconnected), it says who is signed in and its press turns the provider back on, with no new
- * sign-in. A failed sign-in or turn-on says why under it.
+ * provider turned off (deleted by hand), it says who is signed in and its press opens Radius's Settings, where its
+ * switch turns it back on. A failed sign-in says why under it.
  */
 function RadiusCard({
 	pi,
@@ -171,21 +172,16 @@ function RadiusCard({
 	// Both fields read on every render: the hold warns about a read field a render never touches.
 	const account = held?.data.account;
 	const signedIn = account?.status === "signedIn" ? account : undefined;
-	const modelsOff = held !== undefined && !held.data.models && signedIn !== undefined;
-	const turnOn: SignInPressState | undefined =
-		manage === undefined || !modelsOff
+	const links = useLinks();
+	// Signed in, its models off (the provider deleted by hand): Radius's switch is in its Settings, where the press goes.
+	const toSettings: SignInPressState | undefined =
+		held === undefined || held.data.models || signedIn === undefined
 			? undefined
 			: {
 					kind: "rest",
-					pending: action.pending,
-					// Turning the kept provider back on is one way: nothing to choose.
+					pending: false,
 					options: null,
-					start: () =>
-						void action
-							.run((ctx) => manage.setModels({ on: true }, ctx))
-							.then((done) => {
-								if (done.kind === "done") onSignedIn({ source: mark.current });
-							}),
+					start: () => links.open({ kind: "thing", workspace: pi, thing: radius }, { kind: "settings" }),
 				};
 	return (
 		<>
@@ -204,11 +200,11 @@ function RadiusCard({
 			>
 				{(press) => (
 					<FeaturedCard
-						action={turnOn === undefined ? t("signInRadius") : t("addRadiusModels")}
+						action={toSettings === undefined ? t("signInRadius") : t("openRadiusSettings")}
 						description={`${t("radiusPoints")} ${t("radiusWhy")}`}
 						line={
-							// Signed in, its models off: say so, the press adding them (no new sign-in).
-							signedIn !== undefined && turnOn !== undefined ? (
+							// Signed in, its models off: say so, the press opening Radius's Settings.
+							signedIn !== undefined && toSettings !== undefined ? (
 								<span className={styles.status}>
 									<CheckIcon />
 									{t("radiusModelsOff", signedIn.user ?? signedIn.organization)}
@@ -235,7 +231,7 @@ function RadiusCard({
 						markRef={mark}
 						models={models}
 						name={t("radius")}
-						press={manage === undefined ? NO_PRESS : (turnOn ?? press)}
+						press={toSettings ?? (manage === undefined ? NO_PRESS : press)}
 						provider="radius"
 					/>
 				)}
