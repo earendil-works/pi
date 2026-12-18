@@ -58,6 +58,9 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
   file's, a click on a file in the tree jumping to it. In a wide pane the navigator is a column beside the diffs; in a
   narrow one (beside the chat, a phone) it folds into a bar over them ("20 files changed +1368 −182"), open while there
   are no diffs to show. Refresh reads it again.
+- **Line counts**: the file tree shortens counts of 1,000 or more (K for thousands, M for millions). Hover over a
+  file or focus its row with the keyboard for the exact counts. The range summary and diff headers always show
+  exact counts.
 - **The diff**: beside Refresh, choose the stacked rows for Unified (old and new lines in one column) or the columns
   for Split (old and new side by side). Each changed file is syntax colored, with changed words marked. Click the
   path to open the file. **All lines** includes unchanged lines in that file's diff; click again for just the context

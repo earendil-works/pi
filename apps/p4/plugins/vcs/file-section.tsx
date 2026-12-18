@@ -101,6 +101,8 @@ export const FileSection = memo(function FileSection({
 		parsed.rows.length === 0 &&
 		parsed.notes.length > 0;
 	const canShowContext = !file.binary && file.status !== "added" && file.status !== "deleted" && !metadataOnly;
+	const added = file.additions > 0 ? `+${file.additions}` : "";
+	const removed = file.deletions > 0 ? `−${file.deletions}` : "";
 	const openFile = () =>
 		// The root is placed, so it has a system to join by; a deleted file opens to say it is gone.
 		side?.open(FilePane, { machine: place.machine, path: appendedPath(place.root, path)! });
@@ -117,20 +119,22 @@ export const FileSection = memo(function FileSection({
 					{open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
 				</IconButton>
 				<StatusLetter status={file.status} />
-				<button
-					className={styles.filePath}
-					data-vcs-open-file=""
-					onClick={openFile}
-					title={t("openFile")}
-					type="button"
-				>
-					<PathText path={path} />
-				</button>
-				<span className={styles.counts}>
-					{file.additions > 0 ? <span className={styles.added}>{`+${file.additions}`}</span> : null}
-					{file.deletions > 0 ? <span className={styles.removed}>{`−${file.deletions}`}</span> : null}
+				<span className={styles.fileLabel} data-long={added.length + removed.length > 10 || undefined}>
+					<button
+						className={styles.filePath}
+						data-vcs-open-file=""
+						onClick={openFile}
+						title={`${t("openFile")}: ${path}`}
+						type="button"
+					>
+						<PathText path={path} />
+					</button>
+					<span className={styles.counts}>
+						{added && <span className={styles.added}>{added}</span>}
+						{removed && <span className={styles.removed}>{removed}</span>}
+					</span>
+					{commentCount > 0 ? <span className={styles.commentCount}>{commentCount}</span> : null}
 				</span>
-				{commentCount > 0 ? <span className={styles.commentCount}>{commentCount}</span> : null}
 				<span className={styles.fileTools}>
 					{canShowContext ? (
 						<Button
