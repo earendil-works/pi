@@ -7,6 +7,8 @@
 // it back on; four switches of one script at once all hold (each flips one, in the store's commit); a make at a place
 // off the session's path is `elsewhere`, and starts from what is in effect there (a list left out keeps the inherited
 // one, a list given replaces it); at an ancestor below the session's own, `overridden`; in a quiet session, `not-yet`;
+// an Admin switching `manage` off in its own loses the kind's own tools (a call of one refused), the coding tools
+// themselves kept, and gets them back once a person switches it on;
 // the ones from above hidden in the session (P's over Pi's), no coding tools and every row hidden, none in effect, Pi's
 // shown by its own switch applying alone, P's shown again in effect;
 // a reload of the tools plugin started with a make leaves it whole, made once. On stubbed session objects, the faults
@@ -33,6 +35,7 @@ import {
 	ThingsList,
 	type WorkspaceId,
 	withAbortSignal,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { CodemodeKind } from "@earendil-works/p4/v1/harness";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
@@ -52,7 +55,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@ea
 import type { GivenAnswer, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
 import { AGENT_TOOLS } from "../agent-tools.ts";
-import { CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
+import { type CodingToolsId, CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
 
 /** The tools plugin's folder: its worker facet is the session's. */
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -107,6 +110,16 @@ async function offered(): Promise<string[]> {
 	return agent.tools
 		.map(({ name }) => name)
 		.filter((name) => ["read", "write", "edit", "bash"].includes(name))
+		.sort();
+}
+
+/** The coding tools kind's own tools the agent is offered now, sorted. */
+async function managing(): Promise<string[]> {
+	const harness = await h.harness(context);
+	const agent = await (await harness.durable.root(context)).agent(context);
+	return agent.callable
+		.map(({ name }) => name)
+		.filter((name) => name.startsWith("pi__tools__coding__"))
 		.sort();
 }
 
@@ -170,6 +183,40 @@ describe("the coding tools' tools", () => {
 			applies: string;
 		};
 		assert.equal(elsewhere.applies, "elsewhere");
+	});
+
+	it("lack the kind's own tools while `manage` is off, and refuse a call of them; back once a person switches it on", async () => {
+		await fresh("admin");
+		const all = [
+			"pi__tools__coding__config",
+			"pi__tools__coding__configure",
+			"pi__tools__coding__make",
+			"pi__tools__coding__switch",
+		];
+		assert.deepEqual(await managing(), all);
+		const { codingTools } = (await script("return await tools.pi__tools__coding__make({});")) as {
+			codingTools: CodingToolsId;
+		};
+		assert.deepEqual(
+			await script(
+				`return await tools.pi__tools__coding__switch({ codingTools: "${codingTools}", tool: "manage", on: false });`,
+			),
+			{ disabled: ["manage"] },
+		);
+		assert.deepEqual(await eventually(managing, (tools) => tools.length === 0), []);
+		assert.deepEqual(await offered(), ["bash", "edit", "read", "write"], "the coding tools themselves kept");
+		const refused = await script(`return await tools.pi__tools__coding__config({ codingTools: "${codingTools}" });`);
+		assert.ok(typeof refused === "object" && refused !== null && "error" in refused, JSON.stringify(refused));
+		const owner = await t.client(await machineOwner(t, context), context);
+		await owner.root(async (ctx) => {
+			const edit = withTicks(
+				await ctx.get(CodingToolsKind.contract, { workspace: h.workspace, thing: codingTools }),
+				"edit",
+			);
+			assert.ok(edit !== undefined, "the owner switches them");
+			await edit.switchTool({ tool: "manage", on: true }, ctx);
+		}, context);
+		assert.deepEqual(await eventually(managing, (tools) => tools.length === 4), all);
 	});
 
 	it("keep all four switches of one script at once: each flips only its own", async () => {

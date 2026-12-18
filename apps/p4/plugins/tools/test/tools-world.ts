@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { kindServerOn } from "../../../test/things/kind-server.ts";
-import { type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
+import { type CodingSwitch, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import toolsServer, { CodingToolsStore } from "../server.ts";
 
 /** The tools plugin's server facet and the things plugin's on a test host. */
@@ -36,14 +36,14 @@ export async function seeded(n: ToolsWorld): Promise<CodingToolsId> {
 	return ids.thing(thing, CodingToolsKind);
 }
 
-/** Coding tools `thing`'s switched-off tools as stored in `n` (`undefined`: no row). */
-export async function stored(n: ToolsWorld, thing: CodingToolsId): Promise<readonly CodingTool[] | undefined> {
+/** Coding tools `thing`'s switches off as stored in `n` (`undefined`: no row). */
+export async function stored(n: ToolsWorld, thing: CodingToolsId): Promise<readonly CodingSwitch[] | undefined> {
 	const store = await n.host.get(CodingToolsStore, {}, context);
 	return (await store.disabled.ofCodingTools.page({ codingTools: thing }, 1, context)).items[0];
 }
 
-/** Switches off each of `tools` of coding tools `thing` in Pi, one after another, as a new Editor of Pi. */
-export async function switchOff(n: ToolsWorld, thing: CodingToolsId, tools: CodingTool[]): Promise<void> {
+/** Switches off each of `tools` (switches) of coding tools `thing` in Pi, one after another, as a new Editor of Pi. */
+export async function switchOff(n: ToolsWorld, thing: CodingToolsId, tools: CodingSwitch[]): Promise<void> {
 	const kim = await n.person("Kim");
 	await n.holding(kim, n.pi, thing, async (ref, ctx) => {
 		for (const tool of tools) await withTicks(ref, "edit")!.switchTool({ tool, on: false }, ctx);

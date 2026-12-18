@@ -10,6 +10,7 @@ import { PluginToolsKind } from "@earendil-works/p4/v1/control";
 import { DocsToolsKind } from "@earendil-works/p4/v1/docs";
 import { AgentToolsV1, CodemodeKind, PlacesToolsKind } from "@earendil-works/p4/v1/harness";
 import { ModelToolsKind } from "@earendil-works/p4/v1/model-tools";
+import { PortsKind } from "@earendil-works/p4/v1/ports";
 import { SubagentToolsKind } from "@earendil-works/p4/v1/subagents";
 import { TerminalToolsKind } from "@earendil-works/p4/v1/terminals";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
@@ -27,6 +28,7 @@ const KINDS = [
 	TerminalToolsKind,
 	ReviewToolsKind,
 	PluginToolsKind,
+	PortsKind,
 ];
 
 describe("the agent tools", () => {

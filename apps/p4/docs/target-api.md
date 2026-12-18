@@ -203,7 +203,7 @@ The contracts' names (each described in its section):
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
-| harness | `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `ShownThing`, `ShownThings`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
+| harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `CRAFT_PATH`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
@@ -1392,7 +1392,7 @@ Both come from the harness plugin's worker contract (`@earendil-works/p4/v1/work
 are parties to it, section 9).
 
 A session's agent works with things in two ways. An **acting** kind gives the agent tools to act on its things (documents,
-session defaults, the session and project workspace kinds, coding tools' make/read/switch): nothing is held for
+session defaults, the session and project workspace kinds, an agent tools kind's own make/config/switch/configure): nothing is held for
 it; each tool opens what it acts on for its call (`getThingWith`, below) and the server decides at the call what the
 agents may do. A **shaping** kind changes what the agent is (its tool list, prompt, models, where its tools run: coding
 tools' Durable tools, machines, model providers): its part is given the things of the kind the agent holds.
@@ -1431,7 +1431,9 @@ function add() {
   the first in plugin order wins a kind, a second is reported). The harness installs them as one extension per kind,
   named after the kind, from the first applied holding on, whether or not a thing of the kind is in the session;
   the declaration's hooks (a gate on `add`) with them, always. A kind with a part and tools (coding tools) gets one
-  extension, the part's tools first. `tools(objects)` is called once per session's objects.
+  extension, the part's tools first; a part answering `kindTools: "withheld"` leaves the kind's tools out (an agent
+  tools kind with `manage` off: `managedPart`, harness.md "Agent tools"), and its namespace too while the part gives no
+  tool in it. `tools(objects)` is called once per session's objects.
 - **A tool's name is its verb** (kebab case); the harness installs it under the kind's agent form:
   `pi.markdown-documents.document` reads `pi__markdown_documents__document` ("." written "__", "-" written "_"), its
   tools `pi__markdown_documents__document__edit`; a script calls `tools.pi__markdown_documents__document__edit({...})`
@@ -1528,7 +1530,9 @@ thingHarness(object, ModelProviderV5, (things, objects) => {
   (`pi__providers__model_provider__models`); direct tools keep theirs (`read`, `bash`); other always-installed tools
   are `<noun>__<verb>` (names.md). The one exception: a code-mode tool may give a namespace of its own (`namespace`,
   Durable's `ToolNamespace`, with `thing`, the thing whose tools it holds) and is then named under it; that namespace
-  must be an MCP server's, `mcp__<server>`: the MCP server kind's part names its servers' tools as pi names MCP tools,
+  must be an MCP server's, `mcp__<server>`, or the one its part declares as its own (`ownNamespace`: the places and
+  things tools' `pi__things__workspace` and the plugin tools' `pi__control__plugins`, names kept from before a kind gave
+  them; no other part may name a tool in it, also while those are switched off). The MCP server kind's part names its servers' tools as pi names MCP tools,
   `mcp__<server>__<tool>` (names.md), those of the MCP server things (`<server>` their alias, the thing's name unless
   set) and of the servers of `mcp.json` files (the MCP files kind, below; their name in the file) in one naming. A direct tool's `namespace` is not checked: give one only to code-mode
   tools.
@@ -1609,8 +1613,9 @@ every reference it took when it settles. A tool's `ToolExecutionApi` (`api.conve
 
 ### What the agent can reach: the harness's things tools
 
-The harness plugin's extension `pi.harness.things` (`plugins/harness/agent-tools.ts`, over the things layer's lists and
-objects: `Locate`, `ThingsList`, `RolePlaces`, `Workspace`), installed in every conversation, its namespace
+The harness plugin's places and things tools (`plugins/harness/agent-tools.ts`, over the things layer's lists and
+objects: `Locate`, `ThingsList`, `RolePlaces`, `Workspace`), given through the places and things tools thing in effect
+(`pi.harness.places`, an agent tools kind: a switch per tool, harness.md "Agent tools"), their namespace
 `pi__things__workspace`, the `Workspace` contract's agent form ("What you can reach: things here and from
 above, and the workspaces you have a role in; showing a thing to the people viewing the session; renaming the session, a
 place or a thing; removing a place or a thing; archiving and restoring a place; moving a place or a thing to another
@@ -1849,12 +1854,15 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
 
 Problem: an agent in a Pi doesn't know what it is or where Pi Roam's docs are; asked to build a plugin, models read
 built-in sources with bash instead. Rule: the docs plugin (`pi.docs`, `plugins/docs/`) installs one always-installed
-extension (`HarnessPlugins`) in every conversation:
+extension (`HarnessPlugins`) in every conversation, its section, and gives its tools through the docs tools thing in
+effect (`pi.docs.tools`, an agent tools kind: `list` and `read` each while its switch is on, harness.md "Agent tools"):
 
 - **The `identity` section**, fixed English text (about 110 tokens, so one system entry for the conversation): "You
   are Pi, the agent of Pi Roam, an experimental agentic operating system and platform by Earendil Inc. …"; it says to
-  read the docs (`pi__docs__tools` namespace, start with `pi:pi-roam`) instead of guessing.
-- **The `pi__docs__tools` namespace**, behind code mode, with instructions under code mode's 400 characters:
+  read the docs (`pi__docs__tools` namespace, start with `pi:pi-roam`) instead of guessing, only while the agent has
+  code mode and `read` is on.
+- **The `pi__docs__tools` namespace**, behind code mode, its instructions (the docs' ids, what both tools need) under
+  code mode's 400 characters:
 
 ```ts
 const listed = await tools.pi__docs__tools__list({});         // { base: DocRow[], plugins: { plugin, title, description, state, folder?, docs }[] }
@@ -6819,8 +6827,11 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   to open. Its piece names the conversation, the run by its first step's id and the step
   opened; a press on the line opens it at the step in front, at its end from the newest step or the summary, and the
   line keeps its pressed look while its own area's view shows its run (`SessionSide.area`: two areas showing different
-  runs each press only their own line). Where a session shows without an area (its own view) the
-  line only turns.
+  runs each press only their own line). Until the person opens or closes a step, the step pressed is open, else the
+  newest call of a run going on that has not ended (it closes as it ends and the next one opens), as p2's activity
+  panel. On a phone (below 48rem of the viewport) a press opens the view in a sheet over the transcript instead of a
+  tab (`SheetFrame`'s full-screen drawer, dragged down or Back to close; one per transcript, outside its rows), also
+  where the session shows without an area; on a wide page without an area (a session's own view) the line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `result` after
   its turn's answer (once the turn is over), the turn's results one below the other under a quiet heading in their
   cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"), folded
@@ -10022,7 +10033,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through their plugin's contract (`/v1/<plugin>`), a third-party kind as a pinned dependency |
 | `/v1*` re-exporting built-in plugins' kinds and contracts (an edit of one a restart) | `/v1*` exports the base's names only; a built-in's contract files are its entry points, an edit of one a reload |
 | the things layer as the plugin `plugins/things` (`ThingsStore` its own) | the things layer in the base (`src/things`, core facets `pi.things`; `ThingsStore` base-internal); the things plugin keeps its pages and components |
-| `thingHarness`, `thingTools`, `SessionObjects`, the agents' `pi__things__workspace` tools in the things plugin | in the harness plugin (`/v1/worker/harness`; the extension `pi.harness.things`) |
+| `thingHarness`, `thingTools`, `SessionObjects`, the agents' `pi__things__workspace` tools in the things plugin | in the harness plugin (`/v1/worker/harness`; the places and things tools, `pi.harness.places`) |
 | the things store's secret records, read by the secrets plugin's server code | `ThingRecords` (records any plugin binds to a thing, by `owner`) and `ThingCleanups` (each owner's step when such a thing is deleted) |
 | the sign-in plugin's sign-out hook in the things layer, End sign-ins on the things store | `PersonsRemoved` (every plugin's step for removed persons); End sign-ins is `PeopleSignIns.endSignIns` (the sign-in plugin's) |
 | a make's model requirement in the things layer | a generic `check` requirement; the sessions plugin's `modelOfferedCheck` |

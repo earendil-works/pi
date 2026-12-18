@@ -47,9 +47,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: CONTRACT,
 	},
 	{
-		rule: "disabled holds only the tools the kind knows",
+		rule: "disabled holds only the switches the kind knows",
 		file: `${T}/contract.ts`,
-		find: "export const Disabled = arr(CodingTool);",
+		find: "export const Disabled = arr(CodingSwitch);",
 		replace: "export const Disabled = arr(str({ max: 64 }));",
 		tests: SERVER,
 		fails: "Missing expected rejection",
@@ -105,7 +105,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a switch flipped calls the part again",
 		file: `${T}/worker.ts`,
-		find: 'againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),',
+		find: 'againWhen([use.disabled], (off) => CODING_SWITCHES.filter((name) => off.includes(name)).join(",")),',
 		replace: "",
 		tests: WORKER,
 		fails: "part.again is not a function",
@@ -113,7 +113,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rename doesn't call the part again",
 		file: `${T}/worker.ts`,
-		find: 'againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),',
+		find: 'againWhen([use.disabled], (off) => CODING_SWITCHES.filter((name) => off.includes(name)).join(",")),',
 		replace: "againWhen<unknown, unknown>([use.disabled, nearest.ref.name], (value) => value),",
 		tests: WORKER,
 		fails: "a rename gave the part again",

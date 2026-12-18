@@ -1,9 +1,11 @@
 // The coding tools' switches and values (target §3, §18, §20 "Override here"): the kind's Settings part and its make
-// form. A flip switches only its tool (`switchTool`) and a pick changes only its value (`configure`), so another
-// person's change meanwhile stays. One column, desktop and phone alike.
+// form: a switch per tool, then Agents pick their own tools (`manage`). A flip switches only its switch (`switchTool`)
+// and a pick changes only its value (`configure`), so another person's change meanwhile stays. One column, desktop and
+// phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
+import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -18,10 +20,11 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { LimitRow } from "@earendil-works/p4/v1/web/harness";
+import { LimitRow, ManageRow } from "@earendil-works/p4/v1/web/harness";
 import { useState } from "react";
 import {
 	CODING_TOOLS,
+	type CodingSwitch,
 	type CodingTool,
 	CodingToolsKind,
 	type CodingValues,
@@ -39,10 +42,10 @@ const LABELS = {
 } as const satisfies Record<CodingTool, string>;
 
 /** What the make form hands over. */
-type Props = MakeProps<{ readonly disabled: CodingTool[]; readonly maxLines: number; readonly maxBytes: number }>;
+type Props = MakeProps<{ readonly disabled: CodingSwitch[]; readonly maxLines: number; readonly maxBytes: number }>;
 
 /** The switches and values, as the form edits them. */
-type Fields = CodingValues & { readonly disabled: readonly CodingTool[] };
+type Fields = CodingValues & { readonly disabled: readonly CodingSwitch[] };
 
 /** The kind's first values: every tool on, Durable's limits. */
 const FIRST: Fields = { disabled: [], maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES };
@@ -152,18 +155,18 @@ export function CodingToolsSettings({ held, readOnly }: ThingSettingsProps<typeo
 	);
 }
 
-/** `off` with `tool` switched on or off. */
-function switched(off: readonly CodingTool[], tool: CodingTool, on: boolean): CodingTool[] {
+/** `off` with switch `tool` switched on or off. */
+function switched(off: readonly CodingSwitch[], tool: CodingSwitch, on: boolean): CodingSwitch[] {
 	return on ? off.filter((name) => name !== tool) : [...off, tool];
 }
 
-/** One switch row per tool the kind knows, on unless in `off`; read-only without `onSwitch`. */
+/** One switch row per tool the kind knows, then `manage`'s, each on unless in `off`; read-only without `onSwitch`. */
 function ToolSwitches({
 	off,
 	onSwitch,
 }: {
-	readonly off: readonly CodingTool[];
-	readonly onSwitch: ((tool: CodingTool, on: boolean) => void) | undefined;
+	readonly off: readonly CodingSwitch[];
+	readonly onSwitch: ((tool: CodingSwitch, on: boolean) => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -178,6 +181,7 @@ function ToolSwitches({
 					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
 				/>
 			))}
+			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
 		</RowList>
 	);
 }

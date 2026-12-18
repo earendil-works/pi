@@ -8,8 +8,8 @@ below it get, and how many hits a search answers when it asks for no number.
 ## What it adds
 
 - **Context tools** (kind `pi.context.tools`, one of the agent tools: a place's Settings shows it under "Agent tools"):
-  a configuration thing holding which of `search`, `read` and `handoff` are switched off (`disabled`; a tool not listed
-  is on) and `searchLimit` (1 to 20, 10 by default). Pi has one at Global, "Context tools", every tool on. A place
+  a configuration thing holding which of `search`, `read`, `handoff` and `manage` (the agents get the kind's own tools
+  below) are switched off (`disabled`; a switch not listed is on) and `searchLimit` (1 to 20, 10 by default). Pi has one at Global, "Context tools", every tool on. A place
   overrides it with one of its own (Override here): people at Editor make one, agents only at Admin, since it changes
   what agents may do. One per place.
 - **The tools**: `search` and `read` behind code mode (`pi__context__tools__search`, `pi__context__tools__read`),
@@ -48,15 +48,16 @@ search says `incomplete`, read by entry id or a tail instead of guessing.
 run goes on in the same conversation with `text` (up to 100,000 characters: the goal, current state, decisions, open
 items, relevant files) as its first message and the earlier messages out of context; the transcript keeps them.
 
-The switches and values, in the same namespace:
+The switches and values, in the same namespace, while `manage` is on in the context tools in effect (with it off the
+agents don't get them, and a call is refused):
 
 - `make({ workspace?, disabled?, searchLimit? })`: context tools in your session, or in a place (`workspace` from
   `pi__things__workspace__workspaces`), starting from the ones in effect there; agents need Admin where it goes, and
   are Admin of what they make. Answers `{ contextTools, applies }` (`in-effect`, `overridden`, `not-yet` or
   `elsewhere`).
-- `config({ contextTools })`: which tools these context tools switch off, and `searchLimit` (Read, Viewer).
-- `switch({ contextTools, tool, on })`: one tool on or off, the others kept (Edit: Admin for agents). Answers
-  `{ disabled }`.
+- `config({ contextTools })`: which switches these context tools have off, and `searchLimit` (Read, Viewer).
+- `switch({ contextTools, tool, on })`: one switch (`search`, `read`, `handoff` or `manage`) on or off, the others
+  kept (Edit: Admin for agents). Answers `{ disabled }`.
 - `configure({ contextTools, searchLimit? })`: the values given, the others kept (Edit). Answers the values.
 
 A context tools thing's id comes from `pi__things__workspace__things` (`contextTools`) or a make's answer.
@@ -64,7 +65,8 @@ A context tools thing's id comes from `pi__things__workspace__things` (`contextT
 ## For people
 
 Context tools show in a place's Settings under "Agent tools": a short note, one switch per tool ("Search earlier
-messages", "Read earlier messages", "Hand off to a fresh context") and "Search hits". Each change saves at once and
+messages", "Read earlier messages", "Hand off to a fresh context"), "Search hits" and last "Agents pick their own
+tools". Each change saves at once and
 changes only its own field. Override here makes a place's own, starting from the one in effect; Disable here on the
 one from above leaves the agents there and below with no context tools.
 

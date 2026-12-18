@@ -5,17 +5,19 @@ to the owner signed in, or public for anyone with the link. Agents forward ports
 their tools; an owner sees, opens, makes public and closes forwards in Settings.
 
 ## What it adds
-- **Port forwards** (kind `pi.ports.forwards`, configuration): one seeded at Global, named "Port forwards", holding no
-  data of its own; the forwards are their machine's carrier's. It decides who sees the forwards of the machines at a
-  place, who opens and closes them, and whether the agents get the tools. An `override` kind: the nearest one in
-  effect at a place applies. People at Editor make one nearer (Override here), agents only at Admin.
+- **Port forwards** (kind `pi.ports.forwards`, configuration, one of the agent tools): one seeded at Global, named
+  "Port forwards", holding only the agents' tools' switches (`disabled`, a value per thing); the forwards are their
+  machine's carrier's. It decides who sees the forwards of the machines at a place, who opens and closes them, and
+  which tools the agents get: one switch per tool (`list`, `open`, `close`) and `manage` (Agents pick their own tools).
+  An `override` kind: the nearest one in effect at a place applies. People at Editor make one nearer (Override here),
+  agents only at Admin.
 - **Forward carriers** (server registry `pi.ports.carriers`): what forwards a machine kind's ports. The Radius plugin
   carries This device's and the Radius machine's; a machine kind without a carrier (an SSH host) can't forward.
 
 ## For agents
-`pi__ports__forwards`, installed while the nearest port forwards thing the session holds grants the agents Use. Each
-tool acts on the machine the calling conversation works on (a conversation working on no machine is refused) and
-needs the agents' Work on it.
+`pi__ports__forwards`, installed while the nearest port forwards thing the session holds grants the agents Use, each
+tool only while its switch is on (a call of one switched off since is refused). Each tool acts on the machine the
+calling conversation works on (a conversation working on no machine is refused) and needs the agents' Work on it.
 - `list()`: the machine's forwards and whether it can forward now: `{ status, forwards }`, `status.kind` being
   `ready`, `unavailable` (with `problem`, the reason: signed out, remote access off, the machine offline) or `none` (its
   kind carries no forwards).
@@ -33,6 +35,10 @@ const forward = await tools.pi__ports__forwards__open({ port: 5173, name: "Shop 
 return forward.url ?? "address not known yet";
 ```
 
+While `manage` is on, the kind's own tools are there too: `make({ workspace?, disabled? })` (Admin only: one nearer
+with the switches given), `config({ thing })` (the switches off) and `switch({ thing, tool, on })` (one switch, `manage`
+too; Edit only). With `manage` off where the thing is in effect they are withheld and a call of one is refused.
+
 The transcript shows each call as a card; an open's and a list's show the forwards' addresses (Open, Copy link), and
 an open's forward closed since shows as Closed.
 
@@ -42,15 +48,20 @@ an open's forward closed since shows as Closed.
   now. A forward's row opens its sheet: its address and public address (Open, Copy link), the "Anyone with the link"
   switch and Close the forward. "Forward a port" under a machine asks for a port, an optional name and the switch.
 - **A session's Settings** lists only the forwards that session's agents opened.
+- Under **Agent tools** in the same part: a switch per tool ("List forwards", "Open forwards", "Close forwards") and
+  "Agents pick their own tools"; a flip switches its switch alone. Making one (Override here) starts from the switches
+  of the one it overrides.
 - Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others with
   Read see the list.
 
 ## Rules
-- Ticks: Read ("See port forwards", Viewer) lets a person see the forwards; Use ("Forward ports", Viewer, agents only)
-  gives the tools; Manage ("Open and close port forwards", people) is an Admin's, and the methods also require an
-  owner. Every call also passes the machine rule: a person needs Use on the machine, the agents Work.
-- To keep agents from forwarding, take the agents' Use away on the port forwards thing, or Disable here: "nobody here
-  and below sees port forwards, and agents here can't forward ports".
+- Ticks: Read ("See port forwards and which tools are on", Viewer) lets a person see the forwards and the switches;
+  Use ("Forward ports", Viewer, agents only) gives the tools switched on; Manage ("Open and close port forwards",
+  people) is an Admin's, and the methods also require an owner; Edit ("Switch the port forward tools on and off",
+  people at Editor, agents at Admin) flips the switches. Every call also passes the machine rule: a person needs Use on
+  the machine, the agents Work.
+- To keep agents from forwarding, switch the tools off, take the agents' Use away on the port forwards thing, or
+  Disable here: "nobody here and below sees port forwards, and agents here and below get no port forward tools".
 - One forward per port per machine; reopening a port keeps how it was first opened.
 - This device forwards only while the Pi is signed in to Radius and remote access is on (Settings → Radius); otherwise
   its forwards are still listed, closed or made private, but none opens. This Pi's own port is never forwarded, and

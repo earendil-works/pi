@@ -8,7 +8,7 @@ server and worker side.
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
@@ -305,7 +305,9 @@ the place of the steps' icons (a stand-in for the design's sign of a working age
 summary from the cards' `summary` ("Thought" for a run of only thinking, "used web_fetch 3 times" for a tool without a
 summary) with its step count and the run's time. Its steps are never rows: inside a session area (`useSessionSide`)
 the line is a button with a chevron that shows the run in the steps view (`StepsPane`, `steps-view.tsx` on the Timeline
-stand-in, `stand-ins/timeline.tsx`) at the step in front, the run named by its first step (`stepId`), never by its
+stand-in, `stand-ins/timeline.tsx`; on a phone in a sheet over the transcript instead, `steps-sheet.tsx`, one per
+transcript outside its rows; its open steps: the one pressed, else the newest call going on, until the reader's own
+open or close) at the step in front, the run named by its first step (`stepId`), never by its
 row's key, which follows the row before it; the line keeps its pressed look while its area's view shows its run
 (`steps-shown.ts`, a page slot per session in which each steps view keeps its own entry with its area's key,
 `SessionSide.area`, so closing one view leaves another's line pressed and two areas showing different runs each press

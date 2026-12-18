@@ -8,8 +8,10 @@ the `subagent` tool, and people the subagents' bar, list and tabs to watch and w
 
 - **Subagents** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
   Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the `subagent` tool while the
-  switch is on. Pi has one, seeded at Global, so every session has the tool unless it is switched off, a place
-  disables it, or a place overrides it with its own (Override here, switched its own way).
+  switch is on; and Agents pick their own tools (`manage`, kept in `disabled`, the switches off besides `enabled`):
+  off, the agents don't get the kind's own tools below. Pi has one, seeded at Global, so every session has the tool
+  unless it is switched off, a place disables it, or a place overrides it with its own (Override here, switched its
+  own way).
 - **The subagents themselves** live on the session's agent thing (`pi.sessions.agent`, the sessions plugin's): each a
   row with its name (unique among the session's subagents not archived), model, location, tools allowlist, whether it
   was forked, and whether it is archived.
@@ -52,11 +54,13 @@ const all = await Promise.all(["src", "test"].map((dir) => tools.subagent({
 return all.map((a) => a.result?.items ?? a.error);
 ```
 
-The Subagents things themselves: `pi__subagents__tools__read({ subagentTools })` answers `{ enabled }`;
-`__switch({ subagentTools, on })` and `__make({ workspace?, enabled? })` (a make left out `enabled` takes the switch in
-effect there) need Admin for agents, so a session's own agents can't switch their subagents back on. They can still
-delete an override living in their own session (they are its Editors): to keep a session's subagents off, switch off
-or disable the Subagents thing at a place above it, or lock Pi's in `pi.json`.
+The Subagents things themselves: `pi__subagents__tools__config({ subagentTools })` answers `{ enabled, disabled }`;
+`__switch({ subagentTools, tool?, on })` (`tool`: `subagent`, left out, or `manage`) and
+`__make({ workspace?, enabled?, disabled? })` (a make takes the switches in effect there for those it leaves out) need
+Admin for agents, so a session's own agents can't switch their subagents back on. They can still delete an override
+living in their own session (they are its Editors): to keep a session's subagents off, switch off or disable the
+Subagents thing at a place above it, or lock Pi's in `pi.json`. While `manage` is off where the Subagents thing is in
+effect, the agents don't get these three tools, and a call of one is refused.
 
 ## For people
 
@@ -69,13 +73,13 @@ or disable the Subagents thing at a place above it, or lock Pi's in `pi.json`.
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
   says "Sending restores this subagent". Opened also by a report's sender line, a call's chip in the `subagent` card,
   and the command menu's Open subagent….
-- A place's Settings has the Subagents thing: its switch (Edit: people at Editor), Override here to switch it another
-  way below, or Disable here, and agents there and below start no subagents.
+- A place's Settings has the Subagents thing: its switch and Agents pick their own tools (Edit: people at Editor),
+  Override here to switch them another way below, or Disable here, and agents there and below start no subagents.
 
 ## Configuration
 
-Pi's Subagents thing takes its switch from `pi.json`; with `"lock": true` it is fixed everywhere (nobody switches it,
-no place hides or overrides it):
+Pi's Subagents thing takes its switch (`enabled`) from `pi.json`; with `"lock": true` it is fixed everywhere (nobody
+switches it, nor `manage`, which keeps the value it had; no place hides or overrides it):
 
 ```jsonc
 { "kinds": { "pi.subagents.tools": { "value": { "enabled": false }, "lock": true } } }

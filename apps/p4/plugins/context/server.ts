@@ -1,41 +1,66 @@
 // The context plugin on the server: the context tools kind registered with the things layer (`thingServer`, target
-// §4) over its store. The plugin makes no thing itself but through its `seed`.
+// §4) over its switches and values, a value per thing (`ContextSettings`): written by the kind's `making` from its
+// input, changed by a switch or `configure` in the value's transaction (two at once both hold), and retired with its
+// thing by the base. The plugin makes no thing itself but through its `seed`.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import { arr, defineFacet, obj } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { ContextToolsKind } from "./contract.ts";
-import { ContextToolsStore, FIRST_ROW, serveContextToolsStore } from "./store.ts";
+import { CONTEXT_SWITCHES, ContextSwitch, ContextToolsKind, DEFAULT_SEARCH_LIMIT, SearchLimit } from "./contract.ts";
+import { contextPlugin } from "./plugin.ts";
+
+/**
+ * Each context tools thing's switches off and values: every switch on and the default hit count until written. Not
+ * `tools`: that name, `pi.context.tools`, is the kind's own.
+ */
+const ContextSettings = contextPlugin.thingValue(ContextToolsKind, "settings", {
+	version: 1,
+	schema: obj({ disabled: arr(ContextSwitch), searchLimit: SearchLimit }),
+	empty: { disabled: [], searchLimit: DEFAULT_SEARCH_LIMIT },
+});
+
+/** The switches the kind knows among `names`, in its order (`manage` last), each once. */
+const inKindOrder = (names: readonly string[]): ContextSwitch[] =>
+	CONTEXT_SWITCHES.filter((name) => names.includes(name));
 
 export default defineFacet((host) => {
-	serveContextToolsStore(host);
 	thingServer(host, ContextToolsKind, {
-		implement: ({ thing: contextTools, self }) => {
-			const store = self.get(ContextToolsStore, {});
-			// Built only for a caller given a value (one live query of the row, shared by both).
-			const row = () =>
-				self.derive(
-					[self.liveQuery(store.rows.ofContextTools, { contextTools }, { first: 1 })],
-					([{ rows: found }]) => found[0] ?? FIRST_ROW,
-				);
+		values: [ContextSettings],
+		implement: ({ thing, self }) => {
+			const settings = ContextSettings.at(self, thing);
 			return {
-				disabled: () => self.derive([row()], ([{ disabled }]) => disabled),
-				searchLimit: () => self.derive([row()], ([{ searchLimit }]) => searchLimit),
-				switchTool: ({ tool, on }, ctx) => store.switchTool({ contextTools, tool, on }, ctx),
-				configure: (change, ctx) => store.configure({ contextTools, change }, ctx),
+				disabled: () => self.derive([settings.value], ([{ disabled }]) => inKindOrder(disabled)),
+				searchLimit: () => self.derive([settings.value], ([{ searchLimit }]) => searchLimit),
+				switchTool: async ({ tool, on }, ctx) => {
+					// The switches as this flip wrote them, the others as the value held them then.
+					let written: ContextSwitch[] = [];
+					await settings.update((current) => {
+						const off = inKindOrder(current.disabled);
+						written = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
+						current.disabled = [...written];
+						return current;
+					}, ctx);
+					return written;
+				},
+				configure: async (change, ctx) => {
+					let searchLimit = DEFAULT_SEARCH_LIMIT;
+					await settings.update((current) => {
+						current.searchLimit = change.searchLimit ?? current.searchLimit;
+						searchLimit = current.searchLimit;
+						return current;
+					}, ctx);
+					return { searchLimit };
+				},
 			};
 		},
-		making: async ({ thing: contextTools, input }, ctx) => {
-			await (await ctx.get(ContextToolsStore, {})).set(
+		making: async ({ thing, input }, ctx) => {
+			await ContextSettings.start(
+				thing,
 				{
-					contextTools,
-					disabled: input.disabled ?? [],
-					searchLimit: input.searchLimit ?? FIRST_ROW.searchLimit,
+					disabled: inKindOrder(input.disabled ?? []),
+					searchLimit: input.searchLimit ?? DEFAULT_SEARCH_LIMIT,
 				},
 				ctx,
 			);
-		},
-		deleted: async (contextTools, ctx) => {
-			await (await ctx.get(ContextToolsStore, {})).remove({ contextTools }, ctx);
 		},
 	});
 });

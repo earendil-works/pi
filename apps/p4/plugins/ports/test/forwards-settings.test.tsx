@@ -24,13 +24,16 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { Forward, type ForwardStatus, ForwardsOn, PortsKind } from "../contract.ts";
+import { Forward, type ForwardStatus, ForwardsOn, PortsKind, type PortsSwitch } from "../contract.ts";
 import { ForwardsSettings } from "../forwards-settings.tsx";
 
 const pi = ids.workspace("pi");
 const ports = ids.thing("ports", PortsKind);
 // A machine's id as the page reads it: any thing implementing the machine interface.
 const box = ids.thing("box", MachineV1) as MachineId;
+
+/** The tools' switches off: none. */
+const ALL_ON: PortsSwitch[] = [];
 
 /** The machine the reader sees at Pi. */
 const BOX: Static<typeof MachineRow> = {
@@ -129,6 +132,8 @@ describe("port forwards' Settings", () => {
 						forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
 						forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
 						closePort: (args, ctx) => answer("closePort", args, ctx),
+						disabled: () => constant(ALL_ON),
+						switchTool: (args, ctx) => answer("switchTool", args, ctx),
 					})),
 				],
 				...(allowWarnings === undefined ? {} : { allowWarnings }),
@@ -256,6 +261,8 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 						forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
 						forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
 						closePort: (args, ctx) => answer("closePort", args, ctx),
+						disabled: () => constant(ALL_ON),
+						switchTool: (args, ctx) => answer("switchTool", args, ctx),
 					})),
 				],
 				...(answers === undefined ? {} : { answers }),

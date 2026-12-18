@@ -1,6 +1,7 @@
 // The model tools kind's tools for a session's agents (target §6, §8): `make`, `config` and `switch`, as every agent
-// tools kind names them (no `configure`: model tools have no values). The tools the
-// switches give come with a thing held (`worker.ts`).
+// tools kind names them (no `configure`: model tools have no values), given while the switch `manage` is on where the
+// kind's thing is in effect (a call checks again, `managedTools`). The tools the switches give come with a thing held
+// (`worker.ts`).
 // A switch writes in the store's commit (`switchTool`), so a script's switches all hold at once. A make on the
 // session's path changes the agent's own tools: everything that can fail is read before the write, and after the commit
 // the tool answers where the made one applies from the harness's own give (`given`).
@@ -29,12 +30,13 @@ import {
 	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeAsAgents,
+	managedTools,
 	noPlace,
 	type SessionObjects,
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/p4/v1/worker/harness";
-import { Disabled, ModelTool, ModelToolsId, ModelToolsKind } from "./contract.ts";
+import { Disabled, ModelSwitch, ModelToolsId, ModelToolsKind } from "./contract.ts";
 
 /** Where a model tools make applies for the agent that made it (see the file's head). */
 const Applies = oneOf("in-effect", "overridden", "not-yet", "elsewhere");
@@ -55,7 +57,7 @@ export const AGENT_TOOLS: KindToolsDeclaration = {
 		"Model tools: `generate_images` (make pictures with an image model) and `classify` (answer questions about " +
 		"JSON and images with a classifier/decision model, such as jev), over the image and classifier models of the " +
 		"session's model providers, which `models` lists; and the switches that give them (`make`, `config`, `switch`).",
-	tools: (objects) => [make(objects), config(), switchOne()],
+	tools: (objects) => managedTools(objects.here, ModelToolsKind, [make(objects), config(), switchOne()]),
 };
 
 /** Gives the session's agents the model tools kind's tools (`self`: the tools plugin's object's). */
@@ -70,7 +72,7 @@ function make({ here, given }: SessionObjects) {
 		description:
 			`Makes model tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch its tools instead), starting from those in effect there; `disabled` lists the tools switched " +
-			"off (`classifiers`, `images`). Answers `{ modelTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
+			"off (`classifiers`, `images`, `manage`: make, config and switch). Answers `{ modelTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
 			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled) }),
@@ -100,7 +102,7 @@ function make({ here, given }: SessionObjects) {
 function config() {
 	return defineTool({
 		name: "config",
-		description: `Reads which tools model tools switch off (${MODEL_TOOLS_FROM}).`,
+		description: `Reads which switches model tools have off (\`classifiers\`, \`images\`, \`manage\`: make, config and switch) (${MODEL_TOOLS_FROM}).`,
 		parameters: obj({ modelTools: ModelToolsId }),
 		structuredOutputSchema: obj({ disabled: Disabled }),
 		replay: "safe",
@@ -114,14 +116,14 @@ function config() {
 	});
 }
 
-/** `switch`: one tool switched on or off, the others kept (in the store's commit). */
+/** `switch`: one switch (a tool's, or `manage`) switched on or off, the others kept (in the store's commit). */
 function switchOne() {
 	return defineTool({
 		name: "switch",
 		description:
-			`Switches \`tool\` (\`classifiers\` or \`images\`) on (\`on: true\`) or off in model tools you may edit (${MODEL_TOOLS_FROM}); the other ` +
-			"tools stay as they are. Answers `{ disabled }`: the tools switched off now.",
-		parameters: obj({ modelTools: ModelToolsId, tool: ModelTool, on: bool() }),
+			`Switches \`tool\` (\`classifiers\`, \`images\`, or \`manage\`: off, agents there no longer get make, config and switch) on (\`on: true\`) or off in model tools you may edit (${MODEL_TOOLS_FROM}); the other ` +
+			"switches stay as they are. Answers `{ disabled }`: the switches off now.",
+		parameters: obj({ modelTools: ModelToolsId, tool: ModelSwitch, on: bool() }),
 		structuredOutputSchema: obj({ disabled: Disabled }),
 		execute: async ({ modelTools, tool, on }, _api, context) =>
 			answered({

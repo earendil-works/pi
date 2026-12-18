@@ -2,14 +2,23 @@
 // (`testHarness`) against a real server with the test carrier (`test/plugins/ports-carrier`), the conversation working
 // on a box machine in Pi: a script opens a port (recorded as the session's agents', with its conversation), lists the
 // machine's forwards and closes the port; an open a worker's restart cuts off runs again on the next worker and the
-// port is forwarded once; once an owner takes the agents' Use away they have no tool; without Work on the
+// port is forwarded once; once an owner takes the agents' Use away they have no forward tool; without Work on the
 // machine (hidden in the session) an open is refused, saying the machine is not available; on a machine whose kind
-// carries no forwards an open is refused, saying so.
+// carries no forwards an open is refused, saying so. The switches (a person's flips of Pi's port forwards): a tool
+// switched off is gone from the next request, and a call of it the model emitted before is refused; with `manage` off
+// the kind's own tools (make, config, switch) are gone too and a call of them is refused, and come back with it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type KindName, type ThingId, until, uuidv7 } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type KindName,
+	type ThingId,
+	until,
+	uuidv7,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
@@ -29,7 +38,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4
 import { Bare, Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { type Forward, PortsKind } from "../contract.ts";
+import { type Forward, type PortsId, PortsKind, type PortsSwitch } from "../contract.ts";
 
 const PORTS = fileURLToPath(new URL("../", import.meta.url));
 
@@ -84,6 +93,29 @@ function portsThing(): Promise<ThingId> {
 /** Waits until the agents hold port forwards with Use, so the tools are theirs. */
 async function usable(harness: TestHarness): Promise<void> {
 	await harness.held(await portsThing(), (held) => held.granted.has("use"), within("port forwards held", context));
+}
+
+/** The port forward tools the agent is offered now (the kind's own too), sorted. */
+async function offered(harness: TestHarness): Promise<string[]> {
+	const agent = await (await (await harness.harness(context)).durable.root(context)).agent(context);
+	return agent.callable
+		.map((tool) => tool.name)
+		.filter((name) => name.startsWith("pi__ports__forwards__"))
+		.sort();
+}
+
+/** The forward tools. */
+const FORWARD_TOOLS = ["pi__ports__forwards__close", "pi__ports__forwards__list", "pi__ports__forwards__open"];
+
+/** Flips switch `tool` of Pi's port forwards as the machine's owner. */
+async function flip(tool: PortsSwitch, on: boolean): Promise<void> {
+	const thing = (await portsThing()) as PortsId;
+	const owner = await t.client(await machineOwner(t, context), context);
+	await owner.root(async (ctx) => {
+		const switches = withTicks(await ctx.get(PortsKind.contract, { workspace: things.pi, thing }), "edit");
+		assert.ok(switches !== undefined, "the owner switches them");
+		await switches.switchTool({ tool, on }, ctx);
+	}, context);
 }
 
 /** The model's turn running `code` as a script, then its answer. */
@@ -172,14 +204,97 @@ describe("the forward tools", () => {
 		);
 		await harness.restart(context);
 		release();
+		// The next worker holds port forwards again before the test asks Durable for the submission: the test's own wait
+		// starts the work at once (the harness's resume waits for the holding), and the thing's object (its switches
+		// value loaded) goes live for the next worker only a moment after the cut-off open's method ended.
+		await usable(harness);
 		const durable = (await harness.harness(context)).durable;
 		assert.equal((await (await durable.submission(id, context))!.wait(context)).status, "done");
 		assert.deepEqual(scriptResult(harness), { opened: "f1", listed: ["f1"] }, "one forward, the rerun's answer");
 	});
 });
 
+describe("the switches", () => {
+	/** The kind's own tools. */
+	const OWN = ["pi__ports__forwards__config", "pi__ports__forwards__make", "pi__ports__forwards__switch"];
+
+	it("give a tool only while its switch is on, and refuse a call of it the model emitted before", async () => {
+		const { harness, machine } = await workingOn(Box.name);
+		await usable(harness);
+		assert.deepEqual(
+			await eventually(
+				() => offered(harness),
+				(names) => names.includes("pi__ports__forwards__close"),
+			),
+			[...FORWARD_TOOLS, ...OWN].sort(),
+		);
+		// The open's answer held back: close is switched off while the script waits for it.
+		const box = await carrier();
+		const release = box.holdAnswers();
+		respondWith(
+			harness,
+			`await tools.pi__ports__forwards__open({ port: 5173 });
+			return await tools.pi__ports__forwards__close({ port: 5173 });`,
+		);
+		const asked = harness.ask("go", context);
+		await eventually(
+			() => box.read(machine, context),
+			(now) => now.forwards.length === 1,
+		);
+		await flip("close", false);
+		await eventually(
+			() => offered(harness),
+			(names) => !names.includes("pi__ports__forwards__close"),
+		);
+		release();
+		assert.equal((await asked).status, "done");
+		const refused = scriptResult(harness) as { error?: string };
+		assert.match(refused.error ?? "", /switched off|close/, "the close refused");
+		assert.equal((await box.read(machine, context)).forwards.length, 1, "the port still forwarded");
+		await flip("close", true);
+		await eventually(
+			() => offered(harness),
+			(names) => names.includes("pi__ports__forwards__close"),
+		);
+		assert.deepEqual([harness.errors, t.errors], [[], []]);
+	});
+
+	it("withhold the kind's own tools while `manage` is off, refuse a call of them, and give them back with it", async () => {
+		const { harness } = await workingOn(Box.name);
+		await usable(harness);
+		await eventually(
+			() => offered(harness),
+			(names) => OWN.every((name) => names.includes(name)),
+		);
+		await flip("manage", false);
+		assert.deepEqual(
+			await eventually(
+				() => offered(harness),
+				(names) => !names.some((name) => OWN.includes(name)),
+			),
+			FORWARD_TOOLS,
+		);
+		const refused = (await script(
+			harness,
+			`return await tools.pi__ports__forwards__config({ thing: "${await portsThing()}" });`,
+		)) as { error?: string };
+		assert.ok(refused.error !== undefined, "config refused");
+		await flip("manage", true);
+		await eventually(
+			() => offered(harness),
+			(names) => OWN.every((name) => names.includes(name)),
+		);
+		const read = (await script(
+			harness,
+			`return await tools.pi__ports__forwards__config({ thing: "${await portsThing()}" });`,
+		)) as { disabled: string[] };
+		assert.deepEqual(read, { disabled: [] });
+		assert.deepEqual([harness.errors, t.errors], [[], []]);
+	});
+});
+
 describe("refusals", () => {
-	it("give no tool once the agents' Use is taken away", async () => {
+	it("give no forward tool once the agents' Use is taken away", async () => {
 		const { harness } = await workingOn(Box.name);
 		await usable(harness);
 		// An owner's None for the session's agents on port forwards in Pi: no tick, so nothing held.
@@ -188,12 +303,10 @@ describe("refusals", () => {
 			{ workspace: things.pi, thing: await portsThing(), party, role: "none", source: BY, by: BY },
 			context,
 		);
+		// The kind's own tools stay (with nothing held an agent may make one); the forward tools go.
 		await eventually(
-			async () => {
-				const agent = await (await (await harness.harness(context)).durable.root(context)).agent(context);
-				return agent.callable.map((tool) => tool.name);
-			},
-			(names) => !names.some((name) => name.startsWith("pi__ports__forwards__")),
+			() => offered(harness),
+			(names) => FORWARD_TOOLS.every((name) => !names.includes(name)),
 		);
 	});
 

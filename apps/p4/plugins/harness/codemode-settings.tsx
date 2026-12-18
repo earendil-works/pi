@@ -1,6 +1,6 @@
-// Code mode's Settings part and make form (target §18, §20 "Override here"): its switch and a script's default output
-// budget. A flip or a pick changes only its own field in the store's commit, so another person's change meanwhile
-// stays. One column, desktop and phone alike.
+// Code mode's Settings part and make form (target §18, §20 "Override here"): its switch, a script's default output
+// budget and Agents pick their own tools (`manage`). A flip or a pick changes only its own field in its value's
+// transaction, so another person's change meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
@@ -18,28 +18,35 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { CodemodeKind, DEFAULT_MAX_OUTPUT_TOKENS } from "./codemode-kind.ts";
+import { CodemodeKind, FIRST_CODEMODE } from "./codemode-kind.ts";
 import { LimitRow } from "./limit-row.tsx";
+import { ManageRow } from "./manage-row.tsx";
 import { messages } from "./messages.ts";
+import { MANAGE } from "./tool-switches.ts";
 
 /** The output budgets offered, in tokens. */
 const BUDGETS = [2_000, 5_000, 10_000, 20_000, 50_000] as const;
 
-/** Code mode's switch and budget, as the form edits them. */
-type Fields = { readonly enabled: boolean; readonly maxOutputTokens: number };
+/** Code mode's switch, budget and switches off, as the form edits them. */
+type Fields = {
+	readonly enabled: boolean;
+	readonly maxOutputTokens: number;
+	readonly disabled: (typeof MANAGE)[];
+};
 
 /** What the make form hands over. */
 type Props = MakeProps<Fields>;
 
-/** The kind's first values: on, Durable's budget. */
-const FIRST: Fields = { enabled: true, maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS };
-
 /** What the form starts from of the code mode it overrides. */
-const READ = ["enabled", "maxOutputTokens"] as const;
+const READ = ["enabled", "maxOutputTokens", "disabled"] as const;
 
 /** The make form: starting from the code mode it overrides when given (Override here), else the first values. */
 export function CodemodeMake({ overrides, ...props }: Props) {
-	return overrides === undefined ? <MakeForm {...props} start={FIRST} /> : <FromThing {...props} thing={overrides} />;
+	return overrides === undefined ? (
+		<MakeForm {...props} start={FIRST_CODEMODE} />
+	) : (
+		<FromThing {...props} thing={overrides} />
+	);
 }
 
 /** The make form starting from `thing`'s fields, as `useOverriddenStart` keeps them. */
@@ -49,8 +56,8 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 		props.workspace,
 		thing,
 		READ,
-		(data) => ({ enabled: data.enabled, maxOutputTokens: data.maxOutputTokens }),
-		FIRST,
+		(data) => ({ enabled: data.enabled, maxOutputTokens: data.maxOutputTokens, disabled: data.disabled }),
+		FIRST_CODEMODE,
 	);
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
@@ -63,6 +70,7 @@ function MakeForm({ onState, start }: Props & { readonly start: Fields }) {
 		<CodemodeRows
 			fields={fields}
 			onBudget={(maxOutputTokens) => setFields({ ...fields, maxOutputTokens })}
+			onManage={(on) => setFields({ ...fields, disabled: on ? [] : [MANAGE] })}
 			onSwitch={(enabled) => setFields({ ...fields, enabled })}
 		/>
 	);
@@ -72,18 +80,24 @@ function MakeForm({ onState, start }: Props & { readonly start: Fields }) {
 export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof CodemodeKind>) {
 	const enabled = useWatch(held.can.read?.enabled);
 	const maxOutputTokens = useWatch(held.can.read?.maxOutputTokens);
+	const disabled = useWatch(held.can.read?.disabled);
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
-	if (enabled === undefined || maxOutputTokens === undefined) return null;
+	if (enabled === undefined || maxOutputTokens === undefined || disabled === undefined) return null;
 	const editing = edit === undefined || action.pending ? undefined : edit;
 	return (
 		<Stack aria-busy={action.pending} data-codemode-settings gap="xxSmall">
 			<CodemodeRows
-				fields={{ enabled, maxOutputTokens }}
+				fields={{ enabled, maxOutputTokens, disabled }}
 				onBudget={
 					editing === undefined
 						? undefined
 						: (budget) => action.run((ctx) => editing.configure({ maxOutputTokens: budget }, ctx))
+				}
+				onManage={
+					editing === undefined
+						? undefined
+						: (on) => action.run((ctx) => editing.switchTool({ tool: MANAGE, on }, ctx))
 				}
 				onSwitch={
 					editing === undefined ? undefined : (on) => action.run((ctx) => editing.switchCodemode({ on }, ctx))
@@ -94,15 +108,17 @@ export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof C
 	);
 }
 
-/** The note, the switch and the budget; read only without the handlers. */
+/** The note, the switch, the budget and `manage`'s row last; read only without the handlers. */
 function CodemodeRows({
 	fields,
 	onSwitch,
 	onBudget,
+	onManage,
 }: {
 	readonly fields: Fields;
 	readonly onSwitch: ((on: boolean) => void) | undefined;
 	readonly onBudget: ((budget: number) => void) | undefined;
+	readonly onManage: ((on: boolean) => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -125,6 +141,7 @@ function CodemodeRows({
 					presets={BUDGETS}
 					value={fields.maxOutputTokens}
 				/>
+				<ManageRow off={fields.disabled} onSwitch={onManage} />
 			</RowList>
 		</>
 	);

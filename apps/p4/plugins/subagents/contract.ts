@@ -1,13 +1,14 @@
 // The subagent tools kind (`pi.subagents.tools`): whether the session's agents get the `subagent` tool.
 // Its switch, `enabled`, says whether the tool is on (a thing never switched is on); Use (the agents', Viewer) gives it
-// to them while it is on. The plugin seeds one in Pi, so every session has it unless a place hides it or a nearer one
-// overrides it (Override here, switched its own way). Pi's takes its switch from the files, where a lock fixes it
+// to them while it is on. Its switches off besides it, `disabled`, hold `manage` while the agents may not pick their
+// own tools (the kind's `make`, `config` and `switch`; target §6). The plugin seeds one in Pi, so every session has it
+// unless a place hides it or a nearer one overrides it (Override here, switched its own way). Pi's takes its switch from the files, where a lock fixes it
 // everywhere (`server.ts`). No view: the subagents live on the session's agent thing. Switching off or losing Use only
 // stops offering the tool: subagents already running go on, and messages already queued for one are still delivered.
 // Data only (`@earendil-works/p4/v1/subagents`): every facet imports it.
 
-import { admin, bool, editor, type IdOf, nul, obj, opt, str, viewer } from "@earendil-works/p4/v1";
-import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
+import { admin, arr, bool, editor, type IdOf, nul, obj, oneOf, opt, str, viewer } from "@earendil-works/p4/v1";
+import { AgentToolsV1, MANAGE } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { subagentsPlugin } from "./plugin.ts";
 
@@ -29,24 +30,31 @@ const SubagentToolsKindV1 = subagentsPlugin.thing("tools", {
 	seed: { name: "Subagents", input: {} },
 });
 
+/** The subagent tools' switches off besides `enabled`: `manage` while the agents may not pick their own tools. */
+export const SubagentToolsDisabled = arr(oneOf(MANAGE));
+
 /**
- * The subagent tools: Read shows the switch (`enabled`), Use (the agents') gives Read and the `subagent` tool while it
- * is on, Edit switches it (`set`). Edit and making one (Override here) are people's at Editor and agents' at Admin: it
- * changes what agents may do, so a session's own agents (Editor of it) don't, a setup agent does.
+ * The subagent tools: Read shows the switch (`enabled`) and the switches off besides it (`disabled`), Use (the
+ * agents') gives Read and the `subagent` tool while it is on, Edit switches it (`set`) and `manage` (`switchTool`,
+ * answering the switches off now; widened at version 2). Edit and making one (Override here) are people's at Editor
+ * and agents' at Admin: it changes what agents may do, so a session's own agents (Editor of it) don't, a setup agent
+ * does.
  */
 export const SubagentToolsKind = SubagentToolsKindV1.evolve(
 	(e) =>
 		e
 			.addState("enabled", bool())
+			.addState("disabled", SubagentToolsDisabled)
 			.addMethod("set", obj({ enabled: bool() }), nul())
-			.addTick("read", { label: messages.message("tickRead"), gives: ["enabled"] })
-			.addTick("edit", { label: messages.message("tickEdit"), gives: ["read", "set"] })
+			.addMethod("switchTool", obj({ tool: oneOf(MANAGE), on: bool() }), SubagentToolsDisabled)
+			.addTick("read", { label: messages.message("tickRead"), gives: ["enabled", "disabled"] })
+			.addTick("edit", { label: messages.message("tickEdit"), gives: ["read", "set", "switchTool"] })
 			.changeTick("use", { gives: ["read"] }),
 	{
 		make: { atLeast: { people: editor, agents: admin } },
 		atLeast: { read: viewer, edit: { people: editor, agents: admin } },
-		// The switch, left out on.
-		input: obj({ enabled: opt(bool()) }),
+		// The switch, left out on; the switches off besides it, left out none.
+		input: obj({ enabled: opt(bool()), disabled: opt(SubagentToolsDisabled) }),
 	},
 );
 

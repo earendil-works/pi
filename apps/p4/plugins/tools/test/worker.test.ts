@@ -2,8 +2,8 @@
 // the coding tools an agent holds (real references, held as the session's worker on a server with the things plugin,
 // `kindServer`): nothing held gives nothing; the nearest held gives exactly Durable's tools it doesn't switch off, each
 // `direct`, with Durable's fields unchanged and no `scope`, read and bash within the thing's output limits; a nearer one (Override here) replaces Pi's whole, and a
-// tool built from Pi's before refuses its call; a switch flipped calls the part again (its `again`) and a rename
-// doesn't; a call emitted before the refresh is refused, as is one on a reference denied or ended since; a call on a
+// tool built from Pi's before refuses its call; a switch flipped calls the part again (its `again`), `manage`'s too
+// (withholding the kind's own tools while off, Durable's kept), and a rename doesn't; a call emitted before the refresh is refused, as is one on a reference denied or ended since; a call on a
 // reference loading again waits until it settles and runs only if it is live and granted then. Agents: a session's own
 // (Editor of it) read and use the tools but don't switch them; a setup agent (Admin above) switches them; a quiet
 // session holds none of Pi's until it shows them again.
@@ -162,6 +162,23 @@ describe("the coding tools' harness part", () => {
 			}
 		});
 		await giving([tools], async (part) => assert.deepEqual(toolNames(part), ["edit", "read", "write"]));
+	});
+
+	it("withholds the kind's own tools while `manage` is off, Durable's kept, and is called again when it flips", async () => {
+		const tools = await seeded(n);
+		await giving([tools], async (part) => {
+			assert.equal(part.kindTools, undefined, "the kind's own tools given while manage is on");
+			const again = watching(part);
+			try {
+				await switchOff(n, tools, ["manage"]);
+				await again.refreshed;
+			} finally {
+				again.stop();
+			}
+		});
+		await giving([tools], async (part) =>
+			assert.deepEqual([toolNames(part), part.kindTools], [ALL, "withheld"], "withheld, Durable's tools kept"),
+		);
 	});
 
 	it("is not called again by a change that isn't a switch: a rename", async () => {

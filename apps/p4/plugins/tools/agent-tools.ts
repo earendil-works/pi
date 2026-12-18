@@ -1,5 +1,6 @@
 // The coding tools kind's tools for a session's agents (target §6, §8): `make`, `config`, `switch` and `configure`, as
-// every agent tools kind names them. A switch or a change of values writes in the store's commit, so a script's
+// every agent tools kind names them, given while the switch `manage` is on where the kind's thing is in effect (a call
+// checks again, `managedTools`). A switch or a change of values writes in the store's commit, so a script's
 // changes all hold at once. A make on the
 // session's path changes the agent's own tools: everything that can fail is read before the write, and after the commit
 // the tool answers where the made one applies from the harness's own give (`given`).
@@ -28,6 +29,7 @@ import {
 	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeAsAgents,
+	managedTools,
 	noPlace,
 	type SessionObjects,
 	thingTools,
@@ -35,7 +37,7 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import {
 	CODING_CHANGE_FIELDS,
-	CodingTool,
+	CodingSwitch,
 	CodingToolsId,
 	CodingToolsKind,
 	CodingValues,
@@ -64,7 +66,7 @@ export const AGENT_TOOLS: KindToolsDeclaration = {
 	description:
 		"Coding tools: which of read, write, edit and bash the agents at and below their place get, and the most output " +
 		"read and bash return.",
-	tools: (objects) => [make(objects), config(), switchOne(), configure()],
+	tools: (objects) => managedTools(objects.here, CodingToolsKind, [make(objects), config(), switchOne(), configure()]),
 };
 
 /** A coding tools thing's switches and values, as `config` answers them. */
@@ -81,8 +83,8 @@ function make({ here, given }: SessionObjects) {
 		name: "make",
 		description:
 			`Makes coding tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
-			"there, switch or configure it instead), starting from those in effect there; `disabled` lists the tools " +
-			"switched off, `maxLines` and `maxBytes` the most output read and bash return. Answers " +
+			"there, switch or configure it instead), starting from those in effect there; `disabled` lists the switches " +
+			"off (tools, and `manage`: make, config, switch and configure), `maxLines` and `maxBytes` the most output read and bash return. Answers " +
 			"`{ codingTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
 			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
@@ -116,7 +118,7 @@ function make({ here, given }: SessionObjects) {
 function config() {
 	return defineTool({
 		name: "config",
-		description: `Reads which tools coding tools switch off and the most output read and bash return (${CODING_TOOLS_FROM}).`,
+		description: `Reads which switches coding tools have off (tools, and \`manage\`: make, config, switch and configure) and the most output read and bash return (${CODING_TOOLS_FROM}).`,
 		parameters: obj({ codingTools: CodingToolsId }),
 		structuredOutputSchema: Config,
 		replay: "safe",
@@ -130,14 +132,15 @@ function config() {
 	});
 }
 
-/** `switch`: one tool switched on or off, the others kept (in the store's commit). */
+/** `switch`: one switch (a tool's, or `manage`) switched on or off, the others kept (in the store's commit). */
 function switchOne() {
 	return defineTool({
 		name: "switch",
 		description:
-			`Switches \`tool\` on (\`on: true\`) or off in coding tools you may edit (${CODING_TOOLS_FROM}); the other ` +
-			"tools stay as they are. Answers `{ disabled }`: the tools switched off now.",
-		parameters: obj({ codingTools: CodingToolsId, tool: CodingTool, on: bool() }),
+			`Switches \`tool\` on (\`on: true\`) or off in coding tools you may edit (${CODING_TOOLS_FROM}): a tool, or ` +
+			"`manage` (off: agents there no longer get make, config, switch and configure); the others stay as they are. " +
+			"Answers `{ disabled }`: the switches off now.",
+		parameters: obj({ codingTools: CodingToolsId, tool: CodingSwitch, on: bool() }),
 		structuredOutputSchema: obj({ disabled: Disabled }),
 		execute: async ({ codingTools, tool, on }, _api, context) =>
 			answered({

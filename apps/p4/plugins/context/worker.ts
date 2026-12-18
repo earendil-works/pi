@@ -1,7 +1,7 @@
 // The context plugin on a session's worker: the context tools' harness part (target §6) and their agent tools.
-// The part follows the thing in effect's state, not only the grant: it is given again when the tools switched off or
-// its values change (`againWhen`), so the next request lacks a tool switched off and a search's default hit count is
-// the new one. A call is checked again (its thing still the nearest given, its reference live with Use, its tool not
+// The part follows the thing in effect's state, not only the grant: it is given again when the switches off or its
+// values change (`againWhen`), so the next request lacks a tool switched off, and the kind's own tools while `manage`
+// is off (`managedPart`), and a search's default hit count is the new one. A call is checked again (its thing still the nearest given, its reference live with Use, its tool not
 // switched off now), so a call the model emitted before the harness dropped a tool is refused; a call already running
 // finishes. No context tools thing held (a quiet place): no tools.
 
@@ -11,11 +11,12 @@ import {
 	againWhen,
 	type HarnessTool,
 	type HeldThing,
+	managedPart,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/p4/v1/worker/harness";
 import { CONTEXT_TOOLS_DECLARATION } from "./agent-tools.ts";
-import { CONTEXT_TOOLS, type ContextTool, type ContextToolsId, ContextToolsKind } from "./contract.ts";
+import { CONTEXT_SWITCHES, type ContextTool, type ContextToolsId, ContextToolsKind } from "./contract.ts";
 import { handoffTool } from "./handoff.ts";
 import { historyRead, historySearch, historySection } from "./history-tools.ts";
 import { HANDOFF_TOOL, READ_TOOL, SEARCH_TOOL } from "./own.ts";
@@ -59,10 +60,11 @@ export default defineFacet((_host, self) => {
 		return {
 			tools: tools.map((tool) => guarded(tool, nearest, inEffect)),
 			prompt: [section],
+			...managedPart(disabled),
 			again: againAll(
-				// The tools switched off as one string in the kind's order, compared with `===`: an exception to the repo's
-				// no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
-				againWhen([use.disabled], (off) => CONTEXT_TOOLS.filter((tool) => off.includes(tool)).join(",")),
+				// The switches off (`manage` too) as one string in the kind's order, compared with `===`: an exception to the
+				// repo's no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
+				againWhen([use.disabled], (off) => CONTEXT_SWITCHES.filter((name) => off.includes(name)).join(",")),
 				againWhen([use.searchLimit], (limit) => limit),
 			),
 		};

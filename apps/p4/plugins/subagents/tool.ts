@@ -299,7 +299,7 @@ async function spawn(call: Call) {
 	if (holder !== undefined && settings.conversations.get(holder)?.archived !== true)
 		throw invalid("args", `subagents: ${name} exists already: send to it`);
 	const fork = args.context === "fork";
-	// Where it works, resolved as session__configure resolves it (its machine left out: the caller's).
+	// Where it works, resolved as pi__sessions__session__configure resolves it (its machine left out: the caller's).
 	const place =
 		location === undefined || location === null
 			? undefined
@@ -599,7 +599,8 @@ async function configureAgent(call: Call) {
 	const configure = agentWith(call, "configure");
 	await chord(async (ctx) => {
 		if (args.model !== undefined) await configure.setModel({ conversation, model: args.model }, ctx);
-		// `null`: its own dropped (it follows its owner again); else resolved as session__configure resolves it.
+		// `null`: its own dropped (it follows its owner again); else resolved as
+		// pi__sessions__session__configure resolves it.
 		if (args.location !== undefined) {
 			const now = (await open(call).location(conversation, ctx)) ?? null;
 			const location =

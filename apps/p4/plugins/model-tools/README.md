@@ -42,6 +42,8 @@ The switches themselves, in the same namespace:
   `{ modelTools, applies }` (`in-effect`, `overridden`, `not-yet` or `elsewhere`, as the coding tools' make).
 - `read({ modelTools })`: which tools are switched off (Read, Viewer).
 - `switch({ modelTools, tool, on })`: `classifiers` or `images` on or off, the other kept (Edit: Admin for agents).
+  `tool: "manage"` is the switch of these tools themselves: off where the model tools are in effect, the agents there
+  don't get `make`, `config` and `switch` (a call is refused) until a person switches it on again.
 
 A tool names a model by its model provider (the thing's id) and its id there, as `models` answers them. Arguments and
 answers are pi-coding-agent's code mode `models.classify()` and `models.generateImages()`. Both answer the result with
@@ -62,8 +64,8 @@ return made.images; // [{ path, mimeType }]
 ## For people
 
 Model tools show in a place's Settings: a note and two switches, "Classify" (answers questions about text and images
-with a classifier model) and "Generate images" (writes the images an image model makes to the session's machine). Each
-flip saves at once. Override here makes a place's own; Disable here on the one from above leaves the agents there and
+with a classifier model) and "Generate images" (writes the images an image model makes to the session's machine), then
+"Agents pick their own tools" (`manage`: off, the agents can't read or switch these switches). Each flip saves at once. Override here makes a place's own; Disable here on the one from above leaves the agents there and
 below with no model tools.
 
 ## Rules

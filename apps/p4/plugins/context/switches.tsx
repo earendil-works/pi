@@ -1,9 +1,10 @@
-// The context tools' Settings part and make form (target §18, §20 "Override here"): one switch per tool and a search's
-// default hit count. A flip or a pick changes only its own field in the store's commit, so another person's change
-// meanwhile stays. One column, desktop and phone alike.
+// The context tools' Settings part and make form (target §18, §20 "Override here"): one switch per tool, a search's
+// default hit count, and last the harness's "Agents pick their own tools" (`manage`). A flip or a pick changes only its
+// own field in its value's transaction, so another person's change meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
+import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -17,9 +18,15 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { LimitRow } from "@earendil-works/p4/v1/web/harness";
+import { LimitRow, ManageRow } from "@earendil-works/p4/v1/web/harness";
 import { useState } from "react";
-import { CONTEXT_TOOLS, type ContextTool, ContextToolsKind, DEFAULT_SEARCH_LIMIT } from "./contract.ts";
+import {
+	CONTEXT_TOOLS,
+	type ContextSwitch,
+	type ContextTool,
+	ContextToolsKind,
+	DEFAULT_SEARCH_LIMIT,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Each tool's label, by its name. */
@@ -32,12 +39,12 @@ const LABELS = { search: "toolSearch", read: "toolRead", handoff: "toolHandoff" 
 const LIMITS = [5, 10, 20] as const;
 
 /** The switches and values, as the form edits them. */
-type Fields = { readonly disabled: readonly ContextTool[]; readonly searchLimit: number };
+type Fields = { readonly disabled: readonly ContextSwitch[]; readonly searchLimit: number };
 
 /** What the make form hands over. */
-type Props = MakeProps<{ readonly disabled: ContextTool[]; readonly searchLimit: number }>;
+type Props = MakeProps<{ readonly disabled: ContextSwitch[]; readonly searchLimit: number }>;
 
-/** The kind's first values: every tool on, the default hit count. */
+/** The kind's first values: every switch on, the default hit count. */
 const FIRST: Fields = { disabled: [], searchLimit: DEFAULT_SEARCH_LIMIT };
 
 /** What the form starts from of the context tools it overrides. */
@@ -85,7 +92,7 @@ export function ContextToolsSettings({ held, readOnly }: ThingSettingsProps<type
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
 	if (disabled === undefined || searchLimit === undefined) return null;
-	// One change at a time on this page; each changes only its own field in the store's commit.
+	// One change at a time on this page; each changes only its own field in its value's transaction.
 	const editing = edit === undefined || action.pending ? undefined : edit;
 	return (
 		<Stack aria-busy={action.pending} data-context-settings gap="xxSmall">
@@ -108,18 +115,18 @@ export function ContextToolsSettings({ held, readOnly }: ThingSettingsProps<type
 }
 
 /** `off` with `tool` switched on or off. */
-function switched(off: readonly ContextTool[], tool: ContextTool, on: boolean): ContextTool[] {
+function switched(off: readonly ContextSwitch[], tool: ContextSwitch, on: boolean): ContextSwitch[] {
 	return on ? off.filter((name) => name !== tool) : [...off, tool];
 }
 
-/** The note, one switch row per tool the kind knows and the hit count; read only without the handlers. */
+/** The note, one switch row per tool the kind knows, the hit count and `manage`; read only without the handlers. */
 function ContextRows({
 	fields,
 	onSwitch,
 	onLimit,
 }: {
 	readonly fields: Fields;
-	readonly onSwitch: ((tool: ContextTool, on: boolean) => void) | undefined;
+	readonly onSwitch: ((tool: ContextSwitch, on: boolean) => void) | undefined;
 	readonly onLimit: ((limit: number) => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
@@ -145,6 +152,10 @@ function ContextRows({
 					onPick={onLimit}
 					presets={LIMITS}
 					value={fields.searchLimit}
+				/>
+				<ManageRow
+					off={fields.disabled}
+					onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)}
 				/>
 			</RowList>
 		</>

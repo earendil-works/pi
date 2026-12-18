@@ -157,7 +157,8 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 };
 
 /**
- * Gives the session's agents tool switches kind `Kind`'s own tools (`make`, `config`, `switch`), over switches `names`,
+ * Gives the session's agents tool switches kind `Kind`'s own tools (`make`, `config`, `switch`), over its tools'
+ * switches `names` and `manage`,
  * made things named `seed`; its namespace's `description` and `instructions` (`api()`'s) are the kind's line, for the
  * switched tools named under the kind too.
  */
@@ -176,7 +177,8 @@ export function switchesTools(
 		readonly seed: string;
 	},
 ): void {
-	const Tool = oneOf(...(names as [string, ...string[]]));
+	// Every switch the kind knows: its tools' (`names`, at least one: `toolSwitches` takes one) and `manage`.
+	const Tool = oneOf(...(names as [string, ...string[]]), MANAGE);
 	const Disabled = arr(Tool);
 	const Id = str<IdOf<typeof Kind>>();
 	const from = `\`thing\` from ${agentTool(Workspace.name, "things")}({ kind: "${agentKind(Kind.name)}" }) or a make's answer`;
@@ -189,7 +191,8 @@ export function switchesTools(
 					name: "make",
 					description:
 						`Makes ${seed} in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives there, ` +
-						"switch it instead), starting from the one in effect there; `disabled` lists the tools switched off. " +
+						"switch it instead), starting from the one in effect there; `disabled` lists the switches off (`manage` " +
+						"off: agents there no longer get these make, config and switch tools). " +
 						"Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer one " +
 						"applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
 						`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
@@ -213,7 +216,7 @@ export function switchesTools(
 				}),
 				defineTool({
 					name: "config",
-					description: `Reads which tools ${seed} switch off (${from}).`,
+					description: `Reads which switches ${seed} have off (${from}): tools, and \`manage\` for these make, config and switch tools.`,
 					parameters: obj({ thing: Id }),
 					structuredOutputSchema: obj({ disabled: Disabled }),
 					replay: "safe",
@@ -228,8 +231,9 @@ export function switchesTools(
 				defineTool({
 					name: "switch",
 					description:
-						`Switches \`tool\` on (\`on: true\`) or off in ${seed} you may edit (${from}); the other tools stay as ` +
-						"they are. Answers `{ disabled }`: the tools switched off now.",
+						`Switches \`tool\` on (\`on: true\`) or off in ${seed} you may edit (${from}); the other switches stay as ` +
+						"they are; `manage` off takes these make, config and switch tools from the agents where it applies. " +
+						"Answers `{ disabled }`: the switches off now.",
 					parameters: obj({ thing: Id, tool: Tool, on: bool() }),
 					structuredOutputSchema: obj({ disabled: Disabled }),
 					execute: async ({ thing, tool, on }, _api, context) =>

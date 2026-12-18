@@ -25,7 +25,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
+import { type CodingSwitch, type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 
 /** The tools plugin's folder: its worker facet is the session's. */
@@ -84,7 +84,7 @@ async function offered(): Promise<string[]> {
 }
 
 /** Pi's coding tools' switched-off tools as stored. */
-async function piDisabled(): Promise<readonly CodingTool[] | undefined> {
+async function piDisabled(): Promise<readonly CodingSwitch[] | undefined> {
 	const store = await t.host.get(CodingToolsStore, {}, context);
 	return (await store.disabled.ofCodingTools.page({ codingTools: piTools }, 1, context)).items[0];
 }

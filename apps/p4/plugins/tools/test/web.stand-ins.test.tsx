@@ -5,8 +5,9 @@
 // form in the add sheet at Team (the kind named in `ThingKindsView`): from the sheet's list it starts from Pi's
 // switches (the one in effect above), and Override here starts from the thing it overrides; write switched off too,
 // Make makes the kind with both off, also once the thing it overrides can't be read any more (the form keeps what it
-// read); all on when it can't be read from the start. At Team, Pi's coding tools' Settings face is read only for the
-// owner, an editor and a guest alike: a thing from above. The browser keeps one run each of the stored switch, the
+// read); all on when it can't be read from the start. Agents pick their own tools (`manage`) is the switches' last
+// row, flipped as a tool's switch in Settings and in the make form. At Team, Pi's coding tools' Settings face is read
+// only for the owner, an editor and a guest alike: a thing from above. The browser keeps one run each of the stored switch, the
 // concurrent flip, the makes and the face at Team, on the real server.
 
 import assert from "node:assert/strict";
@@ -22,7 +23,14 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { AddThing, Settings, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { CODING_TOOLS, type CodingTool, CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
+import {
+	CODING_TOOLS,
+	type CodingSwitch,
+	type CodingTool,
+	CodingToolsKind,
+	DEFAULT_MAX_BYTES,
+	DEFAULT_MAX_LINES,
+} from "../contract.ts";
 
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
@@ -35,7 +43,7 @@ let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
 /** Pi's coding tools: what they switch off, a source the case changes as another person would. */
-let disabled: ReturnType<typeof standInValue<CodingTool[]>>;
+let disabled: ReturnType<typeof standInValue<CodingSwitch[]>>;
 
 /**
  * A page at `viewport` with Pi's coding tools switching off `off`, Anna's ticks on them `ticks` (none: she can't read
@@ -44,11 +52,11 @@ let disabled: ReturnType<typeof standInValue<CodingTool[]>>;
  */
 async function open(
 	viewport: Viewport,
-	off: CodingTool[],
+	off: CodingSwitch[],
 	ticks: readonly string[],
 	owner = false,
 ): Promise<PageStandIns> {
-	disabled = standInValue<CodingTool[]>(off);
+	disabled = standInValue<CodingSwitch[]>(off);
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner },
@@ -120,6 +128,16 @@ const switchesBecome = (editable: boolean, off: readonly CodingTool[]) =>
 const flip = (p: PageStandIns, tool: CodingTool) =>
 	p.user.click(document.querySelector<HTMLElement>(`[data-tools-switch="${tool}"]`)!);
 
+/** The `manage` row as shown: its words, whether it is on, whether it is disabled (read only). */
+const manageShown = () => {
+	const row = document.querySelector<HTMLElement>('[data-switch="manage"]');
+	return [row?.closest("label")?.textContent, row?.hasAttribute("data-checked"), row?.hasAttribute("data-disabled")];
+};
+
+/** The words of the `manage` row (the harness's). */
+const MANAGE_WORDS =
+	"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.";
+
 /** The calls of `method` made, each its arguments. */
 const calls = (p: PageStandIns, method: string) =>
 	p.log.calls.filter((call) => call.method === method).map((call) => call.args);
@@ -157,6 +175,28 @@ describe("the coding tools' page side on stand-ins", () => {
 		await waitFor(() => assert.equal(calls(p, "switchTool").length, 1, "the flip sent"));
 		assert.deepEqual(calls(p, "switchTool"), [{ tool: "bash", on: false }], "bash switched off by its switch alone");
 		await switchesBecome(true, ["bash"]);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("Agents pick their own tools is the switches' last row, and an Editor of Pi switches manage off by it alone", async () => {
+		const p = await open(DESKTOP, [], ["read", "edit"]);
+		p.render(<Part readOnly={false} />);
+		await switchesShown(true);
+		const rows = [
+			...document.querySelectorAll<HTMLElement>(
+				"[data-tools-switches] [data-switch], [data-tools-switches] [data-tools-switch]",
+			),
+		];
+		assert.equal(rows.at(-1)?.dataset.switch, "manage", "manage's row last");
+		assert.deepEqual(manageShown(), [MANAGE_WORDS, true, false]);
+		await p.user.click(document.querySelector<HTMLElement>('[data-switch="manage"]')!);
+		await waitFor(() => assert.equal(manageShown()[1], false, "manage switched off"));
+		assert.deepEqual(
+			calls(p, "switchTool"),
+			[{ tool: "manage", on: false }],
+			"manage switched off by its switch alone",
+		);
+		await switchesShown(true);
 		assert.deepEqual(p.errors, []);
 	});
 
@@ -242,6 +282,17 @@ describe("the coding tools' page side on stand-ins", () => {
 			{ disabled: ["bash", "write"], ...LIMITS },
 			"made with Pi's bash off and write off",
 		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("the make form starts manage from the coding tools it overrides, and hands its flip on (desktop)", async () => {
+		const p = await open(DESKTOP, ["bash", "manage"], ["read"]);
+		p.render(<Sheet override />);
+		await switchesShown(true, ["bash"]);
+		assert.deepEqual(manageShown(), [MANAGE_WORDS, false, false]);
+		await p.user.click(document.querySelector<HTMLElement>('[data-switch="manage"]')!);
+		await waitFor(() => assert.equal(manageShown()[1], true, "manage switched on"));
+		assert.deepEqual(await make(p), { disabled: ["bash"], ...LIMITS }, "made with manage on");
 		assert.deepEqual(p.errors, []);
 	});
 

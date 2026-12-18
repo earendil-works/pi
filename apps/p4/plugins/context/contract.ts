@@ -1,8 +1,9 @@
 // The context tools kind (`pi.context.tools`, target §3, §6, §18): the agents' tools over their own context, `search`
 // and `read` (their conversation's earlier messages, also after a compaction or handoff) and `handoff` (a fresh
 // context in the same conversation), and how many hits a search answers when it asks for no number.
-// A switch is no tick: Edit flips one tool in the store's commit (`switchTool`), so flips at once by several people or
-// calls all hold. `disabled` holds only the tools the kind knows (`CONTEXT_TOOLS`); one absent is on.
+// A switch is no tick: Edit flips one switch in its value's transaction (`switchTool`), so flips at once by several
+// people or calls all hold. `disabled` holds only the switches the kind knows: its tools (`CONTEXT_TOOLS`) and `manage`
+// (the agents may manage these context tools with the kind's own tools); one absent is on.
 //
 // Agents switch them only at Admin: it changes what agents may do. Data only: every facet imports it.
 
@@ -21,7 +22,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/p4/v1";
-import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
+import { AgentToolsV1, MANAGE } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { contextPlugin } from "./plugin.ts";
 
@@ -37,8 +38,17 @@ export const ContextTool = oneOf(...CONTEXT_TOOLS);
 /** A context tool's name (see `ContextTool`). */
 export type ContextTool = (typeof CONTEXT_TOOLS)[number];
 
-/** The context tools switched off (absent: on). */
-export const Disabled = arr(ContextTool);
+/** The context tools' switches in the order the page shows them: each tool's, then `manage`. */
+export const CONTEXT_SWITCHES = [...CONTEXT_TOOLS, MANAGE] as const;
+
+/** A context tools switch: a tool's (`ContextTool`) or `manage`. */
+export const ContextSwitch = oneOf(...CONTEXT_SWITCHES);
+
+/** A context tools switch (see `ContextSwitch`). */
+export type ContextSwitch = (typeof CONTEXT_SWITCHES)[number];
+
+/** The context tools switches off (absent: on). */
+export const Disabled = arr(ContextSwitch);
 
 /** How many hits a search answers when it asks for no number, before the values say otherwise. */
 export const DEFAULT_SEARCH_LIMIT = 10;
@@ -67,9 +77,9 @@ export const ContextToolsKind = contextPlugin.thing("tools", {
 	override: true,
 	state: { disabled: Disabled, searchLimit: int() },
 	methods: {
-		// One switch flipped in the store's commit, the others kept: two at once both hold. Answers `disabled` then.
-		switchTool: method(obj({ tool: ContextTool, on: bool() }), Disabled),
-		// The values given changed in the store's commit, the others kept. Answers the values then.
+		// One switch flipped in its value's transaction, the others kept: two at once both hold. Answers `disabled` then.
+		switchTool: method(obj({ tool: ContextSwitch, on: bool() }), Disabled),
+		// The values given changed in their value's transaction, the others kept. Answers the values then.
 		configure: method(ContextChange, ContextValues),
 	},
 	ticks: {

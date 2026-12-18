@@ -8,7 +8,8 @@
 // the Pi's own pi.json bound to the converted list before the push, which the store's checked write takes, in force
 // (server code's divergent switch then refused); a reload of the plugin while an Editor holds Pi's coding tools gates
 // the new registration and puts it in force again, the holder reading the locked list without Edit, the checked write
-// still refusing.
+// still refusing. `manage` is a switch beside the tools, read and written last; a holder of version 1 reads and is
+// answered the tools alone.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -20,7 +21,7 @@ import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works
 import { ids, PolicySnapshots, refused, within } from "@earendil-works/p4/v1/testing";
 import { lockedOn, valueHooksOf } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { CodingToolsKind } from "../contract.ts";
+import { CodingToolsKind, CodingToolsKindV1 } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 import { seeded, stored, switchOff, type ToolsWorld, toolsWorld } from "./tools-world.ts";
 
@@ -38,8 +39,8 @@ describe("the coding tools on the server", () => {
 	it("seeds Pi's with every tool on; a made one's switches come from its input, in the kind's order, each once", async () => {
 		assert.deepEqual(await stored(n, await seeded(n)), []);
 		const s1 = await n.workspace(ids.session("s1"));
-		const own = await n.thingIn(s1, "Own", { disabled: ["bash", "edit", "bash"] });
-		assert.deepEqual(await stored(n, own), ["edit", "bash"], "the input's switches, each once, in order");
+		const own = await n.thingIn(s1, "Own", { disabled: ["manage", "bash", "edit", "bash"] });
+		assert.deepEqual(await stored(n, own), ["edit", "bash", "manage"], "the input's switches, each once, in order");
 	});
 
 	it("stores an Editor's switches in the kind's order, each once; a Viewer reads them and can't switch", async () => {
@@ -134,6 +135,26 @@ describe("the coding tools on the server", () => {
 			assert.deepEqual(await stored(n, tools), []);
 		});
 	}
+
+	it("keeps manage last among the switches, and gives a holder of version 1 the tools alone", async () => {
+		const tools = await seeded(n);
+		await switchOff(n, tools, ["manage", "bash"]);
+		assert.deepEqual(await stored(n, tools), ["bash", "manage"], "manage written last");
+		const ann = await n.person("Ann");
+		const v1 = await n.host.root(
+			async (ctx) => {
+				const ref = withTicks(
+					await ctx.get(CodingToolsKindV1.contract, { workspace: n.pi, thing: tools }),
+					"edit",
+				)!;
+				return { read: ref.disabled.value, answer: await ref.switchTool({ tool: "write", on: false }, ctx) };
+			},
+			context,
+			{ principal: ann },
+		);
+		assert.deepEqual(v1, { read: ["bash"], answer: ["write", "bash"] }, "version 1's switches without manage");
+		assert.deepEqual(await stored(n, tools), ["write", "bash", "manage"], "manage kept by version 1's switch");
+	});
 
 	it("clears a thing's switches once its delete ran, and clearing again is safe", async () => {
 		const s1 = await n.workspace(ids.session("s1"));

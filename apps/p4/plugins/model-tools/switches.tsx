@@ -1,9 +1,10 @@
-// The model tools' switches (target §3, §18, §20 "Override here"): the kind's Settings part and its make form.
-// A flip switches only its tool (`switchTool`), so another person's flip meanwhile stays. One column, desktop and phone
-// alike.
+// The model tools' switches (target §3, §18, §20 "Override here"): the kind's Settings part and its make form, a switch
+// per tool, then Agents pick their own tools (`manage`). A flip switches only its switch (`switchTool`), so another
+// person's flip meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
+import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -18,8 +19,9 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { ManageRow } from "@earendil-works/p4/v1/web/harness";
 import { useState } from "react";
-import { MODEL_TOOLS, type ModelTool, ModelToolsKind } from "./contract.ts";
+import { MODEL_TOOLS, type ModelSwitch, type ModelTool, ModelToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Each switch's label and line, by its name. */
@@ -29,10 +31,10 @@ const LABELS = {
 } as const satisfies Record<ModelTool, { readonly label: string; readonly line: string }>;
 
 /** What the make form hands over. */
-type Props = MakeProps<{ readonly disabled: ModelTool[] }>;
+type Props = MakeProps<{ readonly disabled: ModelSwitch[] }>;
 
 /** Nothing switched off: every tool on. */
-const ALL_ON: readonly ModelTool[] = [];
+const ALL_ON: readonly ModelSwitch[] = [];
 
 /**
  * The make form: the switches starting from the thing it overrides when given (Override here: a place turning one more
@@ -71,7 +73,7 @@ function MakeForm({
 	prefill,
 	start,
 	source,
-}: Props & { readonly start: readonly ModelTool[]; readonly source?: OverriddenStart<unknown>["source"] }) {
+}: Props & { readonly start: readonly ModelSwitch[]; readonly source?: OverriddenStart<unknown>["source"] }) {
 	const { t } = useMessages(messages);
 	const [off, setOff] = useState(prefill?.disabled ?? start);
 	useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);
@@ -111,18 +113,18 @@ export function ModelToolsSettings({ held, readOnly }: ThingSettingsProps<typeof
 	);
 }
 
-/** `off` with `tool` switched on or off. */
-function switched(off: readonly ModelTool[], tool: ModelTool, on: boolean): ModelTool[] {
+/** `off` with switch `tool` switched on or off. */
+function switched(off: readonly ModelSwitch[], tool: ModelSwitch, on: boolean): ModelSwitch[] {
 	return on ? off.filter((name) => name !== tool) : [...off, tool];
 }
 
-/** One switch row per tool the kind knows, on unless in `off`; read-only without `onSwitch`. */
+/** One switch row per tool the kind knows, then `manage`'s, each on unless in `off`; read-only without `onSwitch`. */
 function ToolSwitches({
 	off,
 	onSwitch,
 }: {
-	readonly off: readonly ModelTool[];
-	readonly onSwitch: ((tool: ModelTool, on: boolean) => void) | undefined;
+	readonly off: readonly ModelSwitch[];
+	readonly onSwitch: ((tool: ModelSwitch, on: boolean) => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -137,6 +139,7 @@ function ToolSwitches({
 					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
 				/>
 			))}
+			<ManageRow off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
 		</RowList>
 	);
 }

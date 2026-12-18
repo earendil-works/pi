@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, type PageWorld, within } from "@earendil-works/p4/v1/testing";
-import { CODING_TOOLS, type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
+import { CODING_TOOLS, type CodingSwitch, type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 
 /** Pi's seeded coding tools in `w`'s store, once made. */
@@ -15,8 +15,8 @@ export async function seeded(w: PageWorld): Promise<CodingToolsId> {
 	return ids.thing(thing, CodingToolsKind);
 }
 
-/** Coding tools `thing`'s switched-off tools as stored now. */
-export async function stored(w: PageWorld, thing: ThingId): Promise<readonly CodingTool[] | undefined> {
+/** Coding tools `thing`'s switches off as stored now. */
+export async function stored(w: PageWorld, thing: ThingId): Promise<readonly CodingSwitch[] | undefined> {
 	const store = await w.page.server.host.get(CodingToolsStore, {}, context);
 	return (await store.disabled.ofCodingTools.page({ codingTools: ids.thing(thing, CodingToolsKind) }, 1, context))
 		.items[0];

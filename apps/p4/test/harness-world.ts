@@ -100,8 +100,8 @@ export const CHOICE = { provider: PROVIDER_ID, model: ids.model("m1"), thinking:
 export const PROVIDER = { thing: "provider-1" } as unknown as HeldThing;
 
 /**
- * A stand-in of a code mode thing held with Use (`enabled` its switch): what the harness reads to decide code mode,
- * its reference live and never changing.
+ * A stand-in of a code mode thing held with Use (`enabled` its switch, `manage` on): what the harness reads to decide
+ * code mode and its part, its reference live and never changing.
  */
 export function codemodeHeld(enabled: boolean): HeldThing {
 	const ref = {
@@ -109,6 +109,7 @@ export function codemodeHeld(enabled: boolean): HeldThing {
 		granted: new Set(["read", "use"]),
 		enabled: { value: enabled },
 		maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS },
+		disabled: { value: [], watch: async () => ({ value: [], start: () => {}, stop: async () => ({}) }) },
 	};
 	// A stand-in: the harness reads only these members of the nearest code mode thing.
 	return {

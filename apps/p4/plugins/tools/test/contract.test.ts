@@ -4,7 +4,7 @@
 // agents', Viewer: Read, having the tools at all) and Edit (for all: Read, `switchTool` and `configure`, a person's at
 // Editor, the agents' at Admin); made by people at Editor and agents at Admin (Override here), overriding, seeded in Pi
 // with every tool on; one of the agent tools (`AgentToolsV1`), which leaves version 1's contract as it was; and its
-// switches named as Durable's coding tools. What these settings do (who is let in, hiding, stacking, seeding) is the
+// tools named as Durable's coding tools, its switches those and `manage` last (manage is not a tool). What these settings do (who is let in, hiding, stacking, seeding) is the
 // things layer's, tested there.
 
 import assert from "node:assert/strict";
@@ -12,7 +12,7 @@ import { describe, it } from "node:test";
 import { admin, arr, bool, editor, memberNames, method, obj, ticksOf, viewer } from "@earendil-works/p4/v1";
 import { AgentToolsV1 } from "@earendil-works/p4/v1/harness";
 import { createCodingTools } from "@earendil-works/p4/v1/worker";
-import { CODING_TOOLS, CodingTool, CodingToolsKind, CodingToolsKindV1 } from "../contract.ts";
+import { CODING_SWITCHES, CODING_TOOLS, CodingTool, CodingToolsKind, CodingToolsKindV1 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { toolsPlugin } from "../plugin.ts";
 
@@ -81,10 +81,11 @@ describe("the coding tools kind", () => {
 		assert.equal(CodingToolsKindV1.contract.fingerprint, before.contract.fingerprint);
 	});
 
-	it("names its switches as Durable's coding tools, in Durable's order", () => {
+	it("names its tools as Durable's coding tools, in Durable's order, and its switches those and manage last", () => {
 		assert.deepEqual(
 			[...CODING_TOOLS],
 			(createCodingTools().tools ?? []).map(({ name }) => name),
 		);
+		assert.deepEqual([...CODING_SWITCHES], [...CODING_TOOLS, "manage"]);
 	});
 });

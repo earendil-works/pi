@@ -34,7 +34,9 @@ The switches are behind code mode, in `pi__tools__coding`:
   your session's path).
 - `read({ codingTools })`: which tools these coding tools switch off (Read, Viewer).
 - `switch({ codingTools, tool, on })`: one tool on or off, the others kept (Edit: Admin for agents). Answers
-  `{ disabled }`, the tools switched off now.
+  `{ disabled }`, the tools switched off now. `tool: "manage"` is the switch of these tools themselves: off where
+  the coding tools are in effect, the agents there don't get `make`, `config`, `switch` and `configure` (a call is
+  refused) until a person switches it on again.
 
 A coding tools thing's id comes from `pi__things__workspace__things` (`codingTools`) or a make's answer.
 
@@ -45,7 +47,8 @@ const { disabled } = await tools.pi__tools__coding__switch({ codingTools: id, to
 ## For people
 
 Coding tools show in a place's Settings: a short note and one switch per tool ("Read files",
-"Write files", "Edit files", "Run commands", the last noting it can also change files). Each flip saves at once and
+"Write files", "Edit files", "Run commands", the last noting it can also change files), then "Agents pick their own
+tools" (`manage`: off, the agents can't read or switch these switches). Each flip saves at once and
 changes only its own tool, so two people flipping different switches at once both hold. Override here makes a place's
 own, its switches starting from the one in effect; Disable here on the one from above leaves the agents there and below
 with no coding tools at all.

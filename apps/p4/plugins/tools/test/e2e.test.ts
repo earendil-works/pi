@@ -102,6 +102,7 @@ const CODEMODE_HELD = {
 		granted: new Set(["use", "read", "enabled", "maxOutputTokens"]),
 		enabled: { value: true },
 		maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS },
+		disabled: { value: [], watch: async () => ({ value: [], start: () => {}, stop: async () => ({}) }) },
 	},
 	granted: new Set(["use", "read", "enabled", "maxOutputTokens"]),
 } as unknown as HeldThing;

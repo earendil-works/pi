@@ -1,8 +1,8 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4).
 // Each thing's switches and values are one row of the plugin's own table keyed by the thing (`CodingToolsStore`),
 // written by its `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself but through its
-// `seed`. Pi's coding tools take their switched-off tools from the files (`policy.value`, target §4 "Policy"), and a
-// lock there withholds Edit; every write of `disabled` passes the lock check in its commit.
+// `seed`. Pi's coding tools take their switches off from the files (`policy.value`, target §4 "Policy"), `manage`'s
+// too, and a lock there withholds Edit; every write of `disabled` passes the lock check in its commit.
 
 import {
 	arr,
@@ -25,9 +25,11 @@ import {
 import { type Applied, checkLocks, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
 import {
 	CODING_CHANGE_FIELDS,
+	CODING_SWITCHES,
 	CODING_TOOLS,
 	CodingChange,
-	CodingTool,
+	CodingSwitch,
+	type CodingTool,
 	CodingToolsId,
 	CodingToolsKind,
 	CodingValues,
@@ -38,8 +40,8 @@ import {
 import { toolsPlugin } from "./plugin.ts";
 
 /**
- * Version 1: each coding tools thing's switched-off tools, by thing. Stored as plain names: a tool a later Durable drops
- * (and the kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read leaves out. Kept as the
+ * Version 1: each coding tools thing's switches off, by thing. Stored as plain names: a tool a later Durable drops (and
+ * the kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read leaves out. Kept as the
  * history's base (a test writes it).
  */
 export const RowsV1 = toolsPlugin.table("coding", {
@@ -62,20 +64,20 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 	version: 2,
 	params: {},
 	members: {
-		/** Coding tools `codingTools`' switched-off tools the kind knows, in its order (none: no such thing). */
+		/** Coding tools `codingTools`' switches off the kind knows, in its order (none: no such thing). */
 		disabled: queries(Disabled, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
 		/** Coding tools `codingTools`' values (none: no such thing). */
 		values: queries(CodingValues, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
 		/**
-		 * Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change), in the kind's order, and the
+		 * Writes coding tools `codingTools`' switches off (a new thing's, or a change), in the kind's order, and the
 		 * values given (each left out: as stored, or Durable's default for a new thing).
 		 */
 		set: method(obj({ codingTools: CodingToolsId, disabled: Disabled, ...CODING_CHANGE_FIELDS })),
 		/**
-		 * Switches tool `tool` of coding tools `codingTools` on or off in one commit, the others kept as stored then (two
-		 * switches at once both hold). Answers the switched-off tools written, in the kind's order.
+		 * Switches `tool` (a tool's switch or `manage`) of coding tools `codingTools` on or off in one commit, the others
+		 * kept as stored then (two switches at once both hold). Answers the switches off written, in the kind's order.
 		 */
-		switchTool: method(obj({ codingTools: CodingToolsId, tool: CodingTool, on: bool() }), Disabled),
+		switchTool: method(obj({ codingTools: CodingToolsId, tool: CodingSwitch, on: bool() }), Disabled),
 		/** Changes the values given of coding tools `codingTools` in one commit, the others kept. Answers the values. */
 		configure: method(obj({ codingTools: CodingToolsId, change: CodingChange }), CodingValues),
 		/** Removes coding tools `codingTools`' row. Safe to repeat. */
@@ -84,19 +86,23 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 });
 
 /**
- * The tools the kind knows among `names`, in its order, each once: one spelling of one set of switches, written so and
- * read so (a stored row may name a tool the kind doesn't know).
+ * The switches the kind knows among `names`, in its order (`manage` last), each once: one spelling of one set of
+ * switches, written so and read so (a stored row may name a tool the kind doesn't know).
  */
-const inKindOrder = (names: readonly string[]): CodingTool[] => CODING_TOOLS.filter((tool) => names.includes(tool));
+const inKindOrder = (names: readonly string[]): CodingSwitch[] =>
+	CODING_SWITCHES.filter((name) => names.includes(name));
+
+/** The tools among switches off `off`: what version 1's holders read (they know no `manage`). */
+const toolsOf = (off: readonly CodingSwitch[]) => CODING_TOOLS.filter((tool) => off.includes(tool));
 
 /** A coding tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
-const NONE: readonly CodingTool[] = [];
+const NONE: readonly CodingSwitch[] = [];
 
 /** A coding tools thing's values while its row is not there: Durable's defaults. */
 const DEFAULTS: CodingValues = { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES };
 
-/** Coding tools `codingTools`' switched-off tools as stored now, in the kind's order (none: no row). */
-async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<P4Principal>): Promise<CodingTool[]> {
+/** Coding tools `codingTools`' switches off as stored now, in the kind's order (none: no row). */
+async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<P4Principal>): Promise<CodingSwitch[]> {
 	const store = await ctx.get(CodingToolsStore, {});
 	return (await store.disabled.ofCodingTools.page({ codingTools }, 1, ctx)).items[0] ?? [];
 }
@@ -140,8 +146,8 @@ export default defineFacet((host) => {
 				convert: async (_codingTools, { disabled }) => {
 					if (disabled === undefined) return {};
 					if (disabled.kind === "invalid") return { disabled: { kind: "leftOut", why: disabled.why } };
-					// Checked against `Disabled`: tool names the kind knows, stored in its order, each once.
-					return { disabled: { kind: "converted", value: inKindOrder(disabled.value as CodingTool[]) } };
+					// Checked against `Disabled`: switch names the kind knows, stored in its order, each once.
+					return { disabled: { kind: "converted", value: inKindOrder(disabled.value as CodingSwitch[]) } };
 				},
 				read: async (codingTools, ctx) => ({ disabled: await storedDisabled(codingTools, ctx) }),
 				apply: async (codingTools, { disabled }, ctx) => {
@@ -152,6 +158,14 @@ export default defineFacet((host) => {
 			},
 			lock: { withholds: ["edit"] },
 		},
+		// Version 1 knows the tools' switches alone: it reads and is answered them without `manage`; its switch, always a
+		// tool's, passes as it is.
+		accepts: {
+			1: {
+				state: { disabled: toolsOf },
+				methods: { switchTool: { args: (old: { tool: CodingTool; on: boolean }) => old, result: toolsOf } },
+			},
+		},
 	});
 });
 
@@ -160,7 +174,7 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 	host.serve(CodingToolsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const policy = policySnapshot(self);
-		/** Coding tools `codingTools`' row as stored in `tx`: its tools in the kind's order (none, defaults: no row). */
+		/** Coding tools `codingTools`' row as stored in `tx`: its switches off in the kind's order (none, defaults: no row). */
 		const storedIn = async (tx: Tx, codingTools: CodingToolsId) => {
 			const row = await tx.get(rows, { codingTools });
 			return {
@@ -176,8 +190,8 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 		const put = (
 			tx: Tx,
 			codingTools: CodingToolsId,
-			from: CodingTool[],
-			disabled: CodingTool[],
+			from: CodingSwitch[],
+			disabled: CodingSwitch[],
 			values: CodingValues,
 		) => {
 			tx.check(() =>

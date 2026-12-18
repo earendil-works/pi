@@ -1,7 +1,7 @@
 // The tools plugin on a session's worker: the coding tools' harness part (target §6).
 // A switch and the values are followed, not only the grant: the part is given again when the switched-off set or the
 // values change (`againWhen` over `disabled`, `maxLines` and `maxBytes`), so the next request lacks a tool switched off
-// and read and bash are made anew with the new limits. A call is checked again (its thing still the nearest
+// (and the kind's own tools while `manage` is off, `managedPart`) and read and bash are made anew with the new limits. A call is checked again (its thing still the nearest
 // given, its reference live with Use, the tool not switched off now), so a call the model emitted before the harness
 // dropped a tool is refused; a call already running finishes. No coding tools thing held (a quiet place): no tools.
 //
@@ -14,10 +14,11 @@ import {
 	againWhen,
 	type HarnessTool,
 	type HeldThing,
+	managedPart,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { agentTools } from "./agent-tools.ts";
-import { CODING_TOOLS, type CodingToolsId, CodingToolsKind } from "./contract.ts";
+import { CODING_SWITCHES, type CodingToolsId, CodingToolsKind } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
 /** A coding tools thing the agent holds. */
@@ -59,11 +60,12 @@ export default defineFacet((host, self) => {
 				tools: durableWith(use.maxLines.value, use.maxBytes.value)
 					.filter((tool) => !disabled.some((name) => name === tool.name))
 					.map((tool) => codingTool(tool, nearest, inEffect)),
+				...managedPart(disabled),
 				again: againAll(
-					// The tools switched off as one string in the kind's order, compared with `===`: an exception to the
-					// repo's no-serialized-compare rule (a rare flip; simple). A rename or an equal list written again
+					// The switches off (`manage` last) as one string in the kind's order, compared with `===`: an exception
+					// to the repo's no-serialized-compare rule (a rare flip; simple). A rename or an equal list written again
 					// doesn't call the part again.
-					againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),
+					againWhen([use.disabled], (off) => CODING_SWITCHES.filter((name) => off.includes(name)).join(",")),
 					againWhen([use.maxLines, use.maxBytes], (limit) => limit),
 				),
 			};

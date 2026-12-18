@@ -1,8 +1,9 @@
 // The subagent tools kind's declaration as the things layer reads it (target §3, §18): version 2, its state (`enabled`,
-// the switch) and method (`set`); its ticks: Read (for all, Viewer: `enabled`), Use (the agents', Viewer: Read, the
-// `subagent` tool while on) and Edit (for all: Read and `set`, a person's at Editor, the agents' at Admin); made by
-// people at Editor and agents at Admin (Override here), overriding, seeded in Pi, the switch left out on. What these
-// settings do (who is let in, hiding, stacking, seeding) is the things layer's, tested there.
+// the switch, and `disabled`, the switches off besides it) and methods (`set`, `switchTool`); its ticks: Read (for
+// all, Viewer: `enabled`, `disabled`), Use (the agents', Viewer: Read, the `subagent` tool while on) and Edit (for all:
+// Read, `set` and `switchTool`, a person's at Editor, the agents' at Admin); made by people at Editor and agents at
+// Admin (Override here), overriding, seeded in Pi, the switches left out on. What these settings do (who is let in,
+// hiding, stacking, seeding) is the things layer's, tested there.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,11 +11,11 @@ import { memberNames, ticksOf } from "@earendil-works/p4/v1";
 import { SubagentToolsKind } from "../contract.ts";
 
 describe("the subagent tools kind", () => {
-	it("is version 2: the switch as state and set, beside the name every thing has", () => {
+	it("is version 2: the switches as state, set and switchTool, beside the name every thing has", () => {
 		assert.equal(SubagentToolsKind.contract.version, 2);
 		assert.deepEqual(memberNames(SubagentToolsKind.contract), {
-			state: ["name", "enabled"],
-			methods: ["set"],
+			state: ["name", "enabled", "disabled"],
+			methods: ["set", "switchTool"],
 			events: [],
 		});
 	});
@@ -32,8 +33,8 @@ describe("the subagent tools kind", () => {
 				])
 				.sort(([a], [b]) => String(a).localeCompare(String(b))),
 			[
-				["edit", "all", ["read", "set"], "editor", "admin"],
-				["read", "all", ["enabled"], "viewer", "viewer"],
+				["edit", "all", ["read", "set", "switchTool"], "editor", "admin"],
+				["read", "all", ["disabled", "enabled"], "viewer", "viewer"],
 				["use", "agents", ["read"], "viewer", "viewer"],
 			],
 		);
