@@ -1603,6 +1603,59 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
 			});
 
+			// Mario, on Android Chrome: scrolling up, the list jumped, and at times loaded page after page to the conversation's
+			// start. A window starting inside a run draws the run's row first, keyed after the edge (`act:edge`); an earlier
+			// page brings the run's earlier steps and the row before it, so the run's row takes another key and leaves the DOM.
+			// Kept as the reader's place, it was lost: nothing kept the reader's place, so they stayed at the top of the new page,
+			// which asked for the next. The rows after it keep the place.
+			it("a reader at the top of the loaded rows, a run's row first, keeps their place as an earlier page arrives", async () => {
+				const long = await w.session("Long runs");
+				// Runs of 44 entries in each 50 (a page): most pages start inside a run, and bring its start.
+				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 1225, callsPerTurn: 10 }, context));
+				await w.show(long);
+				await frames(w.page.browser, 3);
+				const edge = `document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge`;
+				const runFirst = `document.querySelector('[data-row-key="edge"] + [data-row-key="act:edge"]') !== null`;
+				// Up to the top, an earlier page held, until the window starts inside a run (else the page is let in).
+				let before: Scrolled | undefined;
+				for (let i = 0; i < 20 && before === undefined; i++) {
+					await gateFrames(w.page, '"descending"');
+					await wheel(w.page.browser, -100_000);
+					await w.page.browser.wait(`${edge} === "loading"`);
+					const atTop = await rested(w);
+					if (await read<boolean>(w, runFirst)) before = atTop;
+					else {
+						await releaseFrames(w.page);
+						await w.page.browser.wait(`${edge} !== "loading"`);
+						await rested(w);
+					}
+				}
+				assert.ok(before !== undefined, "the window starts inside a run");
+				assert.ok(before.top < before.client, `at the top: ${before.top} px`);
+				const kept = before.rows.find((row) => row.key !== "edge" && row.key !== "act:edge" && row.top >= 0)!;
+				const run = await read<string>(
+					w,
+					`document.querySelector('[data-row-key="act:edge"]').dataset.scrollAnchor`,
+				);
+				await releaseFrames(w.page);
+				await w.page.browser.wait(`${edge} !== "loading"`);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-scroller] [data-selectable]").style.transform === ""`,
+				);
+				const after = await rested(w);
+				const now = after.rows.find((row) => row.key === kept.key);
+				assert.ok(
+					now !== undefined && Math.abs(now.top - kept.top) <= 1,
+					`the row after the run's kept its place (${kept.top} px, then ${now?.top ?? "not drawn"})`,
+				);
+				assert.ok(after.top > after.client, `scrolled down by the page that arrived: ${after.top} px`);
+				assert.notEqual(
+					await read<string>(w, `document.querySelector('[data-scroll-anchor="${run}"]').dataset.rowKey`),
+					"act:edge",
+					"the run's row took another key (the run before it took its key)",
+				);
+			});
+
 			// The list review (Astra's probe): a jump from the end lands in rows not drawn yet, in a spacer, where Chromium's
 			// own anchoring finds no row to keep, so an earlier page arriving moved the reader to another row; and the page,
 			// remapped by key, drew every row it brought in one commit. The list keeps the reader's row itself, and draws the

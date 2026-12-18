@@ -177,8 +177,13 @@ export function messageEntry(row: AnyRow): EntryId | undefined {
 	return row.kind === "answer" || row.kind === "user" || row.kind === "entry" ? row.entry.id : undefined;
 }
 
-/** Committed messages keep their scroll anchor even when their streaming/render key changes. */
+/**
+ * A row's scroll anchor, which names that row only: committed messages by their entry (also when their streaming/render
+ * key changes), a run's row by its last step (its key follows the row before it, so the run right below the window's
+ * edge takes another key once an earlier page arrives, and the run before it takes its key: `afterKey`).
+ */
 export function scrollAnchor(row: AnyRow): string {
+	if (row.kind === "activity") return `run:${stepId(row.steps.at(-1)!)}`;
 	const entry = messageEntry(row);
 	return entry === undefined ? row.key : `entry:${entry}`;
 }
