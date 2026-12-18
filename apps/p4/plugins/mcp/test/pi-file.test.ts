@@ -7,7 +7,8 @@
 // refused; under `make: "listed"` the administrator's entries are declared and kept; a policy refusal names its source;
 // a stdio folder is placed once, the make committing what the keeper placed; a file that can't be read holds its
 // servers; a policy change cancels a placement under way; an entry device policy refused is made once
-// the policy for MCP servers relaxes, with no edit of the file; what `pi-roam config` shows of a refused entry quotes
+// the policy for MCP servers relaxes, with no edit of the file; under device policy an edit of another entry leaves a
+// server's connection and sign-in as they are (nothing marked, no new connect); what `pi-roam config` shows of a refused entry quotes
 // none of its values.
 
 import assert from "node:assert/strict";
@@ -22,15 +23,18 @@ import {
 	type JsonValue,
 	type P4Principal,
 	type ThingId,
+	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { KeptDeclarations, NodeExecutionEnv, ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { McpServerKind } from "../contract.ts";
+import { McpConnection } from "../connection.ts";
+import { type McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
+import { httpMcp } from "./http-server.ts";
 
 let server: TestServer;
 let admin: string;
@@ -181,6 +185,40 @@ describe("this Pi's mcp.json", () => {
 			({ relaxed }) => relaxed === "applied",
 		);
 		assert.notEqual(await keptOf(idOf("web")), null, "made with no edit of mcp.json");
+	});
+
+	it("under device policy, leaves a server's connection and another's sign-in as they are when an entry changes", async () => {
+		const [a, b, c] = [await httpMcp(), await httpMcp(), await httpMcp()];
+		try {
+			await writePolicy({ [McpServerKind.name]: { allow: [a.url, b.url, c.url].map((url) => ({ url })) } });
+			const entries = { two: { url: b.url }, three: { url: c.url } };
+			await write({ one: { url: a.url }, ...entries });
+			assert.equal(recordOf(await checked(), "three")?.status, "applied");
+			const [two, three] = [idOf("two") as McpServerId, idOf("three") as McpServerId];
+			const store = await server.host.get(McpStore, {}, context);
+			// Three signed in (a token of the store's own: no connection of it opened here).
+			assert.equal(await store.setToken({ server: three, token: "t3", url: c.url }, context), true);
+			const connection = await server.host.get(McpConnection, { server: two }, context);
+			await until(connection.tools, (tools) => tools.length > 0, within("two connected", context));
+			const connects = b.connects();
+			const things = await server.host.get(Things, {}, context);
+			const rows = async () => [
+				await things.judgedRow({ thing: two }, context),
+				await things.judgedRow({ thing: three }, context),
+			];
+			const before = await rows();
+			// One's address changes: its server is marked, written and settled; two and three are left alone.
+			await write({ one: { url: c.url }, ...entries });
+			assert.equal(recordOf(await checked(), "one")?.status, "applied");
+			assert.deepEqual((await stored(idOf("one")))?.transport, { kind: "http", url: c.url }, "one moved");
+			assert.deepEqual(await rows(), before, "two's and three's rows as they were: never marked");
+			assert.equal((await stored(three))?.token, "t3", "three's sign-in kept");
+			assert.equal(connection.status.value.kind, "connected", "two still connected");
+			assert.equal(b.connects(), connects, "no new connect of two");
+			connection.release();
+		} finally {
+			await Promise.all([a.close(), b.close(), c.close()]);
+		}
 	});
 
 	it("holds a server while its file can't be read: a malformed file keeps its last good state, a dangling link holds", async () => {

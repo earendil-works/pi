@@ -2,7 +2,8 @@
 // against a fake MCP server with its own OAuth authorization server (`oauth-server.ts`). A server answering 401 waits
 // for a sign-in, started only through the server (Edit: not a Viewer, not a page naming it); the flow follows the
 // server's challenge, refuses clear text off this machine and a server without a web address, and is completed by the
-// browser's return to Pi's loopback address or by the address the person pastes; `signIn` keeps the credential in
+// browser's return to Pi's loopback address or by the address the person pastes, and stopped when the server's address
+// changes while the person is at the authorization server; `signIn` keeps the credential in
 // Secrets and the connection sends its access token. A token run out is refreshed, the rotated tokens written back to
 // Secrets; a refresh refused asks to sign in again. `signIn` refuses an attempt for another server or another flow
 // (leaving it for its own) and one at an address the server no longer has (its secret going again); signing in again
@@ -312,6 +313,30 @@ describe("signing in", () => {
 		await k.role(k.pi, k.pi, { kind: "person", person: leo.person }, "viewer");
 		assert.ok(!(await k.granted(leo, k.pi, server)).includes("startSignIn"));
 		assert.equal(fake.registrations(), 0, "nothing reached the server");
+	});
+
+	it("stops a sign-in whose server's address changes while the person is at the authorization server", async () => {
+		const ann = await k.person("Ann");
+		const server = await makeAs(ann);
+		const attempt = await signInAs(ann, server, async (authorization) => {
+			const store = await k.host.get(McpStore, {}, context);
+			const elsewhere = { kind: "http", url: "https://elsewhere.example/mcp" } as const;
+			const changed = await store.setTransport(
+				{ server, transport: elsewhere, writer: { kind: "caller" } },
+				context,
+			);
+			assert.equal(changed, "written");
+			// The browser comes back after the change: too late, whether Pi still listens or not.
+			await browse(authorization)
+				.then((back) => fetch(back))
+				.catch(() => undefined);
+		});
+		assert.ok(attempt.status === "ended");
+		assert.deepEqual(attempt.failure.said, {
+			kind: "theirs",
+			text: "The server changed, or device policy held it back, while you were signing in. Sign in again.",
+		});
+		assert.equal((await stored(server)).token, "", "signed in nowhere");
 	});
 
 	it("the flow refuses a server without a web address", async () => {

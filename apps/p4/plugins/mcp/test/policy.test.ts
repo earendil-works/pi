@@ -6,7 +6,8 @@
 // settled at the new address; a pending make's document (no live thing yet) is left untouched; a source request bound
 // to a document made again since is `gone`; a thing a change left marked is recovered from its document; no connection
 // runs and no sign-in is selected where the policy holds the server back, and the connection tries again once it
-// relaxes.
+// relaxes; a connect under way is abandoned once the policy holds the server back (a new one once relaxed), and an
+// attempt captured at an old address never lists its tools once the address moved to another allowed one.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -18,9 +19,10 @@ import { makeThing, ServerRuntime, ThingBlocks, Things } from "@earendil-works/p
 import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { McpConnection } from "../connection.ts";
-import { type McpServerId, McpServerKind } from "../contract.ts";
+import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
+import { httpMcp } from "./http-server.ts";
 
 let server: TestServer;
 let admin: string;
@@ -47,7 +49,7 @@ after(async () => {
 });
 
 /** A new MCP server in Pi at `transport`. */
-async function serverAt(transport: typeof A | typeof B): Promise<McpServerId> {
+async function serverAt(transport: { readonly kind: "http"; readonly url: string }): Promise<McpServerId> {
 	const things = await server.host.get(Things, {}, context);
 	const { thing } = await makeThing(
 		things,
@@ -234,5 +236,68 @@ describe("device policy", () => {
 			"refused where the policy holds it back",
 		);
 		assert.equal((await (await store()).servers.get(thing, context))?.token, "", "not selected");
+	});
+});
+
+describe("a connection's attempts under device policy, against servers of the test's own", () => {
+	/** Whether `status` is the policy's hold. */
+	const heldBack = (status: McpStatus) => status.kind === "failed" && status.problem.details === "notAllowed";
+
+	afterEach(() => allow(undefined));
+
+	it("abandons a connect under way once the policy holds the server back, and connects anew once relaxed", async () => {
+		const mcp = await httpMcp();
+		try {
+			// Connected, its listing held: the attempt is under way, not yet live.
+			const release = mcp.stallListing();
+			const thing = await serverAt({ kind: "http", url: mcp.url });
+			const connection = await server.host.get(McpConnection, { server: thing }, context);
+			await eventually(
+				async () => mcp.connects(),
+				(connects) => connects === 1,
+			);
+			await allow(["https://elsewhere.example/"]);
+			await until(connection.status, heldBack, within("the attempt under way ended by the policy", context));
+			release();
+			await allow(undefined);
+			await until(connection.tools, (tools) => tools.length > 0, within("listed once relaxed", context));
+			assert.equal(mcp.connects(), 2, "a new connect once relaxed: the one under way was abandoned");
+			connection.release();
+		} finally {
+			await mcp.close();
+		}
+	});
+
+	it("lists no tools of an attempt captured at an old address once the address moved to another allowed one", async () => {
+		const a = await httpMcp();
+		const b = await httpMcp({ more: [{ name: "only-b", description: "B's.", inputSchema: { type: "object" } }] });
+		try {
+			await allow([a.url, b.url]);
+			const releaseA = a.stallListing();
+			const thing = await serverAt({ kind: "http", url: a.url });
+			const connection = await server.host.get(McpConnection, { server: thing }, context);
+			await eventually(
+				async () => a.connects(),
+				(connects) => connects === 1,
+			);
+			const s = await store();
+			assert.equal(
+				await s.setTransport({ server: thing, transport: { kind: "http", url: b.url }, writer: CALLER }, context),
+				"written",
+			);
+			await until(
+				connection.tools,
+				(tools) => tools.some(({ name }) => name === "only-b"),
+				within("B's tools", context),
+			);
+			// A's held answer comes after B settled: its attempt captured A, so nothing of it is listed.
+			releaseA();
+			assert.equal(a.connects(), 1, "A never connected again");
+			assert.deepEqual((await judged(thing))?.runs, { kind: "url", url: b.url }, "the thing runs B");
+			connection.release();
+		} finally {
+			await a.close();
+			await b.close();
+		}
 	});
 });
