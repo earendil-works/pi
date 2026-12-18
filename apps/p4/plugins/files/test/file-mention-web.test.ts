@@ -216,21 +216,18 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
 				await browser.click("[data-composer-send]");
 				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(`${chip} [data-file-chip="place"]`)}) !== null`,
-				);
-				// Max's File chip: its machine by name, quieter, then the file's name; its tooltip where it is.
+				await browser.wait(`document.querySelector(${JSON.stringify(`${chip} [data-file-chip="name"]`)}) !== null`);
+				// Max's File chip: the path as the label says it, no machine (that is the tooltip's).
 				assert.deepEqual(
 					await browser.evaluate<(string | null)[]>(
 						`["place", "name"].map((part) => document.querySelector(${JSON.stringify(chip)}).querySelector('[data-file-chip="' + part + '"]')?.textContent ?? null)`,
 					),
-					["This device", "app.ts"],
-					"the chip reads its place › its name",
+					[null, "src/app.ts"],
+					"the chip reads its path",
 				);
-				// Named by what it shows first (WCAG 2.5.3, "Label in Name"), then its path and what it is (Chromium sets the
-				// unseen part off with a space, a box of its own).
+				// Named by what it shows first (WCAG 2.5.3, "Label in Name"), then what it is.
 				const names = (await buttonNames(w.page)).map((name) => name?.replaceAll(" ,", ","));
-				assert.ok(names.includes("This device app.ts, src/app.ts, file"), JSON.stringify(names));
+				assert.ok(names.includes("src/app.ts, file"), JSON.stringify(names));
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
 				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
@@ -483,7 +480,7 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 	const CHIPS = '[data-transcript-answer="final"] [data-mention-type="pi.files.file"]';
 
 	for (const look of LOOKS)
-		it(`is the file's chip once the machine has it, opening it in the File pane; else as written (${look.name})`, async () => {
+		it(`is a code span's chip at once, opening its file when pressed; one naming nothing then struck through (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
 			try {
 				const { browser } = w.page;
@@ -493,20 +490,22 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 					async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text }, ctx),
 					context,
 				);
-				await browser.wait(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length === 3`);
+				await browser.wait(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length === 2`);
 				assert.deepEqual(
 					await browser.evaluate<string[]>(
 						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.querySelector('[data-file-chip="said"]').textContent)`,
 					),
-					["@src/app.ts:1", "@the notes", `@${w.dir}/zqabc.txt`],
+					["@src/app.ts:1", "@gone.txt"],
+					"the code spans' paths; a link and a path in prose stay words",
 				);
-				assert.equal(
-					await browser.text('[data-transcript-answer="final"] code'),
-					"gone.txt",
-					"a path naming nothing stays as written",
+				const chips = '[data-transcript-answer="final"] [data-mention-open="pi.files.file"]';
+				await browser.evaluate(
+					`[...document.querySelectorAll(${JSON.stringify(chips)})].find((chip) => chip.querySelector('[data-file-chip="said"]').textContent === "@gone.txt").click()`,
 				);
-				const chip = '[data-transcript-answer="final"] [data-mention-open="pi.files.file"]';
-				await browser.click(chip);
+				await browser.wait(
+					`[...document.querySelectorAll('[data-transcript-answer="final"] [data-path-missing] code')].some((code) => code.textContent === "gone.txt")`,
+				);
+				await browser.click(chips);
 				const file = join(w.dir, "src", "app.ts");
 				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
 				await at(w.page, address(w.path, piece));
