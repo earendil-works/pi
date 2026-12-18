@@ -10,7 +10,8 @@
 // owner's word. Its own rules: once it reads on after the server started, an agent whose version differs from the
 // daemon's is installed again (pi-env keeps a newer binary itself), so app updates reach it; an agent of the Pi's
 // account that Radius revoked and a Pi installed is uninstalled. Neither rule touches another account's agent. The
-// agent is read at the start, after each change and at each sync pass; its commands run one at a time.
+// agent is read at the start, after each change, at each sync pass, and every few seconds while it connects (`settle`);
+// its commands run one at a time.
 
 import {
 	type Context,
@@ -23,6 +24,7 @@ import {
 	type Problem,
 	type Reference,
 	reportError,
+	sleep,
 	str,
 	union,
 	type Writable,
@@ -84,6 +86,7 @@ export function serveDeviceAgent(host: FacetHost<P4Principal>): void {
 			name: () => runtime.value.machine.hostname,
 			read,
 			notes,
+			settleMs: SETTLE_MS,
 		});
 		const state = self.derive([read, notes, access], ([last, kept, now]) => stateOf(last, kept, now));
 		self.onLive(async (ctx) => {
@@ -91,7 +94,11 @@ export function serveDeviceAgent(host: FacetHost<P4Principal>): void {
 		});
 		// Its first reading on since the start: the update rule (a failure is reported, never retried before a restart).
 		self.on(state, async ({ value }, ctx) => {
-			if (value.kind === "on") await agent.upgradeOnce(ctx);
+			if (value.kind !== "on") return;
+			// An agent just started reaches the relay within seconds: read until it says how that went, so the row does not
+			// show "Connecting…" until the next sync pass.
+			if (value.relay === "connecting" || value.relay === "unknown") void agent.settle(ctx);
+			await agent.upgradeOnce(ctx);
 		});
 		return {
 			device: state,
@@ -113,6 +120,9 @@ export function serveDeviceAgent(host: FacetHost<P4Principal>): void {
 	});
 }
 
+/** How long the agent is given between two reads while it connects (`settle`). */
+const SETTLE_MS = 2_000;
+
 /**
  * This computer's agent commands: none on Windows (its service, a scheduled task, is not validated yet) or where p4
  * finds no daemon for this computer.
@@ -126,7 +136,7 @@ function localCli(): AgentCli | undefined {
 /**
  * What the agent's rules work with: its commands (`undefined`: none on this computer), the Pi's Radius access, Radius's
  * API (an enrollment code, a removal with the Pi's sign-in), the name the agent gets at Radius, the agent as last read,
- * and the notes of the last install.
+ * the notes of the last install, and the wait between two reads while it connects.
  */
 export type DeviceAgentParts = {
 	readonly cli: AgentCli | undefined;
@@ -135,7 +145,11 @@ export type DeviceAgentParts = {
 	readonly name: () => string;
 	readonly read: Writable<AgentRead>;
 	readonly notes: Writable<string[]>;
+	readonly settleMs: number;
 };
+
+/** How many reads `settle` gives an agent to connect: half a minute at its pace; the sync pass reads on after it. */
+const SETTLE_READS = 15;
 
 /** The agent's rules, one object per `RadiusDeviceAgent` object: see the file's head. */
 export class DeviceAgentControl {
@@ -146,6 +160,8 @@ export class DeviceAgentControl {
 	readonly #line = new Queue();
 	/** Whether the update rule ran since the object started. */
 	#upgraded = false;
+	/** Whether `settle` reads already. */
+	#settling = false;
 
 	constructor(parts: DeviceAgentParts) {
 		this.#parts = parts;
@@ -208,6 +224,27 @@ export class DeviceAgentControl {
 			await this.#cli().uninstall("tryUnregister", context);
 			await this.#enroll(context);
 		});
+	}
+
+	/**
+	 * Reads the agent every `settleMs`, at most `SETTLE_READS` times, while it is on and its relay says nothing yet or
+	 * that it connects; one at a time. A failure is reported.
+	 */
+	async settle(context: Context): Promise<void> {
+		if (this.#settling) return;
+		this.#settling = true;
+		try {
+			for (let left = SETTLE_READS; left > 0; left--) {
+				await sleep(this.#parts.settleMs, context);
+				await this.read(context);
+				const now = stateOf(this.#parts.read.value, this.#parts.notes.value, this.#parts.access.value);
+				if (now.kind !== "on" || (now.relay !== "connecting" && now.relay !== "unknown")) return;
+			}
+		} catch (error) {
+			if (context.abortSignal?.aborted !== true) reportError("radius: reading This device's agent", error, context);
+		} finally {
+			this.#settling = false;
+		}
 	}
 
 	/**
@@ -364,7 +401,10 @@ function serviceOf(status: AgentStatus): AgentService {
 	}
 }
 
-/** Agent `status`'s relay as `DeviceAgent` names it (wire input: a state Pi doesn't know is `unknown`). */
+/**
+ * Agent `status`'s relay as `DeviceAgent` names it: `connecting` for a running agent that reported nothing yet (it has
+ * just started), `unknown` for a state Pi doesn't know (wire input).
+ */
 function relayOf(status: AgentStatus): AgentRelay {
 	switch (status.relay?.relay) {
 		case "connecting":
@@ -372,6 +412,8 @@ function relayOf(status: AgentStatus): AgentRelay {
 		case "retrying":
 		case "stopped":
 			return status.relay.relay;
+		case undefined:
+			return status.service?.state === "running" ? "connecting" : "unknown";
 		default:
 			return "unknown";
 	}

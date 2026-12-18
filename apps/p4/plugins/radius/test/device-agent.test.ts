@@ -4,8 +4,9 @@
 // Pi's account (refused for another's agent); Off unregisters, and when that fails removes it with the Pi's sign-in and
 // uninstalls keeping no registration, and one Radius revoked only goes; Replace removes another's agent, then enrolls;
 // a revoked agent a Pi installed is uninstalled, one installed by hand is left, and so is another account's; once it
-// reads on after the start, an agent of another version is installed again, once; its commands never overlap. The
-// command line itself on a stand-in daemon: `agent-cli.test.ts`; the sync's use: `sync.test.ts`.
+// reads on after the start, an agent of another version is installed again, once; one connecting is read again until
+// it says how that went; its commands never overlap. The command line itself on a stand-in daemon: `agent-cli.test.ts`;
+// the sync's use: `sync.test.ts`.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -142,6 +143,7 @@ function control(cli: AgentCli | undefined, access: RadiusAccessValue | undefine
 		name: () => "studio",
 		read,
 		notes,
+		settleMs: 0,
 	};
 	const agent = new DeviceAgentControl(parts);
 	const state = (): DeviceAgent => stateOf(read.value, notes.value, access);
@@ -329,6 +331,26 @@ describe("the update after the start", () => {
 });
 
 describe("the agent's commands", () => {
+	it("reads a connecting agent again until it says how that went, and stops there", async () => {
+		// Just started: no relay state reported yet, which shows as connecting.
+		const cli = scripted({ ...ON, relay: null });
+		const { agent, state } = control(cli, ACCESS);
+		await agent.read(context);
+		const first = state();
+		assert.equal(first.kind === "on" ? first.relay : first.kind, "connecting");
+		let reads = 0;
+		const status = cli.status;
+		cli.status = async (ctx) => {
+			reads += 1;
+			if (reads === 3) cli.now = ON;
+			return status(ctx);
+		};
+		await agent.settle(context);
+		assert.equal(reads, 3);
+		const now = state();
+		assert.equal(now.kind === "on" ? now.relay : now.kind, "connected");
+	});
+
 	it("run one at a time: a read waits for an install under way and sees what it made", async () => {
 		const cli = scripted(OFF);
 		const { agent } = control(cli, ACCESS);
