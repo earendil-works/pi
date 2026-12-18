@@ -10,9 +10,10 @@
 // only stops on a restart. After a restart the page comes back on the new base: Chord reloads a page whose base
 // changed. Anyone but an owner is told it is not available: the object admits only an owner, so nobody else holds it.
 // The plugin sources (target §21, "Plugin sources"): a plugin's row says when its source has an update; a source with
-// no plugin to show it (installing, failed, missing, refused, needing another p4) has a row of its own at the list's
-// top, opening its Source section; Update all (while updates exist) sits beside Apply; Add plugin, Check for updates
-// and the switch "Check automatically" (read only while the Pi's pi.json sets it) end the list; what a source change
+// no plugin to show it (installing, failed, missing, refused, needing another p4) has a row of its own at the top of
+// its group (Installed for npm and git, Yours for an owner's folder), opening its Source section; Update all (while
+// updates exist) sits beside Apply; Add plugin, Check for updates and the switch "Check automatically" (read only while
+// the Pi's pi.json sets it) end Installed; what a source change
 // couldn't do stays above the list until dismissed (`SourceNotice`).
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
@@ -278,18 +279,21 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 					{t("ownFolderOff", policy.ownFolder.origin ?? "")}
 				</RowNote>
 			)}
-			{pluginless.length === 0 ? null : (
-				<RowList data={{ "data-chrome-plugins-sources": "" }}>
-					{pluginless.map((source) => (
-						<SourceListRow key={source.source} plugins={held.plain} row={source} />
-					))}
-				</RowList>
-			)}
 			{ORIGINS.map((origin) => {
 				const group = listed.filter(({ row }) => row.origin === origin);
-				return group.length === 0 ? null : (
+				const sourceRows = pluginless.filter((source) => sourceOrigin(source) === origin);
+				// Installed always shows: Add plugin and the update checks end it.
+				if (group.length === 0 && sourceRows.length === 0 && origin !== "installed") return null;
+				return (
 					<div data-chrome-plugins-group={origin} key={origin}>
 						<RowHeading>{t(GROUP_WORDS[origin])}</RowHeading>
+						{sourceRows.length === 0 ? null : (
+							<RowList data={{ "data-chrome-plugins-source-rows": origin }}>
+								{sourceRows.map((source) => (
+									<SourceListRow key={source.source} plugins={held.plain} row={source} />
+								))}
+							</RowList>
+						)}
 						<RowList data={{ "data-chrome-plugins-list": "" }}>
 							{group.map((each) => (
 								<PluginRow
@@ -304,6 +308,7 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 								/>
 							))}
 						</RowList>
+						{origin === "installed" ? <SourcesRows plugins={held.plain} updates={updates} /> : null}
 					</div>
 				);
 			})}
@@ -320,7 +325,6 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 					<ErrorLine text={more.error} />
 				</div>
 			) : null}
-			<SourcesRows plugins={held.plain} updates={updates} />
 			{problems.rows.length === 0 ? null : (
 				<>
 					<RowHeading>{t("problems")}</RowHeading>
@@ -584,6 +588,14 @@ const STATE_ORDER: Record<PluginEntryState["kind"], number> = {
 	off: 3,
 	shadowed: 4,
 };
+
+/**
+ * The group a pluginless source's row shows in: Yours for an owner's folder, Installed for npm, git and the device
+ * policy's sources (the origin their plugins will have).
+ */
+function sourceOrigin(row: SourceRow): PluginOrigin {
+	return row.source.startsWith("dir:") && row.listing.layer !== "admin" ? "yours" : "installed";
+}
 
 /** The groups in their order: where a plugin comes from, by its root. */
 const ORIGINS: readonly PluginOrigin[] = ["earendil", "installed", "yours"];

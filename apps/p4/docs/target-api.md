@@ -9177,9 +9177,9 @@ The agents' tools over them are section 6's ("The control plugin's tools").
 
 On the Plugins page (`plugins/chrome/plugins-page.tsx`, `add-plugin.tsx`, `source-section.tsx`): a plugin's row says
 "Update available: 1.3.0" when its source's last check found one; a source with no plugin to show it (installing,
-failed, missing, refused, needing another version of Pi Roam) has a row of its own at the list's top, saying how it
-stands; **Update all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply);
-the list ends with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how
+failed, missing, refused, needing another version of Pi Roam) has a row of its own at the top of its group (Installed for npm and
+git, Yours for an owner's folder), saying how it stands; **Update all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply);
+Installed ends with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how
 each stands, the offered ones each a checkbox on by default, the trust line "Its server code runs on the server's
 machine with access to all of this Pi's data", Install; a refusal or a source added already said in the sheet; a page's
 lookup sends no `base`, so a relative folder is refused), **Check for updates** (its last run, "Checking…" while one
