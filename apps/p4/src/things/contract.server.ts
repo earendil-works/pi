@@ -586,9 +586,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Moves thing `thing` from workspace `from`, where it lives, into `workspace` in one commit (target §8): its place
 		 * and nothing else changes (its rows and switches stay with it). With `caller` (`Workspace.moveThing`'s, not the
-		 * server), checked in the same operation as the write: Move at both ends, the caller let in on the thing at
-		 * `from`, and, when `from` is above `workspace`, the thing not hidden on its way down; not fixed and not kept,
-		 * whoever moves it; one of an `override` kind per workspace (`mayNotMove`, `fixedStays`, `keptStays`, `oneHere`).
+		 * server), checked in the same operation as the write: Move at both ends, Share's check on the thing at `from`
+		 * (a move changes who gets it), and, when `from` is above `workspace`, the thing not hidden on its way down; not
+		 * fixed and not kept, whoever moves it; one of an `override` kind per workspace (`mayNotMove`, `fixedStays`,
+		 * `keptStays`, `oneHere`).
 		 */
 		move: method(obj({ workspace: WorkspaceId, from: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
 		/**

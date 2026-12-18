@@ -724,7 +724,8 @@ function Manage({
 	if (info?.present !== true) return null;
 	const movable = move !== undefined && info.parent !== null;
 	const opens = offered.includes("opensWith") && choices.length > 0;
-	const moves = movable && offered.includes("move");
+	// A move changes who gets the workspace: only who may share it moves it (`moveWorkspace`'s check).
+	const moves = movable && ready?.can.share !== undefined && offered.includes("move");
 	const archives = movable && offered.includes("archive");
 	const deletes = movable && offered.includes("delete");
 	return (

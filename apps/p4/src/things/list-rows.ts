@@ -304,8 +304,8 @@ export function managedRow(r: ListReads, here: Here, thing: ThingId, filter: Thi
 /**
  * Thing `thing` as the caller of `here` may manage it without being let in on it (target §14): available there or
  * hidden there (a Hide holder's), shown by `filter`, of a kind with ticks at all, and with an action on it there: Move
- * (it lives here, not fixed, not kept), Hide (from above: hiding a shown one or showing a hidden one), or Share
- * (as its write accepts it, `sharesThing`).
+ * (it lives here, not fixed, not kept: Delete; moving it needs Share's check too, never on a bare row), Hide (from
+ * above: hiding a shown one or showing a hidden one), or Share (as its write accepts it, `sharesThing`).
  */
 function bareAt(
 	r: ListReads,

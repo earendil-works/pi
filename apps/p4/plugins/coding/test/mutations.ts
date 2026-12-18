@@ -694,8 +694,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader isn't let in on is never moved",
 		file: `${C}/rail-model.ts`,
-		find: "if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)",
-		replace: "if (here && move !== undefined && !row.fixed && !row.kept)",
+		find: "if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares)",
+		replace: "if (here && move !== undefined && !row.fixed && !row.kept && row.shares)",
 		tests: MODEL,
 	},
 
@@ -1122,6 +1122,20 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: `row?.presence.kind === "present" ? document.querySelector('[data-coding-pinned-item="' + session + '"]') !== null : undefined`,
 		tests: [`${C}/test/commands.stand-ins.test.tsx`],
 		fails: "Unpin follows the mark behind a fold",
+	},
+	{
+		rule: "the security review: a place's Move only with its own Share",
+		file: `${C}/rail-model.ts`,
+		find: "need only Move above.\n\tif (own.may.share)",
+		replace: "need only Move above.\n\tif (true)",
+		tests: MODEL,
+	},
+	{
+		rule: "the security review: a thing's Move only where the reader may share it",
+		file: `${C}/rail-model.ts`,
+		find: "&& row.letIn && row.shares)",
+		replace: "&& row.letIn)",
+		tests: MODEL,
 	},
 ];
 

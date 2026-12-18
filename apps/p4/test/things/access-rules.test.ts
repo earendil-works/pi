@@ -236,7 +236,8 @@ describe("a checked write decides the caller's permission before its target", ()
 describe("a checked write at its turn", () => {
 	it("a move racing a demotion asked before it is refused; asked without it, it goes", async () => {
 		const team = await plain(pi, "Team");
-		const { caller, party } = await person("Ada", pi);
+		// Admin: Share at `from` too, which moving a thing asks.
+		const { caller, party } = await person("Ada", pi, "admin");
 		const [first, second] = [await board(pi, "first"), await board(pi, "second")];
 		await store.move({ workspace: team, from: pi, thing: first, caller }, context);
 		// Both asked in one turn: the demotion commits first, the move's check reads it.
@@ -249,7 +250,8 @@ describe("a checked write at its turn", () => {
 
 	it("a check reads the target's path and the caller's parties, never the workspaces below", async (t) => {
 		const team = await plain(pi, "Team");
-		const { caller, party } = await person("Ada", pi);
+		// Admin: Share at `from` too, which moving a thing asks.
+		const { caller, party } = await person("Ada", pi, "admin");
 		const below: string[] = [];
 		for (let i = 0; i < 16; i++) {
 			const child = await plain(team, `c${i}`);

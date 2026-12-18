@@ -629,6 +629,7 @@ function thingsOf(
 			kindTitle,
 			from: row.from,
 			letIn: row.letIn,
+			shares: row.shares,
 			fixed: row.fixed,
 			kept: row.kept !== null,
 			hidden: row.hidden,
@@ -914,23 +915,26 @@ function workspaceItems(
 	const leave = () => {
 		if (next !== undefined) act.leave(row.workspace, next);
 	};
-	items.push({
-		order: SLOT.move,
-		item: {
-			id: "pi.coding.move",
-			title: m("move"),
-			icon: "move",
-			danger: false,
-			kind: "dialog",
-			dialog: {
-				kind: "move-workspace",
-				parent: row.path.at(-2)!,
-				workspace: row.workspace,
-				workspaceKind: row.workspaceKind,
-				name: row.name,
+	// A move changes who gets the workspace: offered to who may share it (`moveWorkspace`'s check); Archive and Remove
+	// need only Move above.
+	if (own.may.share)
+		items.push({
+			order: SLOT.move,
+			item: {
+				id: "pi.coding.move",
+				title: m("move"),
+				icon: "move",
+				danger: false,
+				kind: "dialog",
+				dialog: {
+					kind: "move-workspace",
+					parent: row.path.at(-2)!,
+					workspace: row.workspace,
+					workspaceKind: row.workspaceKind,
+					name: row.name,
+				},
 			},
-		},
-	});
+		});
 	const archive: MenuItem = {
 		id: "pi.coding.archive",
 		title: m("archive"),
@@ -961,8 +965,9 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 	if (here && rename !== undefined)
 		items.push(renameItem(row, (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)));
 	const move = may.move;
-	// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
-	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)
+	// A move changes who gets the thing: offered to who may share it (`moveThing`'s check), never on a row the reader
+	// isn't let in on (it would escape a None row by its destination).
+	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn && row.shares)
 		items.push({
 			order: SLOT.move,
 			item: {

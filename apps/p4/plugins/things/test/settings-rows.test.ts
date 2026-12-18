@@ -20,7 +20,8 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		it(`a thing here: its row opens its Settings face; its ⋯'s sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			// Admin of Team: Move… asks Share's check on the thing.
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport, as: "admin" });
 			try {
 				const plan = await w.thing("Plan", { kind: DocumentKind.name });
 				await w.recordFrames();

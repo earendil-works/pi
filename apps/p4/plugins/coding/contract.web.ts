@@ -71,6 +71,8 @@ export type RailRow =
 			readonly kindTitle?: string;
 			readonly from: WorkspaceId | null;
 			readonly letIn: boolean;
+			/** Whether the reader may share it here (`ThingListRow.shares`), which moving it also asks. */
+			readonly shares: boolean;
 			readonly fixed: boolean;
 			/** Kept from a config file (target §8, "Kept things"): no Move or Delete, as a fixed one. */
 			readonly kept: boolean;

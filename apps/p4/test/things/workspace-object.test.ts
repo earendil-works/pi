@@ -548,11 +548,11 @@ describe("the people calls (Share)", () => {
 });
 
 describe("moving a thing (`moveThing`, one commit)", () => {
-	/** Team and Club under Pi, the plan living in Team with Kim's row on it, Ada Editor in Pi. */
+	/** Team and Club under Pi, the plan living in Team with Kim's row on it, Ada Admin in Pi. */
 	async function moving() {
 		const team = await plain(pi, "Team");
 		const club = await plain(pi, "Club");
-		const ada = await person("Ada", pi);
+		const ada = await person("Ada", pi, "admin");
 		const kim = await person("Kim", team);
 		const plan = await board(team, "Plan");
 		await role(team, kim.party, "admin", plan);
@@ -578,7 +578,7 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 		assert.deepEqual(HOOKS, []);
 	});
 
-	it("checks each end in the commit: Move here and at `from`, let in at `from`, living at `from`", async () => {
+	it("checks each end in the commit: Move here and at `from`, Share's check at `from`, living at `from`", async () => {
 		const team = await plain(pi, "Team");
 		const club = await plain(pi, "Club");
 		const ada = await person("Ada", club);
@@ -591,7 +591,13 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 			await role(team, ada.party, "editor");
 			await role(team, ada.party, "none", plan);
 			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid", "mayNotMove");
+			// The security review before the release: Admin of a place she made, an Editor took in what she held less on.
+			// An Editor let in on it, its Admin by a row on it, but no Share at Team: refused.
+			await role(team, ada.party, "admin", plan);
+			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid", "mayNotMove");
+			// Admin at Team: Share there and Admin on it.
 			await store.unsetRole({ workspace: team, thing: plan, party: ada.party }, context);
+			await role(team, ada.party, "admin");
 			// Named from where it doesn't live: refused as such.
 			await refused(ref.moveThing!({ thing: plan, from: club }, ctx), "invalid");
 			await ref.moveThing!({ thing: plan, from: team }, ctx);
@@ -607,7 +613,7 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 		const team = await plain(pi, "Team");
 		const inner = await plain(team, "Inner");
 		const club = await plain(pi, "Club");
-		const ada = await person("Ada", pi);
+		const ada = await person("Ada", pi, "admin");
 		const plan = await board(pi, "Plan");
 		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: plan }, shown: false }, context);
 		// One in a sibling (a sideways move: no way down to hide it on), one here already.

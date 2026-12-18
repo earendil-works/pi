@@ -382,6 +382,7 @@ describe("the rail model's links and the apps they open in", () => {
 		name: "Pinned",
 		from: null,
 		letIn,
+		shares: true,
 		fixed: false,
 		kept: false,
 		hidden: false,
@@ -467,6 +468,7 @@ describe("the rail model's mentions", () => {
 		name: "Release plan",
 		from: null,
 		letIn: true,
+		shares: true,
 		fixed: false,
 		kept: false,
 		hidden: false,
@@ -541,6 +543,24 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, levels, rowAt(model, levels, RAIL.pi, RAIL.project)), [
 			"pi.coding.copy-link",
 			"pi.coding.settings",
+		]);
+	});
+
+	// The security review before the release: a move changes who gets a place, so only who may share it moves it.
+	it("Move only with the place's own Share too; Archive and Remove by the parent's Move alone", () => {
+		const { fixture, model } = stateOf("tree");
+		const levels = new Map(fixture.levels);
+		levels.set(RAIL.project, {
+			...levels.get(RAIL.project)!,
+			may: mayOf({ rename: true, move: true, hide: true, share: false }),
+		});
+		assert.deepEqual(menuOf(model, levels, rowAt(model, levels, RAIL.pi, RAIL.project)), [
+			"pi.coding.new",
+			"pi.coding.rename",
+			"pi.coding.copy-link",
+			"pi.coding.settings",
+			"pi.coding.archive",
+			"pi.coding.remove",
 		]);
 	});
 
@@ -635,6 +655,14 @@ describe("the rail model's menus", () => {
 
 	it("a thing the reader only manages is never moved, still removed", () => {
 		const { fixture, model } = stateOf("managedRow");
+		const things = readyThings(model, fixture, RAIL.project);
+		const items = menuOf(model, fixture.levels, rowsIn(things.here)[0]!);
+		assert.ok(Array.isArray(items) && !items.includes("pi.coding.move") && items.includes("pi.coding.remove"));
+	});
+
+	// The security review before the release: a move changes who gets a thing, so only who may share it moves it.
+	it("a thing the reader may not share is never moved, still removed", () => {
+		const { fixture, model } = stateOf("unsharedRow");
 		const things = readyThings(model, fixture, RAIL.project);
 		const items = menuOf(model, fixture.levels, rowsIn(things.here)[0]!);
 		assert.ok(Array.isArray(items) && !items.includes("pi.coding.move") && items.includes("pi.coding.remove"));
@@ -897,6 +925,7 @@ describe("the rail's selection", () => {
 			name: "Coding tools",
 			from: workspace === RAIL.pi ? null : RAIL.pi,
 			letIn: true,
+			shares: true,
 			fixed: false,
 			kept: false,
 			hidden: false,

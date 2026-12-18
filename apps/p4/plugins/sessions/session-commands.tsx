@@ -2,7 +2,7 @@
 // frame, the transcript's session view) renders `SessionPlaceCommands` (`SessionPlaceCommandsView`), which handles them
 // for that session in the view's scope, each only where the reader may do it (`usePlaceActs`): Rename session (its
 // Rename tick) and Archive session (its place's Move), each a page over a place (`place-pages.tsx`); Move to project…
-// (its place's Move), the move dialog (`move-session.tsx`); and Switch session…, a page of the sessions beside it
+// (its place's Move and its own Share), the move dialog (`move-session.tsx`); and Switch session…, a page of the sessions beside it
 // (`sessions-here.ts`: its place's), newest activity first or ranked by the query while one is typed, the session shown
 // checked, a pick opening one; and the commands on the session defaults above it (`DefaultsCommandsView`: Set default
 // model…, Change default location…). The page hold (`SessionCommandsHold`) handles at the page level what needs no
@@ -88,7 +88,7 @@ export function SessionPlaceCommandsView({ session }: { readonly session: Sessio
 		ArchiveSession,
 		acts?.move ? () => ({ page: <PlacePage action="archive" place={acts.workspace} /> }) : undefined,
 	);
-	useCommand(MoveSession, acts?.move ? () => move(acts) : undefined);
+	useCommand(MoveSession, acts?.moveTo ? () => move(acts) : undefined);
 	useCommand(
 		SwitchSession,
 		acts === undefined ? undefined : () => ({ page: <SwitchPage current={session} place={acts.parent} /> }),

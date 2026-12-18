@@ -113,8 +113,9 @@ cuts the top line in one commit (the subtree gives nothing from then on), then `
 it one workspace per background commit, found by parent, deepest first.
 
 **Moving a workspace** (`moveWorkspace` on the parent's `Workspace`, given by Move there; its report `MovePreview`). The write
-reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at `to` for a
-wire caller (`moveWorkspaceCheck`), then the structure (`moveWorkspaceRefusal` in `tree.ts`: live and right below, `to`
+reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at `to` and Share
+in the workspace for a wire caller (`moveWorkspaceCheck`: a move changes who gets it, so only who may share it moves
+it; `moveCheck` asks Share's check on a moved thing likewise), then the structure (`moveWorkspaceRefusal` in `tree.ts`: live and right below, `to`
 live and neither it nor below it, holding workspaces). The one commit removes the uses of groups whose managing
 workspace it leaves (`tree.moveWorkspace`, found by the groups, never the subtree), sets the line's parent, and rewrites
 the path text of the line and of every line below it, archived ones included, with one statement (`tree.moveWorkspace`).

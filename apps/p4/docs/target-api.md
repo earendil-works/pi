@@ -1704,8 +1704,9 @@ place; asking people questions, for a role or for a thing, and checking request 
   the agents, a workspace with everything in it (`workspace`) through its parent's `Workspace.moveWorkspace`, or a
   thing living at a place (`thing`; where it lives found by `ThingPlace`) through `to`'s `Workspace.moveThing`, into
   `to` (section 8, "Moving a workspace"), as a person does with the Move dialog; exactly one of `workspace` and `thing`,
-  else the call is invalid. Their role decides: the Move tick where it is (a workspace's parent) and in `to`. Unlike
-  removing and archiving, a move may take the agents' own session or a place on its path: the subtree keeps its ids,
+  else the call is invalid. Their role decides: the Move tick where it is (a workspace's parent) and in `to`, and Share's
+  check on what moves (Admin of it: what they made). Unlike removing and archiving, a move may take a place on their
+  session's path they are Admin of: the subtree keeps its ids,
   transcripts and the role rows written in it, so their work goes on, and what they lose from above is what the report
   says. A workspace or a `to` they aren't present at is one refusal ("… is no place you have a role in"), a thing they
   can't reach where it lives another, each naming no place beyond the id given; Pi has no parent; no Move where it is
@@ -3163,7 +3164,7 @@ removes and renames in every session below P.
 | **Present** (`present`) | Viewer | `makes` and `activity`, through the internal tick `present`, granted to everyone present (things-decisions 173); `info` and `children` are plain members, an inert holder's too ("Inert ancestors", below) |
 | **Request** (`request`) | Participant (people only) | `raise` (section 13) |
 | **Make** (`make`) | each kind's `make` | `makeThing`, `makeWorkspace`, through the contract's internal tick `make`, granted while `makes` offers anything (things-decisions 173): each kind's `make` decides who may make it (Editor for most built-ins; a forum thread's Participant) |
-| **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` (moves it with its subtree, Move here and at `to`; what it would take first: `MovePreview`; "Moving a workspace", below). There is no linking: every thing lives in one place |
+| **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` (moves it with its subtree, Move here and at `to` and Share in it; what it would take first: `MovePreview`; "Moving a workspace", below). There is no linking: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
 | **Hide** (`hide`) | `{ people: editor, agents: admin }` (a session's own agents don't hide what comes down to it) | `hideThing({ thing, shown })` for things from above (one that doesn't come down here from the workspace above, living here, gone or of another place, is refused with one message, `fromAboveOnly`): hiding (`shown: false`) a thing of an `override` kind hides every one of its kind from above there and below, but one shown there by its own switch (none falls back to one further up; things-decisions 235), showing one brings it back (in a quiet place, or one hidden with its kind: among the override things shown there the nearest applies); `setShowsThings` (the default for things from above: shown, or all hidden, override kinds' too, until switched; Settings' "Inherit things" switch); hidden rows in lists |
 | **Share** (`share`) | Admin | `roles` (the plugin roles offered here, below), `setRole`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup` (section 10); the picker (`usePicker`, section 14) |
@@ -3193,13 +3194,14 @@ removes and renames in every session below P.
   deletes it (its kind's `deleted` runs, section 22); a thing from above is hidden here instead (Hide), never removed.
   A fixed thing is never removed (`fixedStays`).
 - **Moving is one commit:** `moveThing({ thing, from })`, on the destination's `Workspace`, given by its Move tick,
-  moves the thing from `from`, where it lives, to here. The commit checks Move at both ends, the caller let in on the
-  thing at `from`, the thing not hidden on the way, not fixed, one per workspace for an `override` kind, none of an
+  moves the thing from `from`, where it lives, to here. The commit checks Move at both ends, Share's check on the thing
+  at `from` (Share there and Admin on it as seen from there: a move changes who gets it, so only who may share it
+  moves it), the thing not hidden on the way, not fixed, one per workspace for an `override` kind, none of an
   `appliesOnlyBelow` kind into a workspace that holds no workspaces (`appliesOnlyBelow`, section 3), and no row on it
   naming a group a workspace manages outside whose subtree it would go (`groupOutsideSubtree`, section 10); no `deleted`
-  hook runs; a refusal leaves it where it was. The mover must be let in on the thing: a thing they manage but aren't let
-  in on (a bare row, section 14) can be deleted, hidden or shared, never moved, else a None row on it is undone by
-  moving it to a place where they are Admin (an Admin row anywhere on its walk passes None). On the page, `MoveDialog {
+  hook runs; a refusal leaves it where it was. Without Share's check an Editor would make a place (its maker is its
+  Admin) and move a thing into it, taking Admin on what they held less on, or undoing a None row on it (an Admin row
+  anywhere on its walk passes None); a bare row (section 14) is never moved. On the page, `MoveDialog {
   moving: "thing", from, thing, name }` picks the destination level by level (any workspace with Move there, a session
   too, but where it lives now) and calls it; the thing's Settings and the rail's Move to open it, and a page showing the
   thing follows it to its new path.
@@ -3353,15 +3355,17 @@ would change every id, transcript and tick. Rule: `moveWorkspace({ workspace, to
 given by Move there, moves a live workspace right below with its whole subtree to right below `to`, in one commit:
 
 ```ts
-// what moving Kids from Family to Work would take: held (Move at Family), live, nothing written
+// what moving Kids from Family to Work would take: held (Move at Family, Share in Kids), live, nothing written
 const report = (await ctx.get(MovePreview, { parent: familyId, workspace: kids, to: work })).report.value;
-// `family`: Family's Workspace reference; Move there gives the move, the commit checks Move at `to` too
+// `family`: Family's Workspace reference; Move there gives the move, the commit checks Move at `to` and Share in Kids too
 await family.moveWorkspace({ workspace: kids, to: work }, ctx);                 // → { members, ticks, invites }
 ```
 
 - **One commit, checked at its turn.** The line's parent is set and the path text of its line and of every line below
   it, archived ones included, is rewritten by one statement; no other row stores a path (a line's path from the root
-  is read from its path text). Checked in the commit: Move here and at `to` (a wire caller), the workspace live and
+  is read from its path text). Checked in the commit: Move here and at `to` and Share in the workspace (a wire caller: a move changes who
+  gets it, so only who may share it moves it, else an Editor would make a place, its Admin as its maker, and move a
+  workspace into it, a Private one they don't see included, to be its Admin), the workspace live and
   right below here (never Pi), `to` live, neither it nor below it, and holding workspaces. One right below `to` already
   changes nothing.
 - **Races are decided by that check:** an archive or removal of the workspace, of one above it or of `to` committed

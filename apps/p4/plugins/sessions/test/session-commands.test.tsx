@@ -3,7 +3,8 @@
 // view showing a session (`SessionPlaceCommands` in a command scope of its own, as the session frame and the session
 // view mount it): Rename session shows a page whose query is the new name, a pick renaming the session through its
 // Rename; Archive session a page with one choice archiving it through its parent's Move; Move to project… opens the
-// move dialog once the menu closed; a reader without Rename or without Move at the parent isn't offered them; Switch
+// move dialog once the menu closed (Move at the parent and Share in the session); a reader without Rename, without
+// Move at the parent or without Share in the session isn't offered them; Switch
 // session… lists the sessions beside it, newest activity first, the one shown checked, a pick opening one; Restore
 // session… (at the page level) lists the archived sessions below Global, each in its place, a pick restoring it through
 // its place's Move and opening it; a page answering Delete closes the menu, confirms on an entry of its own and removes
@@ -186,6 +187,13 @@ describe("the sessions' commands", () => {
 			for (const title of ["Rename session", "Archive session", "Move to project…"])
 				assert.ok(!menuRows().includes(title), menuRows().join(", "));
 		});
+
+		// The security review before the release: a move changes who gets the session, so only who may share it moves it.
+		it("isn't offered Move to project… without Share in the session, still Archive", async () => {
+			page = await opened();
+			await openMenu(page, "Archive session");
+			assert.ok(!menuRows().includes("Move to project…"), menuRows().join(", "));
+		});
 	});
 
 	describe("Archive session", () => {
@@ -205,7 +213,8 @@ describe("the sessions' commands", () => {
 
 	describe("Move to project…", () => {
 		it("opens the move dialog for the session once the menu closed", async () => {
-			page = await opened();
+			// Share in the session too: a move changes who gets it.
+			page = await opened({ sessionTicks: ["rename", "share"] });
 			await openMenu(page, "Move to project…");
 			await pickRow(page, "Move to project…");
 			await waitFor(menuClosed);

@@ -1,8 +1,9 @@
 // What the reader may do to a place from the command menu (target §21, "Commands and keys"): its name and parent, its
-// Rename (the place's own tick) and its parent's Move (what archives, restores and removes a place). A view showing a
-// place (a session's frame, a project's screen) reads it to mount a handler only for what the reader may do, so the
-// menu never offers a command whose call would be refused; the pages over a place (`place-pages.tsx`) act through the
-// same ticks. Exported from the plugin's page contract, so the coding app's project commands read it too.
+// Rename (the place's own tick), its parent's Move (what archives, restores and removes a place) and Move to… (the
+// parent's Move and the place's own Share: a move changes who gets it, so only who may share it moves it). A view
+// showing a place (a session's frame, a project's screen) reads it to mount a handler only for what the reader may do,
+// so the menu never offers a command whose call would be refused; the pages over a place (`place-pages.tsx`) act
+// through the same ticks. Exported from the plugin's page contract, so the coding app's project commands read it too.
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { useWorkspace } from "@earendil-works/p4/v1/web";
@@ -18,6 +19,8 @@ export type PlaceActs = {
 	readonly rename: boolean;
 	/** Archive and Delete: the parent's Move. */
 	readonly move: boolean;
+	/** Move to…: the parent's Move and the place's own Share. */
+	readonly moveTo: boolean;
 };
 
 /**
@@ -33,6 +36,7 @@ export function usePlaceActs(place: WorkspaceId | undefined): PlaceActs | undefi
 	const settled = held !== undefined && info !== undefined && info.parent !== null && above.kind !== "loading";
 	const rename = held?.can.rename !== undefined;
 	const move = above.kind === "ready" && above.held.can.move !== undefined;
+	const moveTo = move && held?.can.share !== undefined;
 	const workspace = info?.workspace;
 	const name = info?.name;
 	const kind = info?.kind;
@@ -41,8 +45,8 @@ export function usePlaceActs(place: WorkspaceId | undefined): PlaceActs | undefi
 		() =>
 			!settled || workspace === undefined || name === undefined || kind === undefined || parent === undefined
 				? undefined
-				: { workspace, name, kind, parent, rename, move },
-		[settled, workspace, name, kind, parent, rename, move],
+				: { workspace, name, kind, parent, rename, move, moveTo },
+		[settled, workspace, name, kind, parent, rename, move, moveTo],
 	);
 }
 
