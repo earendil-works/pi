@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { messages } from "./messages.ts";
-import { switchOf } from "./tool-switches.ts";
+import { MANAGE, switchOf } from "./tool-switches.ts";
 
 /** What `switchesPage` takes: the kind's title and icon, and its tools' names in order (each its switch's row). */
 export type SwitchesPage = {
@@ -132,7 +132,7 @@ function switched(off: readonly string[], tool: string, on: boolean): string[] {
 
 /**
  * One switch row per tool, labelled with its name as the agents call it, on unless its switch (the name's last part)
- * is in `off`; read-only without `onSwitch`.
+ * is in `off`, then `manage`'s; read-only without `onSwitch`.
  */
 function Switches({
 	off,
@@ -143,6 +143,7 @@ function Switches({
 	readonly onSwitch: ((name: string, on: boolean) => void) | undefined;
 	readonly tools: readonly string[];
 }) {
+	const { t } = useMessages(messages);
 	return (
 		<RowList data={{ "data-switches": "" }}>
 			{tools.map((tool) => {
@@ -157,6 +158,13 @@ function Switches({
 					/>
 				);
 			})}
+			<SwitchRow
+				checked={!off.includes(MANAGE)}
+				data={{ "data-switch": MANAGE }}
+				description={t("switchesManageLine")}
+				label={t("switchesManage")}
+				onChange={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)}
+			/>
 		</RowList>
 	);
 }

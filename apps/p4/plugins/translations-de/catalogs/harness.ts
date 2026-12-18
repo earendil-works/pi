@@ -15,6 +15,8 @@ export const catalog = {
 		switchesNote:
 			"Die Werkzeuge, die die Agenten hier und darunter erhalten. Ausgeschaltet wird ein Werkzeug ihnen nicht angeboten.",
 		switchesHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keines dieser Werkzeuge.",
+		switchesManage: "Diese Werkzeuge verwalten",
+		switchesManageLine: "Agenten dürfen diese Schalter an einem Ort anlegen, lesen und umschalten.",
 		placesTitle: "Orte und Dinge",
 		codemodeTitle: "Code-Modus",
 		codemodeHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keinen Code-Modus.",

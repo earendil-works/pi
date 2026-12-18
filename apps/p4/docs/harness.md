@@ -441,8 +441,10 @@ A plugin whose tools only switch on and off takes the harness's building blocks,
 export const DOCS_SWITCHES = ["list", "read"] as const;
 export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Docs")); // `/v1/harness`
 
-// server.ts: the switches, in the harness's store (one row per thing, a flip one switch in its commit)
-serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES); // `/v1/server/harness`
+// server.ts: the switches, a value per thing (written by `making` from the input, a flip one switch in its transaction,
+// retired with the thing by the base)
+const DocsSwitches = docsPlugin.thingValue(DocsToolsKind, "switches", switchesValue(DOCS_SWITCHES)); // `/v1/harness`
+serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES, DocsSwitches); // `/v1/server/harness`
 
 // worker.ts: the tools, named under the kind (`pi__docs__tools__list`), each while its switch is on; the kind's own tools
 // beside them, in its namespace, its line and instructions what `api("pi__docs__tools")` answers
@@ -450,7 +452,7 @@ switchedTools(self, DocsToolsKind, [listTool(), readTool()]);
 switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Docs" });
 // tools that kept older names keep their namespace, the part's own: switchedTools(self, Kind, tools, { name, description })
 
-// web.tsx: its Settings part and make form, one switch row per tool
+// web.tsx: its Settings part and make form, one switch row per tool and "Manage these tools" (`manage`)
 switchesPage(self, DocsToolsKind, { title: messages.message("kindTitle"), icon: DescriptionIcon, tools: [DOCS_LIST, DOCS_READ] });
 ```
 
@@ -459,7 +461,9 @@ tool, and a call is checked again (its thing still the nearest, Use held, its sw
 whatever the switches (docs' `identity`, the things tools' `where`) stays in an always-installed extension. The kind's
 own tools are always `make`, `config` (read its switches and values), `switch` (one tool on or off) and, for a kind with
 values, `configure` (the values given); made and switched by people at Editor and agents at Admin, so a session's own
-agents use the tools but don't switch them. A kind with values of its own (coding tools' output limits, code mode's
+agents use the tools but don't switch them. One more switch, `manage` ("Manage these tools"), gives or withholds the
+kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
+make the first. With every switch off, the namespace's line goes too. A kind with values of its own (coding tools' output limits, code mode's
 budget, context tools' search hits) declares them beside `disabled` and serves its own part (`plugins/tools`,
 `plugins/context`). Off, a tool is gone with no trace for the agents but the kind's own tools. A switch applies from the
 next request: a script already running keeps its tools until it ends.

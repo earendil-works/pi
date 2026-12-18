@@ -16,6 +16,8 @@ export const messages = harnessPlugin.messages({
 		tickSwitchesEdit: "Switch tools on and off",
 		switchesNote: "The tools the agents here and below get. Off, a tool is not offered to them.",
 		switchesHidden: "Disabled here: agents here and below get none of these tools.",
+		switchesManage: "Manage these tools",
+		switchesManageLine: "Agents may make these switches in a place, read them and switch them.",
 		placesTitle: "Places and things",
 		codemodeTitle: "Code mode",
 		// What hiding code mode from above means at a place (`thingPage`'s `hiddenLine`).

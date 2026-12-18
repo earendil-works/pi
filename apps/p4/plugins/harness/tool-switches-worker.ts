@@ -1,6 +1,7 @@
 // Tool switches on a session's worker (`toolSwitches`, target §6, §8): a plugin's tools given through the nearest
 // thing of its tool switches kind held with Use, each only while its switch is on, and the kind's own tools for the
-// agents (`make`, `config`, `switch`). The tools are named under the kind (`pi__docs__tools__list`), beside its own; tools
+// agents (`make`, `config`, `switch`) while its `manage` is on (a call checks again; with nothing held they are given,
+// so an agent may make the first). The tools are named under the kind (`pi__docs__tools__list`), beside its own; tools
 // that kept the names they had before a kind gave them (`pi__things__workspace__things`) keep their namespace, which the
 // part declares as its own (`ownNamespace`). A switch is followed, not only the grant: the part is given again when the switched-off set changes,
 // so the next request lacks a tool switched off; a call is checked again (its thing still the nearest given, its
@@ -47,7 +48,7 @@ import {
 } from "./harness-part.ts";
 import { thingHarness } from "./thing-harness.ts";
 import { thingTools } from "./thing-tools.ts";
-import { switchOf } from "./tool-switches.ts";
+import { MANAGE, switchOf } from "./tool-switches.ts";
 
 /** The namespace the switched tools keep: their own, as when they were always installed. */
 export type SwitchedNamespace = NonNullable<CodeModeTool["namespace"]>;
@@ -71,8 +72,8 @@ function withTick(ref: object | undefined, tick: "read" | "use" | "edit"): Switc
 
 /**
  * Gives the session's agents `tools` through tool switches kind `Kind`: the nearest held with Use decides, each tool
- * only while its switch (`switchOf`) is on (see the file's head). Named under the kind, or in `namespace`, the part's
- * own, for tools that kept older names.
+ * only while its switch (`switchOf`) is on, and the kind's own tools (`switchesTools`) only while `manage` is (see the
+ * file's head). Named under the kind, or in `namespace`, the part's own, for tools that kept older names.
  */
 export function switchedTools(
 	self: FacetSelf,
@@ -95,13 +96,11 @@ export function switchedTools(
 				.filter((tool) => !off.includes(switchOf(tool.name)))
 				.map((tool) => guarded(tool, namespace, nearest, inEffect)),
 			...(namespace === undefined ? {} : { ownNamespace: namespace.name }),
+			...(off.includes(MANAGE) ? { kindTools: "withheld" as const } : {}),
 			// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
 			// no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.
 			again: againWhen([use.disabled], (now) =>
-				tools
-					.map((tool) => switchOf(tool.name))
-					.filter((name) => now.includes(name))
-					.join(","),
+				[...tools.map((tool) => switchOf(tool.name)), MANAGE].filter((name) => now.includes(name)).join(","),
 			),
 		};
 	});
@@ -183,64 +182,83 @@ export function switchesTools(
 	thingTools(self, Kind, {
 		description,
 		...(instructions === undefined ? {} : { instructions }),
-		tools: ({ here, given }: SessionObjects) => [
-			defineTool({
-				name: "make",
-				description:
-					`Makes ${seed} in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives there, ` +
-					"switch it instead), starting from the one in effect there; `disabled` lists the tools switched off. " +
-					"Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer one " +
-					"applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
-					`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
-				parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled) }),
-				structuredOutputSchema: obj({ thing: Id, applies: Applies }),
-				execute: async ({ workspace, disabled }, _api, context) => {
-					// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
-					const made = await chord(async (ctx) => {
-						const nearest = withTick(await inEffectAt(here, workspace, Kind, ctx), "read");
-						const session = here.info.value.workspace;
-						const { located } = await ctx.get(Locate, { ...NOT_ASKED, workspace: session });
-						if (located.value.kind !== "ready") throw noPlace(session);
-						const onPath = located.value.path.some((row) => row.workspace === (workspace ?? session));
-						// The kind's input, `{ disabled }`, which TypeScript can't follow through a generic kind.
-						const input = { disabled: disabled ?? [...(nearest?.disabled.value ?? [])] } as never;
-						return { thing: await makeAsAgents(here, workspace, Kind, { name: seed, input }, ctx), onPath };
-					}, context);
-					const applies = made.onPath ? APPLIES[await given(Kind, made.thing, context)] : "elsewhere";
-					return answered({ thing: made.thing, applies });
-				},
-			}),
-			defineTool({
-				name: "config",
-				description: `Reads which tools ${seed} switch off (${from}).`,
-				parameters: obj({ thing: Id }),
-				structuredOutputSchema: obj({ disabled: Disabled }),
-				replay: "safe",
-				execute: async ({ thing }, _api, context) =>
-					answered({
-						disabled: await chord(
-							async (ctx) => [...(await opened(Kind, thing, "read", ctx)).disabled.value],
-							context,
-						),
-					}),
-			}),
-			defineTool({
-				name: "switch",
-				description:
-					`Switches \`tool\` on (\`on: true\`) or off in ${seed} you may edit (${from}); the other tools stay as ` +
-					"they are. Answers `{ disabled }`: the tools switched off now.",
-				parameters: obj({ thing: Id, tool: Tool, on: bool() }),
-				structuredOutputSchema: obj({ disabled: Disabled }),
-				execute: async ({ thing, tool, on }, _api, context) =>
-					answered({
-						disabled: await chord(
-							async (ctx) => (await opened(Kind, thing, "edit", ctx)).switchTool({ tool, on }, ctx),
-							context,
-						),
-					}),
-			}),
-		],
+		tools: ({ here, given }: SessionObjects) =>
+			[
+				defineTool({
+					name: "make",
+					description:
+						`Makes ${seed} in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives there, ` +
+						"switch it instead), starting from the one in effect there; `disabled` lists the tools switched off. " +
+						"Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer one " +
+						"applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
+						`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
+					parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled) }),
+					structuredOutputSchema: obj({ thing: Id, applies: Applies }),
+					execute: async ({ workspace, disabled }, _api, context) => {
+						// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
+						const made = await chord(async (ctx) => {
+							const nearest = withTick(await inEffectAt(here, workspace, Kind, ctx), "read");
+							const session = here.info.value.workspace;
+							const { located } = await ctx.get(Locate, { ...NOT_ASKED, workspace: session });
+							if (located.value.kind !== "ready") throw noPlace(session);
+							const onPath = located.value.path.some((row) => row.workspace === (workspace ?? session));
+							// The kind's input, `{ disabled }`, which TypeScript can't follow through a generic kind.
+							const input = { disabled: disabled ?? [...(nearest?.disabled.value ?? [])] } as never;
+							return { thing: await makeAsAgents(here, workspace, Kind, { name: seed, input }, ctx), onPath };
+						}, context);
+						const applies = made.onPath ? APPLIES[await given(Kind, made.thing, context)] : "elsewhere";
+						return answered({ thing: made.thing, applies });
+					},
+				}),
+				defineTool({
+					name: "config",
+					description: `Reads which tools ${seed} switch off (${from}).`,
+					parameters: obj({ thing: Id }),
+					structuredOutputSchema: obj({ disabled: Disabled }),
+					replay: "safe",
+					execute: async ({ thing }, _api, context) =>
+						answered({
+							disabled: await chord(
+								async (ctx) => [...(await opened(Kind, thing, "read", ctx)).disabled.value],
+								context,
+							),
+						}),
+				}),
+				defineTool({
+					name: "switch",
+					description:
+						`Switches \`tool\` on (\`on: true\`) or off in ${seed} you may edit (${from}); the other tools stay as ` +
+						"they are. Answers `{ disabled }`: the tools switched off now.",
+					parameters: obj({ thing: Id, tool: Tool, on: bool() }),
+					structuredOutputSchema: obj({ disabled: Disabled }),
+					execute: async ({ thing, tool, on }, _api, context) =>
+						answered({
+							disabled: await chord(
+								async (ctx) => (await opened(Kind, thing, "edit", ctx)).switchTool({ tool, on }, ctx),
+								context,
+							),
+						}),
+				}),
+			].map((tool) => guardedOwn(here, Kind, tool)),
 	});
+}
+
+/**
+ * Kind `Kind`'s own tool `tool`, refusing a call while the switches in effect for the session (the nearest held with
+ * Read) have `manage` off: a call the model emitted before the harness withheld the tool.
+ */
+function guardedOwn(here: SessionObjects["here"], Kind: AnyKind, tool: CodeModeTool): CodeModeTool {
+	return {
+		...tool,
+		execute: async (args, api, context) => {
+			const off = await chord(
+				async (ctx) => withTick(await inEffectAt(here, undefined, Kind, ctx), "read")?.disabled.value ?? [],
+				context,
+			);
+			if (off.includes(MANAGE)) throw forbidden(`managing ${Kind.name} is switched off here`);
+			return tool.execute(args, api, context);
+		},
+	};
 }
 
 /** Thing `thing` of `Kind` for this call with tick `tick` (`getThing`); else refused, naming what the agents may do. */

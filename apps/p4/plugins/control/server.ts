@@ -5,6 +5,7 @@
 // switches are the harness's (`serveToolSwitches`).
 
 import { contribute, defineFacet, SwitchRequest } from "@earendil-works/p4/v1";
+import { switchesValue } from "@earendil-works/p4/v1/harness";
 import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { serveToolSwitches } from "@earendil-works/p4/v1/server/harness";
 import { serveAgentPlugins } from "./agent-plugins.ts";
@@ -29,8 +30,11 @@ const COMMAND_HINTS: Omit<SwitchHints, "named"> = {
 	restartBy: "pi-roam restart",
 };
 
+/** The plugin tools' switches, a value per thing (`switchesValue`). */
+const PluginSwitches = controlPlugin.thingValue(PluginToolsKind, "switches", switchesValue(PLUGIN_SWITCHES));
+
 export default defineFacet((host) => {
-	serveToolSwitches(host, PluginToolsKind, PLUGIN_SWITCHES);
+	serveToolSwitches(host, PluginToolsKind, PLUGIN_SWITCHES, PluginSwitches);
 	// One object per command: an object contributes one value to a registry.
 	contribute(host, controlPlugin.id("stop"), (self) => {
 		const runtime = self.registry(ServerRuntime);
