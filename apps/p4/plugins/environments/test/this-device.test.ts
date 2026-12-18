@@ -1,8 +1,8 @@
 // This device on the server (`this-device.ts`, `local-mode.ts`, target §7), reached through the keeper as server code
-// reaches it: without `PI_ROAM_LOCAL_PI_ENV`, Node with `listFiles` through this machine's daemon
-// (`LocalExecutionEnv`; on Windows `DaemonCommandsExecutionEnv`: its commands go through the daemon too); with `PI_ROAM_LOCAL_PI_ENV=1`, wholly
-// through the daemon (`RemoteExecutionEnv`: its commands run in the daemon); a daemon that exits before its `hello`
-// makes This device `unavailable` for a person holding it, and a working one at the next reach makes it `ready` again;
+// reaches it: without `PI_ROAM_LOCAL_PI_ENV`, Node's files with commands and `listFiles` through this machine's daemon
+// (`DaemonCommandsExecutionEnv`); with `PI_ROAM_LOCAL_PI_ENV=1`, wholly through the daemon (`RemoteExecutionEnv`);
+// a daemon that exits before its `hello` makes This device `unavailable` for a person holding it, and a working one at
+// the next reach makes it `ready` again;
 // with no daemon (`PI_ROAM_PI_ENV_DAEMONS` on an empty directory: the only place then), Node without `listFiles`, and
 // under the flag or on Windows the server doesn't start (the environments plugin's setup throws). The daemon is this
 // checkout's (`npm run build:daemon` in packages/env) or `PI_ROAM_PI_ENV_DAEMONS`'s. Its kept terminals go through the
@@ -10,6 +10,7 @@
 // connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show there: a
 // command's parent (its shells don't name it: `$PPID` reads 1) and a failing daemon (its stand-in is a shell script).
 // Windows' LOCALAPPDATA places uploads and scratch only for the profile's own home.
+
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,6 +19,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import {
+	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -150,13 +152,13 @@ describe("This device's host", () => {
 		},
 	);
 
-	it("is Node with the daemon's listFiles without the flag: commands run in the server's own process tree, on Windows in the daemon", async () => {
+	it("is Node with the daemon's listFiles and commands without the flag: a command runs under the daemon", async () => {
 		daemon();
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const { env, terminals } = await reach(await start());
 		assert.ok(terminals !== undefined, "kept terminals through the daemon");
-		assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the server");
-		if (!WINDOWS) assert.equal(await parentOf(env), process.pid, "a command runs under the server");
+		assert.ok(env instanceof DaemonCommandsExecutionEnv, "Node's files with the daemon's commands on the server");
+		if (!WINDOWS) assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
 		const listed = await env.listFiles!(await tree(), {}, context);
 		assert.ok(listed.ok);
 		assert.deepEqual(

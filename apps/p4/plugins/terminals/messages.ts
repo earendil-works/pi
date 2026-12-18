@@ -29,6 +29,8 @@ export const messages = terminalsPlugin.messages({
 		/** New's tooltip: where the terminal opens ("This device · ~/webshop"). */
 		newTerminalAt: (where: string) => `New terminal: ${where}`,
 		newTerminalOn: "New terminal on…",
+		/** The menu's group of the session's machine's shells, each opening a new terminal. */
+		newShell: "New terminal with",
 		/** The empty pane's footer: where New opens. */
 		opensAt: (where: string) => `Opens on ${where}`,
 		newElsewhere: "On another machine…",

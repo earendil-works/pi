@@ -72,7 +72,12 @@ const DEVICE_HELD = {
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
 	// The fixture's reference: live with Work (the part checks both at the call), named.
-	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
+	ref: {
+		name: { value: "This device" },
+		shell: { value: null },
+		state: { value: { kind: "live" } },
+		granted: new Set(["work"]),
+	},
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
@@ -278,7 +283,7 @@ describe("the machine part in the harness", () => {
 		);
 		const env = await byKind
 			.get(ThisDevice.name)!
-			.env(DEVICE, ids.workspace("w1"), { machine: DEVICE, folder: ids.folder("/tmp") }, context);
+			.env(DEVICE, ids.workspace("w1"), { machine: DEVICE, folder: ids.folder("/tmp") }, undefined, context);
 		assert.ok((await env.exec("true", {}, context)).ok, "the connection works before the reload");
 		await world.reload("pi.environments", context);
 		await eventually(

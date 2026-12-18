@@ -82,6 +82,7 @@ async function opened({
 				keys,
 				standIn(SshHost, ({ self, answer }) => ({
 					status: constant("ready" as const),
+					shell: constant(null),
 					address: () => address.watch(self),
 					signIn: () => constant(signIn),
 					hostKey: () => keys.list(self, "hostKey").value,

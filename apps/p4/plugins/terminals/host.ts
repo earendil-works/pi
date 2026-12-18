@@ -54,7 +54,10 @@ import { terminalsPlugin } from "./plugin.ts";
 import { RunningTerminal } from "./running.ts";
 import { type CallResult, noTerminal, type StoredTerminal, TerminalsStore } from "./store.ts";
 
-/** A terminal to open: where, its name (`""`: none), who opens it, its first size and the opener's light or dark. */
+/**
+ * A terminal to open: where, its name (`""`: none), who opens it, its first size, the opener's light or dark, and its
+ * shell (`undefined`: the machine's default).
+ */
 export type Opening = {
 	readonly session: SessionId;
 	/** Where it opens, as asked: placed on its machine before its row is written (the machine's spelling is stored). */
@@ -64,6 +67,8 @@ export type Opening = {
 	readonly cols: number;
 	readonly rows: number;
 	readonly scheme: "light" | "dark";
+	/** The id of the profile to start. */
+	readonly profile: string | undefined;
 };
 
 /** The host as the plugin's objects reach it: live, or restarting (a reload). */
@@ -276,7 +281,7 @@ export class TerminalHost {
 	 */
 	async open(opening: Opening): Promise<RunningTerminal> {
 		const ctx = this.#own();
-		const { session, name, opener, cols, rows, scheme } = opening;
+		const { session, name, opener, cols, rows, scheme, profile } = opening;
 		const at = await this.#terminalHost(session, opening.location.machine, ctx);
 		const { terminals } = at;
 		const placed = await placedFolder(at.env, opening.location.folder, ctx);
@@ -303,6 +308,7 @@ export class TerminalHost {
 				cols,
 				rows,
 				keep: { scope: this.#scopeOf(), tag: tagFor(row) },
+				...(profile === undefined ? {} : { profile }),
 				onData: early.onData,
 			});
 			// The kept id comes with every started kept terminal.

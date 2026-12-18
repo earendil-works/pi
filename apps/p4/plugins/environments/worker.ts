@@ -28,7 +28,7 @@ import {
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	envPathsOn,
-	LocalExecutionEnv,
+	listTerminalProfiles,
 	NodeExecutionEnv,
 	openProcess,
 	type PromptSection,
@@ -43,7 +43,7 @@ import {
 	shownText,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { type MachineFetch, MachineV1, plainFetch, ThisDevice } from "./contract.ts";
+import { type MachineFetch, MachineV2, plainFetch, type TerminalProfile, ThisDevice } from "./contract.ts";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
@@ -58,9 +58,10 @@ import {
 } from "./contract.worker.ts";
 import { localMode, thisDeviceEnvs } from "./local-mode.ts";
 import { environmentsPlugin } from "./plugin.ts";
+import { shellLine } from "./shell-line.ts";
 
 /** A machine the agent holds, of any kind. */
-type Machine = InterfaceHeld<typeof MachineV1>;
+type Machine = InterfaceHeld<typeof MachineV2>;
 
 export default defineFacet((host, self) => {
 	const mode = localMode(piEnvDaemons().local, process.platform);
@@ -77,7 +78,6 @@ export default defineFacet((host, self) => {
 					Connection,
 					DaemonCommandsExecutionEnv,
 					NodeExecutionEnv,
-					LocalExecutionEnv,
 					RemoteExecutionEnv,
 					openProcess,
 				}),
@@ -86,11 +86,16 @@ export default defineFacet((host, self) => {
 		part.contribute(MachineEnvs, [
 			{
 				kind: ThisDevice.name,
-				env: async (_thing, _workspace, { folder }) => envs.value.at(folder),
+				env: async (_thing, _workspace, { folder }, profile) => envs.value.at(folder, profile),
 				process: (_thing, _workspace, { folder }, options) => envs.value.process(folder, options),
 				// The worker runs on This device: its requests already leave from it.
 				fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
 				// This device's own environment places the uploads, below the home its environments resolve `~` to.
+				// The worker's own daemon connection, where the mode has one.
+				shells: async () => {
+					const { connection } = envs.value;
+					return connection === undefined ? undefined : listTerminalProfiles(connection);
+				},
 				uploads: async (_thing, _workspace, context) => {
 					const home = await envs.value.at(ROOT).absolutePath("~", context);
 					if (!home.ok) throw home.error;
@@ -111,7 +116,7 @@ export default defineFacet((host, self) => {
 		// prompt names the machine of the request's own environment (Durable resolves it before the sections), never a
 		// location read again; a program starts where an environment runs.
 		const given = new WeakMap<ExecutionEnv, Given>();
-		thingHarness(part, MachineV1, (things) => machinePart(things, envs, given, locationOf));
+		thingHarness(part, MachineV2, (things) => machinePart(things, envs, given, locationOf));
 		part.contribute(MachineProcesses, {
 			start: async (env, options, context) => {
 				const at = given.get(env);
@@ -149,6 +154,8 @@ const ROOT = "/";
  */
 type Given = {
 	readonly machine: string;
+	/** The shell its string commands run in, for the prompt; `null` where the machine can't say. */
+	shell(context: Context): Promise<TerminalProfile | null>;
 	start(options: MachineProcessOptions, context: Context): Promise<MachineProcess>;
 	fetch(input: Parameters<MachineFetch>[0], init: RequestInit | undefined, context: Context): Promise<Response>;
 	uploads(context: Context): Promise<string>;
@@ -192,9 +199,12 @@ function machinePart(
 				if (!worksNow(held)) return undefined;
 				entry = envs.value.get(held.kind);
 			}
-			const env = await entry.env(held.thing, held.workspace, location, context);
+			// The machine's shell for commands, as its reference has it now: read here, never asked of the server.
+			const chosen = held.ref.shell.value;
+			const env = await entry.env(held.thing, held.workspace, location, chosen?.id, context);
 			given.set(env, {
 				machine: held.ref.name.value,
+				shell: (context) => shellOf(held, envs, chosen, context),
 				start: (options, context) => startOn(held, envs, location, options, context),
 				fetch: (input, init, context) => fetchOn(held, envs, input, init, context),
 				uploads: (context) => uploadsOn(held, envs, context),
@@ -202,6 +212,30 @@ function machinePart(
 			return env;
 		},
 	};
+}
+
+/**
+ * The shell held machine `held`'s commands run in: `chosen` (its reference's `shell` when the environment was made),
+ * else its daemon's shell for commands, which a command without a profile runs in (`shells` of its kind's entry now,
+ * the worker's own connection; the daemon answers from what it found as it started). `null` where the machine can't
+ * say, or no longer lets the agents work there: the prompt then names no shell.
+ */
+async function shellOf(
+	held: Machine,
+	envs: Entries,
+	chosen: TerminalProfile | null,
+	context: Context,
+): Promise<TerminalProfile | null> {
+	if (chosen !== null) return chosen;
+	const entry = envs.value.get(held.kind);
+	if (entry === undefined || !worksNow(held)) return null;
+	try {
+		const listed = await entry.shells(held.thing, held.workspace, context);
+		return listed?.profiles.find((profile) => profile.id === listed.execution) ?? null;
+	} catch {
+		context.abortSignal?.throwIfAborted();
+		return null;
+	}
 }
 
 /** Whether held machine `held` lets the agents work there now: its reference live, granting Work. */
@@ -276,8 +310,11 @@ function whereSection(
 				const kept = (await loading(conversationId, context)) ? shownText(shown, "machine") : undefined;
 				return kept ?? NO_MACHINE;
 			}
-			const machine = given.get(env)?.machine;
-			return machine === undefined ? undefined : `Tools run on ${machine}, in ${env.cwd}.`;
+			const at = given.get(env);
+			if (at === undefined) return undefined;
+			const where = `Tools run on ${at.machine}, in ${env.cwd}.`;
+			const shell = await at.shell(context);
+			return shell === null ? where : `${where} ${shellLine(shell)}`;
 		},
 	};
 }

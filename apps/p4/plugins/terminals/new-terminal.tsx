@@ -1,7 +1,17 @@
-// New at the top of the Terminals pane's list: + opens a terminal where the session works; when the person may use
-// another machine, its menu offers every place a terminal may open.
+// New at the top of the Terminals pane's list: + opens a terminal where the session works, in the shell opened there
+// last (else the machine's default); its menu offers each shell of the session's machine (the one picked is what +
+// opens next there) and every other place a terminal may open.
 
-import { AddIcon, KeyboardArrowDownIcon, Menu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { MachineProfiles, type TerminalProfile } from "@earendil-works/p4/v1/environments";
+import {
+	AddIcon,
+	KeyboardArrowDownIcon,
+	Menu,
+	TerminalIcon,
+	useHeld,
+	useMessages,
+	usePopup,
+} from "@earendil-works/p4/v1/web";
 import { memo } from "react";
 import { HOME_WORDS, type MachineRows, type PlaceWords, useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
@@ -14,6 +24,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
 	const here = useHereWords(controls);
 	const others = otherMachines(controls);
+	const profiles = useProfiles(controls);
 	const popup = usePopup();
 	return (
 		<span className={styles.split}>
@@ -27,7 +38,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 					<AddIcon />
 				</PaneButton>
 			)}
-			{others === undefined || others.length === 0 ? null : (
+			{(others === undefined || others.length === 0) && profiles.length < 2 ? null : (
 				<Menu.Root popup={popup}>
 					<Menu.Trigger
 						render={
@@ -64,26 +75,66 @@ export function useHereWords(controls: PaneControls): PlaceWords | undefined {
 	return useLocationWords(controls.session, place, controls.machines);
 }
 
-/** A menu's group of places a new terminal opens at: where the session works, then each other machine's home. */
+/** What the menu reads of the session's machine's profiles: its list, in the hold's first answer. */
+const PROFILES_READ = ["listed"] as const;
+
+/** No profiles to pick from. */
+const NO_PROFILES: readonly TerminalProfile[] = [];
+
+/** The shells of the machine the session works on, to open one in (none while unknown, or nowhere). */
+export function useProfiles(controls: PaneControls): readonly TerminalProfile[] {
+	const machine = controls.where.kind === "somewhere" ? controls.where.location.machine : undefined;
+	const params = machine === undefined ? undefined : { workspace: controls.session, machine };
+	const hold = useHeld(MachineProfiles, params, PROFILES_READ);
+	if (hold.kind !== "ready") return NO_PROFILES;
+	const { listed } = hold.held.data;
+	return listed.kind === "found" ? listed.profiles.profiles : NO_PROFILES;
+}
+
+/**
+ * A menu's group of places a new terminal opens at: where the session works, in each of its machine's shells when it
+ * has more than one, then each other machine's home.
+ */
 export function NewItems({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
 	const here = useHereWords(controls);
+	const profiles = useProfiles(controls);
 	return (
-		<Menu.Group>
-			<Menu.GroupLabel>{t("newTerminal")}</Menu.GroupLabel>
-			{here === undefined ? null : (
-				<Menu.Item
-					data-terminals-new-at="session"
-					disabled={controls.pending}
-					icon={<AddIcon />}
-					onClick={() => openHere(controls)}
-					title={here.full}
-				>
-					{here.text}
-				</Menu.Item>
+		<>
+			{here === undefined || profiles.length < 2 ? null : (
+				<Menu.Group>
+					<Menu.GroupLabel>{t("newShell")}</Menu.GroupLabel>
+					{profiles.map((profile) => (
+						<Menu.Item
+							data-terminals-new-profile={profile.id}
+							disabled={controls.pending}
+							icon={<TerminalIcon />}
+							key={profile.id}
+							onClick={() => {
+								if (controls.where.kind === "somewhere") controls.open(controls.where.location, profile);
+							}}
+						>
+							{profile.name}
+						</Menu.Item>
+					))}
+				</Menu.Group>
 			)}
-			<MachineItems controls={controls} />
-		</Menu.Group>
+			<Menu.Group>
+				<Menu.GroupLabel>{t("newTerminal")}</Menu.GroupLabel>
+				{here === undefined ? null : (
+					<Menu.Item
+						data-terminals-new-at="session"
+						disabled={controls.pending}
+						icon={<AddIcon />}
+						onClick={() => openHere(controls)}
+						title={here.full}
+					>
+						{here.text}
+					</Menu.Item>
+				)}
+				<MachineItems controls={controls} />
+			</Menu.Group>
+		</>
 	);
 }
 

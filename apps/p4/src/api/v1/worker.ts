@@ -57,6 +57,7 @@ export {
 	DaemonCommandsExecutionEnv,
 	envPathsOn,
 	LocalExecutionEnv,
+	listTerminalProfiles,
 	openProcess,
 	RemoteExecutionEnv,
 	type RemoteInfo,
@@ -64,6 +65,7 @@ export {
 	remoteUploadsDir,
 	type SshConnectOptions,
 	sshConnection,
+	type TerminalProfiles,
 	type Transport,
 	type TransportEvents,
 } from "@earendil-works/pi-env";

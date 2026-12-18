@@ -44,7 +44,8 @@ export async function thisDevicePrograms(context: Context): Promise<ThisDevicePr
 	const entry = async (ctx: Context): Promise<MachineEnvironment> =>
 		(await until(entries, (byKind) => byKind.has(ThisDevice.name), ctx)).get(ThisDevice.name)!;
 	return {
-		env: async (folder, ctx) => (await entry(ctx)).env(MACHINE, WORKSPACE, { machine: MACHINE, folder }, ctx),
+		env: async (folder, ctx) =>
+			(await entry(ctx)).env(MACHINE, WORKSPACE, { machine: MACHINE, folder }, undefined, ctx),
 		starter: {
 			start: async (env, options, ctx) =>
 				(await entry(ctx)).process(

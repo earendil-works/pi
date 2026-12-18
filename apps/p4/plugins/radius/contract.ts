@@ -25,7 +25,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
-import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { MachineV1, MachineV2 } from "@earendil-works/p4/v1/environments";
 import {
 	ModelProviderV1,
 	ModelProviderV2,
@@ -606,7 +606,7 @@ export type RadiusMachineInput = Static<typeof RadiusMachineInput>;
  * A Radius machine: one of the owner's machines at Radius, made in Pi by this plugin's sync only (no make: it follows
  * Radius's listing). Edit gives the machine (its Radius id) and the last problem connecting to it.
  */
-export const RadiusMachine = radiusPlugin.thing("machine", {
+const RadiusMachineV1 = radiusPlugin.thing("machine", {
 	implements: MachineV1,
 	version: 1,
 	state: { machine: MachineFacts, problem: union([Problem, nul()]) },
@@ -615,6 +615,9 @@ export const RadiusMachine = radiusPlugin.thing("machine", {
 	},
 	input: RadiusMachineInput,
 });
+
+/** A Radius machine, version 2: implements the machine interface's version 2 (`shell`, its shell for commands). */
+export const RadiusMachine = RadiusMachineV1.evolve((e) => e, { implements: MachineV2 });
 
 /** A Radius machine's id. */
 export type RadiusMachineId = IdOf<typeof RadiusMachine>;

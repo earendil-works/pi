@@ -20,5 +20,16 @@ export const messages = environmentsPlugin.messages({
 		notAFolder: (path: string) => `${path} is a file, not a folder.`,
 		folderUnreadable: (path: string, why: string) => `The folder ${path} can't be read: ${why}`,
 		scratchUnmade: (path: string, why: string) => `The scratch folder ${path} can't be made: ${why}`,
+		/** A machine's terminal profiles (its shells) that can't be listed. */
+		profilesUnreachable: "The machine can't be reached now, so its shells can't be listed.",
+		noProfiles: "This machine can't list its shells: its pi-env is too old, or it has none.",
+		/** A machine's Settings: the shell its agents' commands run in. */
+		profilesHeading: "Shell for commands",
+		profilesNote: "Where the agents' commands run on this machine, in every session.",
+		profilesRefresh: "Look again",
+		profileDefault: "The machine's default",
+		profileDefaultIs: (name: string) => `The machine's default (${name})`,
+		profileMissing: "Not found on the machine now",
+		noSuchShell: "This machine has no such shell now. Look again, then pick one it lists.",
 	},
 });

@@ -1,16 +1,17 @@
 // How This device runs, on the server and on a session's worker alike (target §7): what goes through this machine's
 // pi-env daemon and what runs on Node.
 //
-// | Mode       | When                   | Files      | Commands (`exec`) | Listing, search, programs, kept terminals    |
-// | ---------- | ---------------------- | ---------- | ----------------- | -------------------------------------------- |
-// | `node`     | no daemon, not Windows | Node       | Node              | Node (a walk, its programs), no kept terminals |
-// | `listing`  | a daemon, not Windows  | Node       | Node              | the daemon                                   |
-// | `commands` | Windows                | Node       | the daemon        | the daemon                                   |
-// | `pi-env`   | `PI_ROAM_LOCAL_PI_ENV=1`    | the daemon | the daemon        | the daemon                                   |
+// | Mode       | When                     | Files      | Commands (`exec`) | Listing, search, programs, kept terminals      |
+// | ---------- | ------------------------ | ---------- | ----------------- | ---------------------------------------------- |
+// | `node`     | no daemon, not Windows   | Node       | Node, in bash     | Node (a walk, its programs), no kept terminals |
+// | `commands` | a daemon                 | Node       | the daemon        | the daemon                                     |
+// | `pi-env`   | `PI_ROAM_LOCAL_PI_ENV=1` | the daemon | the daemon        | the daemon                                     |
 //
-// Windows and the flag need a daemon. Files stay on Node: the daemon's file calls copy Node's, a round trip slower. Windows needs the daemon for everything
-// that starts a process: Node can't end what a command started there (`taskkill /T` misses a process whose parent
-// exited), the daemon's job object per command ends all of it. The flag runs the path remote machines take, so every
+// Windows and the flag need a daemon. Files stay on Node: the daemon's file calls copy Node's, a round trip slower.
+// Commands go through the daemon wherever there is one, so they run in the machine's shell for commands (a terminal
+// profile, chosen in its Settings) as on every other machine; Node knows only bash. Windows needs the daemon for
+// everything that starts a process: Node can't end what a command started there (`taskkill /T` misses a process whose
+// parent exited), the daemon's job object per command ends all of it. The flag runs the path remote machines take, so every
 // test can run it on any machine without SSH. Decided once per facet load, in its setup: a required daemon that is
 // missing throws there, so the server refuses to start rather than quietly falling back to Node.
 //
@@ -20,7 +21,6 @@ import type {
 	Connection,
 	DaemonCommandsExecutionEnv,
 	ExecutionEnv,
-	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
@@ -31,7 +31,6 @@ import { NodeProcesses } from "./node-process.ts";
 /** How This device runs (the table above). */
 export type LocalMode =
 	| { readonly kind: "node" }
-	| { readonly kind: "listing"; readonly daemon: string }
 	| { readonly kind: "commands"; readonly daemon: string }
 	| { readonly kind: "pi-env"; readonly daemon: string };
 
@@ -43,7 +42,6 @@ export type EnvClasses = {
 	readonly Connection: typeof Connection;
 	readonly DaemonCommandsExecutionEnv: typeof DaemonCommandsExecutionEnv;
 	readonly NodeExecutionEnv: typeof NodeExecutionEnv;
-	readonly LocalExecutionEnv: typeof LocalExecutionEnv;
 	readonly RemoteExecutionEnv: typeof RemoteExecutionEnv;
 	readonly openProcess: typeof openProcess;
 };
@@ -53,11 +51,14 @@ export type EnvClasses = {
  * the mode has one.
  */
 export type ThisDeviceEnvs = {
-	/** The environment in folder `cwd`. */
-	at(cwd: string): ExecutionEnv;
+	/**
+	 * The environment in folder `cwd`, its string commands in terminal profile `profile` (`undefined`: the machine's
+	 * shell for commands). Without a daemon they run on Node in bash whatever the profile: a profile needs the daemon.
+	 */
+	at(cwd: string, profile?: string): ExecutionEnv;
 	/** Starts a program in folder `cwd` (`MachineEnvironment.process`): through the daemon where there is one. */
 	process(cwd: string, options: MachineProcessOptions): Promise<MachineProcess>;
-	/** Resolves once they can be used: where commands go through the daemon, once it answered `hello`; else at once. */
+	/** Resolves once they can be used: with a daemon, once it answered `hello`; else at once. */
 	ready(signal: AbortSignal | undefined): Promise<void>;
 	/**
 	 * Ends the daemon connection, where there is one, and the programs started: an environment of it fails from then on.
@@ -91,7 +92,7 @@ export function localMode(daemon: string | undefined, platform: NodeJS.Platform)
 		if (daemon === undefined) throw new Error(WINDOWS_NEEDS_DAEMON);
 		return { kind: "commands", daemon };
 	}
-	return daemon === undefined ? { kind: "node" } : { kind: "listing", daemon };
+	return daemon === undefined ? { kind: "node" } : { kind: "commands", daemon };
 }
 
 /**
@@ -100,19 +101,17 @@ export function localMode(daemon: string | undefined, platform: NodeJS.Platform)
  */
 const THIS_DEVICE_FILES = "node:local";
 
-/** Why a mode that runs commands on Node is refused on Windows. */
+/** Why the mode that runs commands on Node is refused on Windows. */
 const NODE_COMMANDS_ON_WINDOWS =
-	"environments: This device on Windows runs commands and programs only through pi-env's daemon, not in mode";
+	"environments: This device on Windows runs commands and programs only through pi-env's daemon, not on Node";
 
 /**
  * This device's environments in `mode`, made of `classes`: a daemon connection, where the mode has one, starts the
- * daemon at its first request. On Windows a mode that runs commands on Node throws: `localMode` never picks one there,
- * and a change that lets one through fails loudly instead of leaking what its commands start.
+ * daemon at its first request. On Windows the mode that runs commands on Node throws: `localMode` never picks it there,
+ * and a change that lets it through fails loudly instead of leaking what its commands start.
  */
 export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDeviceEnvs {
-	if (process.platform === "win32" && (mode.kind === "node" || mode.kind === "listing")) {
-		throw new Error(`${NODE_COMMANDS_ON_WINDOWS} ${mode.kind}`);
-	}
+	if (process.platform === "win32" && mode.kind === "node") throw new Error(NODE_COMMANDS_ON_WINDOWS);
 	if (mode.kind === "node") {
 		const programs = new NodeProcesses();
 		return {
@@ -125,30 +124,27 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 	}
 	const connection = new classes.Connection({ command: [mode.daemon] });
 	return {
-		at: (cwd) => daemonEnv(mode, connection, classes, cwd),
+		at: (cwd, profile) => daemonEnv(mode, connection, classes, cwd, profile),
 		process: (cwd, options) => classes.openProcess(connection, { ...options, cwd }),
-		ready: async (signal) => {
-			// Listing alone can wait for its first use: files and commands work without the daemon.
-			if (mode.kind !== "listing") await connection.info(signal);
-		},
+		ready: async (signal) => void (await connection.info(signal)),
 		close: () => connection.close(),
 		connection,
 	};
 }
 
-/** This device's environment in folder `cwd` in a mode with a daemon, on its `connection`. */
+/** This device's environment in folder `cwd` in a mode with a daemon, on its `connection`, its commands in `profile`. */
 function daemonEnv(
 	mode: Exclude<LocalMode, { kind: "node" }>,
 	connection: Connection,
 	classes: EnvClasses,
 	cwd: string,
+	profile: string | undefined,
 ): ExecutionEnv {
+	const shell = profile === undefined ? {} : { profile };
 	switch (mode.kind) {
-		case "listing":
-			return new classes.LocalExecutionEnv({ cwd, connection });
 		case "commands":
-			return new classes.DaemonCommandsExecutionEnv({ cwd, connection });
+			return new classes.DaemonCommandsExecutionEnv({ cwd, connection, ...shell });
 		case "pi-env":
-			return new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd });
+			return new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd, ...shell });
 	}
 }

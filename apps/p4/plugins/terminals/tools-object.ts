@@ -23,6 +23,7 @@ import {
 	type SessionId,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import { MachineProfiles } from "@earendil-works/p4/v1/environments";
 import { givesTo, Things } from "@earendil-works/p4/v1/server";
 import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { tmuxKey } from "./keys.ts";
@@ -104,7 +105,21 @@ export function serveTerminalTools(host: FacetHost<P4Principal>): void {
 							.ofSession(session)
 							.filter((each) => each.row.opener.kind === "agent" && !each.ended);
 						if (theirs.length >= MAX_AGENT_TERMINALS) throw tooMany();
-						const opening = { session, location, name: name ?? "", opener: agents, ...TOOL_SIZE, scheme: DARK };
+						// The agents' terminals open the shell their commands run in (`MachineProfiles.execution`), so the
+						// prompt's line about the bash tool's language holds for them too. A choice of the agents' own (an
+						// argument naming one of the machine's profiles, and a tool listing them, as a tool takes a timeout)
+						// may come later.
+						const shells = await ctx.get(MachineProfiles, { workspace: session, machine: location.machine });
+						const profile = await shells.execution({}, ctx);
+						const opening = {
+							session,
+							location,
+							name: name ?? "",
+							opener: agents,
+							...TOOL_SIZE,
+							scheme: DARK,
+							profile: profile?.id,
+						};
 						const opened = await host.open(opening);
 						if (command !== undefined) {
 							await shellReady(opened);

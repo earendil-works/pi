@@ -13,7 +13,6 @@ import {
 	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	envPathsOn,
-	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
 	placedFolder,
@@ -22,7 +21,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import type { MachineConnection, MachineConnector, MachineHost } from "./contract.server.ts";
 import { plainFetch, ThisDevice } from "./contract.ts";
-import { keptTerminals } from "./kept-terminals.ts";
+import { keptTerminals, terminalProfiles } from "./kept-terminals.ts";
 import { type LocalMode, thisDeviceEnvs } from "./local-mode.ts";
 
 /** The server's values This device's host takes: Pi's data and state directories (hidden) and the home folder. */
@@ -55,7 +54,6 @@ async function connectThisDevice(
 		Connection,
 		DaemonCommandsExecutionEnv,
 		NodeExecutionEnv,
-		LocalExecutionEnv,
 		RemoteExecutionEnv,
 		openProcess,
 	});
@@ -83,7 +81,9 @@ async function connectThisDevice(
 		uploads: deviceUploads(process.platform, process.env, home, profile),
 		// The server runs on This device: its requests already leave from it.
 		fetch: plainFetch,
-		...(connection === undefined ? {} : { terminals: keptTerminals(connection) }),
+		...(connection === undefined
+			? {}
+			: { terminals: keptTerminals(connection), profiles: terminalProfiles(connection) }),
 	};
 	return { host, close: () => envs.close() };
 }

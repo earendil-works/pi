@@ -1,0 +1,129 @@
+// One machine's terminal profiles on the server (`MachineShells { machine, kind }`): the one source every reader of the
+// machine's shells follows (each workspace's Settings, each session's New menu), so a refresh reaches them all. Read from
+// the machine's daemon, which looks them up as it starts: what file checks find at once, then (`complete`) what programs
+// it starts find; the list is told again when that comes. Nothing is cached here: the daemon keeps the list.
+
+import {
+	bool,
+	type Context,
+	type FacetHost,
+	type FollowObserver,
+	invalid,
+	isChordError,
+	KindName,
+	type MessageData,
+	method,
+	obj,
+	type P4Principal,
+	type RegistryValue,
+	whileFollowed,
+} from "@earendil-works/p4/v1";
+import { MachineConnections, type MachineKeep } from "./contract.server.ts";
+import { MachineId, type ProfilesRead, ProfilesRead as ProfilesReadSchema, TerminalProfiles } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { environmentsPlugin } from "./plugin.ts";
+
+/**
+ * A machine's shells, by the machine and its kind (the keeper reaches a machine through its kind's connector): `listed`
+ * while followed; `refresh` has the daemon look again, then every follower reads anew; `list` reads them once (with
+ * `complete`, once the lookup is complete: at most the daemon's wait), refused in words when the machine can't list them.
+ */
+export const MachineShells = environmentsPlugin.local("machine-shells", {
+	version: 1,
+	params: { machine: MachineId, kind: KindName },
+	members: {
+		listed: whileFollowed(ProfilesReadSchema),
+		refresh: method(obj({})),
+		list: method(obj({ complete: bool() }), TerminalProfiles),
+	},
+});
+
+/** Serves `MachineShells` on `host`. */
+export function serveMachineShells(host: FacetHost<P4Principal>): void {
+	host.serve(MachineShells, ({ machine, kind }, self) => {
+		const reach: Reach = { machine, kind, keep: self.registry(MachineConnections) };
+		// A refresh's read: a new one, after the daemon looked again.
+		const asked = self.writable(0);
+		return {
+			listed: self.follow(asked, async (_asked, observer: FollowObserver<ProfilesRead>, ctx) => {
+				const first = await readOf(reach, false, ctx);
+				let attached = true;
+				// The rest of the lookup, told once it came; a refresh or a detach before it drops it.
+				if (first.kind === "found" && !first.profiles.complete) {
+					readOf(reach, true, ctx).then(
+						(value) => {
+							if (attached) observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, ctx);
+						},
+						// Ended with its follower (the reader let go): nobody waits for it.
+						() => {},
+					);
+				}
+				return {
+					value: first,
+					detach: () => {
+						attached = false;
+					},
+				};
+			}),
+			refresh: async (_args, ctx) => {
+				// A failure shows in the read that follows.
+				await listed(reach, { refresh: true }, ctx).catch(() => {});
+				asked.set(asked.value + 1);
+				return null;
+			},
+			list: ({ complete }, ctx) => listed(reach, { complete }, ctx),
+		};
+	});
+}
+
+/** What a read reaches the machine through: the machine, its kind and the keeper. */
+type Reach = {
+	readonly machine: MachineId;
+	readonly kind: KindName;
+	readonly keep: RegistryValue<MachineKeep>;
+};
+
+/** The machine's shells as `listed` follows them (`complete`: once the lookup is complete): found, or why not. */
+async function readOf(reach: Reach, complete: boolean, context: Context): Promise<ProfilesRead> {
+	try {
+		return { kind: "found", profiles: await listed(reach, { complete }, context) };
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		// The refusals here carry `{ message }` as their details.
+		const message = isChordError(error)
+			? (error.details as { readonly message?: MessageData } | undefined)?.message
+			: undefined;
+		const details = error instanceof Error ? error.message : String(error);
+		return message === undefined ? { kind: "failed", details } : { kind: "failed", message, details };
+	}
+}
+
+/** The machine's shells from its daemon; refused in words when it can't be reached or lists none (no daemon, an old one). */
+async function listed(
+	{ machine, kind, keep }: Reach,
+	options: { readonly refresh?: boolean; readonly complete?: boolean },
+	context: Context,
+): Promise<TerminalProfiles> {
+	let host: Awaited<ReturnType<MachineKeep["reach"]>>;
+	try {
+		host = await keep.value.reach(machine, kind, context);
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		throw refusal(machine, "profilesUnreachable", error);
+	}
+	if (host?.profiles === undefined) throw refusal(machine, "noProfiles", undefined);
+	try {
+		return await host.profiles(options);
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		throw refusal(machine, "noProfiles", error);
+	}
+}
+
+/** The refusal of a machine whose shells can't be listed now, in the words of message `key`. */
+function refusal(machine: MachineId, key: "profilesUnreachable" | "noProfiles", cause: unknown): Error {
+	const why = cause instanceof Error ? `: ${cause.message}` : "";
+	return invalid("args", `environments: machine ${machine} can't list its shells now${why}`, {
+		message: messages.message(key),
+	});
+}

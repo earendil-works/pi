@@ -5,7 +5,7 @@
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { machineGone, machineStatus } from "@earendil-works/p4/v1/server/environments";
+import { machineGone, machineShell, machineStatus } from "@earendil-works/p4/v1/server/environments";
 import { RadiusMachine } from "./contract.ts";
 import { RadiusChannels } from "./machine-channels.ts";
 import { RadiusStore } from "./store.ts";
@@ -21,6 +21,7 @@ export function serveMachine(host: FacetHost<P4Principal>): void {
 			const problem = store.problems.at(thing);
 			return {
 				status: machineStatus(self, thing),
+				shell: machineShell(self, thing),
 				machine: () => machine,
 				problem: () => self.derive([problem], ([last]) => last.problem),
 			};

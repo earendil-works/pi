@@ -29,15 +29,20 @@ machines), This device itself, and the machine rule that says who may use a mach
   when the machine is deleted or a change of its settings needs a new one. On a session's worker it gives the agents'
   tools their environment on the machine their conversation works on, and lets other plugins start programs, send HTTP
   requests and write uploads there (stdio MCP servers, `mcp.json` servers named by URL, generated images).
+- **Shell for commands** (a part of every machine's Settings): the machine's shells (terminal profiles) as its pi-env
+  daemon lists them, the one its agents' commands run in checked, "Look again" to have the daemon look anew. On
+  Windows: PowerShell, Command Prompt, Git Bash and each WSL distribution; elsewhere bash and the person's own shell.
+  One choice per machine for every session; none chosen: the daemon's default (bash; on Windows PowerShell).
 - **A machine's Settings** end with the parts other plugins add to every machine (the terminals plugin's list of the
-  machine's terminals). This device's Settings show only those.
+  machine's terminals). This device's Settings show those and Shell for commands.
 
 ## For agents
 
 No tools of their own: this plugin gives the coding tools (read, write, edit, bash; `pi.tools`) and terminals the place
 they run, the machine and folder of your conversation's location, while your session's agents hold Work on that
-machine. Your prompt's `machine` section says where: "Tools run on <machine>, in <folder>.", or "No machine is
-available here: commands cannot run."
+machine. Your prompt's `machine` section says where, and which shell the bash tool's commands run in: "Tools run on
+<machine>, in <folder>. The bash tool runs commands in PowerShell: write them in PowerShell 7.", or "No machine is
+available here: commands cannot run." The tool keeps its name, `bash`, whatever the shell.
 
 - Machines at a place: `pi__things__workspace__things({ kind: "pi__environments__machine" })` lists the things of
   every machine kind; a row's `thing` is what a `machine` parameter takes, its `may` holds `work` where you may work.
@@ -63,6 +68,8 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
   (Disable here).
 - **The start screen** and a session's location picker offer the machines you may use; an offline machine shows as
   offline.
+- **A machine's Settings → Shell for commands** picks the shell its agents' commands run in, for every session there;
+  only people with Use choose it. The machine's default stays a choice of its own, so a pick can be undone.
 
 ## Rules
 

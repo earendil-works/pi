@@ -132,7 +132,7 @@ export function copyPackage(copies: string, id: string): string {
 
 /**
  * What is at the source link `name` in `root`: nothing (only `ENOENT` says so), a link with its target (absolute), or
- * something else (never p4's to replace or remove). Any other failure to look throws: nothing is known then.
+ * something else (never Pi Roam's to replace or remove). Any other failure to look throws: nothing is known then.
  */
 export async function linkAt(
 	root: string,

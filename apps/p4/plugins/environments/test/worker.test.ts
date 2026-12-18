@@ -12,7 +12,8 @@
 // where an environment the part gave runs: on This device held with Work, through another kind's entry for its things,
 // and refuses an environment the part did not give and one whose machine lost Work since; its fetcher
 // (`MachineFetches`) sends a request from where such an environment runs, under the same rules. This device's modes on
-// the worker: Node without a daemon (no `listFiles`, programs on Node), Node with the daemon's `listFiles`, and wholly
+// the worker: Node without a daemon (no `listFiles`, programs on Node), Node's files with the daemon's commands and
+// `listFiles`, and wholly
 // the daemon under `PI_ROAM_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon,
 // programs start through it, and every mode's programs end with the worker. On Windows This device never runs on Node
 // (a start without a daemon is refused, `local-mode.ts`), so the cases of the mode without one run elsewhere.
@@ -39,6 +40,7 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, type TestedPlugin, testPlugin, within } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
+	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -233,6 +235,7 @@ describe("the worker facet", () => {
 						process: () => Promise.reject(new Error("test: the duplicate starts nothing")),
 						fetch: () => Promise.reject(new Error("test: the duplicate sends nothing")),
 						uploads: () => Promise.reject(new Error("test: the duplicate has no uploads")),
+						shells: () => Promise.reject(new Error("test: the duplicate lists no shells")),
 					},
 				]);
 			}),
@@ -306,6 +309,33 @@ describe("the environment", () => {
 		);
 	});
 
+	it("hands the machine's chosen shell to its environment and names it, read from the reference, never asked", async () => {
+		const part = await machinePartOf(await worker([BOX_ENVS]));
+		const pwsh = { id: "C:\\pwsh.exe", name: "PowerShell", language: "pwsh" };
+		const box = {
+			thing: ids.thing("box", MachineV1),
+			workspace: ids.workspace("s1"),
+			depth: 0,
+			kind: TestBox.name,
+			implements: MachineV1.name,
+			granted: new Set(["work"]),
+			ref: {
+				name: { value: "box" },
+				shell: { value: pwsh },
+				state: { value: { kind: "live" } },
+				granted: new Set(["work"]),
+			},
+		};
+		// The machine part reads no object of the session.
+		const given = part([box] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		const env = await given.env!(at(ids.thing("box"), "/srv"), context);
+		assert.equal((env as unknown as BoxEnv).profile, pwsh.id);
+		assert.equal(
+			await rendered(given, 1, env),
+			"Tools run on box, in /srv. The bash tool runs commands in PowerShell: write them in PowerShell 7.",
+		);
+	});
+
 	// Astra, round 1 (`astra-grant.case.ts`): the current grant was never consulted at the call.
 	it("checks the reference's current Work for every environment it gives", async () => {
 		const part = await machinePartOf(await worker([BOX_ENVS]));
@@ -321,6 +351,7 @@ describe("the environment", () => {
 			// A reference counting reads of its current grant.
 			ref: {
 				name: { value: "box" },
+				shell: { value: null },
 				state: { value: { kind: "live" } },
 				get granted() {
 					checks++;
@@ -449,7 +480,10 @@ describe("where tools run", () => {
 		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const local = await part.env!(at(device, "/home/leo"), ctx);
 			const remote = await part.env!(at(buildBox, "/srv"), ctx);
-			assert.equal(await rendered(part, 1, local), "Tools run on This device, in /home/leo.");
+			assert.match(
+				(await rendered(part, 1, local)) ?? "",
+				/^Tools run on This device, in \/home\/leo\. The bash tool runs commands in .+: write them in .+\.$/,
+			);
 			assert.equal(await rendered(part, 2, remote), "Tools run on build-box, in /srv.");
 		});
 	});
@@ -469,7 +503,7 @@ describe("where tools run", () => {
 		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const requestEnv = await part.env!(locations.get(1)!, ctx);
 			locations.set(1, at(buildBox, "/remote-project"));
-			assert.equal(await rendered(part, 1, requestEnv), "Tools run on This device, in /local-project.");
+			assert.match((await rendered(part, 1, requestEnv)) ?? "", /^Tools run on This device, in \/local-project\. /);
 		});
 	});
 
@@ -483,7 +517,12 @@ describe("where tools run", () => {
 			kind: TestBox.name,
 			implements: MachineV1.name,
 			granted: new Set(["work"]),
-			ref: { name: { value: "box" }, state: { value: { kind: state } }, granted: new Set(["work"]) },
+			ref: {
+				name: { value: "box" },
+				shell: { value: null },
+				state: { value: { kind: state } },
+				granted: new Set(["work"]),
+			},
 		});
 		const shown = { machine: "<machine>\nTools run on box, in /srv.\n</machine>" };
 		// The machine part reads no object of the session.
@@ -582,14 +621,14 @@ describe("This device's modes on the worker", () => {
 		await assert.rejects(program.exited, /lost with its machine.s programs/);
 	});
 
-	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process, programs through the daemon", async () => {
+	it("is Node with the daemon's listFiles without the flag: commands and programs run through the daemon", async () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
-			assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the worker");
-			assert.equal(await parentOf(env, ctx), process.pid);
+			assert.ok(env instanceof DaemonCommandsExecutionEnv, "Node's files with the daemon's commands on the worker");
+			assert.notEqual(await parentOf(env, ctx), process.pid, "a command runs under the daemon");
 			assert.ok((await env.listFiles!("/tmp", { maxEntries: 1 }, ctx)).ok, "listed through the daemon");
 			assert.notEqual(await programParent(built, env, ctx), process.pid, "a program starts through the daemon");
 		});

@@ -99,6 +99,7 @@ describe("a Radius machine's state at Radius", () => {
 					machines,
 					standIn(RadiusMachine, () => ({
 						status: constant("ready" as const),
+						shell: constant(null),
 						machine: () => constant({ server }),
 						problem: () => constant(null),
 					})),

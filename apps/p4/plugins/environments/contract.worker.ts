@@ -5,7 +5,7 @@
 // plugin name keeps it; the second is reported.
 
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, TerminalProfiles } from "@earendil-works/p4/v1/worker";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { MachineFetch, MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -41,14 +41,24 @@ export type MachineProcess = {
 /**
  * A machine kind's native side on a session's worker, for its machine `machine` held by the session's agent with Work
  * in `workspace` (where a kind's own server objects admit the agent): the execution environment at `location` on it,
- * a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
+ * its string commands run in the terminal profile whose id is `profile` (the machine's chosen shell for commands, its
+ * reference's `shell`; `undefined`: its daemon's default shell, and This device without a daemon runs them on Node in
+ * bash), a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
  * the machine unreachable), an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
- * when the machine can't be reached), and its uploads folder (`MachineHost.uploads` on the server; rejects when the
- * machine can't be reached).
+ * when the machine can't be reached), its uploads folder (`MachineHost.uploads` on the server; rejects when the
+ * machine can't be reached), and its shells as its daemon knows them now (`undefined` where it has no daemon; rejects
+ * when the machine can't be reached or its daemon has no shells' list): what the prompt names the machine's default
+ * shell for commands by.
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
-	env(machine: MachineId, workspace: WorkspaceId, location: HarnessLocation, context: Context): Promise<ExecutionEnv>;
+	env(
+		machine: MachineId,
+		workspace: WorkspaceId,
+		location: HarnessLocation,
+		profile: string | undefined,
+		context: Context,
+	): Promise<ExecutionEnv>;
 	process(
 		machine: MachineId,
 		workspace: WorkspaceId,
@@ -64,6 +74,7 @@ export type MachineEnvironment = {
 		context: Context,
 	): Promise<Response>;
 	uploads(machine: MachineId, workspace: WorkspaceId, context: Context): Promise<string>;
+	shells(machine: MachineId, workspace: WorkspaceId, context: Context): Promise<TerminalProfiles | undefined>;
 };
 
 /** The machine kinds' environments on this worker, by kind name. */
@@ -72,8 +83,8 @@ export const MachineEnvs = environmentsPlugin.registry<
 	ReadonlyMap<KindName, MachineEnvironment>
 >(
 	"envs",
-	// An entry has `process`, `fetch` and `uploads`.
-	{ version: 4 },
+	// An entry has `process`, `fetch`, `uploads` and `shells`; `env` takes the profile commands run in.
+	{ version: 5 },
 );
 
 /**

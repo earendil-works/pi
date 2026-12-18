@@ -4,6 +4,7 @@
 // naming none, so the pane shows the next one, not "gone".
 
 import type { Context, SessionId } from "@earendil-works/p4/v1";
+import type { TerminalProfile } from "@earendil-works/p4/v1/environments";
 import type { Action, PlainAccess, ViewRoute } from "@earendil-works/p4/v1/web";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
@@ -22,8 +23,11 @@ export type PaneControls = {
 	readonly machines: MachineRows | undefined;
 	/** Whether an action is under way: New and the lines' buttons wait. */
 	readonly pending: boolean;
-	/** Opens a new terminal at `at` and shows it (a step). */
-	readonly open: (at: TerminalPlace) => void;
+	/**
+	 * Opens a new terminal at `at` and shows it (a step): its shell `profile` (which New opens there next), else the one
+	 * opened there last, else the machine's default.
+	 */
+	readonly open: (at: TerminalPlace, profile?: TerminalProfile) => void;
 	/** Shows `terminal` (a step). */
 	readonly show: (terminal: TerminalId) => void;
 	/** Kills `row`'s terminal (removes it once ended); answers busy first while a job runs in it. */
@@ -89,20 +93,21 @@ export function usePaneControls(setup: PaneSetup): {
 	}, [route.value]);
 	const controls = useMemo((): PaneControls => {
 		// A new terminal at `at`, sized to the pane and in the page's light or dark: its id.
-		const openNew = async (at: TerminalPlace, ctx: Context) => {
+		const openNew = async (at: TerminalPlace, ctx: Context, profile?: TerminalProfile) => {
 			const box = body.current;
 			const size = box === null ? DEFAULT_SIZE : cellsFor(box);
 			const scheme = box === null ? {} : { scheme: schemeOf(box) };
-			return (await terminals.open({ at, size, ...scheme }, ctx)).terminal;
+			const shell = profile === undefined ? {} : { profile: profile.id };
+			return (await terminals.open({ at, size, ...scheme, ...shell }, ctx)).terminal;
 		};
 		return {
 			session,
 			where,
 			machines,
 			pending,
-			open: async (at) => {
+			open: async (at, profile) => {
 				const from = visit.current;
-				const opened = await run((ctx) => openNew(at, ctx));
+				const opened = await run((ctx) => openNew(at, ctx, profile));
 				if (opened.kind === "done" && from !== undefined && visit.current === from) route.go(opened.value);
 			},
 			show: (terminal) => route.go(terminal),

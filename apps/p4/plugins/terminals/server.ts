@@ -7,6 +7,7 @@ import { serveToolSwitches } from "@earendil-works/p4/v1/server/harness";
 import { serveAttach } from "./attach.ts";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "./contract.ts";
 import { serveHost } from "./host.ts";
+import { serveLastProfiles } from "./last-profiles.ts";
 import { serveMachineTerminals } from "./machine-terminals.ts";
 import { terminalsPlugin } from "./plugin.ts";
 import { serveStore } from "./store.ts";
@@ -27,6 +28,7 @@ const TerminalSwitches = terminalsPlugin.thingValue(TerminalToolsKind, "switches
 export default defineFacet((host) => {
 	serveToolSwitches(host, TerminalToolsKind, TERMINAL_SWITCHES, TerminalSwitches);
 	serveStore(host);
+	serveLastProfiles(host);
 	serveHost(host);
 	serveTerminals(host);
 	serveTerminalTools(host);

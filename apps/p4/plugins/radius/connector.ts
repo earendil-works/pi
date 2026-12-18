@@ -19,6 +19,7 @@ import {
 	type MachineConnector,
 	type MachineHost,
 	type MachinePlatform,
+	terminalProfiles,
 } from "@earendil-works/p4/v1/server/environments";
 import { RadiusMachine, type RadiusMachineId } from "./contract.ts";
 import type { RadiusChannels } from "./machine-channels.ts";
@@ -77,6 +78,7 @@ async function connectMachine(
 		home,
 		uploads,
 		terminals: keptTerminals(connection),
+		profiles: terminalProfiles(connection),
 		fetch: http.fetch,
 	};
 	connections.set(host, connection);

@@ -1,0 +1,115 @@
+// New at the top of the Terminals pane's list on page stand-ins (`new-terminal.tsx`), the session's machine's
+// `MachineProfiles` served by the test. Pins: with more than one shell on the session's machine, New's menu offers each
+// by name, and picking one opens a terminal there in it; with one shell or none, and no other machine, New has no menu.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import type { MachineId, ProfilesRead, TerminalProfile } from "@earendil-works/p4/v1/environments";
+import { MachineProfiles } from "@earendil-works/p4/v1/environments";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { waitFor } from "@testing-library/dom";
+import { NewButton } from "../new-terminal.tsx";
+import type { TerminalPlace } from "../own.ts";
+import type { PaneControls } from "../pane-controls.ts";
+
+const pi = ids.workspace("pi");
+const session = ids.session("s1");
+const machine = "m1" as MachineId;
+const location = { machine, folder: ids.folder("/work") };
+
+/** A profile named `name` at `/bin/<name>`. */
+const profile = (name: string): TerminalProfile => ({
+	id: `/bin/${name}`,
+	name,
+	language: name,
+});
+
+let page: PageStandIns | undefined;
+
+afterEach(async () => {
+	const opened = page;
+	page = undefined;
+	if (opened === undefined) return;
+	try {
+		assert.deepEqual(opened.errors, []);
+	} finally {
+		await opened.close(context);
+	}
+});
+
+/** The pane's controls for a session working at `location`, the only machine; each open recorded in `opened`. */
+function controlsFor(opened: (readonly [TerminalPlace, TerminalProfile | undefined])[]): PaneControls {
+	return {
+		session,
+		where: { kind: "somewhere", location },
+		machines: [{ machine, name: "Box", sortName: "box", usable: true, agentsWork: true, status: "ready" }],
+		pending: false,
+		open: (at, chosen) => void opened.push([at, chosen]),
+		show: () => {},
+		kill: () => {},
+		again: () => {},
+	};
+}
+
+/** A page whose machine lists `profiles`. */
+async function open(profiles: readonly TerminalProfile[]): Promise<void> {
+	const listed = standInValue<ProfilesRead>({
+		kind: "found",
+		profiles: {
+			profiles: [...profiles],
+			execution: profiles[0]?.id ?? "",
+			interactive: profiles[0]?.id ?? "",
+			complete: true,
+		},
+	});
+	const served: StandIn = {
+		serve: (host) =>
+			host.serve(
+				MachineProfiles,
+				(_params, _principal, _admitted, self) => ({
+					chosen: standInValue<TerminalProfile | null>(null).watch(self),
+					listed: listed.watch(self),
+					refresh: async () => null,
+					execution: async () => null,
+					choose: async () => null,
+				}),
+				{ admit: () => constant(allow({ kind: ids.kind("test.box") })) },
+			),
+	};
+	page = await pageStandIns(
+		{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, serve: [served] },
+		context,
+	);
+}
+
+describe("New's shells", () => {
+	it("offers each shell of the session's machine, and opens a terminal there in the one picked", async () => {
+		const zsh = profile("zsh");
+		await open([profile("bash"), zsh]);
+		const opened: (readonly [TerminalPlace, TerminalProfile | undefined])[] = [];
+		page!.render(<NewButton controls={controlsFor(opened)} />);
+		const menu = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-terminals-new-on]");
+			assert.ok(found !== null, "New's menu");
+			return found;
+		});
+		await page!.user.click(menu);
+		const item = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(`[data-terminals-new-profile="${zsh.id}"]`);
+			assert.ok(found !== null, "zsh's item");
+			return found;
+		});
+		assert.equal(item.textContent, "zsh");
+		await page!.user.click(item);
+		assert.deepEqual(opened, [[location, zsh]]);
+	});
+
+	it("has no menu with one shell and no other machine", async () => {
+		await open([profile("bash")]);
+		page!.render(<NewButton controls={controlsFor([])} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-terminals-new]") !== null, "New"));
+		assert.ok(document.querySelector("[data-terminals-new-on]") === null, "no menu");
+	});
+});

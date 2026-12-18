@@ -17,7 +17,17 @@ import { ids, refused, type TestServer, thingsStore } from "@earendil-works/p4/v
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { TerminalTools } from "../own.ts";
-import { asAgents, closeServer, keptIn, leave, sessionOn, terminalsServer, type World } from "./server-world.ts";
+import {
+	asAgents,
+	closeServer,
+	keptIn,
+	leave,
+	onProfiles,
+	profileOf,
+	sessionOn,
+	terminalsServer,
+	type World,
+} from "./server-world.ts";
 
 let server: TestServer;
 let w: World;
@@ -88,6 +98,19 @@ describe("opening", () => {
 			windows.map(({ window, opener, location }) => ({ window, opener, location })),
 			[{ window: 1, opener: "agent", location: { machine: w.device, folder: w.dir } }],
 		);
+	});
+
+	it("opens the shell the machine's commands run in, a login shell", async () => {
+		const sh = await profileOf(w, "sh");
+		assert.ok(sh !== undefined, "This device lists sh");
+		await onProfiles(w, w.owner, (profiles, ctx) => profiles.choose({ profile: sh.id }, ctx));
+		try {
+			const read = await open("open-sh", "echo ready-1 $0");
+			assert.match(read.output, /ready-1 -sh/);
+		} finally {
+			// One server for the file: the machine's choice goes back to its default.
+			await onProfiles(w, w.owner, (profiles, ctx) => profiles.choose({ profile: null }, ctx));
+		}
 	});
 
 	it("opens once per key: a rerun reads the terminal the first opened", async () => {

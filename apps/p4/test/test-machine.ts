@@ -17,7 +17,13 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { type MachineFetch, type MachineId, MachineV1, plainFetch } from "@earendil-works/p4/v1/environments";
+import {
+	type MachineFetch,
+	type MachineId,
+	MachineV1,
+	MachineV2,
+	plainFetch,
+} from "@earendil-works/p4/v1/environments";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import {
 	type MachineConnection,
@@ -25,6 +31,7 @@ import {
 	type MachineHost,
 	MachineHosts,
 	machineGone,
+	machineShell,
 	machineStatus,
 } from "@earendil-works/p4/v1/server/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -36,7 +43,7 @@ const testNames = plugin("test");
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A box: a machine kind of another plugin, with its own Edit tick (Editor), made by people. */
-export const TestBox = testNames.thing("box", {
+const TestBoxV1 = testNames.thing("box", {
 	implements: MachineV1,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
@@ -44,6 +51,9 @@ export const TestBox = testNames.thing("box", {
 	ticks: { edit: { label: label("edit"), for: "people", gives: ["label"], atLeast: editor } },
 	input: obj({}),
 });
+
+/** A box, version 2: implements the machine interface's version 2 (`shell`). */
+export const TestBox = TestBoxV1.evolve((e) => e, { implements: MachineV2 });
 
 /**
  * The box plugin's server facet: a box is ready, its label constant; reached, its host places every folder as asked
@@ -53,7 +63,12 @@ export const BOXES: PluginFacet<P4Principal> = {
 	name: "test-boxes",
 	facet: defineFacet((host) => {
 		thingServer(host, TestBox, {
-			implement: () => ({ status: constant("ready" as const), label: () => constant("a box") }),
+			// No shell chosen: the environments plugin's choices may not be served beside this facet.
+			implement: () => ({
+				status: constant("ready" as const),
+				shell: constant(null),
+				label: () => constant("a box"),
+			}),
 		});
 		contribute(host, testNames.id("box-hosts"), (self) => {
 			self.contribute(
@@ -90,7 +105,7 @@ function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineH
 }
 
 /** What a box's environment is in these tests: a stand-in naming where it was asked for. */
-export type BoxEnv = { readonly box: string; readonly cwd: string };
+export type BoxEnv = { readonly box: string; readonly cwd: string; readonly profile?: string };
 
 /** A box's program: a stand-in that ran and ended at once. */
 const BOX_PROCESS = { write: () => {}, closeStdin: () => {}, close: () => {}, exited: Promise.resolve(0) };
@@ -107,8 +122,12 @@ export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<P4Principal> {
 				{
 					kind: TestBox.name,
 					// A stand-in: the machine part only hands it on, so no member of `ExecutionEnv` is ever called.
-					env: async (thing, _workspace, { folder }) =>
-						({ box: thing, cwd: folder }) as BoxEnv as unknown as ExecutionEnv,
+					env: async (thing, _workspace, { folder }, profile) =>
+						({
+							box: thing,
+							cwd: folder,
+							...(profile === undefined ? {} : { profile }),
+						}) as BoxEnv as unknown as ExecutionEnv,
 					process: async (thing, _workspace, { folder }) => {
 						starts.push({ box: thing, cwd: folder });
 						return BOX_PROCESS;
@@ -116,6 +135,8 @@ export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<P4Principal> {
 					// A box is on this machine: its requests are the plain fetch's.
 					fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
 					uploads: async () => BOX_UPLOADS,
+					// A box has no daemon: no shells' list.
+					shells: async () => undefined,
 				},
 			]);
 		}),
@@ -211,7 +232,11 @@ export function connectedBoxes(boxes: BoxConnects): PluginFacet<P4Principal> {
 		name: "test-boxes",
 		facet: defineFacet((host) => {
 			thingServer(host, TestBox, {
-				implement: ({ thing, self }) => ({ status: machineStatus(self, thing), label: () => constant("a box") }),
+				implement: ({ thing, self }) => ({
+					status: machineStatus(self, thing),
+					shell: machineShell(self, thing),
+					label: () => constant("a box"),
+				}),
 				deleted: (machine, ctx) => machineGone(machine, ctx),
 			});
 			contribute(host, testNames.id("box-hosts"), (self) => {

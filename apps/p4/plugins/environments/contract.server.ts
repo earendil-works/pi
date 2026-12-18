@@ -36,12 +36,14 @@ import type {
 	TerminalOptions,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import { type MachineFetch, type MachineId, type MachineStatus, MachineV1, type TerminalProfiles } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
+import { ShellChoices } from "./shell-choices.ts";
 
-export { keptTerminals } from "./kept-terminals.ts";
+export { keptTerminals, terminalProfiles } from "./kept-terminals.ts";
+export { machineShell } from "./shell-choices.ts";
 
 /** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
 export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
@@ -139,7 +141,21 @@ export type MachineHost = {
 	 * device on Node without a daemon). A kept terminal's program outlives the connection that started it.
 	 */
 	readonly terminals?: KeptTerminals;
+	/**
+	 * The machine's terminal profiles, through its pi-env connection (`terminalProfiles`); absent where it has none (This
+	 * device on Node without a daemon). Refused (`not_supported`) by a daemon released before them.
+	 */
+	readonly profiles?: MachineTerminalProfiles;
 };
+
+/**
+ * A machine's terminal profiles as its daemon knows them now (it looks them up as it starts: file checks at once,
+ * programs it starts later); `refresh`: looked up again; `complete`: once the lookup is complete.
+ */
+export type MachineTerminalProfiles = (options: {
+	readonly refresh?: boolean;
+	readonly complete?: boolean;
+}) => Promise<TerminalProfiles>;
 
 /**
  * Kept terminals on one machine (pi-env's `openTerminal` with `keep`, `attachTerminal`, `listTerminals`,
@@ -193,8 +209,8 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// A connector's host has `home`, `fetch` and `uploads`.
-	{ version: 4 },
+	// A connector's host has `home`, `fetch`, `uploads` and `profiles`.
+	{ version: 5 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -212,8 +228,8 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// A reached host has `home`, `fetch` and `uploads`.
-	version: 4,
+	// A reached host has `home`, `fetch`, `uploads` and `profiles`.
+	version: 5,
 });
 
 /**
@@ -318,10 +334,12 @@ export async function placedLocation(
 
 /**
  * What every machine kind's `deleted` calls (an author rule: nothing checks a kind that forgets it): closes the
- * machine's kept connection and forgets its status. Nothing happens for a machine with none.
+ * machine's kept connection, forgets its status and the profile chosen for its commands. Nothing happens for a machine
+ * with none. Safe to repeat.
  */
 export async function machineGone(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
 	await (await ctx.get(MachineKeeper, {})).forget({ machine }, ctx);
+	await (await ctx.get(ShellChoices, {})).clear({ machine }, ctx);
 }
 
 /**

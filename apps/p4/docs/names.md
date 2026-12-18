@@ -75,11 +75,13 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | Configure, Sign in | a model provider's two ticks (Admin's) over its configuration (connection, headers, custom models, overrides) and its key: Configure for all, Sign in for people | Edit, Settings, Login |
 | compatible endpoint | a model provider for any server speaking an API pi-ai knows at an address (`pi.providers.compatible`: a local Ollama, a company gateway), its models its configuration's | custom provider, OpenAI-compatible |
 | key value | a provider's key or header given as pi's `models.json` writes it, `"$NAME"` (a variable of the login shell) or `"!command"` (its output), resolved per request; an owner's in the app, or a file's | reference (a thing's in another place), secret, env key |
-| machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
+| machine | a thing implementing the machine interface (`MachineV1`, now `MachineV2`): This device, an SSH host | environment, host |
 | This device | the machine Pi Roam's server runs on | local machine, localhost |
 | Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |
 | machine rule | who may use a machine: a person needs Use, an agent Work (`checkMachine`) | access check |
 | environment | where the agent's tools run: Durable's `ExecutionEnv`, from `MachineEnvs` | env, hands |
+| terminal profile | one shell of a machine, as its pi-env daemon lists it (`TerminalProfile`: `{ id, name, language }`): bash, PowerShell, Command Prompt, Git Bash, a WSL distribution; Pi Roam names one by its id, the daemon alone knows how to start it | shell type, terminal type, flavor |
+| shell for commands | the terminal profile a machine's agents' commands run in (its Settings, `MachineV2`'s `shell`): chosen by a person, else the daemon's default | default shell, execution shell |
 | location | where a conversation works: a machine and a full folder path on it | place |
 | alias | the name an MCP server's tools go by (`mcp__<alias>__<tool>`): a server thing's own (`McpServerKind`'s `alias`, its name while unset), an `mcp.json` entry's name in the file. Names tools only, never the sign-in | tool name, nickname, namespace (pi-mcp's word for the tools' prefix) |
 | server key | which sign-in an MCP server by URL uses (`McpServerKey`, `serverKey`): its alias's namespace and its address, and the machine for a loopback address; a thing whose key a file's entry has replaces that entry | server id, credential key |

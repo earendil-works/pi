@@ -136,7 +136,7 @@ describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 		const byKind = await until(entries, (now) => now.has(RadiusMachine.name), within("the entry", context));
 		const entry = byKind.get(RadiusMachine.name)!;
 		const at = { machine: box, folder: ids.folder(dir) };
-		const env = await entry.env(box, h.workspace, at, withChordHost(h.host, context));
+		const env = await entry.env(box, h.workspace, at, undefined, withChordHost(h.host, context));
 		assert.equal(await output(env, ["pwd"]), `${await realpath(dir)}\n`, "the worker's command ran there");
 		assert.deepEqual(
 			await talked((options) => entry.process(box, h.workspace, at, options, withChordHost(h.host, context))),

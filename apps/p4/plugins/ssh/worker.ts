@@ -7,6 +7,7 @@ import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import {
 	chord,
 	connectionFetch,
+	listTerminalProfiles,
 	openProcess,
 	piEnvDaemons,
 	RemoteExecutionEnv,
@@ -33,6 +34,7 @@ export default defineFacet((host, self) => {
 					RemoteExecutionEnv,
 					openProcess,
 					connectionFetch,
+					listTerminalProfiles,
 				}),
 			(opened) => opened.close(),
 		);
@@ -40,12 +42,13 @@ export default defineFacet((host, self) => {
 			{
 				kind: SshHost.name,
 				// The machine part asks a kind's entry only for machines of its kind.
-				env: (machine, workspace, location, context) =>
-					connections.value.env(machine as SshHostId, workspace, location, context),
+				env: (machine, workspace, location, profile, context) =>
+					connections.value.env(machine as SshHostId, workspace, location, profile, context),
 				process: (machine, workspace, location, options, context) =>
 					connections.value.process(machine as SshHostId, workspace, location, options, context),
 				fetch: (machine, workspace, input, init, context) =>
 					connections.value.fetch(machine as SshHostId, workspace, input, init, context),
+				shells: (machine, workspace, context) => connections.value.shells(machine as SshHostId, workspace, context),
 				uploads: async (machine, workspace, context) =>
 					remoteUploadsDir(await connections.value.info(machine as SshHostId, workspace, context)),
 			},

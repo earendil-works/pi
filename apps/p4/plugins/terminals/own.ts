@@ -24,7 +24,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { MachineId } from "@earendil-works/p4/v1/environments";
+import { MachineId, TerminalProfileId } from "@earendil-works/p4/v1/environments";
 import { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { terminalsPlugin } from "./plugin.ts";
@@ -117,8 +117,8 @@ export type Closed = Static<typeof Closed>;
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
 	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
-	// asked).
-	version: 3,
+	// asked). 4: `open`'s `profile`.
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -131,7 +131,9 @@ export const Terminals = terminalsPlugin.remote("terminals", {
 		/**
 		 * A new terminal, a login shell at `at` (a machine and folder the session may use: where the pane says New opens,
 		 * "New terminal on…", "Start again here"), at `size` until a viewer resizes it; `scheme` (dark when left out)
-		 * tells programs that read only their environment (`COLORFGBG`) whether the page is light or dark.
+		 * tells programs that read only their environment (`COLORFGBG`) whether the page is light or dark. Its shell is
+		 * the profile whose id is `profile` (one of the machine's `MachineProfiles`), which the machine opens next too;
+		 * left out, the one opened last there, else the machine's default.
 		 */
 		open: method(
 			obj({
@@ -139,6 +141,7 @@ export const Terminals = terminalsPlugin.remote("terminals", {
 				name: opt(TerminalName),
 				size: TerminalSize,
 				scheme: opt(ColorScheme),
+				profile: opt(TerminalProfileId),
 			}),
 			obj({ terminal: TerminalId }),
 		),

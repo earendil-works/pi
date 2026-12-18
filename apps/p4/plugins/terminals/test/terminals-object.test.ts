@@ -4,9 +4,11 @@
 // signs in once, for its terminal only; opening at a place takes its folder or the machine's home, by the machine rule; Use withdrawn while attached closes the socket (`CLOSE_FORBIDDEN`); closing a
 // terminal with a job in front of its shell answers busy until forced, then kills it and removes its row, and one on a
 // machine that can't tell what is in front (Windows) answers busy with no program, telling the agents so; a rename
-// shows in the list. Its declaration changes only with its version.
+// shows in the list; a terminal opens in the shell picked (`profile`), a login shell, and New opens that shell next on
+// the machine. Its declaration changes only with its version.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -18,7 +20,20 @@ import type { TerminalId } from "../contract.ts";
 import { Terminals } from "../own.ts";
 import { CLOSE_FORBIDDEN } from "../socket-protocol.ts";
 import { keptOf } from "./kept-terminals.ts";
-import { as, asAgents, attachTo, done, here, signedIn, someone, use, type World, world } from "./server-world.ts";
+import {
+	as,
+	asAgents,
+	attachTo,
+	done,
+	here,
+	keptIn,
+	profileOf,
+	signedIn,
+	someone,
+	use,
+	type World,
+	world,
+} from "./server-world.ts";
 
 let w: World;
 
@@ -32,6 +47,11 @@ afterEach(() => done(w));
 async function open(): Promise<TerminalId> {
 	return (await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size: { cols: 80, rows: 24 } }, ctx)))
 		.terminal;
+}
+
+/** The program `pid` runs as it was started, its `argv[0]` first (Linux only: `/proc`). */
+async function argvOf(pid: number): Promise<string[]> {
+	return (await readFile(`/proc/${pid}/cmdline`, "utf8")).split("\0").filter((part) => part !== "");
 }
 
 describe("admission", () => {
@@ -147,6 +167,26 @@ describe("closing", () => {
 	});
 });
 
+describe("opening in a shell", () => {
+	it(
+		"opens the profile picked as a login shell, which New opens next on the machine",
+		{ skip: process.platform !== "linux" && "reads /proc" },
+		async () => {
+			const bash = await profileOf(w, "bash");
+			assert.ok(bash !== undefined, "This device lists bash");
+			const size = { cols: 80, rows: 24 };
+			await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size, profile: bash.id }, ctx));
+			await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size }, ctx));
+			const kept = await eventually(
+				() => keptIn(w),
+				(listed) => listed.length === 2,
+			);
+			// The servers' daemon opens `/bin/sh` by default (`SHELL`): both are the bash picked.
+			for (const { pid } of kept) assert.equal((await argvOf(pid))[0], "-bash");
+		},
+	);
+});
+
 describe("opening at a place", () => {
 	it("opens at a named folder, or at the machine's home without one", async () => {
 		const at = { machine: w.device, folder: ids.folder(w.dir) };
@@ -188,9 +228,9 @@ describe("renaming", () => {
 });
 
 describe("the declaration", () => {
-	it("changes only with its version: 3 took a location of either system's spelling", () => {
-		// Astra A, round 1: the fingerprint changed with the Windows locations, its version not (2 is main's own list).
+	it("changes only with its version: 4 took open's profile", () => {
+		// The fingerprint changes with every change of the members, the version with it (3: the Windows locations).
 		const { name, version, fingerprint } = Terminals;
-		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 3, "c594cf2686859565"]);
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 4, "7459eb7a04d2d847"]);
 	});
 });

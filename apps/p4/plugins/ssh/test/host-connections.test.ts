@@ -62,6 +62,7 @@ function connectingWith(next: () => Promise<SshTarget>): {
 			// A stand-in: the program is only handed back, never used.
 			return {} as MachineProcess;
 		}) as unknown as typeof openProcess,
+		listTerminalProfiles: () => Promise.reject(new Error("test: no shells here")),
 		connectionFetch: (connection) => {
 			const entry: Opened = { connection, sent: [], closes: 0 };
 			opened.push(entry);
@@ -82,11 +83,11 @@ describe("a host's connection on a worker", () => {
 		let target = TARGET;
 		const { connecting, made } = connectingWith(async () => target);
 		const connections = new HostConnections(connecting);
-		await connections.env(BOX, WORKSPACE, LOCATION, context);
-		await connections.env(BOX, WORKSPACE, LOCATION, context);
+		await connections.env(BOX, WORKSPACE, LOCATION, undefined, context);
+		await connections.env(BOX, WORKSPACE, LOCATION, undefined, context);
 		assert.equal(made.length, 1, "one connection for the same target");
 		target = { ...TARGET, revision: 2 };
-		await connections.env(BOX, WORKSPACE, LOCATION, context);
+		await connections.env(BOX, WORKSPACE, LOCATION, undefined, context);
 		assert.deepEqual(
 			made.map(({ closes }) => closes),
 			[1, 0],
@@ -100,7 +101,7 @@ describe("a program on a host", () => {
 	it("starts on the host's kept connection, in the location's folder", async () => {
 		const { connecting, made, started } = connectingWith(async () => TARGET);
 		const connections = new HostConnections(connecting);
-		await connections.env(BOX, WORKSPACE, LOCATION, context);
+		await connections.env(BOX, WORKSPACE, LOCATION, undefined, context);
 		await connections.process(BOX, WORKSPACE, LOCATION, { argv: ["true"], onStdout: () => {} }, context);
 		assert.equal(made.length, 1, "the environment's connection");
 		assert.deepEqual(started, [{ connection: made[0]!.connection, cwd: "/home/anna" }]);
@@ -128,7 +129,7 @@ describe("closing", () => {
 		const { promise: lookedUp, resolve } = Promise.withResolvers<SshTarget>();
 		const { connecting, made } = connectingWith(() => lookedUp);
 		const connections = new HostConnections(connecting);
-		const env = connections.env(BOX, WORKSPACE, LOCATION, context);
+		const env = connections.env(BOX, WORKSPACE, LOCATION, undefined, context);
 		connections.close();
 		resolve(TARGET);
 		const outcome = await env.then(

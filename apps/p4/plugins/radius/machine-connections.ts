@@ -11,9 +11,11 @@ import type {
 	ConnectionFetch,
 	connectionFetch,
 	ExecutionEnv,
+	listTerminalProfiles,
 	openProcess,
 	RemoteExecutionEnv,
 	RemoteInfo,
+	TerminalProfiles,
 } from "@earendil-works/p4/v1/worker";
 import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
@@ -32,6 +34,8 @@ export type MachineConnecting = {
 	readonly openProcess: typeof openProcess;
 	/** pi-env's `connectionFetch`, for the requests sent from the machine. */
 	readonly connectionFetch: typeof connectionFetch;
+	/** pi-env's `listTerminalProfiles`, for the machine's shells. */
+	readonly listTerminalProfiles: typeof listTerminalProfiles;
 };
 
 /** A machine's connection on this worker, the target it was made for, and its fetch. */
@@ -47,15 +51,25 @@ export class MachineConnections {
 		this.#connecting = connecting;
 	}
 
-	/** The environment at `location` on machine `machine`, held in `workspace`, on the machine's current connection. */
+	/**
+	 * The environment at `location` on machine `machine`, held in `workspace`, on the machine's current connection, its
+	 * string commands in terminal profile `profile` (`undefined`: the daemon's default shell).
+	 */
 	async env(
 		machine: RadiusMachineId,
 		workspace: WorkspaceId,
 		location: HarnessLocation,
+		profile: string | undefined,
 		context: Context,
 	): Promise<ExecutionEnv> {
 		const { connection } = await this.#connected(machine, workspace, context);
-		return new this.#connecting.RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: location.folder });
+		const cwd = location.folder;
+		return new this.#connecting.RemoteExecutionEnv({
+			connection,
+			id: filesOf(machine),
+			cwd,
+			...(profile === undefined ? {} : { profile }),
+		});
 	}
 
 	/** A program started at `location` on machine `machine`, held in `workspace`, on the machine's current connection. */
@@ -86,6 +100,12 @@ export class MachineConnections {
 	async info(machine: RadiusMachineId, workspace: WorkspaceId, context: Context): Promise<RemoteInfo> {
 		const { connection } = await this.#connected(machine, workspace, context);
 		return connection.info(context.abortSignal);
+	}
+
+	/** The shells of machine `machine`, held in `workspace`, as its daemon knows them now. */
+	async shells(machine: RadiusMachineId, workspace: WorkspaceId, context: Context): Promise<TerminalProfiles> {
+		const { connection } = await this.#connected(machine, workspace, context);
+		return this.#connecting.listTerminalProfiles(connection);
 	}
 
 	/** Every connection closed, latched first: an environment on one fails from then on, and none is made after. */

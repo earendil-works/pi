@@ -41,7 +41,12 @@ const DEVICE_HELD = {
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
 	// The fixture's reference: live with Work (the machine part checks both at the call), named.
-	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
+	ref: {
+		name: { value: "This device" },
+		shell: { value: null },
+		state: { value: { kind: "live" } },
+		granted: new Set(["work"]),
+	},
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
