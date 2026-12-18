@@ -106,9 +106,12 @@ function seen(selector: string): string {
 const HERO_SYMBOL = "[data-home-hero] [data-symbol]";
 const LAST_LETTER = "[data-home-hero] [data-wordmark] path:nth-child(4)";
 
-/** What the first run's connected state and the returning Home share: the tiles and (a desktop's) the act. */
-const SHARED = [tile("coding"), tile("craft"), "[data-act-panel]"] as const;
-const SHARED_PHONE = [tile("coding"), tile("craft")] as const;
+/**
+ * What the first run's connected state and the returning Home share: the hero's room, the tiles and (a desktop's) the
+ * act and its head.
+ */
+const SHARED = ["[data-home-hero]", tile("coding"), tile("craft"), "[data-act-panel]", "[data-act-head]"] as const;
+const SHARED_PHONE = ["[data-home-hero]", tile("coding"), tile("craft")] as const;
 
 /**
  * A page expression: the boxes of what `selectors` match, from the top of home's column, rounded, as text (the act's

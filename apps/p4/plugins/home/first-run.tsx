@@ -15,7 +15,7 @@
 // the view (`useScript`), so a later one ends it. Craft an app opens where `useCraftWay` says: a tap another plugin's
 // way sends elsewhere (the onboarding's craft track on a new Pi) goes there without asking for a provider.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Heading } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -25,28 +25,32 @@ import {
 	AddIcon,
 	CloudIcon,
 	homePath,
+	KeyIcon,
 	navigate,
 	SettingsIcon,
 	useComponent,
+	useMe,
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
+import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Act, type ActHead, enterFromSide, slideDown } from "./act.tsx";
 import { Mini } from "./act-mini.tsx";
 import { AppTile, PIXEL_GLYPHS, type TileState } from "./app-tile.tsx";
 import { Caption, type CaptionLine } from "./caption.tsx";
-import { DefaultsAct, type FirstApp } from "./defaults-act.tsx";
+import { DefaultsAct, DefaultsRows, type FirstApp } from "./defaults-act.tsx";
 import { CRAFT_PATH } from "./destinations.ts";
 import styles from "./first-run.module.css";
 import { boxOf, flightStart, flyMark, growFrom, landingBox, onScreen, scrollerOf } from "./flight.ts";
 import { disclosureLength, Floor, type FloorCenter, type FloorStage } from "./floor.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { Hero } from "./hero.tsx";
-import { useCraftWay } from "./home-parts.tsx";
+import { useCraftWay, useWelcomeParts } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
+import { ModelsRows } from "./models-act.tsx";
 import { EASE_IN_OUT, M, reducedMotion, rise, sink } from "./motion.ts";
 import { ProviderChoice, type SignedIn } from "./provider-choice.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
@@ -68,13 +72,19 @@ export type FirstRunProps = {
 	readonly providers: readonly GlobalThing[];
 	readonly radius: IdOf<typeof RadiusAccount> | undefined;
 	readonly entrance: Entrance;
+	/**
+	 * `returning`: Home once a provider reaches new sessions, the same page as the connected state leaves it, drawn at
+	 * once: the hero's room with the welcome in it, the two tiles lit, the act Models; no floor, caption, lines or
+	 * restore offer.
+	 */
+	readonly mode?: "first" | "returning";
 };
 
-/** Where the first run is. */
-type Phase = "choose" | "landing" | "connected" | "restore";
+/** Where the first run is (`returning`: the returning Home's). */
+type Phase = "choose" | "landing" | "connected" | "restore" | "returning";
 
-/** The act beside the map. */
-type ActKind = "choose" | "defaults" | "restore";
+/** The act beside the map (`models` and its Session defaults' rows: the returning Home's). */
+type ActKind = "choose" | "defaults" | "restore" | "models" | "modelsDefaults";
 
 /** The provider that landed in the slot, and how it came (flown in from its card, or appearing in place). */
 type Landed = { readonly thing: GlobalThing; readonly arrival: "flight" | "appear" };
@@ -119,6 +129,13 @@ function start(narrow: boolean): View {
 	};
 }
 
+/** The returning Home's view: nothing asked, both apps lit, Models as the act. */
+function returningView(narrow: boolean): View {
+	return { ...start(narrow), phase: "returning", live: APPS, lit: APPS, act: "models" };
+}
+
+const APPS: readonly FirstApp[] = ["coding", "craft"];
+
 const SLOT_LINK: Link = { kind: "slot" };
 
 /** The things the caption names, by kind, in its order. */
@@ -139,10 +156,11 @@ const ACT_AT = ASK_AT + 400;
 const OFFER_AT = ACT_AT + 500;
 
 /** The first run (see the file's head). */
-export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunProps) {
+export function FirstRun({ pi, things, providers, radius, entrance, mode = "first" }: FirstRunProps) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const [view, setView] = useState(() => start(narrow));
+	const returning = mode === "returning";
+	const [view, setView] = useState(() => (returning ? returningView(narrow) : start(narrow)));
 	const [hot, setHot] = useState<ThingId>();
 	const script = useScript(setView);
 	const parts = useParts();
@@ -166,11 +184,14 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 	);
 	useCentredHero(entrance, parts);
 	useEntrance(entrance, parts);
+	useSettledStart(returning, narrow, parts);
 
 	const moments = {
 		/** The choice comes into its whole: right after the intro beat by beat, else at once. */
 		enter: (how: "now" | "none") =>
 			script.run(async (step) => {
+				// Only the first run's choice comes in; the returning Home is there at once.
+				if (view.phase !== "choose") return;
 				const beats = how === "now";
 				if (beats) await step.wait(ASK_AT, "motion");
 				await step.commit({ ask: live.origin.current });
@@ -235,7 +256,7 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 					parts.moving,
 					M.relayout,
 				);
-				if (!desktop && back !== undefined && back !== "restore") makeRoom(parts, back);
+				if (!desktop && (back === "choose" || back === "defaults")) makeRoom(parts, back);
 			}),
 		land: (signedIn: SignedIn) =>
 			script.run(async (step) => {
@@ -370,7 +391,7 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 			if (app === "craft" && craftPath !== CRAFT_PATH) moments.craftWay();
 			else moments.ask(app);
 		} else if (view.phase === "restore") moments.close();
-		else if (view.phase === "connected") moments.open(app);
+		else if (view.phase === "connected" || view.phase === "returning") moments.open(app);
 	};
 	const pressRestore = () => {
 		if (view.phase === "choose" || view.phase === "connected") moments.restore();
@@ -417,12 +438,23 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 				? undefined
 				: { kind: "added", name: view.landed.thing.name, mark: view.landed.thing.kind };
 	return (
-		<div className={styles.home} data-home-app="" data-phase={view.phase} ref={parts.home}>
+		<div
+			className={styles.home}
+			data-home-app=""
+			data-home-back={returning ? "" : undefined}
+			data-phase={view.phase}
+			ref={parts.home}
+		>
 			{craft.way}
-			<Hero heroRef={parts.hero} />
+			<div className={styles.heroArea}>
+				<div className={returning ? styles.room : undefined} inert={returning}>
+					<Hero heroRef={parts.hero} />
+				</div>
+				{returning ? <Welcome /> : null}
+			</div>
 			<div className={styles.stage} data-stage="" ref={parts.stage}>
 				<figure aria-label={t("mapLabel")} className={styles.map} data-map="" ref={parts.map}>
-					<MapWires ask={view.ask} live={view.live} mapRef={parts.map} />
+					{returning ? null : <MapWires ask={view.ask} live={view.live} mapRef={parts.map} />}
 					<div className={styles.tiles}>
 						{(["coding", "craft"] as const).map((app) => (
 							<AppTile
@@ -436,17 +468,19 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 							/>
 						))}
 					</div>
-					<Floor
-						active={active}
-						center={center}
-						hot={hot}
-						named={named.map((thing) => thing.thing)}
-						onHot={setHot}
-						slotLabel={t("slotLabel")}
-						stage={view.floor}
-						things={things}
-					/>
-					{caption === undefined ? null : <Caption hot={hot} line={caption} onHot={setHot} />}
+					{returning ? null : (
+						<Floor
+							active={active}
+							center={center}
+							hot={hot}
+							named={named.map((thing) => thing.thing)}
+							onHot={setHot}
+							slotLabel={t("slotLabel")}
+							stage={view.floor}
+							things={things}
+						/>
+					)}
+					{caption === undefined || returning ? null : <Caption hot={hot} line={caption} onHot={setHot} />}
 				</figure>
 				{view.act === undefined ? null : (
 					<FirstAct
@@ -461,12 +495,14 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 						pi={pi}
 						radius={radius}
 						defaults={defaults}
+						onShow={(act) => setView((was) => ({ ...was, act }))}
+						providers={providers}
 						signedInRadius={view.landed?.thing.kind === RadiusModels.name}
 					/>
 				)}
-				{narrow ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}
+				{narrow || returning ? null : <LinkWire act={view.act} link={view.link} stageRef={parts.stage} />}
 			</div>
-			{offerInSheet ? null : offer}
+			{offerInSheet || returning ? null : offer}
 		</div>
 	);
 }
@@ -501,6 +537,10 @@ type FirstActProps = {
 	readonly onOpen: (app: FirstApp) => void;
 	/** The restore offer, at the choice's foot (a phone's: the sheet covers the page's). */
 	readonly offer: ReactNode;
+	/** Global's model providers (Models lists them). */
+	readonly providers: readonly GlobalThing[];
+	/** Shows another of the returning Home's acts (Models, its Session defaults' rows). */
+	readonly onShow: (act: "models" | "modelsDefaults") => void;
 };
 
 /** The act beside the map, for each of the first run's acts. */
@@ -552,7 +592,58 @@ function FirstAct(props: FirstActProps) {
 					</Button>
 				</Act>
 			);
+		case "models":
+			return (
+				<Act head={head(<KeyIcon />, "info", t("models"), t("global"))} name="models" sheet="fit">
+					<ModelsRows
+						defaults={props.defaults}
+						onDefaults={() => props.onShow("modelsDefaults")}
+						pi={props.pi}
+						providers={props.providers}
+					/>
+					<RadiusRows pi={props.pi} place="back" />
+				</Act>
+			);
+		case "modelsDefaults":
+			return (
+				<Act head={head(<SettingsIcon />, "info", t("sessionDefaults"), t("global"))} name="defaults" sheet="fit">
+					<DefaultsRows
+						defaults={props.defaults}
+						onSaved={() => flashSaved(props.defaults?.thing)}
+						pi={props.pi}
+					/>
+					<Button className={styles.quiet} hierarchy="tertiary" onClick={() => props.onShow("models")}>
+						{t("backToModels")}
+					</Button>
+				</Act>
+			);
 	}
+}
+
+/**
+ * The returning Home's welcome in the hero's room (the hero itself unseen, keeping the room's size; the welcome takes
+ * none): the person's initial and greeting, other plugins' parts under them (the onboarding's Show me around).
+ */
+function Welcome() {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const Initial = useComponent(PersonInitial);
+	const parts = useWelcomeParts();
+	return (
+		<div className={styles.welcome} data-home-welcome="">
+			{me?.kind === "person" ? (
+				<div className={styles.greeting}>
+					{Initial === undefined ? null : <Initial name={me.name} size="large" />}
+					<Heading level={1} size={3}>
+						{t("welcome", me.name)}
+					</Heading>
+				</div>
+			) : null}
+			{parts.map(({ part, component: Part }) => (
+				<Part key={part} />
+			))}
+		</div>
+	);
 }
 
 /** An act's head. */
@@ -702,6 +793,23 @@ function useCentredHero(entrance: Entrance, parts: Parts): void {
 }
 
 /**
+ * The returning Home is drawn as it stands, nothing replayed: the arrivals its parts start as they mount (the act's from
+ * the side, a phone's sheet sliding up) are finished at once, before the first paint, and a phone's sheet gets its room.
+ */
+function useSettledStart(returning: boolean, narrow: boolean, parts: Parts): void {
+	const [settled] = useState(returning);
+	const sheet = useRef(narrow);
+	useLayoutEffect(() => {
+		const home = parts.home.current;
+		if (!settled || home === null) return;
+		// A looping one (a spinner) is no arrival: it has no end to finish at.
+		for (const animation of home.getAnimations({ subtree: true }))
+			if (Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))) animation.finish();
+		if (sheet.current) makeRoom(parts, "defaults", "instant");
+	}, [settled, parts]);
+}
+
+/**
  * Right after the intro, what was waiting hidden under it (`home.module.css`) comes in at its beat: the tagline's
  * phrases in reading order under the centred lockup, the lockup up into its place, then the apps one after another,
  * the floor, the caption's first line, the restore offer and (a desktop's) the act from the side; `moments.enter`
@@ -742,7 +850,7 @@ function useEntrance(entrance: Entrance, parts: Parts): void {
  * On a phone the act's sheet covers the bottom of the page: room under the page, then the map scrolled so the floor
  * and its caption sit right above the sheet (the floor alone where both don't fit).
  */
-function makeRoom(parts: Parts, kind: "choose" | "defaults"): void {
+function makeRoom(parts: Parts, kind: "choose" | "defaults", scroll: "smooth" | "instant" = "smooth"): void {
 	const home = parts.home.current;
 	const sheet = parts.sheet();
 	if (home === null || sheet === null) return;
@@ -756,7 +864,7 @@ function makeRoom(parts: Parts, kind: "choose" | "defaults"): void {
 	// Measured from the scroller's top, not the page's: the page may be scrolled already (back from the restore).
 	const room = end - scroller.getBoundingClientRect().top;
 	const target = caption.bottom - floor.top <= room ? caption.bottom : floor.bottom;
-	scroller.scrollBy({ top: target - end, behavior: reducedMotion() ? "auto" : "smooth" });
+	scroller.scrollBy({ top: target - end, behavior: reducedMotion() ? "instant" : scroll });
 }
 
 /** The sheet gone: the page's room under it goes too. */

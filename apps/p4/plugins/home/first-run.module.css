@@ -19,6 +19,36 @@
 	padding: 2.5rem var(--semantic-dimension-space-padding-xx-large) 4rem;
 }
 
+.heroArea {
+	display: grid;
+}
+
+.heroArea > * {
+	grid-area: 1 / 1;
+}
+
+/* The returning Home's hero: unseen, keeping its room for the welcome. */
+.room {
+	visibility: hidden;
+}
+
+.welcome {
+	/* It takes no size of its own: the room is the hero's, whatever the welcome's words. */
+	contain: size;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The person's initial beside the greeting, other plugins' parts under both: low enough for a phone's smaller hero. */
+.greeting {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 .stage {
 	position: relative;
 	display: flex;

@@ -1,6 +1,8 @@
-/* Home's value rows (radius-rows.tsx, models-act.tsx): a list of rows under a rule, each at least 3rem, its icon or
- * mark, its title taking the room, its value muted at the end (the value's own words in the text colour), a press's
- * chevron. A row that is a button takes the ghost hover. The design's sizes; Elanor's tokens. */
+/* Home's value rows (radius-rows.tsx, models-act.tsx): the provider choice's rows (provider-choice.module.css), so an
+ * act's rows read alike wherever they are: a list under a rule, each at least 3rem, its icon or mark in a 1.75rem grey
+ * square, its title (1rem) taking the room, its value muted at the end (0.875rem; the value's own words in the text
+ * colour), a press's chevron; a way to add something in the link's colour. A row that is a button takes the ghost
+ * hover. The design's sizes; Elanor's tokens. */
 
 .rows {
 	display: flex;
@@ -48,7 +50,15 @@ button.row:focus-visible {
 
 .key {
 	flex: 1 0 auto;
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1rem;
+	line-height: 1.5rem;
 	white-space: nowrap;
+}
+
+/* A way to add something (Sign in), as the choice's All model providers. */
+.link {
+	color: var(--semantic-color-text-link);
 }
 
 .value {
@@ -56,7 +66,7 @@ button.row:focus-visible {
 	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
 	font-family: var(--semantic-font-family-ui);
-	font-size: 0.9375rem;
+	font-size: 0.875rem;
 	font-weight: 500;
 	line-height: 1.25rem;
 	text-overflow: ellipsis;
@@ -68,8 +78,10 @@ button.row:focus-visible {
 	font-weight: 550;
 }
 
-/* A thing's mark at a row's start (a provider's, Session defaults' icon). */
+/* A row's mark or icon at its start (a provider's mark, Session defaults', a Radius row's icon), in the choice's
+ * square. */
 .mark {
+	--provider-mark-size: 1.25rem;
 	flex: none;
 	display: grid;
 	place-items: center;
@@ -77,16 +89,10 @@ button.row:focus-visible {
 	block-size: 1.75rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-secondary);
-	color: var(--semantic-color-text-secondary);
-	--provider-mark-size: 1.25rem;
 }
 
-.mark:not([data-brand]) svg {
-	inline-size: 1rem;
-	block-size: 1rem;
+.mark > svg:not([data-provider-mark]) {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
 	fill: currentColor;
-}
-
-.mark[data-brand] {
-	background: none;
 }
