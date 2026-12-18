@@ -91,15 +91,11 @@ jobs:
           ./scripts/unpack-build.sh "$RUNNER_TEMP/in/$TAR" "$SHA256" "$RUNNER_TEMP/p4-build"
           ./scripts/payload.sh "$RUNNER_TEMP/p4-build"
 
-      # The app's path as the commit's build-app.sh names it (its last line; `build/Pi.app` before the rename).
       - name: Build the app, unsigned
-        id: app
         env:
           PI_FEED_URL: ${{ inputs.feed }}
           PI_SPARKLE_PUBLIC_KEY: ${{ inputs.public-key }}
-        run: |
-          app="$(./scripts/build-app.sh | tee /dev/stderr | tail -n 1)"
-          echo "path=$app" >> "$GITHUB_OUTPUT"
+        run: ./scripts/build-app.sh
 
       # The contents report runs scripts/contents.ts on the payload's Node version.
       - name: Read the payload's Node version
@@ -121,8 +117,7 @@ jobs:
         id: contents
         env:
           GH_TOKEN: ${{ github.token }}
-          APP: ${{ steps.app.outputs.path }}
-        run: ./scripts/contents.sh "$APP" "$RUNNER_TEMP/contents" Pi-contents-build
+        run: ./scripts/contents.sh "build/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents-build
 
       # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a successful p4-mac-release.yml
       # run's report is a later build's baseline (scripts/previous-contents.sh).
@@ -137,10 +132,8 @@ jobs:
 
       - name: Pack the app
         id: pack
-        env:
-          APP: ${{ steps.app.outputs.path }}
         run: |
-          sha256="$(./scripts/app-zip.sh pack "$APP" "$RUNNER_TEMP/out/Pi-Roam-unsigned.zip")"
+          sha256="$(./scripts/app-zip.sh pack "build/Pi Roam.app" "$RUNNER_TEMP/out/Pi-Roam-unsigned.zip")"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Upload the app

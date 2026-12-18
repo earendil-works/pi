@@ -304,15 +304,11 @@ jobs:
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
-      # The app's path as app-zip.sh unpacked it, which the steps below take.
       - name: Unpack the app
-        id: unpack
         env:
           ZIP: ${{ needs.build.outputs.artifact }}
           SHA256: ${{ needs.build.outputs.sha256 }}
-        run: |
-          app="$(./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app")"
-          echo "path=$app" >> "$GITHUB_OUTPUT"
+        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
 
       # The daemons the app must carry, as daemons built them: sign-app.sh signs the app's daemons only when they are
       # these, byte for byte. Only files are read here; nothing of them runs.
@@ -337,10 +333,9 @@ jobs:
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
           PI_FEED_URL: ${{ needs.pick.outputs.feed }}
           PI_SPARKLE_PUBLIC_KEY: ${{ env.RELEASE_SPARKLE_PUBLIC_KEY }}
-          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/sign-app.sh "$APP" "$RUNNER_TEMP/pi-env"
-          ./scripts/app-zip.sh pack "$APP" "$RUNNER_TEMP/Pi-Roam-signed.zip"
+          ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/pi-env"
+          ./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/Pi-Roam-signed.zip"
 
       # The certificate is there only while something is signed, not through the notary service's waits.
       - name: Delete the signing keychain
@@ -357,11 +352,9 @@ jobs:
 
       - name: Staple the app
         id: app
-        env:
-          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/notarize.sh staple "$APP"
-          sha256="$(./scripts/app-zip.sh pack "$APP" "$RUNNER_TEMP/out/Pi-Roam.zip")"
+          ./scripts/notarize.sh staple "$RUNNER_TEMP/app/Pi Roam.app"
+          sha256="$(./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/out/Pi-Roam.zip")"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Create the signing keychain again
@@ -370,16 +363,14 @@ jobs:
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: ./scripts/keychain.sh create "$RUNNER_TEMP/dmg.keychain-db"
 
-      # The DMG holds the stapled app, so a copy dragged out of it opens offline (ERNDL-1384). Its path as dmg.sh's last
-      # line names it, `<path>: <n> bytes` (`build/dist/Pi.dmg` before the rename); the workflow's own name from then on.
+      # The DMG holds the stapled app, so a copy dragged out of it opens offline (ERNDL-1384).
       - name: Make and sign the DMG
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
-          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          made="$(./scripts/dmg.sh "$APP" | tee /dev/stderr | tail -n 1)"
-          mv "${made%: * bytes}" "$RUNNER_TEMP/out/Pi-Roam.dmg"
+          ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi Roam.app"
+          mv build/dist/Pi-Roam.dmg "$RUNNER_TEMP/out/Pi-Roam.dmg"
 
       - name: Delete the signing keychain again
         if: always() && steps.scripts.outcome == 'success'
@@ -449,15 +440,13 @@ jobs:
           APP_SHA256: ${{ needs.release.outputs.app-sha256 }}
           DMG_SHA256: ${{ needs.release.outputs.dmg-sha256 }}
         run: |
-          app="$(./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam.zip" "$APP_SHA256" "$RUNNER_TEMP/app")"
-          echo "path=$app" >> "$GITHUB_OUTPUT"
+          ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam.zip" "$APP_SHA256" "$RUNNER_TEMP/app"
           echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi-Roam.dmg" | shasum -a 256 -c -
 
       - name: Check them as Gatekeeper does
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
-          APP: ${{ steps.unpack.outputs.path }}
-        run: ./scripts/verify-release.sh "$APP" "$RUNNER_TEMP/in/Pi-Roam.dmg"
+        run: ./scripts/verify-release.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/in/Pi-Roam.dmg"
 
       # Also after a failed step: the contents report below runs on this Node.
       - name: Read the payload's Node version
@@ -488,8 +477,7 @@ jobs:
       - name: Check every signature and run the app's Pi
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
-          APP: ${{ steps.unpack.outputs.path }}
-        run: ./scripts/smoke-app.sh "$APP"
+        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
 
       # What the release holds, file by file, checked against the lists of pinned code, and its diff against the last
       # signed build (any channel), in the job's summary with the DMG's and the zip's sizes. Also after a failed step,
@@ -500,9 +488,8 @@ jobs:
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          APP: ${{ steps.unpack.outputs.path }}
         run: |
-          ./scripts/contents.sh "$APP" "$RUNNER_TEMP/contents" Pi-contents \
+          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents \
             "$RUNNER_TEMP/in/Pi-Roam.dmg" "$RUNNER_TEMP/in/Pi-Roam.zip"
 
       - name: Upload the contents report

@@ -16,7 +16,6 @@ import Testing
 		let folder = scratch.appending(path: "out").path(percentEncoded: false)
 		let unpack = try await Self.appZip(["unpack", zip.path(percentEncoded: false), sha256, folder])
 		try #require(unpack.end == .exited(0), "\(unpack.lastErrorLine ?? "")")
-		// The app's path, which the workflows take.
 		#expect(String(decoding: unpack.output, as: UTF8.self) == "\(folder)/Pi Roam.app\n")
 		let unpacked = scratch.appending(path: "out/Pi Roam.app", directoryHint: .isDirectory)
 		#expect(
