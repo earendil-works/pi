@@ -5,14 +5,14 @@
 // only its introduction, and every section within one method answer (against the real `target-api.md`, `things.md`,
 // `sessions.md`); lossless parts (the real `recipes.md`, a section of it, one 100,000-character line with surrogate
 // pairs); outlines whose sizes add up to the doc, paged within their limit, long headings cut; one short refusal for an
-// unknown section.
+// unknown section; a read keeps no parsed document once it answered.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { isChordError } from "@earendil-works/p4/v1";
-import { SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
-import { Marked } from "marked";
+import { Marked, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+import { collected } from "../../../test/until.ts";
 import {
 	HEADING_CHARS,
 	headOf,
@@ -218,6 +218,20 @@ describe("headings", () => {
 	it("ignore developing.md's shell comments in fences", async () => {
 		const tree = treeOf(await doc("developing"));
 		assert.ok(!tree.headings.some(({ title }) => title.startsWith("set the broken edit aside")));
+	});
+});
+
+describe("a read's memory", () => {
+	it("keeps no parsed document once a section is read", async (test) => {
+		const text = await doc("target-api");
+		const lexer = test.mock.method(Marked.prototype, "lexer");
+		sectionOf(treeOf(text), "h1", false);
+		const parsed = new WeakRef(lexer.mock.calls.at(-1)!.result!);
+		// The mock's record holds the call's result and its instance: dropped, so only the read could keep them.
+		lexer.mock.resetCalls();
+		lexer.mock.restore();
+		assert.ok(parsed.deref()!.length > 0);
+		assert.ok(await collected([parsed]), "the document's tokens are collected without another read");
 	});
 });
 

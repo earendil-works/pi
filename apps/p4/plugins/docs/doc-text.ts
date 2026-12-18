@@ -83,7 +83,8 @@ export function treeOf(text: string): DocTree {
 	const headings: Heading[] = [];
 	const crlf = crlfIn(text);
 	let at = 0;
-	for (const token of MARKDOWN.lexer(read)) {
+	// A reader per call: marked keeps the last lexed document on its instance, so a kept one would hold it.
+	for (const token of new Marked().lexer(read)) {
 		if (token.type === "heading") {
 			// Marked's `Token` holds a generic member (`type: string`), so its tag doesn't narrow: a heading is this shape.
 			const heading = token as Tokens.Heading;
@@ -98,9 +99,6 @@ export function treeOf(text: string): DocTree {
 	}
 	return { text, headings };
 }
-
-/** One Markdown reader for every doc: its own defaults, untouched by any other reader's `use`. */
-const MARKDOWN = new Marked();
 
 /** Every line break marked reads as LF. */
 const LINE_BREAKS = /\r\n|\r/g;
