@@ -3,10 +3,10 @@
 # scripts/publish-pieces.sh (ERNDL-1827), against a stand-in of dl and of GitHub's token endpoint
 # (scripts/test/stand-in-dl.py): every piece the manifest names, then the manifest, each request with a token of its
 # own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token; any other failure fails
-# at once and publishes no manifest; a manifest of another commit, or a piece missing or not as the manifest gives it,
-# fails before anything is uploaded; a channel another run moved fails it, and so does a manifest dl serves otherwise
-# than published. A manifest of format 1, whose Pi Roam piece is `pieces.p4` (a build older than the piece's renaming),
-# publishes as well.
+# at once and publishes no manifest; a manifest of another commit, of format 1 (its Pi Roam piece `pieces.p4`, a build
+# older than the piece's renaming) or of the format "2" (a string), or a piece missing or not as the manifest gives
+# it, fails before anything is uploaded; a channel another run moved fails it, and so does a manifest dl serves
+# otherwise than published.
 
 sha="$(printf 'a%.0s' {1..40})"
 build=202612100001
@@ -19,11 +19,12 @@ piece_line() {
 		"$(wc -c <"$file" | tr -d ' ')"
 }
 
-# A channel folder as `pieces:p4:local` writes it, in $scratch/out, for commit $1 (this test's by default), in format
-# $2 (2 by default; 1 names the Pi Roam piece `p4` and its file `p4-<build>.tar.gz`, ${pieces[0]} from then on).
+# A channel folder as `pieces:p4:local` writes it, in $scratch/out, for commit $1 (this test's by default), its
+# `format` the JSON $2 (2 by default; 1 names the Pi Roam piece `p4` and its file `p4-<build>.tar.gz`, ${pieces[0]}
+# from then on).
 pieces_folder() {
 	local name format="${2:-2}" key=pi-roam
-	[ "$format" = 2 ] || { key=p4 && pieces[0]="p4-$build.tar.gz"; }
+	[ "$format" != 1 ] || { key=p4 && pieces[0]="p4-$build.tar.gz"; }
 	mkdir -p "$scratch/out/files"
 	for name in "${pieces[@]}"; do echo "$name" >"$scratch/out/files/$name"; done
 	cat >"$scratch/out/manifest.json" <<-MANIFEST
@@ -69,14 +70,6 @@ test_the_pieces_go_first_then_the_manifest_each_with_a_token_of_its_own_and_a_50
 	cmp -s "$scratch/dl/pi-roam/nightly/manifest.json" "$scratch/out/manifest.json" || fail "another manifest stored"
 }
 
-test_a_manifest_of_format_1_publishes_its_p4_piece() {
-	stand_in_dl
-	pieces_folder "$sha" 1
-	expect_success_saying "has $sha, build $build" publish
-	grep -q "^PUT /pi-roam/nightly/files/${pieces[0]} " "$scratch/dl/log" || fail "PUTs: $(cat "$scratch/dl/log")"
-	cmp -s "$scratch/dl/pi-roam/nightly/manifest.json" "$scratch/out/manifest.json" || fail "another manifest stored"
-}
-
 test_another_failure_fails_at_once_and_publishes_no_manifest() {
 	stand_in_dl
 	pieces_folder
@@ -89,6 +82,20 @@ test_a_manifest_of_another_commit_fails_before_any_upload() {
 	stand_in_dl
 	pieces_folder "$(printf 'c%.0s' {1..40})"
 	expect_failure "is not $sha's" publish
+	[ ! -e "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
+}
+
+test_a_manifest_of_format_1_fails_before_any_upload() {
+	stand_in_dl
+	pieces_folder "$sha" 1
+	expect_failure "is of format 1, not 2" publish
+	[ ! -e "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
+}
+
+test_a_manifest_whose_format_is_the_string_2_fails_before_any_upload() {
+	stand_in_dl
+	pieces_folder "$sha" '"2"'
+	expect_failure 'is of format "2", not 2' publish
 	[ ! -e "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }
 

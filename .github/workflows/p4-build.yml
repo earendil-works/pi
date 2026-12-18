@@ -116,9 +116,7 @@ jobs:
         run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
 
       # The tar is checked here as every job that takes it checks it (apps/p4-mac/scripts/unpack-build.sh), with this
-      # runner's GNU tar: a tar the takers would refuse fails its maker. The summary reads the Pi Roam piece as
-      # `pieces.p4` too: this step is the caller's revision, the manifest its picked commit's, which may be older than
-      # the piece's renaming (manifest format 1).
+      # runner's GNU tar: a tar the takers would refuse fails its maker.
       - name: Pack the pieces
         id: pack
         run: |
@@ -132,7 +130,7 @@ jobs:
             echo
             echo "| Piece | Bytes |"
             echo "| --- | --- |"
-            jq -r '[.pieces["pi-roam"] // .pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[]
+            jq -r '[.pieces["pi-roam"]] + [.pieces.node[]] + [.pieces.piEnv[]] | .[]
               | "| \(.file) | \(.size) |"' \
               "$RUNNER_TEMP/pieces/manifest.json"
           } >> "$GITHUB_STEP_SUMMARY"

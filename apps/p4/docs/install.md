@@ -138,10 +138,10 @@ Node piece, often no `python3` or `jq`); dl serves the manifest byte for byte, s
 installer reads. Any other reader parses it as JSON.
 
 `format` changes when a reader must know: format 1 named the build's piece `p4` (`p4-<build>.tar.gz`), format 2 names
-it `pi-roam`. The installer reads both (the key by the format) and refuses any other with "run the current one"; dl
-takes both, as CI may still publish a commit's build from before the renaming (`p4-mac-release.yml` picks the newest
-commit that passed CI, and its publish job runs the workflow's own revision of `publish-pieces.sh`, which reads either
-key).
+it `pi-roam`. Format 1 is no longer published: the channel holds a build of format 2, and a commit CI publishes is
+newer than the channel's, so `publish-pieces.sh` and `p4-build.yml` read only format 2 (`publish-pieces.sh` refuses any
+other). The installer, in pi.dev's repository, still reads both (the key by the format) and refuses any other with "run
+the current one"; dl still takes both.
 
 ## dl.earendil.com
 
