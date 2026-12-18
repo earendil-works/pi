@@ -108,6 +108,18 @@ async function watching(
 }
 
 /**
+ * The program of `process`'s case, a Node script: its folder on stdout, then what it read and a variable it was given,
+ * a word on stderr, and exit code 7 at its input's end.
+ */
+const PIPED = `
+let read = "";
+process.stdout.write(process.cwd() + "\\n");
+process.stderr.write("err");
+process.stdin.on("data", (chunk) => { read += chunk; });
+process.stdin.on("end", () => process.stdout.write(read + " " + process.env.PI_CONFORMANCE_WORD, () => process.exit(7)));
+`;
+
+/**
  * Creates runner-independent cases for an `ExecutionEnv`. `withEnv` must call and await its callback exactly once per
  * case with an environment whose `cwd` is a fresh, empty, writable directory.
  */
@@ -560,6 +572,47 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 				assert.strictEqual(errorCode(await env.listFiles!("missing", undefined, context)), "not_found");
 				assert.strictEqual(errorCode(await env.listFiles!("file.txt", undefined, context)), "not_directory");
 				assert.strictEqual(errorCode(await env.listFiles!(".", undefined, abortedContext())), "aborted");
+			}),
+		);
+	}
+
+	if (options.process) {
+		cases.push(
+			createCase("process pipes stdin to the program and its stdout and stderr back, in its folder", async (env) => {
+				getOrThrow(await env.createDir("sub", undefined, context));
+				const folder = getOrThrow(await env.canonicalPath("sub", context));
+				const output = { stdout: "", stderr: "" };
+				const decoder = new TextDecoder();
+				const program = getOrThrow(
+					await env.process!(
+						{
+							argv: [process.execPath, "-e", PIPED],
+							cwd: "sub",
+							env: { PI_CONFORMANCE_WORD: "there" },
+							onStdout: (bytes) => {
+								output.stdout += decoder.decode(bytes);
+							},
+							onStderr: (bytes) => {
+								output.stderr += decoder.decode(bytes);
+							},
+						},
+						context,
+					),
+				);
+				program.write("hi");
+				program.closeStdin();
+				assert.strictEqual(await program.exited, 7);
+				assert.deepEqual(output, { stdout: `${folder}\nhi there`, stderr: "err" });
+			}),
+			createCase("process fails to start a missing program, in a missing folder, and aborted", async (env) => {
+				const start = (argv: readonly string[], cwd?: string, at: Context = context) =>
+					env.process!({ argv, ...(cwd === undefined ? {} : { cwd }), onStdout: () => {} }, at);
+				assert.strictEqual(errorCode(await start(["pi-conformance-no-such-program"])), "spawn_error");
+				assert.strictEqual(errorCode(await start([process.execPath, "-e", ""], "missing")), "spawn_error");
+				assert.strictEqual(
+					errorCode(await start([process.execPath, "-e", ""], undefined, abortedContext())),
+					"aborted",
+				);
 			}),
 		);
 	}

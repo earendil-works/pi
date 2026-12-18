@@ -36,6 +36,8 @@ export interface EnvConformanceOptions {
 	readonly symlinks?: boolean;
 	/** Whether the environment implements the optional `listFiles`, which the suite then checks; default false. */
 	readonly listFiles?: boolean;
+	/** Whether the environment implements the optional `process`, which the suite then checks; default false. */
+	readonly process?: boolean;
 }
 
 export interface EnvConformanceCase {

@@ -7,7 +7,7 @@ import {
 	type BinaryReader,
 	type DirReader,
 	type ExecutionEnv,
-	type ExecutionError,
+	ExecutionError,
 	err,
 	type FileChange,
 	FileError,
@@ -23,6 +23,8 @@ import {
 	type Result,
 	type ShellExecOptions,
 	type ShellExecResult,
+	type ShellProcess,
+	type ShellProcessOptions,
 	StreamDecoder,
 	type TextLine,
 	type TextLineReader,
@@ -33,6 +35,7 @@ import { DaemonCommands } from "./daemon-commands.ts";
 import { abortResult, toFileError } from "./errors.ts";
 import { openFileSearchOver } from "./file-search.ts";
 import { listFilesOver } from "./list-files.ts";
+import { processOver } from "./process.ts";
 import { RemoteWatcher, type RemoteWatchOptions } from "./watch.ts";
 
 /** Bytes per `pread` request of a binary reader; several are in flight at once. */
@@ -897,6 +900,17 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			async (signal) => (cwd ? this.#resolve(cwd, signal) : this.cwd),
 			context,
 		);
+	}
+
+	/** Starts the program in the daemon, so ending it ends all it started (on Windows too, through its job object). */
+	async process(options: ShellProcessOptions, context: Context): Promise<Result<ShellProcess, ExecutionError>> {
+		let cwd = this.cwd;
+		try {
+			if (options.cwd) cwd = await this.#resolve(options.cwd, context.abortSignal);
+		} catch (error) {
+			return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
+		}
+		return processOver(this.connection, cwd, options, context);
 	}
 
 	async cleanup(_context: Context): Promise<void> {

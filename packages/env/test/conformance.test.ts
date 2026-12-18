@@ -28,7 +28,9 @@ registerEnvConformance(
 		}
 	},
 	// Git Bash's `ln -s` copies instead of linking unless native symlinks are enabled.
-	windows ? { shell: [gitBash, "-c"], symlinks: false, listFiles: true } : { listFiles: true },
+	windows
+		? { shell: [gitBash, "-c"], symlinks: false, listFiles: true, process: true }
+		: { listFiles: true, process: true },
 );
 
 registerEnvConformance(
@@ -42,7 +44,9 @@ registerEnvConformance(
 			rmSync(cwd, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 		}
 	},
-	windows ? { shell: [gitBash, "-c"], symlinks: false, listFiles: true } : { listFiles: true },
+	windows
+		? { shell: [gitBash, "-c"], symlinks: false, listFiles: true, process: true }
+		: { listFiles: true, process: true },
 );
 
 registerEnvConformance(
@@ -56,5 +60,7 @@ registerEnvConformance(
 			rmSync(cwd, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 		}
 	},
-	windows ? { shell: [gitBash, "-c"], symlinks: false, listFiles: true } : { listFiles: true },
+	windows
+		? { shell: [gitBash, "-c"], symlinks: false, listFiles: true, process: true }
+		: { listFiles: true, process: true },
 );

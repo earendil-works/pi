@@ -16,6 +16,8 @@
 - `pi-env install --managed-by NAME` records who installed the agent (`managedBy` in `agent.json`), kept by later installs without it; `install` also records the installed binary's `version`. `status` reports `managedBy`, `version` and `principalId` (`docs/agent.md`).
 - `pi-env install --force` replaces the installed binary whatever its version. `pi-env uninstall --keep-registration` keeps the machine registered at Radius, and `uninstall --force` goes on when the gateway cannot unregister it.
 - `pi-env` without a command prints the setup commands' options too, so installers can tell which options a pi-env has.
+- `LocalExecutionEnv`, `DaemonCommandsExecutionEnv` and `RemoteExecutionEnv` implement Durable's optional `Shell.process`: a program with plain pipes started in the daemon (`openProcess`), its folder resolved by the environment's path rules, its failures `ExecutionError`s (`spawn_error`, `aborted`, else `unknown`).
+- `openProcess` (`process`) on Windows runs a batch file (`npx.cmd`, `uvx.cmd`, an npm shim in `node_modules\.bin`) through `cmd.exe`, as cross-spawn does: a program name without an extension also finds `.bat` and `.cmd`, and its arguments reach the program as given. Before, it failed with `spawn_error`, so an MCP server started as `npx …` could not run there.
 
 ### Changed
 

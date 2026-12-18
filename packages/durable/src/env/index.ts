@@ -435,6 +435,32 @@ export interface ShellOutputInfo {
 	skipped?: ShellOutputSkip;
 }
 
+/** What `Shell.process` starts. */
+export interface ShellProcessOptions {
+	/** The program and its arguments, run directly without a shell. */
+	argv: readonly string[];
+	/** Where it runs; the environment's `cwd` by default. */
+	cwd?: string;
+	/** Added to the environment's variables. */
+	env?: Record<string, string>;
+	/** Its stdout, raw bytes in order. */
+	onStdout: (bytes: Uint8Array) => void;
+	/** Its stderr, raw bytes in order. */
+	onStderr?: (bytes: Uint8Array) => void;
+}
+
+/** A program running with plain pipes. When it exits or is closed, what it started ends with it. */
+export interface ShellProcess {
+	/** Writes to its stdin, in order; dropped once stdin is closed or the program ended. */
+	write(data: Uint8Array | string): void;
+	/** Closes its stdin after what was written before. */
+	closeStdin(): void;
+	/** Kills it and what it started. */
+	close(): void;
+	/** Its exit code; rejects when it was lost (the environment's connection closed) and after `close()`. */
+	readonly exited: Promise<number>;
+}
+
 export interface Shell {
 	/**
 	 * Run a command. A string runs through the environment's shell. An array runs `command[0]` directly with the rest
@@ -446,6 +472,13 @@ export interface Shell {
 		options: ShellExecOptions | undefined,
 		context: Context,
 	): Promise<Result<ShellExecResult, ExecutionError>>;
+	/**
+	 * Optional: start a long-running program that speaks a protocol on stdin and stdout (an MCP server), with plain
+	 * pipes: nothing echoed, translated or merged. It runs until it exits or is closed; the context bounds only the
+	 * start. Fails with `spawn_error` when the program or the folder is missing; with `unknown` when the environment can't
+	 * start programs now (an older remote daemon).
+	 */
+	process?(options: ShellProcessOptions, context: Context): Promise<Result<ShellProcess, ExecutionError>>;
 	/** Kill every command this environment still runs; for its owner's shutdown, never for one request. */
 	cleanup(context: Context): Promise<void>;
 }

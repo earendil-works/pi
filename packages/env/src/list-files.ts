@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import {
 	type ExecutionEnv,
+	ExecutionError,
 	err,
 	FileError,
 	type FileKind,
@@ -11,11 +12,14 @@ import {
 	type ListFilesOptions,
 	ok,
 	type Result,
+	type ShellProcess,
+	type ShellProcessOptions,
 } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import type { Connection } from "./connection.ts";
 import { abortResult, toFileError } from "./errors.ts";
 import { openFileSearchOver } from "./file-search.ts";
+import { processOver } from "./process.ts";
 
 /** Kind bytes of `listFiles` records: `f`, `d`, `l`. */
 const KINDS: Record<number, FileKind> = { 102: "file", 100: "directory", 108: "symlink" };
@@ -80,8 +84,8 @@ export type LocalExecutionEnvOptions = ConstructorParameters<typeof NodeExecutio
 };
 
 /**
- * `NodeExecutionEnv` with `listFiles` and `openFileSearch` through a pi-env daemon on the same machine, so local and remote environments
- * list files with the same code. Everything else is `NodeExecutionEnv`'s. The connection belongs to the caller, who
+ * `NodeExecutionEnv` with `listFiles`, `openFileSearch` and `process` through a pi-env daemon on the same machine, so local
+ * and remote environments list files and start programs with the same code. Everything else is `NodeExecutionEnv`'s. The connection belongs to the caller, who
  * closes it; several environments may share it.
  */
 export class LocalExecutionEnv extends NodeExecutionEnv implements ExecutionEnv {
@@ -111,5 +115,11 @@ export class LocalExecutionEnv extends NodeExecutionEnv implements ExecutionEnv 
 		const resolved = await this.absolutePath(path, context);
 		if (!resolved.ok) return resolved;
 		return openFileSearchOver(this.#connection, resolved.value, options, context);
+	}
+	/** Starts the program in the daemon, so ending it ends all it started (on Windows too, through its job object). */
+	async process(options: ShellProcessOptions, context: Context): Promise<Result<ShellProcess, ExecutionError>> {
+		const resolved = await this.absolutePath(options.cwd || this.cwd, context);
+		if (!resolved.ok) return err(new ExecutionError("spawn_error", resolved.error.message, resolved.error));
+		return processOver(this.#connection, resolved.value, options, context);
 	}
 }

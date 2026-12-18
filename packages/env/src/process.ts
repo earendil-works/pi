@@ -1,3 +1,12 @@
+import type { Context } from "@earendil-works/chord/context";
+import {
+	ExecutionError,
+	err,
+	ok,
+	type Result,
+	type ShellProcess,
+	type ShellProcessOptions,
+} from "@earendil-works/pi-durable/env";
 import { type Connection, RemoteError } from "./connection.ts";
 
 /** Input larger than this goes to the daemon in several writes; frames are at most 16 MiB. */
@@ -115,4 +124,27 @@ export async function openProcess(connection: Connection, options: ProcessOption
 	// Failing before it started rejects the open; afterwards, `exited` carries it.
 	exited.catch(started.reject);
 	return started.promise;
+}
+
+/**
+ * `Shell.process` over a daemon behind `connection`: `options.argv` started in folder `cwd`, resolved already by the
+ * environment's own path rules. Its failures are `ExecutionError`s: `spawn_error` and `aborted` as the daemon gives
+ * them, `unknown` for the rest (a daemon released before the operation, a lost connection).
+ */
+export async function processOver(
+	connection: Connection,
+	cwd: string,
+	options: ShellProcessOptions,
+	context: Context,
+): Promise<Result<ShellProcess, ExecutionError>> {
+	if (context.abortSignal?.aborted) return err(new ExecutionError("aborted", "aborted"));
+	try {
+		return ok(await openProcess(connection, { ...options, cwd }));
+	} catch (error) {
+		if (!(error instanceof RemoteError)) {
+			return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
+		}
+		const code = error.code === "spawn_error" || error.code === "aborted" ? error.code : "unknown";
+		return err(new ExecutionError(code, error.message, error));
+	}
 }

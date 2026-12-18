@@ -14,6 +14,7 @@
 - `recordUsage(tx, conversationId, bucket, key, usage)` is exported: a host adds spend that is no entry of its own (a prompt cache refresh) to a conversation's `pi.usage` as Durable records a response's
 - `onRunEnd(end, api, context)`, an observe-only generation hook: called once for every run's end, however it ended (`RunEnd`: `answered` with `answer` or `terminate`, and `cut` when the tasks it waited for after answering were stopped; or `unanswered` with `pi.live.runFailure`'s reason and detail), with the run's `first` and `last` entries and the generation that ended it. The process that published the ending commit calls it one microtask after that publication, before the commit's waits resolve and before any later run asks a hook; never awaited, a throw reported, nothing stored, so a crash right after the end loses the call (spec §8.8). A run held for its `afterRun` tasks keeps how it answered in `pi.live.run.afterRun.summary`
 - `HookApi.agent(context)`: a hook reads the conversation's agent as the asking task's phase resolved it (its offered `tools`, its `callable` tools, its extensions)
+- `Shell.process?(options, context)`, optional: an environment starts a long-running program with plain pipes (`ShellProcessOptions`: `argv`, `cwd`, `env`, `onStdout`, `onStderr`; `ShellProcess`: `write`, `closeStdin`, `close`, `exited`), for programs that speak a protocol on stdin and stdout (an MCP server). `NodeExecutionEnv` has none; pi-env's environments start them in their daemon
 
 ### Changed
 
