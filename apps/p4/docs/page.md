@@ -271,8 +271,9 @@ const action = useAction(held);
 <ErrorLine text={action.error} />
 ```
 
-- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 32
-  linger after each synchronous burst: one queued microtask releases the oldest still unused first, so a burst that
+- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 256
+  linger after each synchronous burst (a session's screen alone gives back a few dozen: room for several sessions
+  left within the linger): one queued microtask releases the oldest still unused first, so a burst that
   gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
   `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
   until it settles (`HeldStore.keep`), so neither releases it.
