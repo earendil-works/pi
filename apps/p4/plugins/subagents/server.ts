@@ -69,7 +69,7 @@ export default defineFacet((host) => {
 					const draft = await tx.draft(switches, subagentTools);
 					if (enabled !== undefined) {
 						const change = { field: "enabled", from: draft.enabled, to: enabled };
-						tx.check(() => checkLocks(policy, SubagentToolsKind.name, subagentTools, [change]));
+						tx.check(() => checkLocks(policy, SubagentToolsKind.name, subagentTools, [change], ctx));
 						draft.enabled = enabled;
 					}
 					// Each switch once (`manage` the only one): a list given twice over reads as it once.

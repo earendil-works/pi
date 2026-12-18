@@ -197,7 +197,7 @@ const lightsFacet = (label: string) =>
 							changes.push({ field: "mode", from: draft.mode, to: given.mode });
 							draft.mode = given.mode;
 						}
-						tx.check(() => checkLocks(policy, Switch.name, thing, changes));
+						tx.check(() => checkLocks(policy, Switch.name, thing, changes, ctx));
 						return null;
 					}, ctx),
 			};

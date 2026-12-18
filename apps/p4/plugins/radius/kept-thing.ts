@@ -117,7 +117,7 @@ export function keepOne(
 			if (change.on !== undefined) draft.on = change.on;
 			if (change.place !== undefined) draft.place = change.place;
 			const to = draft.on;
-			tx.check(() => lock(field, from, to));
+			tx.check(() => lock(field, from, to, ctx));
 		}, ctx);
 
 	/**

@@ -339,7 +339,7 @@ describe("locked fields", () => {
 		assert.equal(lockRefusal(n, NOTE.kind, seed, "on", true, false), undefined);
 	});
 
-	it("throws the first refused change through the handle, and refuses while no policy is installed", () => {
+	it("throws the first refused change through the handle, refuses a cancelled call's write and while no policy is installed", () => {
 		const [n] = states(new Map([["on", { kind: "frozen" }]]));
 		const handle = { value: n as PolicyNow | undefined };
 		const changes = [
@@ -347,14 +347,29 @@ describe("locked fields", () => {
 			{ field: "on", from: true, to: false },
 		];
 		assert.throws(
-			() => checkLocks(handle, NOTE.kind, seed, changes),
+			() => checkLocks(handle, NOTE.kind, seed, changes, BACKGROUND_CONTEXT),
 			(error) => isChordError(error, "forbidden"),
 			"a write changing a locked field is refused in its check",
 		);
-		checkLocks(handle, NOTE.kind, seed, [{ field: "on", from: true, to: true }]);
+		checkLocks(handle, NOTE.kind, seed, [{ field: "on", from: true, to: true }], BACKGROUND_CONTEXT);
+		// A write whose call was cancelled by its commit: refused with its cancellation, whatever the lock says.
+		const cancelled = new AbortController();
+		cancelled.abort(new Error("test: the caller went"));
+		assert.throws(
+			() =>
+				checkLocks(
+					handle,
+					NOTE.kind,
+					seed,
+					[{ field: "on", from: true, to: true }],
+					withAbortSignal(cancelled.signal, BACKGROUND_CONTEXT),
+				),
+			/the caller went/,
+			"a cancelled call's write refused at its commit",
+		);
 		handle.value = undefined;
 		assert.throws(
-			() => checkLocks(handle, NOTE.kind, seed, []),
+			() => checkLocks(handle, NOTE.kind, seed, [], BACKGROUND_CONTEXT),
 			(error) => isChordError(error, "unavailable"),
 			"no installed policy refuses",
 		);

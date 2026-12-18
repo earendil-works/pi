@@ -154,7 +154,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a kept thing's switch write is refused while device policy locks it",
 		file: `${R}/kept-thing.ts`,
-		find: "\t\t\ttx.check(() => lock(field, from, to));",
+		find: "\t\t\ttx.check(() => lock(field, from, to, ctx));",
 		replace: "",
 		tests: [`${R}/test/mcp-sync.test.ts`],
 		fails: "the owner's switch refused while locked",

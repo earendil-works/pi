@@ -50,7 +50,7 @@ export function serveAgentsFilesStore(host: FacetHost<P4Principal>): void {
 			set: ({ thing, switches: given }, ctx) =>
 				self.tx(async (tx) => {
 					const changes = setSwitches(await tx.draft(switches, thing), given);
-					tx.check(() => checkLocks(policy, AgentsFilesKind.name, thing, changes));
+					tx.check(() => checkLocks(policy, AgentsFilesKind.name, thing, changes, ctx));
 					return null;
 				}, ctx),
 			clear: async ({ thing }, ctx) => {

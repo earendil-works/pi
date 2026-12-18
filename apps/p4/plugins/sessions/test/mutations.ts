@@ -1145,6 +1145,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/archive-own.test.ts`],
 		fails: "neither the stopped run nor the next one archives",
 	},
+	{
+		rule: "session defaults: a write whose call was cancelled by its commit doesn't commit",
+		file: `${S}/defaults.ts`,
+		find: "tx.check(() => ctx.abortSignal?.throwIfAborted());",
+		replace: "",
+		tests: [`${S}/test/defaults-policy.test.ts`],
+		fails: "a cancelled write never lands",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -189,6 +189,9 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 				}, ctx),
 			setFields: ({ sessionDefaults, fields }, ctx) =>
 				self.tx(async (tx) => {
+					// No lock binds session defaults, but a write whose call was cancelled by its commit (a push given up, a
+					// page gone) is refused as `checkLocks` refuses one: Chord drops a cancellation once the write is queued.
+					tx.check(() => ctx.abortSignal?.throwIfAborted());
 					const defaults = {
 						...((await tx.get(rows, { sessionDefaults }))?.defaults ?? FIRST_DEFAULTS),
 						...fields,

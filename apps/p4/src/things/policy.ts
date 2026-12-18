@@ -370,14 +370,19 @@ export function isKeptRefusal(error: unknown): boolean {
 
 /**
  * `lockRefusal` over each change of thing `thing` of kind `kind`, for a store write's `tx.check`, through the factory's
- * handle `policy`: throws the first refusal, and `policyUnavailable` while the things store isn't open.
+ * handle `policy`: throws the first refusal, and `policyUnavailable` while the things store isn't open. A write whose
+ * call `ctx` was cancelled by its commit is refused too (its cancellation's reason): a write queued before its caller
+ * went (a person's page gone, a push given up) never lands after the caller was told it failed.
  */
 export function checkLocks(
 	policy: Pick<NativeWatchable<PolicyNow | undefined>, "value">,
 	kind: KindName,
 	thing: ThingId,
 	changes: readonly { readonly field: string; readonly from: JsonValue; readonly to: JsonValue }[],
+	ctx: Pick<Context, "abortSignal">,
 ): void {
+	// Chord drops a transaction's cancellation once it is queued: the commit's check is where a cancelled call stops.
+	ctx.abortSignal?.throwIfAborted();
 	const now = policyNow(policy);
 	for (const { field, from, to } of changes) {
 		const refused = lockRefusal(now, kind, thing, field, from, to);

@@ -9,7 +9,8 @@
 // (server code's divergent switch then refused); a reload of the plugin while an Editor holds Pi's coding tools gates
 // the new registration and puts it in force again, the holder reading the locked list without Edit, the checked write
 // still refusing. `manage` is a switch beside the tools, read and written last; a holder of version 1 reads and is
-// answered the tools alone.
+// answered the tools alone. A person's switch queued for its commit when their call was cancelled never commits; one
+// whose caller stays does.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -17,7 +18,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/p4/v1";
+import { setImmediate as turn } from "node:timers/promises";
+import { BACKGROUND_CONTEXT as context, Server, until, withCancel, withTicks } from "@earendil-works/p4/v1";
 import { ids, PolicySnapshots, refused, within } from "@earendil-works/p4/v1/testing";
 import { lockedOn, valueHooksOf } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -170,6 +172,38 @@ describe("the coding tools on the server", () => {
 		await store.remove({ codingTools: own }, context);
 		assert.equal(await stored(n, own), undefined);
 	});
+});
+
+describe("a switch whose call was cancelled before its commit", () => {
+	for (const cancelled of [true, false]) {
+		it(`${cancelled ? "never commits, queued when its caller went" : "commits, queued, when its caller stays"}`, async () => {
+			const tools = await seeded(n);
+			const kim = await n.person("Kim");
+			await n.holding(kim, n.pi, tools, async (ref, ctx) => {
+				// The store's commit queue held (an export reads it): Kim's switch is queued behind it.
+				const exported = n.host.exportHostData(Server(), context);
+				await exported.next();
+				const { context: call, cancel } = withCancel(ctx);
+				const switched = withTicks(ref, "edit")!
+					.switchTool({ tool: "bash", on: false }, call)
+					.then(
+						() => "switched",
+						(error: unknown) => String(error),
+					);
+				await turn();
+				if (cancelled) cancel(new Error("test: Kim's page went"));
+				for await (const _part of exported);
+				// Every earlier commit settled once another export takes the queue: Kim's among them.
+				for await (const _part of n.host.exportHostData(Server(), context));
+				assert.equal((await switched) === "switched", !cancelled);
+				assert.deepEqual(
+					await stored(n, tools),
+					cancelled ? [] : ["bash"],
+					cancelled ? "a cancelled person's queued switch never lands" : "an uncancelled one lands",
+				);
+			});
+		});
+	}
 });
 
 describe("Pi's coding tools from the files", () => {

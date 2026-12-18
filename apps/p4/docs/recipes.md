@@ -711,8 +711,9 @@ thingServer(host, CodingToolsKind, {
 ```
 
 - **Every store write of a value field checks the lock in its commit**, with the field's value before and after:
-  `tx.check(() => checkLocks(policy, Kind.name, thing, [{ field, from, to }]))`, `policy = policySnapshot(self)`
-  declared in the store's factory. A document write moves to `self.tx` + `tx.draft` to read `from`.
+  `tx.check(() => checkLocks(policy, Kind.name, thing, [{ field, from, to }], ctx))`, `policy = policySnapshot(self)`
+  declared in the store's factory, `ctx` the write's call context (a call cancelled by the commit is refused there). A
+  document write moves to `self.tx` + `tx.draft` to read `from`.
 - **`apply` never waits on an effect the same lock gates** (a pass, an upload): it writes the switch and answers.
 - **Reasons of your own** (a `leftOut` or `failed` with your plugin's message): hand over your `messages` in
   `policy.value` (`messages,`), so `pi-roam config` and agents read them in words, not as keys.

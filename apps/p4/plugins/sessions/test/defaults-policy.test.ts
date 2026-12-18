@@ -4,7 +4,8 @@
 // names its machine by id as written; a name that isn't a thing's, and a folder its machine doesn't have, are left out
 // with their reasons; Shared and Opens with go as given; the file's form keeps a model choice's bounds (a provider id
 // too long is left out in the compile, never handed to the joint write); `apply` writes them in one commit and `read`
-// answers them. Through the Pi's own `pi.json`: a location naming its folder through a link is pushed once, placed at
+// answers them; a write queued when its caller went never commits (one whose caller stays does). Through the Pi's
+// own `pi.json`: a location naming its folder through a link is pushed once, placed at
 // the real folder, and never pushed again (its record is the file's spelling): a person's later pick stands across the
 // file's next generations.
 // One server for the file: every case reads or writes Pi's one defaults thing, each case setting what it reads (the
@@ -14,7 +15,8 @@ import assert from "node:assert/strict";
 import { symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { checkValue, BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { setImmediate as turn } from "node:timers/promises";
+import { checkValue, BACKGROUND_CONTEXT as context, Server, until, withCancel } from "@earendil-works/p4/v1";
 import { keyedThingId, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { ids, PolicySnapshots, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
@@ -22,6 +24,7 @@ import { homeFolder } from "../../../test/home-folder.ts";
 import { harnessBuiltIns } from "../../../test/support.ts";
 import { valueHooksOf } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { DefaultsStore } from "../defaults.ts";
 import { DEFAULTS_FILE_FIELDS } from "../defaults-policy.ts";
 
 let t: TestServer;
@@ -105,6 +108,37 @@ describe("Pi's session defaults from the files", () => {
 		const read = (await hooks.read(defaults)) as { shared: boolean };
 		assert.equal(read.shared, false);
 	});
+
+	for (const cancelled of [true, false]) {
+		it(`${cancelled ? "never commit a write queued when its caller went" : "commit a queued write whose caller stays"}`, async () => {
+			const store = await t.host.get(DefaultsStore, {}, context);
+			const shared = async () => ((await hooks.read(defaults)) as { readonly shared: boolean }).shared;
+			const was = await shared();
+			// The store's commit queue held (an export reads it): the write is queued behind it.
+			const exported = t.host.exportHostData(Server(), context);
+			await exported.next();
+			const { context: call, cancel } = withCancel(context);
+			const writing = store
+				.setFields({ sessionDefaults: ids.thing(defaults, SessionDefaultsKind), fields: { shared: !was } }, call)
+				.then(
+					() => "written",
+					(error: unknown) => String(error),
+				);
+			await turn();
+			if (cancelled) cancel(new Error("test: the caller went"));
+			for await (const _part of exported);
+			// Every earlier commit settled once another export takes the queue: the write's among them.
+			for await (const _part of t.host.exportHostData(Server(), context));
+			assert.equal((await writing) === "written", !cancelled);
+			assert.equal(await shared(), cancelled ? was : !was, cancelled ? "a cancelled write never lands" : "it lands");
+			// Shared as it was: the cases after read it.
+			await store.setFields(
+				{ sessionDefaults: ids.thing(defaults, SessionDefaultsKind), fields: { shared: was } },
+				context,
+			);
+			store.release();
+		});
+	}
 
 	it("push a location named through a link once, placed at the real folder, and never again: a person's pick stands", async () => {
 		const device = await seedOf("pi.environments.this-device");

@@ -65,8 +65,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the switches are written in the kind's order, each once",
 		file: `${T}/server.ts`,
-		find: "put(tx, codingTools, stored.disabled, inKindOrder(disabled), {",
-		replace: "put(tx, codingTools, stored.disabled, disabled, {",
+		find: "\t\t\t\t\t\tinKindOrder(disabled),\n\t\t\t\t\t\t{ maxLines",
+		replace: "\t\t\t\t\t\tdisabled,\n\t\t\t\t\t\t{ maxLines",
 		tests: SERVER,
 		fails: "the row as written",
 	},
@@ -307,6 +307,15 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'describe: (call) => fileLabel(targetOf(call), "read", "cardRead"),',
 		tests: [`${T}/test/coding-words.test.ts`],
 		fails: "a read by its arguments",
+	},
+	{
+		rule: "a switch whose call was cancelled by its commit doesn't commit (checkLocks takes the call's context)",
+		file: `${T}/server.ts`,
+		find: 'checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }], ctx),',
+		replace:
+			'checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }], {}),',
+		tests: [`${T}/test/server.test.ts`],
+		fails: "a cancelled person's queued switch never lands",
 	},
 ];
 

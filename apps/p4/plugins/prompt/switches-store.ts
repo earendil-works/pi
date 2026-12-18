@@ -109,7 +109,7 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 			set: ({ thing, switches: given }, ctx) =>
 				self.tx(async (tx) => {
 					const changes = setSwitches(await tx.draft(switches, thing), given);
-					tx.check(() => checkLocks(policy, Kind.name, thing, changes));
+					tx.check(() => checkLocks(policy, Kind.name, thing, changes, ctx));
 					return null;
 				}, ctx),
 			clear: async ({ thing }, ctx) => {

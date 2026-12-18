@@ -184,8 +184,8 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 			};
 		};
 		/**
-		 * Writes coding tools `codingTools`' `disabled` over `from` (as stored), refused at the commit by a lock, with
-		 * `values`.
+		 * Writes coding tools `codingTools`' `disabled` over `from` (as stored), refused at the commit by a lock or by its
+		 * call `ctx` cancelled by then, with `values`.
 		 */
 		const put = (
 			tx: Tx,
@@ -193,9 +193,10 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 			from: CodingSwitch[],
 			disabled: CodingSwitch[],
 			values: CodingValues,
+			ctx: Ctx<P4Principal>,
 		) => {
 			tx.check(() =>
-				checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]),
+				checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }], ctx),
 			);
 			tx.put(rows, { codingTools, disabled, ...values });
 		};
@@ -221,17 +222,21 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 			set: ({ codingTools, disabled, maxLines, maxBytes }, ctx) =>
 				self.tx(async (tx) => {
 					const stored = await storedIn(tx, codingTools);
-					put(tx, codingTools, stored.disabled, inKindOrder(disabled), {
-						maxLines: maxLines ?? stored.maxLines,
-						maxBytes: maxBytes ?? stored.maxBytes,
-					});
+					put(
+						tx,
+						codingTools,
+						stored.disabled,
+						inKindOrder(disabled),
+						{ maxLines: maxLines ?? stored.maxLines, maxBytes: maxBytes ?? stored.maxBytes },
+						ctx,
+					);
 					return null;
 				}, ctx),
 			switchTool: ({ codingTools, tool, on }, ctx) =>
 				self.tx(async (tx) => {
 					const { disabled: off, ...values } = await storedIn(tx, codingTools);
 					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
-					put(tx, codingTools, off, disabled, values);
+					put(tx, codingTools, off, disabled, values, ctx);
 					return disabled;
 				}, ctx),
 			configure: ({ codingTools, change }, ctx) =>
@@ -241,7 +246,7 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 						maxLines: change.maxLines ?? stored.maxLines,
 						maxBytes: change.maxBytes ?? stored.maxBytes,
 					};
-					put(tx, codingTools, disabled, disabled, values);
+					put(tx, codingTools, disabled, disabled, values, ctx);
 					return values;
 				}, ctx),
 			remove: ({ codingTools }, ctx) =>

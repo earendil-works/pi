@@ -448,13 +448,14 @@ stored, `apply` writes the fields given through the kind's own store writes and 
 `apply` gives reasons of its plugin's own hands over its `messages`, so `pi-roam config` and agents read them in words.
 The things layer pushes a field when the file's value changes (a person's later change stands), and while a lock is
 requested or in force it refuses a divergent write at its commit: **every store write of a value field calls
-`checkLocks` in `tx.check`**, with the field's value before and after, through `policySnapshot(self)` declared in the
-store's factory:
+`checkLocks` in `tx.check`**, with the field's value before and after and the write's call context, through
+`policySnapshot(self)` declared in the store's factory. The context makes a write whose call was cancelled by its
+commit (a push given up, a page gone) refused there too: Chord drops a cancellation once a write is queued.
 
 ```ts
 // tools/server.ts (shortened): the factory declares the handle; the write reads `from` in its transaction
 const policy = policySnapshot(self);
-tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]));
+tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }], ctx));
 ```
 
 An effect acting on the stored values (an upload, a sync, a link) follows `effectsOpen(self, kind)`: it runs only while

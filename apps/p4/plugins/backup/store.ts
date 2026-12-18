@@ -223,9 +223,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// installed policy, on the Pi's backup thing (the kind's seeded one).
 		const policy = policySnapshot(self);
 		const seed = self.get(OneThing, { kind: BackupKind.name });
-		/** Refuses, at the commit, a change of `field` from `from` to `to` that a lock forbids. */
-		const checkLock = (tx: Tx, field: "enabled" | "target", from: JsonValue, to: JsonValue) =>
-			tx.check(() => checkLocks(policy, BackupKind.name, seed.thing.value, [{ field, from, to }]));
+		/**
+		 * Refuses, at the commit, a change of `field` from `from` to `to` that a lock forbids, or one whose call `ctx` was
+		 * cancelled by then.
+		 */
+		const checkLock = (tx: Tx, field: "enabled" | "target", from: JsonValue, to: JsonValue, ctx: Ctx<P4Principal>) =>
+			tx.check(() => checkLocks(policy, BackupKind.name, seed.thing.value, [{ field, from, to }], ctx));
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
@@ -247,7 +250,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setEnabled: (on, ctx) =>
 				self.tx(async (tx) => {
 					const draft = await tx.draft(settings);
-					checkLock(tx, "enabled", draft.enabled, on);
+					checkLock(tx, "enabled", draft.enabled, on, ctx);
 					draft.enabled = on;
 					return null;
 				}, ctx),
@@ -279,6 +282,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						"target",
 						stored === undefined ? null : placeOf(stored),
 						choice === null ? null : placeOf(choice),
+						ctx,
 					);
 					if (choice === null) {
 						// No target: no session has a state anywhere.

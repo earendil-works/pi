@@ -4,14 +4,16 @@
 // and the kind freed, so the plugin back with the same file pushes nothing again and a person's later edit stands,
 // whether it answered before the plugin was back or after, as when the plugin is reloaded straight away; one that
 // doesn't answer within `STEP_DEADLINE` after its pusher ended is given up (the kind freed, the field pushed again, a
-// later answer changing nothing): its root is sealed first, so its write after the give-up is refused and none of its
-// references stays (an answered apply's root is sealed too); a pusher ending while it takes the kind's claim leaves the
-// kind free. A seed a field references: made while the conversion that found it missing still ran, it wakes the next
-// step with no other file event; one whose kind's plugin went is waited for without a spin while an independent field
-// is pushed, and the plugin back wakes it. A kind's steps at the store (`PushRecords.beginStep`): one at a time by
-// their pushers' claims, another kind's at once; no claim is left behind by a wait its context ends, a claim ended
-// while it waits (also in the turn the running one ends), a context ended before the turn, or a caller cancelled after
-// the store took the claim (it ends the claim by its name). A host per case: each loads its own fixture plugin.
+// later answer changing nothing): its root is sealed first, so its write after the give-up is refused, also one already
+// queued for its commit (`checkLocks` checks the call's cancellation at the commit; one paused in its body is the
+// control), and none of its references stays (an answered apply's root is sealed too); a pusher ending while it takes
+// the kind's claim leaves the kind free. A seed a field references: made while the conversion that found it missing
+// still ran, it wakes the next step with no other file event; one whose kind's plugin went is waited for without a spin
+// while an independent field is pushed, and the plugin back wakes it. A kind's steps at the store
+// (`PushRecords.beginStep`): one at a time by their pushers' claims, another kind's at once; no claim is left behind by
+// a wait its context ends, a claim ended while it waits (also in the turn the running one ends), a context ended before
+// the turn, or a caller cancelled after the store took the claim (it ends the claim by its name). A host per case: each
+// loads its own fixture plugin.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -27,6 +29,7 @@ import {
 	obj,
 	plugin,
 	type Reference,
+	Server,
 	str,
 	ThingByKey,
 	until,
@@ -34,7 +37,14 @@ import {
 	viewer,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type Applied, OneThing, thingNamed, thingServer } from "@earendil-works/p4/v1/server";
+import {
+	type Applied,
+	checkLocks,
+	OneThing,
+	policySnapshot,
+	thingNamed,
+	thingServer,
+} from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
 import { STEP_DEADLINE } from "../../src/things/policy-push.ts";
@@ -260,16 +270,29 @@ function storedPrefs(
 		readonly entered: (got: { readonly signal: AbortSignal; readonly held: Reference<typeof OneThing> }) => void;
 		readonly release: Promise<void>;
 		readonly writes: string[];
+		/** Told once a write's body staged its change; the body then waits for `body` (none: it goes on). */
+		readonly staged?: () => void;
+		readonly body?: Promise<void>;
 	},
 ) {
 	return defineFacet((host) => {
 		host.serve(PrefsStore, (_params, self) => {
 			const values = self.document(PrefsValues);
+			const policy = policySnapshot(self);
+			const seed = self.get(OneThing, { kind: Prefs.name });
 			return {
 				on: self.derive([values], ([now]) => now.on),
+				// A value field's write: checked at its commit (`checkLocks`, the call's context with it).
 				set: (on, ctx) =>
 					self.tx(async (tx) => {
-						(await tx.draft(values)).on = on;
+						const draft = await tx.draft(values);
+						const from = draft.on;
+						draft.on = on;
+						tx.check(() =>
+							checkLocks(policy, Prefs.name, seed.thing.value, [{ field: "on", from, to: on }], ctx),
+						);
+						gates.staged?.();
+						await gates.body;
 						return null;
 					}, ctx),
 			};
@@ -342,6 +365,69 @@ describe("a push given up", () => {
 		);
 		values.release();
 	});
+
+	for (const phase of ["queued for its commit", "in its body"] as const) {
+		it(`refuses its write ${phase} at the give-up: the value stands as the new registration left it`, async (t) => {
+			const armed = deadlines(t);
+			const entered = Promise.withResolvers<{
+				readonly signal: AbortSignal;
+				readonly held: Reference<typeof OneThing>;
+			}>();
+			const release = Promise.withResolvers<void>();
+			const staged = Promise.withResolvers<void>();
+			const body = Promise.withResolvers<void>();
+			t.after(() => {
+				release.resolve();
+				body.resolve();
+			});
+			const writes: string[] = [];
+			const a = {
+				entered: entered.resolve,
+				release: release.promise,
+				writes,
+				staged: staged.resolve,
+				...(phase === "in its body" ? { body: body.promise } : {}),
+			};
+			const { w, store, file } = await hostWith(t, [{ name: PREFS, facet: storedPrefs("A", a) }]);
+			await until(store.seeds, (seeds) => seeds[Prefs.name] !== undefined, within("the prefs made", context));
+			await file({ [Prefs.name]: { value: { on: true } } });
+			const old = await entered.promise;
+			// A's plugin goes, the file withdraws the value, B registers: the store keeps `false`.
+			const before = armed.length;
+			await w.reload(
+				PREFS,
+				context,
+				defineFacet(() => {}),
+			);
+			const deadline = (await eventually(
+				async () => armed.slice(before).findLast(({ ms }) => ms === STEP_DEADLINE),
+				(found) => found !== undefined,
+			))!;
+			await file({});
+			// B serves the store now: its writes are staged and held as A's were (B itself writes nothing: no value).
+			await w.reload(PREFS, context, storedPrefs("B", { ...a, entered: () => {}, release: Promise.resolve() }));
+			const values = await w.host.get(PrefsStore, {}, context);
+			assert.equal(values.on.value, false);
+			// The store's commit queue held (an export reads it), A writes: its change staged, its commit waits.
+			const exported = w.host.exportHostData(Server(), context);
+
+			await exported.next();
+			release.resolve();
+			await staged.promise;
+
+			await turn();
+			deadline.pass();
+
+			await until(old.held.state, (state) => state.kind !== "live", within("A given up", context));
+			assert.equal(old.signal.aborted, true);
+			body.resolve();
+			for await (const _part of exported);
+			// Every earlier commit settled once another export takes the queue: A's among them.
+			for await (const _part of w.host.exportHostData(Server(), context));
+			assert.equal(values.on.value, false, "a given-up write never lands, queued or not");
+			values.release();
+		});
+	}
 
 	it("leaves no scope or reference behind: an answered apply's root is sealed, a given-up one's too", async (t) => {
 		const armed = deadlines(t);

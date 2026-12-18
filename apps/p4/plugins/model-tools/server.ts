@@ -3,7 +3,21 @@
 // its `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself, and its kind
 // has no seed, so the files set no values of it (target §4 "Policy": values are a seeded kind's).
 
-import { arr, bool, defineFacet, eq, json, method, obj, queries, query, str, type Tx } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	type Ctx,
+	defineFacet,
+	eq,
+	json,
+	method,
+	obj,
+	type P4Principal,
+	queries,
+	query,
+	str,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import { checkLocks, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
 import { Disabled, MODEL_SWITCHES, ModelSwitch, ModelToolsId, ModelToolsKind } from "./contract.ts";
 import { modelToolsPlugin } from "./plugin.ts";
@@ -56,10 +70,19 @@ export default defineFacet((host) => {
 		/** Model tools `modelTools`' switches off as stored in `tx`, in the kind's order. */
 		const storedIn = async (tx: Tx, modelTools: ModelToolsId) =>
 			inKindOrder((await tx.get(rows, { modelTools }))?.disabled ?? NONE);
-		/** Writes model tools `modelTools`' `disabled` over `from` (as stored), refused at the commit by a lock. */
-		const put = (tx: Tx, modelTools: ModelToolsId, from: ModelSwitch[], disabled: ModelSwitch[]) => {
+		/**
+		 * Writes model tools `modelTools`' `disabled` over `from` (as stored), refused at the commit by a lock or by its
+		 * call `ctx` cancelled by then.
+		 */
+		const put = (
+			tx: Tx,
+			modelTools: ModelToolsId,
+			from: ModelSwitch[],
+			disabled: ModelSwitch[],
+			ctx: Ctx<P4Principal>,
+		) => {
 			tx.check(() =>
-				checkLocks(policy, ModelToolsKind.name, modelTools, [{ field: "disabled", from, to: disabled }]),
+				checkLocks(policy, ModelToolsKind.name, modelTools, [{ field: "disabled", from, to: disabled }], ctx),
 			);
 			tx.put(rows, { modelTools, disabled });
 		};
@@ -75,14 +98,14 @@ export default defineFacet((host) => {
 			),
 			set: ({ modelTools, disabled }, ctx) =>
 				self.tx(async (tx) => {
-					put(tx, modelTools, await storedIn(tx, modelTools), inKindOrder(disabled));
+					put(tx, modelTools, await storedIn(tx, modelTools), inKindOrder(disabled), ctx);
 					return null;
 				}, ctx),
 			switchTool: ({ modelTools, tool, on }, ctx) =>
 				self.tx(async (tx) => {
 					const off = await storedIn(tx, modelTools);
 					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
-					put(tx, modelTools, off, disabled);
+					put(tx, modelTools, off, disabled, ctx);
 					return disabled;
 				}, ctx),
 			remove: ({ modelTools }, ctx) =>

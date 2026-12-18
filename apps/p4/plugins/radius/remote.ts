@@ -373,7 +373,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 					const from = draft.on;
 					draft.on = next;
 					// Refused at the commit while device policy's lock keeps the switch as it is.
-					tx.check(() => lock("remote", from, next));
+					tx.check(() => lock("remote", from, next, ctx));
 				}, ctx);
 				return null;
 			},

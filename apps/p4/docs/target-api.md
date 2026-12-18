@@ -1191,8 +1191,8 @@ thingServer(host, CodingToolsKind, {
   },
   …
 });
-// every store write of a value field checks the lock in its commit:
-tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]));
+// every store write of a value field checks the lock, and its call's cancellation, in its commit:
+tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }], ctx));
 ```
 
 - **Merging.** Per field the strongest layer that sets it gives its value (admin, organization, then the Pi's own
@@ -1212,7 +1212,10 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   only the fields it names.
 - **The check.** `checkLocks` (through the factory's `policySnapshot(self)`) binds only the kind's seeded thing: a
   write is admitted when it leaves a locked field unchanged or writes its locked value, refused otherwise, server
-  writes included; `unavailable` while the things store isn't open.
+  writes included; `unavailable` while the things store isn't open. It takes the write's call context last: a write
+  whose call was cancelled by its commit is refused with that cancellation (Chord keeps a queued write's commit
+  whatever its caller does since), so a push given up, or a page gone, never lands a write after its caller was told
+  it failed. Session defaults (no lock) check that cancellation in their `setFields` the same way.
 - **Pushed when the file's field changes**, per field, through `apply` (the things layer's pusher, one per seeded kind
   with a `value` hook): a person's later change stands until that field changes in the file; a field gone from the
   files loses its record, so set again it is pushed again (an answer from before the removal is refused for that field

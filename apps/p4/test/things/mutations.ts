@@ -9051,6 +9051,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "isn't taken",
 	},
 	{
+		rule: "cancelled-write-refused-at-commit: a value write whose call was cancelled by its commit doesn't commit",
+		file: "src/things/policy.ts",
+		find: "\tctx.abortSignal?.throwIfAborted();\n\tconst now = policyNow(policy);",
+		replace: "\tconst now = policyNow(policy);",
+		tests: ["test/things/policy-push-lifetime.test.ts"],
+		fails: "a given-up write never lands, queued or not",
+	},
+	{
 		rule: "push-steps-one-at-a-time: a kind's next step begins once its running step ended",
 		file: "src/things/policy-records.ts",
 		find: "\t\t\t\tawait awaitWithContext(Promise.race([running.promise, ended.promise]), context);",
