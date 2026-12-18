@@ -27,6 +27,6 @@ export type RadiusSignInProps = {
 /**
  * Radius's sign-in (`radius-sign-in.tsx`): Pi `pi`'s Radius sign-in, whose card the caller draws as Auth's sign-in press
  * stands, so a page offers Radius without driving the Radius thing itself. A failure says why under the card. While the
- * Radius thing loads, or for someone who can't manage it, the sign-in is loading; nothing while the Pi lists none.
+ * Radius thing loads, or for someone who can't manage it, the sign-in is loading; nothing with no Radius thing in the Pi.
  */
 export const RadiusSignIn = radiusWeb.component<RadiusSignInProps>("sign-in");

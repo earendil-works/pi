@@ -1,8 +1,8 @@
 // The Radius plugin's web facet: the looks of the Radius thing, machines and models (Radius's symbol their icon), its
 // symbol for other plugins (`RadiusMark`: the providers' marks of the built-in `radius` type), its sign-in for another
-// plugin's card (`RadiusSignIn`), the invite sheet's offer of remote access (`PublicAddressSetup`), the Radius row of a person's own profile, and This device's Radius agent on
-// This device's Settings (`MachineSettingsParts`). Machines and models have no make form: the sync and the plugin make
-// them.
+// plugin's card (`RadiusSignIn`), the invite sheet's offer of remote access (`PublicAddressSetup`), the Radius row of a
+// person's own profile, and This device's Radius agent on This device's Settings (`MachineSettingsParts`). Machines and
+// models have no make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CloudIcon, Components, ComputerIcon, componentOf, thingPage } from "@earendil-works/p4/v1/web";

@@ -2,7 +2,7 @@
 // Radius card, the tour's anywhere step), so no other plugin drives the Radius thing. Auth's sign-in press runs the
 // sign-in, then the Radius thing takes it over (`signIn`: the sign-in only; Radius makes its models provider as it
 // always does). A failure says why under the card. While the Radius thing loads (or for someone who can't manage it)
-// the card is drawn with a press that can't start; with no Radius thing (its plugin off), nothing.
+// the card is drawn with a press that can't start; with no Radius thing in the Pi, nothing.
 
 import { idOf } from "@earendil-works/p4/v1";
 import { ErrorLine, useAction, useComponent, useMessages, useThing, useThings } from "@earendil-works/p4/v1/web";
@@ -48,9 +48,7 @@ export function RadiusSignInView({ pi, onDone, children }: RadiusSignInProps) {
 						})
 				}
 			>
-				{(press) =>
-					children(press.kind === "rest" ? { ...press, pending: press.pending || action.pending } : press)
-				}
+				{children}
 			</Press>
 			<ErrorLine text={action.error} />
 		</>

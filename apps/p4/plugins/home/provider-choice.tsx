@@ -7,8 +7,8 @@
 // and a ghost Cancel, focus on it (Cancel puts the button back and focuses it; the ring shows there only when the
 // press was the keyboard's); signed in, how many models came. A signed-in built-in provider is made in Pi here; Radius's
 // card is Radius's own sign-in (`RadiusSignIn`), which signs the Pi in, Radius then making its models provider (no Radius
-// card without the Radius plugin's thing).
-// `onSignedIn` hands the flight its source, the card's mark.
+// card without the Radius plugin's thing); signed in with Radius's models off, its press opens Radius's Settings
+// instead. `onSignedIn` hands the flight its source, the card's mark.
 
 import type { IdOf, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { type AttemptId, flowOf } from "@earendil-works/p4/v1/auth";
@@ -166,13 +166,13 @@ function RadiusCard({
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const mark = useRef<HTMLSpanElement>(null);
 	const links = useLinks();
-	if (SignIn === undefined) {
-		return null;
-	}
 	// Both fields read on every render: the hold warns about a read field a render never touches.
 	const data = held?.data;
 	const modelsOn = data?.models;
 	const modelsOff = data?.account.status === "signedIn" && modelsOn === false;
+	if (SignIn === undefined) {
+		return null;
+	}
 	// Signed in, its models off: say so, the press opening Radius's Settings, where its switch is.
 	if (modelsOff) {
 		return (

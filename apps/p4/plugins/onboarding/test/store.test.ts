@@ -82,5 +82,6 @@ async function on(path: string, facet: Facet<P4Principal>, work: (at: Host<P4Pri
 		await work(at);
 	} finally {
 		await at.close(context);
+		await opened.close(context);
 	}
 }
