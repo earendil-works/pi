@@ -175,6 +175,8 @@ function RadiusCard({
 			: {
 					kind: "rest",
 					pending: action.pending,
+					// Turning the kept provider back on is one way: nothing to choose.
+					options: null,
 					start: () =>
 						void action
 							.run((ctx) => manage.setModels({ on: true }, ctx))
