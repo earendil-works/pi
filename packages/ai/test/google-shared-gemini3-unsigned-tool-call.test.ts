@@ -3,14 +3,14 @@ import { convertMessages, requiresToolCallId } from "../src/api/google-shared.ts
 import type { Context, Model } from "../src/types.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
 
-function makeGemini3Model<TApi extends "google-generative-ai" | "google-vertex">(
+function makeGoogleModel<TApi extends "google-generative-ai" | "google-vertex">(
 	api: TApi,
 	provider: Model<TApi>["provider"],
 	id = "gemini-3-pro-preview",
 ): Model<TApi> {
 	return {
 		id,
-		name: "Gemini 3 Pro Preview",
+		name: id,
 		api,
 		provider,
 		baseUrl: "https://example.com",
@@ -80,9 +80,9 @@ function makeContext(model: { api: string; provider: string; id: string }, thoug
 
 describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () => {
 	it.each([
-		makeGemini3Model("google-generative-ai", "google"),
-		makeGemini3Model("google-generative-ai", "google", "gemini-3.6-flash"),
-		makeGemini3Model("google-vertex", "google-vertex"),
+		makeGoogleModel("google-generative-ai", "google"),
+		makeGoogleModel("google-generative-ai", "google", "gemini-3.6-flash"),
+		makeGoogleModel("google-vertex", "google-vertex"),
 	])("preserves tool call IDs for $id via $api history", (model) => {
 		const context = makeContext(model);
 		const contents = convertMessages(model, normalizeContext(context));
@@ -98,7 +98,7 @@ describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () =>
 	});
 
 	it("does not add skip_thought_signature_validator for unsigned Google Gen AI tool calls", () => {
-		const model = makeGemini3Model("google-generative-ai", "google");
+		const model = makeGoogleModel("google-generative-ai", "google");
 		const contents = convertMessages(model, normalizeContext(makeContext({ ...model, id: "other-model" })));
 
 		const modelTurn = contents.find((c) => c.role === "model");
@@ -116,7 +116,7 @@ describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () =>
 	});
 
 	it("does not add skip_thought_signature_validator for unsigned Vertex tool calls", () => {
-		const model = makeGemini3Model("google-vertex", "google-vertex");
+		const model = makeGoogleModel("google-vertex", "google-vertex");
 		const contents = convertMessages(model, normalizeContext(makeContext(model)));
 		const modelTurn = contents.find((c) => c.role === "model");
 		const functionCallParts = modelTurn?.parts?.filter((p) => p.functionCall !== undefined) ?? [];
@@ -128,7 +128,7 @@ describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () =>
 	});
 
 	it("preserves valid thoughtSignature when present for the same provider and model", () => {
-		const model = makeGemini3Model("google-generative-ai", "google");
+		const model = makeGoogleModel("google-generative-ai", "google");
 		const validSig = "AAAAAAAAAAAAAAAAAAAAAA==";
 		const contents = convertMessages(model, normalizeContext(makeContext(model, validSig)));
 		const modelTurn = contents.find((c) => c.role === "model");
@@ -141,7 +141,7 @@ describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () =>
 
 	it("preserves URL-safe base64 thoughtSignature for the same provider and model", () => {
 		// #12637
-		const model = makeGemini3Model("google-generative-ai", "google");
+		const model = makeGoogleModel("google-generative-ai", "google");
 		const urlSafeSig = "AY89a18tFAnVDb0ig_7rIyoV";
 		const contents = convertMessages(model, normalizeContext(makeContext(model, urlSafeSig)));
 		const modelTurn = contents.find((c) => c.role === "model");
@@ -151,7 +151,7 @@ describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () =>
 	});
 
 	it("does not add a thoughtSignature for non-Gemini-3 models", () => {
-		const model = makeGemini3Model("google-generative-ai", "google", "gemini-2.5-flash");
+		const model = makeGoogleModel("google-generative-ai", "google", "gemini-2.5-flash");
 		const contents = convertMessages(model, normalizeContext(makeContext({ ...model, id: "other-model" })));
 		const modelTurn = contents.find((c) => c.role === "model");
 		const functionCallParts = modelTurn?.parts?.filter((part) => part.functionCall !== undefined) ?? [];
@@ -175,7 +175,16 @@ describe("requiresToolCallId", () => {
 		[false, "vendor-gemini-2.5-flash"],
 		[true, "claude-sonnet-4-5"],
 		[true, "gpt-oss-120b"],
-	] as const)("returns %s for %s", (expected, modelId) => {
-		expect(requiresToolCallId(modelId)).toBe(expected);
+		[false, "gemini-helium"],
+	] as const)("falls back to the model ID without compat: %s for %s", (expected, modelId) => {
+		expect(requiresToolCallId(makeGoogleModel("google-generative-ai", "google", modelId))).toBe(expected);
+	});
+
+	it("follows compat.requiresToolCallId over the model ID", () => {
+		const helium = makeGoogleModel("google-generative-ai", "google", "gemini-helium");
+		const argon = makeGoogleModel("google-vertex", "google-vertex", "gemini-4-argon");
+
+		expect(requiresToolCallId({ ...helium, compat: { requiresToolCallId: true } })).toBe(true);
+		expect(requiresToolCallId({ ...argon, compat: { requiresToolCallId: false } })).toBe(false);
 	});
 });
