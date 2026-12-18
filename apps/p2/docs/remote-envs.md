@@ -8,7 +8,7 @@ to local execution when configuration, trust or a connection is unavailable.
 ## Add and use one
 
 1. Sidebar → **Envs** → **Add environment**. Give it a lowercase name (e.g. `gpu`), an SSH host or
-   `~/.ssh/config` alias, and optional user, port, identity file, shell, login-shell setting and `KEY=value` overrides.
+   `~/.ssh/config` alias, and optional user, port, identity file, shell for commands (one of the machine's shells by its path), login-shell setting and `KEY=value` overrides.
 2. **Upload private key** is available to every owner, locally or remotely (associated cookie-authenticated device or Radius),
    never guests; so is **Generate key**. Both store a passphrase-less key in the server's private data
    directory. Add its public key to the host's `~/.ssh/authorized_keys`. Existing identity files/agent keys work;
@@ -125,7 +125,10 @@ in `envs.json` names the server:
 "laptop": { "type": "radius", "server": "0b9a3c1e-5f2d-4e8a-9c7b-1d2e3f4a5b6c", "shellEnv": { "LANG": "en_US.UTF-8" } }
 ```
 
-`shellPath` and `shellEnv` apply as for SSH environments; `loginShell` is kept from an SSH environment made permanent
+`shellPath` and `shellEnv` apply as for SSH environments (`shellPath` names one of the machine's terminal profiles by
+its id, the shell's path: bash, the user's `SHELL`, or on Windows Git Bash at `C:\Program Files\Git\bin\bash.exe`;
+without it commands run in the machine's shell for commands, bash, or PowerShell on Windows, where the bash tool needs
+Git Bash set here); `loginShell` is kept from an SSH environment made permanent
 (below) and has no effect: the agent starts programs with its user's login environment anyway.
 
 - **Every machine is an environment.** The server lists the owner's machines at Radius (`GET /v1/pi/servers?kind=env`

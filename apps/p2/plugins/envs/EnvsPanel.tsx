@@ -528,7 +528,10 @@ function ShellFields({
 	return (
 		<>
 			<label className="field">
-				<span className="label">Shell for commands (default: bash, else sh)</span>
+				<span className="label">
+					Shell for commands: one the machine lists, by its path (default: bash; Windows: PowerShell, Git Bash at
+					C:\Program Files\Git\bin\bash.exe)
+				</span>
 				<input
 					className="input mono"
 					value={draft.shellPath}
