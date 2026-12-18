@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `CODEMODE_DESCRIPTION` says the sandbox has no Node or browser APIs (`process`, `require`, `fs`, `fetch`, timers), so models stop writing `process.cwd()` and the like into scripts
+
 ## [1.10.0] - 2026-12-11
 
 ### Added

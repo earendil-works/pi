@@ -19,6 +19,7 @@
 - The `read` tool names the file in an image result (`Read image file shots/a.png [image/png]` instead of `Read image file [image/png]`), so after several image reads the model can tell which image came from which file
 - While `codemode` is active, the model's direct call of a tool only scripts reach (an MCP tool behind code mode, a `codemode` or `deferred` tool not loaded) fails with "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" instead of "Tool X not found"
 - pi's `User-Agent`, to providers and in its own requests, ends in `pi-coding-agent`: `pi/<version> (<platform>; <runtime>; <arch>) pi-coding-agent`
+- The `codemode` tool's description says scripts have no Node or browser APIs (`process`, `require`, `fs`, `fetch`, timers), so models stop calling them in scripts
 
 ### Fixed
 
