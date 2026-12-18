@@ -111,10 +111,13 @@ describe("the subagent tools on the server", () => {
 		const pi = await seeded(n);
 		const V1 = SubagentToolsKind.info.versions[0]!.contract;
 		const kim = await n.person("Kim");
-		const held = await n.host.root(async (ctx) => ctx.get(V1, { workspace: n.pi, thing: pi }), context, {
-			principal: kim,
-		});
-		assert.equal(held.state.value.kind, "live");
+		// Read within the call's scope: its reference ends with it.
+		const state = await n.host.root(
+			async (ctx) => (await ctx.get(V1, { workspace: n.pi, thing: pi })).state.value.kind,
+			context,
+			{ principal: kim },
+		);
+		assert.equal(state, "live");
 	});
 
 	it("reads Pi's switch as stored for the files, and writes it per field", async () => {
